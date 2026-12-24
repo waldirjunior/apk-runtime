@@ -46,7 +46,7 @@ A D6.10 tem uma exigência a mais, adiada com ela, do [ADR 0030](../adr/0030-cof
 
 Adiantadas em 2026-12-22, na frente Produto ([frentes em paralelo](README.md#frentes-em-paralelo)):
 
-- **D6.7, pronta com o `hello-kotlin`** ([ADR 0028](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md)): `apk-runtime atualizar PACOTE APK` e `voltar PACOTE`, com a assinatura conferida pelos esquemas 2, 3 e 3.1. A troca leva junto as bibliotecas nativas. O APK `android-v0.0.78` instala com a assinatura conferida. Falta manter o pareamento, que depende da D6.3.
+- **D6.7, pronta com o `hello-kotlin`** ([ADR 0028](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md)): `apk-runtime atualizar PACOTE APK` e `voltar PACOTE`, com a assinatura conferida pelos esquemas 2, 3 e 3.1. A troca leva junto as bibliotecas nativas. O APK `android-v0.0.78` instala com a assinatura conferida. O pareamento se mantém, conferido em 2026-12-24.
 - **D6.9, pronta com o `hello-kotlin`** ([ADR 0027](../adr/0027-lancador-fino-por-app-com-o-processo-no-runtime.md)): `instalar` cria o Lançador em `~/Applications`. Se um app do Mac já tem o nome do app, como o Orca desktop, o Lançador se chama "Orca (Android)", no arquivo e no que o macOS mostra. A comparação vale para `/Applications`, `~/Applications` e as pastas do sistema, com as subpastas, pelo nome do arquivo e pelo exibido, sem contar maiúsculas, acentos nem caracteres invisíveis, que saem do nome. `atualizar` renomeia o que já existe, sem mudar a identidade dele nem a pasta no disco: a chave no Keychain continua legível, e a referência do Dock segue a pasta. O Lançador que o usuário renomeou ou levou para outra pasta de apps fica onde está, com o nome que ele deu. Falta ver o do Orca no Finder e no Dock, na conferência.
 - **D6.11, pronta**: `remover` apaga o Lançador, as credenciais do app no Keychain e a Instalação. O app ainda não grava credenciais; o serviço de cofre precisa usar o identificador do ADR 0027.
 - **D6.8, pronta com o `hello-kotlin` e o `hello-jni`** ([ADR 0029](../adr/0029-sandbox-por-perfil-proprio-na-inicializacao.md)): o processo do app aplica o perfil próprio antes de carregar a VM. O teste confere cada regra com um caso permitido e um negado, e os negados também sem sandbox: arquivos de fora e de outra Instalação, `base.apk` e `instalacao.json`, soquete Unix de fora, o agente de chaves SSH, porta de escuta e serviço XPC fora do perfil. O Keychain de login só funcionaria sob o perfil com o arquivo dele inteiro exposto; por isso o app não o acessa, e o Lançador lê a chave mestra antes do perfil. Essa leitura entra com o cofre de chaves (D5.5), que é quem a usa. Falta repetir com o WebView no app.
@@ -62,6 +62,13 @@ Na frente Rede, em 2026-12-23:
 - **O aviso de rede local do macOS** ([ADR 0044](../adr/0044-rede-local-e-o-uuid-de-cada-lancador.md)): quando aparece, e o que o Lançador passou a declarar.
 - **O que não foi provado:** nenhum teste sai para a internet nem fala com outro aparelho. A primeira conexão de verdade é na [conferência manual da rede](degrau-6-conferencia-manual-da-rede.md).
 - **Tradução de endereços e de opções de socket:** os shims não oferecem sockets, porque nenhuma biblioteca do Orca Mobile os pede. A tradução entre o Android e o macOS é a das constantes ([ADR 0008](../adr/0008-constantes-do-sistema-com-valores-do-android.md)), com o teste por tabela em `crates/host/src/constantes/testes.rs`.
+
+Com o Orca Mobile 0.0.82, em 2026-12-24:
+
+- **D6.12, a passada feita nos testes; faltam as medições finais e o roteiro manual.** A 0.0.82 roda sem mudança para ela, e a 0.0.78 continua sendo a referência. O que mudou no app e as duas respostas do Android que faltavam estão no [relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md).
+- **D6.7, com o pareamento mantido.** Pareado na 0.0.78 e atualizado para a 0.0.82, o app abre pareado e na mesma sessão de terminal. Teste: `tests/degrau-6-primeira-entrega/pareamento.py`.
+- **A primeira abertura depois de `runtime instalar`** cai de 17,5 s para 1,1 s, porque o comando faz o macOS conferir o código antes ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#nota-de-2026-12-24-depois-do-aceite)).
+- **O terminal com um agente trabalhando** gasta 139 milhões de instruções por segundo no app e 49 milhões na página, com um quadro por atualização e só a linha que mudou redesenhada ([medidas](../medicoes/degrau-6.md#o-mesmo-uso-medido-nos-testes)).
 
 No pareamento, em 2026-12-23, com o Orca Mobile oficial contra um servidor de teste:
 

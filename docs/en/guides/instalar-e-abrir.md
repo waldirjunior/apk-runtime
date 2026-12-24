@@ -117,6 +117,7 @@ At first, the Launcher opened the Runtime in the build folder. A new build, or a
 
 - The version's name is the package's commit plus a digest of the contents. The digest tells apart two builds of the same commit, and shows whether the folder was tampered with after installation.
 - A link called `atual` ("current") says which version is in force. The Launchers point to the link. Renaming a new link over the old one switches them all at once.
+- Before the version comes into force, the command makes macOS check its code, without running any of it. macOS checks each file the first time it is loaded, and without this it was the user who waited: the first opening of Orca Mobile drops from 17.5 s to 1.1 s ([measurements](../../medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime)).
 - An open app resolves the link to the real path and holds a lock on the version's folder. A version is only deleted if nobody is holding it and it is neither the current nor the previous one.
 - `runtime voltar` puts the previous one back in force.
 
