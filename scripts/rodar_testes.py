@@ -51,6 +51,7 @@ POR_TESTE = (
     "teste_cofre",
     "teste_rede",
     "teste_aparencia",
+    "teste_area_redesenhada",
     "teste_fuso",
     "teste_idioma",
     "teste_runtime",
@@ -59,6 +60,7 @@ NUCLEOS = {"teste_subconjunto_art": 4, "teste_janela": 0}
 # Tempo de parede aproximado, em segundos, das unidades demoradas: começam antes das outras.
 DURACAO = {
     "teste_subconjunto_art": 150,
+    "teste_area_redesenhada": 90,
     "teste_nterp": 60,
     "teste_nativos_do_framework": 38,
     "teste_janela": 25,
