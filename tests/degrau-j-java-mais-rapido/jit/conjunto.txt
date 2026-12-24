@@ -105,7 +105,7 @@ roda	451-regression-add-float
 roda	451-spill-splot
 roda	452-multiple-returns2
 roda	453-not-byte
-fora:jit,tudo,jit-gcstress,tudo-gcstress	454-get-vreg	O teste confere o que a VM em modo de depuração mostra de um método compilado. O AOSP também não o roda com o JIT nesta configuração (test/knownfailures.json)
+fora	454-get-vreg	Nos interpretadores: o código nativo do teste compara os 32 bits de um registrador do DEX com o ponteiro inteiro do objeto. No macOS eles são só a metade baixa do endereço (ADR 0009). Com o JIT: o AOSP também não o roda nesta configuração (test/knownfailures.json)
 roda	455-checker-gvn
 roda	456-baseline-array-set
 fora:jit,tudo,jit-gcstress,tudo-gcstress	457-regs	O teste confere o que a VM em modo de depuração mostra de um método compilado. O AOSP também não o roda com o JIT nesta configuração (test/knownfailures.json)
@@ -115,7 +115,7 @@ roda	458-checker-riscv64-shift-add
 roda	458-long-to-fpu
 roda	459-dead-phi
 roda	460-multiple-returns3
-roda	461-get-reference-vreg
+fora:switch,nterp,jit,jit-gcstress	461-get-reference-vreg	O código nativo do teste compara os 32 bits de um registrador do DEX com o ponteiro inteiro do objeto. No macOS eles são só a metade baixa do endereço (ADR 0009)
 roda	462-checker-inlining-dex-files
 roda	463-checker-boolean-simplifier
 roda	464-checker-inline-sharpen-calls
@@ -236,7 +236,7 @@ roda	542-bitfield-rotates
 roda	542-inline-trycatch
 roda	542-unresolved-access-check
 roda	543-checker-dce-trycatch
-roda	543-env-long-ref
+fora:switch,nterp,jit,jit-gcstress	543-env-long-ref	O código nativo do teste compara os 32 bits de um registrador do DEX com o ponteiro inteiro do objeto. No macOS eles são só a metade baixa do endereço (ADR 0009)
 roda	545-tracing-and-jit
 roda	546-regression-simplify-catch
 roda	547-regression-trycatch-critic-edge
@@ -427,7 +427,7 @@ roda	663-odd-dex-size
 roda	663-odd-dex-size2
 roda	663-odd-dex-size3
 roda	663-odd-dex-size4
-roda	664-aget-verifier
+fora	664-aget-verifier	O AOSP o desligou: o verificador recusa ler de um vetor que pode ser nulo (test/knownfailures.json)
 roda	665-checker-simd-zero
 roda	666-dex-cache-itf
 roda	667-checker-simd-alignment

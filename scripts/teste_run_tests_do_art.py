@@ -39,6 +39,10 @@ class Conjunto(unittest.TestCase):
             with self.subTest(linha=linha), self.assertRaises(ValueError):
                 executor.ler_conjunto(linha)
 
+    def test_o_que_pede_heap_grande_fica_fora_do_gcstress(self) -> None:
+        self.assertIn(subconjunto_art.SEM_GCSTRESS, executor.itens_do_modo("jit"))
+        self.assertNotIn(subconjunto_art.SEM_GCSTRESS, executor.itens_do_modo("jit-gcstress"))
+
     def test_cada_teste_das_series_da_lista_esta_nela_uma_vez(self) -> None:
         nomes = [i.nome for i in executor.ler_conjunto(executor.CONJUNTO.read_text("utf-8"))]
         no_aosp = {p.name for p in subconjunto_art.TESTES_DO_ART.iterdir() if p.name[:3].isdigit()}
