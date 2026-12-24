@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Confere que o host, os shims, o loader e o nativo compilam para o Linux e para o Windows em x86_64
+# (ADR 0050): o que falta neles existe e falha com o nome, e uma mudança feita no Mac não os quebra. É só
+# o `cargo check`, sem os testes: não diz que o código funciona lá.
+#
+#   scripts/conferir-outros-sistemas [PASTA]    a árvore a conferir; o padrão é esta
+#
+# A biblioteca padrão de cada alvo vem do fontes.json e é montada em saida/. O Rust instalado não muda.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/fontes.sh
+source "$RAIZ/scripts/lib/fontes.sh"
+
+CRATES=(-p host -p shims -p loader -p nativo)
+SYSROOT="$SAIDA/rust-dos-outros-sistemas"
+conferida="${1:-$RAIZ}"
+
+# Uma linha por biblioteca padrão registrada: caminho, versão do Rust, alvo e SHA-256.
+bibliotecas_padrao() {
+  local caminho sha nome
+  while IFS=$'\t' read -r caminho _ sha _; do
+    [[ $caminho == rust/rust-std-*.tar.xz ]] || continue
+    nome="${caminho#rust/rust-std-}"
+    nome="${nome%.tar.xz}"
+    printf '%s\t%s\t%s\t%s\n' "$caminho" "${nome%%-*}" "${nome#*-}" "$sha"
+  done < <(ler_binarios)
+}
+
+montada() {
+  [[ -f $SYSROOT/$1.sha256 && $(<"$SYSROOT/$1.sha256") == "$2" ]]
+}
+
+montar() {
+  local caminho="$1" versao="$2" alvo="$3" sha="$4"
+  rm -rf "$SYSROOT/lib/rustlib/$alvo" "$SYSROOT/$alvo.sha256"
+  mkdir -p "$SYSROOT"
+  leve tar -xJf "$FONTES/$caminho" -C "$SYSROOT" --strip-components 2 \
+    "rust-std-$versao-$alvo/rust-std-$alvo/lib"
+  printf '%s\n' "$sha" >"$SYSROOT/$alvo.sha256"
+}
+
+ALVOS=()
+baixados=0
+instalada="$(rustc --version | cut -d' ' -f2)"
+while IFS=$'\t' read -r caminho versao alvo sha; do
+  if [[ $versao != "$instalada" ]]; then
+    motivo="o rustc instalado é o $instalada, e a biblioteca padrão de $alvo no fontes.json é a do $versao"
+    clone_de_quem_mantem && falha "$motivo"
+    printf 'pulado: %s\n' "$motivo"
+    exit 0
+  fi
+  if ! montada "$alvo" "$sha"; then
+    if ((! baixados)); then
+      ter_opcionais rust/ || exit 0
+      baixados=1
+    fi
+    montar "$caminho" "$versao" "$alvo" "$sha"
+  fi
+  ALVOS+=(--target "$alvo")
+done < <(bibliotecas_padrao)
+((${#ALVOS[@]} > 0)) || falha "o fontes.json não tem a biblioteca padrão de nenhum outro sistema"
+
+# Com --target, as opções valem só para o alvo, e não para o build.rs. O código que ainda não tem quem o
+# chame no sistema que falta não é erro.
+CARGO_ENCODED_RUSTFLAGS="$(printf '%s\x1f' --sysroot "$SYSROOT" -D warnings -A)dead_code"
+export CARGO_ENCODED_RUSTFLAGS
+export CARGO_TARGET_DIR="$SAIDA/cargo/outros-sistemas"
+leve cargo check --manifest-path "$conferida/Cargo.toml" "${CRATES[@]}" "${ALVOS[@]}" --locked \
+  --jobs 2 --quiet
+printf 'ok    o host, os shims, o loader e o nativo compilam para o Linux e para o Windows\n'

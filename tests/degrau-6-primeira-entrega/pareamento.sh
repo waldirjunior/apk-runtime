@@ -12,5 +12,5 @@ source "$(dirname "$0")/../../scripts/lib/ambiente.sh"
 # shellcheck source=scripts/lib/fontes.sh
 source "$RAIZ/scripts/lib/fontes.sh"
 
-ter_opcionais || exit 0
+ter_opcionais aplicativos/ || exit 0
 limitado /usr/bin/python3 "$RAIZ/tests/degrau-6-primeira-entrega/pareamento.py"

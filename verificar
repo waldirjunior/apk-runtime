@@ -5,9 +5,11 @@
 #
 # Verificação local: o comando único que faz o papel de integração contínua (docs/qualidade.md).
 #
-#   ./verificar                 formatação e lint, testes unitários, guardrails, integração dos
-#                               Degraus concluídos, relatório de disco e processos residuais
-#   ./verificar --rapida        só formatação, lint e guardrails; é o que o gancho de commit roda
+#   ./verificar                 formatação e lint, compilação para o Linux e o Windows, testes
+#                               unitários, guardrails, integração dos Degraus concluídos, relatório de
+#                               disco e processos residuais
+#   ./verificar --rapida        só formatação, lint, a compilação para o Linux e o Windows e guardrails; é
+#                               o que o gancho de commit roda
 #   ./verificar --indice        confere o conteúdo do índice do git (o que vai para o commit)
 #   ./verificar --saida ARQ     guarda a saída em ARQ; na completa, o padrão é
 #                               evidencias/verificacao-local.log
@@ -120,6 +122,9 @@ formatacao_e_lint() {
   leve cargo fmt --manifest-path "$ARVORE/Cargo.toml" --all --check
   leve cargo clippy --manifest-path "$ARVORE/Cargo.toml" --workspace --all-targets --locked \
     --jobs 2 --quiet -- -D warnings
+
+  etapa "Compilação para o Linux e o Windows"
+  "$RAIZ/scripts/conferir-outros-sistemas" "$ARVORE"
 
   etapa "Formatação e lint: Kotlin"
   listar kotlin

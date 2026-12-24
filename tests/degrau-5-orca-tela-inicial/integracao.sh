@@ -12,7 +12,7 @@ source "$(dirname "$0")/../../scripts/lib/ambiente.sh"
 # shellcheck source=scripts/lib/fontes.sh
 source "$RAIZ/scripts/lib/fontes.sh"
 
-ter_opcionais || exit 0
+ter_opcionais aplicativos/ || exit 0
 cd "$RAIZ/tests/degrau-5-orca-tela-inicial"
 if [[ ! -d referencias ]] && ! clone_de_quem_mantem; then
   printf 'pulado: as imagens de referência do Orca Mobile não ficam no repositório\n'

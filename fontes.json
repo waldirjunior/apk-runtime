@@ -37,6 +37,22 @@
       "redistribuicao": "Não se aplica: ferramenta do build do apps/rn-template, a versão do Gradle do template 0.88.1 do React Native"
     },
     {
+      "caminho": "rust/rust-std-1.92.0-x86_64-unknown-linux-gnu.tar.xz",
+      "opcional": true,
+      "origem": "https://static.rust-lang.org/dist/rust-std-1.92.0-x86_64-unknown-linux-gnu.tar.xz",
+      "sha256": "5f106805ed86ebf8df287039e53a45cf974391ef4d088c2760776b05b8e48b5d",
+      "licenca": "MIT OR Apache-2.0 (biblioteca padrão do Rust); as bibliotecas dentro dela têm a licença de cada projeto",
+      "redistribuicao": "Não se aplica: ferramenta da verificação (scripts/conferir-outros-sistemas), que não entra no produto"
+    },
+    {
+      "caminho": "rust/rust-std-1.92.0-x86_64-pc-windows-gnullvm.tar.xz",
+      "opcional": true,
+      "origem": "https://static.rust-lang.org/dist/rust-std-1.92.0-x86_64-pc-windows-gnullvm.tar.xz",
+      "sha256": "6169605b3073a7c2d6960bc1c74cb9cd6b65f45ee34e7ede02368e07ce4564cf",
+      "licenca": "MIT OR Apache-2.0 (biblioteca padrão do Rust); as bibliotecas dentro dela têm a licença de cada projeto",
+      "redistribuicao": "Não se aplica: ferramenta da verificação (scripts/conferir-outros-sistemas), que não entra no produto"
+    },
+    {
       "caminho": "cef/cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal.tar.bz2",
       "origem": "https://cef-builds.spotifycdn.com/cef_binary_158.0.7%2Bg8900448%2Bchromium-158.0.8127.108_macosarm64_minimal.tar.bz2",
       "sha256": "45a375d112040bd5b1aa38df1dedb6152b5bc44fd5cf5ee5fca85a3050aa7647",
