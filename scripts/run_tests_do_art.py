@@ -162,7 +162,11 @@ def ler_conjunto(texto: str) -> list[Item]:
 
 
 def itens_do_modo(modo: str) -> list[str]:
-    da_d07 = [nome for tipo, nome in base.ler_lista() if tipo == "run-test"]
+    da_d07 = [
+        nome
+        for tipo, nome in base.ler_lista()
+        if tipo == "run-test" and not ("gcstress" in modo and nome == base.SEM_GCSTRESS)
+    ]
     ampliados = ler_conjunto(CONJUNTO.read_text(encoding="utf-8"))
     return [*da_d07, *(item.nome for item in ampliados if modo not in item.fora)]
 
