@@ -2,12 +2,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-/*
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- */
-
 package apkruntime.servicos
 
 import android.content.Context
@@ -68,6 +62,20 @@ object TestesDaAreaRedesenhada {
         }
 
         override fun hasOverlappingRendering() = false
+
+        /**
+         * Passa um filho para [outro] como o RecyclerView faz, sem remontar: removeView e addView pedem
+         * um layout, que grava de novo as listas de todos os ancestrais e redesenha a janela inteira.
+         */
+        fun passar(
+            vista: View,
+            outro: Solto,
+        ) {
+            outro.invalidate()
+            detachViewFromParent(vista)
+            invalidate()
+            outro.attachViewToParent(vista, -1, vista.layoutParams)
+        }
     }
 
     /** Desenha dentro e fora dos limites dela, com o que o canvas mede de jeitos diferentes. */
@@ -103,7 +111,10 @@ object TestesDaAreaRedesenhada {
         }
     }
 
-    /** Traços que na tela ficam com menos de um pixel, num pai muito reduzido. */
+    /**
+     * Traços que na tela ficam com menos de um pixel, num pai muito reduzido. Na borda fica só o de
+     * espessura zero, que o Skia desenha com um pixel em qualquer escala.
+     */
     private class Tracos(
         contexto: Context,
     ) : View(contexto) {
@@ -114,7 +125,7 @@ object TestesDaAreaRedesenhada {
             tela.drawLine(0f, 0f, 600f, 330f, tinta)
             tela.drawRect(0f, 0f, 600f, 600f, tinta)
             tinta.strokeWidth = 3f
-            tela.drawLine(0f, 600f, 600f, 0f, tinta)
+            tela.drawLine(100f, 500f, 500f, 100f, tinta)
             tela.drawOval(100f, 100f, 500f, 500f, tinta)
         }
     }
@@ -186,15 +197,18 @@ object TestesDaAreaRedesenhada {
                 addView(tracos, lugar(0, 0, 600))
             }
 
-        /** [quemSai] troca de pai no quadro em que o avô dele some, e o pai novo é visitado antes. */
+        /**
+         * [quemSai] troca de pai no quadro em que o avô dele some, e o pai novo é visitado antes. O pai novo
+         * fica à direita: o quadro repinta um retângulo só, que de outro lado cobriria o rastro.
+         */
         val quemSai = cheia(Color.CYAN)
         val paiAntigo = Solto(contexto).apply { addView(quemSai, lugar(0, 0)) }
         val avoAntigo = Solto(contexto).apply { addView(paiAntigo, lugar(10, 10)) }
-        val paiNovo = FrameLayout(contexto)
+        val paiNovo = Solto(contexto)
 
         /** Outra janela do app, que fica em cima do canto da primeira. */
-        val outraJanela: FrameLayout by lazy {
-            FrameLayout(contexto).also {
+        val outraJanela: Solto by lazy {
+            Solto(contexto).also {
                 val lugar = WindowManager.LayoutParams(60, 60, WindowManager.LayoutParams.TYPE_APPLICATION_PANEL, 0, PixelFormat.OPAQUE)
                 lugar.gravity = Gravity.BOTTOM or Gravity.END
                 contexto.getSystemService(WindowManager::class.java).addView(it, lugar)
@@ -206,7 +220,7 @@ object TestesDaAreaRedesenhada {
         val palco =
             Solto(contexto).apply {
                 setBackgroundColor(Color.LTGRAY)
-                addView(paiNovo, lugar(20, 520, 80))
+                addView(paiNovo, lugar(260, 520, 80))
                 addView(avoAntigo, lugar(150, 520, 60))
                 addView(anel, lugar(20, 20))
                 addView(fora, lugar(120, 60))
@@ -269,15 +283,13 @@ object TestesDaAreaRedesenhada {
             },
             Passo("o filho troca de pai e de lugar no mesmo quadro", { neto }, null, outras = { listOf(outroGrupo) }) {
                 val (de, para) = if (neto.parent === grupo) grupo to outroGrupo else outroGrupo to grupo
-                de.removeView(neto)
+                de.passar(neto, para)
                 neto.translationX = 21f * it
-                para.addView(neto)
             },
             Passo("o filho troca de pai no quadro em que o avô some", { quemSai }, null, outras = { listOf(paiNovo) }) {
                 val some = it % 2 == 1
-                (quemSai.parent as ViewGroup).removeView(quemSai)
+                if (some) paiAntigo.passar(quemSai, paiNovo) else paiNovo.passar(quemSai, paiAntigo)
                 quemSai.translationX = if (some) 30f else 0f
-                (if (some) paiNovo else paiAntigo).addView(quemSai)
                 avoAntigo.alpha = if (some) 0f else 1f
             },
             Passo("uma View redesenha o que tem fora dos limites", { fora }, 40_000, { fora.rotationY = 0f }) {
@@ -293,10 +305,8 @@ object TestesDaAreaRedesenhada {
             },
             Passo("o filho vai para outra janela, desenhada antes", { grupo }, null, { outraJanela.requestLayout() }) {
                 val (de, para) = if (neto.parent === grupo) grupo to outraJanela else outraJanela to grupo
-                para.invalidate()
-                de.removeView(neto)
+                de.passar(neto, para)
                 neto.translationX = if (para === grupo) 0f else -120f
-                para.addView(neto, ViewGroup.LayoutParams(LADO, LADO))
             },
         )
 
