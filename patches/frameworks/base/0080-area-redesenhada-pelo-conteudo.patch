@@ -46,7 +46,7 @@ diff --git a/libs/hwui/DamageAccumulator.h b/libs/hwui/DamageAccumulator.h
 +struct DrawnContentWalk {
 +    DamageAccumulator& damage;
 +    int64_t lastSyncedGeneration;
-+    // Past this many nodes, the walk costs more than it saves.
++    // Keeps many changes in a deep tree from walking all of it again for each of them.
 +    int nodesLeft = 64;
 +};
 +
