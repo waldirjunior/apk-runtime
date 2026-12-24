@@ -19,8 +19,9 @@ mod navegador;
 mod posix;
 mod vigia;
 
+use std::fmt::Display;
 use std::fs::File;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio, exit};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -65,6 +66,14 @@ struct Acompanhado {
     encerrando: Mutex<()>,
 }
 
+/// Escreve no log, que é também o do app. A linha sai numa escrita só: em partes, uma do app podia entrar no
+/// meio dela.
+fn dizer(o_que: impl Display) {
+    let linha = format!("acompanhante: {o_que}\n");
+    // Sem o log não há a quem dizer.
+    let _ = io::stderr().write_all(linha.as_bytes());
+}
+
 /// O programa `acompanhante RUNTIME NOME [--so-no-log]`.
 pub fn executar(argumentos: Vec<String>) -> ExitCode {
     let motivo = match argumentos.as_slice() {
@@ -72,7 +81,7 @@ pub fn executar(argumentos: Vec<String>) -> ExitCode {
         [runtime, nome, opcao] if opcao == SO_NO_LOG => acompanhar(runtime, nome, true),
         _ => io::Error::other("uso: acompanhante RUNTIME NOME"),
     };
-    eprintln!("acompanhante: {motivo}");
+    dizer(motivo);
     ExitCode::FAILURE
 }
 
@@ -150,7 +159,7 @@ impl Acompanhado {
              continuam guardados. Para abrir de novo, instale o APK Runtime. Ele estava em {}.",
             self.vigia.runtime().display()
         );
-        eprintln!("acompanhante: {titulo}. {texto}");
+        dizer(format_args!("{titulo}. {texto}"));
         if !self.so_no_log {
             aviso::mostrar_e_esperar(&titulo, &texto);
         }
