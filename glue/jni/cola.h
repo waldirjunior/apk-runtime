@@ -44,9 +44,6 @@ const host_canal* CanalNativo(JNIEnv* env, jobject canal_java);
 // KeyEvent em que o receptor deve entregar um texto que nenhum editor recebeu, ou nulo.
 jobjectArray AvisarOuvinteDaJanela(JNIEnv* env, const host_evento& evento);
 
-// Quantos pixels o app redesenhou nos quadros entregues às janelas desde o início do processo.
-uint64_t PixelsRedesenhados();
-
 int RegistrarAmbienteGrafico(JNIEnv* env);
 // Observa, na thread dona de uma android.os.MessageQueue, eventos de um descritor com um tratador
 // nativo, como o Looper::addFd do libutils: o tratador roda na thread da fila e devolve os eventos

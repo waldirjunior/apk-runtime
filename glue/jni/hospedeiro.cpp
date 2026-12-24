@@ -9,6 +9,7 @@
 
 #include <host/composicao.h>
 #include <host/hospedeiro.h>
+#include <host/quadros.h>
 #include <log/log.h>
 #include <nativehelper/JNIHelp.h>
 #include <nativehelper/ScopedLocalRef.h>
@@ -120,8 +121,8 @@ Java_apkruntime_servicos_Hospedeiro_nativeQuadrosEntregues(JNIEnv*, jclass) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_apkruntime_servicos_Hospedeiro_nativePixelsRedesenhados(JNIEnv*, jclass) {
-  return static_cast<jlong>(apkruntime::PixelsRedesenhados());
+Java_apkruntime_servicos_Hospedeiro_nativePixelsRepintados(JNIEnv*, jclass) {
+  return static_cast<jlong>(host_quadros_pixels_repintados());
 }
 
 namespace {

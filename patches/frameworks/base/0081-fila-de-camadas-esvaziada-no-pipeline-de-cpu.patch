@@ -1,0 +1,21 @@
+Assunto: o pipeline de CPU esvazia a fila de camadas depois de desenhar
+
+Motivo: os pipelines de GPU do AOSP esvaziam a fila de camadas a redesenhar em todo quadro. O de CPU não
+esvaziava, e a fila só crescia: cada quadro redesenhava de novo todas as camadas que já mudaram alguma
+vez, e a referência guardada na fila mantinha vivas as Views que já saíram da tela.
+
+Teste: scripts/teste_area_redesenhada.py (os quadros que só mudam um ponto repintam só o ponto).
+
+Origem: própria (Degrau 6).
+
+diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+--- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+@@ -130,6 +130,7 @@
+     LightingInfo::updateLighting(lightGeometry, lightInfo);
+     renderFrame(*layerUpdateQueue, dirty, renderNodes, opaque, contentDrawBounds, mSurface,
+                 SkMatrix::I());
++    layerUpdateQueue->clear();
+     return {true, IRenderPipeline::DrawResult::kUnknownTime, android::base::unique_fd{}};
+ }
+ 

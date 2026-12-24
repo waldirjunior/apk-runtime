@@ -1,0 +1,33 @@
+Assunto: o pipeline de CPU conta no hospedeiro os pixels que cada quadro repinta
+
+Motivo: a medição do Degrau 6 e o teste do patch 0080 precisam do que foi repintado de verdade: a área
+que mudou, unida ao que o buffer perdeu enquanto estava fora da tela, mais a das camadas.
+
+Origem: própria (Degrau 6), sobre os patches 0003 e 0081.
+
+diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+--- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+@@ -17,6 +17,7 @@
+ #include "pipeline/skia/SkiaCpuPipeline.h"
+ 
+ #include <system/window.h>
++#include <host/quadros.h>
+ #include <unistd.h>
+ 
+ #include "DeviceInfo.h"
+@@ -127,6 +128,14 @@
+     if (!mSurface) {
+         return {false, IRenderPipeline::DrawResult::kUnknownTime, android::base::unique_fd{}};
+     }
++    // The damage of this frame joined with what the buffer missed, and the layers.
++    const SkIRect repainted = dirty.roundOut();
++    uint64_t pixels = static_cast<uint64_t>(repainted.width()) * repainted.height();
++    for (const auto& layer : layerUpdateQueue->entries()) {
++        const SkIRect damage = layer.damage.toSkRect().roundOut();
++        pixels += static_cast<uint64_t>(damage.width()) * damage.height();
++    }
++    host_quadros_contar_pixels(pixels);
+     LightingInfo::updateLighting(lightGeometry, lightInfo);
+     renderFrame(*layerUpdateQueue, dirty, renderNodes, opaque, contentDrawBounds, mSurface,
+                 SkMatrix::I());

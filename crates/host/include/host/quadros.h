@@ -21,6 +21,10 @@ extern "C" {
 // por último em ultima_ns.
 int64_t host_quadros_proxima_batida_ns(int64_t agora_ns, int64_t ultima_ns, int64_t periodo_ns);
 
+// Soma o que o hwui repintou num quadro, e devolve a soma desde o início do processo.
+void host_quadros_contar_pixels(uint64_t pixels);
+uint64_t host_quadros_pixels_repintados(void);
+
 typedef struct host_relogio host_relogio;
 
 host_relogio* host_relogio_criar(int64_t periodo_ns, int32_t* erro);

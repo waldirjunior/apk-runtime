@@ -67,7 +67,7 @@ object AppPorComandos {
           return null;
         })"""
 
-    /** Quantas vezes as Views se desenharam: o comando `quadros` o dá entre os quadros entregues e os pixels redesenhados. */
+    /** Quantas vezes as Views se desenharam: o comando `quadros` o dá entre os quadros entregues e os pixels repintados. */
     private val desenhos = AtomicInteger()
 
     private fun <T : View> visiveis(tipo: Class<T>): List<T> {
@@ -153,7 +153,7 @@ object AppPorComandos {
             "escala" -> Hospedeiro.sintetizarEscala(valor.toDouble())
             "foto" -> File(pasta, valor).outputStream().use { Hospedeiro.fotografar().compress(Bitmap.CompressFormat.PNG, 100, it) }
             "pixels" -> return quantosPixels(valor.toLong(16).toInt())
-            "quadros" -> return "${Hospedeiro.quadrosEntregues()} ${desenhos.get()} ${Hospedeiro.pixelsRedesenhados()}"
+            "quadros" -> return "${Hospedeiro.quadrosEntregues()} ${desenhos.get()} ${Hospedeiro.pixelsRepintados()}"
             "script" -> return checkNotNull(naPagina(File(pasta, valor).readText())) { "não há página" }.second
             "rede" -> mudarRede(valor)
             "cobrir" -> Hospedeiro.sintetizarCoberta(valor == "sim")

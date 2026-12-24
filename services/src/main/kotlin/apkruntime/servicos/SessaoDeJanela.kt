@@ -408,12 +408,16 @@ class SessaoDeJanela(
         exclusionRects: List<Rect>,
     ) = Unit
 
+    /**
+     * Quem trata o voltar na janela. O `ViewRootImpl` o retira depois de a janela sair, quando a Activity
+     * termina com ela ainda aberta: nesse caso, como no Android, nada acontece.
+     */
     @Synchronized
     override fun setOnBackInvokedCallbackInfo(
         window: IWindow,
         callbackInfo: OnBackInvokedCallbackInfo?,
     ) {
-        conhecida(window.asBinder(), "setOnBackInvokedCallbackInfo").voltar = callbackInfo
+        janelas[window.asBinder()]?.voltar = callbackInfo
     }
 
     /** A identidade da janela, que as transições do framework comparam: a animação de um menu ao fechar. */
