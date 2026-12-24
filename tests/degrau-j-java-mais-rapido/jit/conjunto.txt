@@ -1,6 +1,7 @@
 # Os run-tests do ART além dos 90 da meta D0.7: as séries 4xx a 8xx e os 2xxx que conferem o compilador.
 # A lista é fechada: teste novo do AOSP nessas séries que não esteja aqui é erro em scripts/teste_run_tests_do_art.py.
 # Modos: switch (interpretador em C++), nterp, jit (o JIT com os limiares comuns) e tudo (compila na primeira chamada).
+# Com -gcstress, o jit e o tudo coletam em cada ponto novo de alocação e conferem os cartões antes de cada coleta.
 # A série 9xx fica fora inteira: ela testa o agente de JVMTI (openjdkjvmti), que o Runtime não compila.
 # Formato: roda<TAB>nome, fora<TAB>nome<TAB>motivo e fora:modo,modo<TAB>nome<TAB>motivo.
 
@@ -479,10 +480,10 @@ roda	704-multiply-accumulate
 roda	705-register-conflict
 roda	706-checker-scheduler
 roda	707-checker-invalid-profile
-roda	708-jit-cache-churn
+fora:jit-gcstress,tudo-gcstress	708-jit-cache-churn	O AOSP também não o roda com gcstress, por tempo (test/knownfailures.json)
 roda	710-varhandle-creation
 roda	711-checker-type-conversion
-roda	712-varhandle-invocations
+fora:jit-gcstress,tudo-gcstress	712-varhandle-invocations	O AOSP também não o roda com gcstress, por tempo (test/knownfailures.json)
 roda	713-varhandle-invokers
 roda	714-invoke-custom-lambda-metafactory
 roda	715-clinit-implicit-parameter-annotations
