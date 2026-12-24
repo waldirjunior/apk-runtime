@@ -27,7 +27,7 @@ use objc2_foundation::{
     NSArray, NSDictionary, NSNotification, NSNumber, NSString, NSURL, ns_string,
 };
 
-use super::Acompanhado;
+use super::{Acompanhado, dizer};
 use crate::hospedeiro::macos::na_principal_e_esperar;
 use crate::navegador::Recusa;
 use crate::navegador::endereco::{MAIOR_ENDERECO, conferir, numero};
@@ -112,7 +112,7 @@ fn comecar(acompanhado: Arc<Acompanhado>) -> io::Result<Infallible> {
     std::thread::spawn(move || {
         let fim = ler_pedidos(app, acompanhado.so_no_log);
         if let Err(motivo) = &fim {
-            eprintln!("acompanhante: {motivo}");
+            dizer(motivo);
         }
         acompanhado.terminou(i32::from(fim.is_err()))
     });
@@ -167,7 +167,7 @@ fn ler_pedidos(app: u32, so_no_log: bool) -> Result<(), String> {
             .and_then(fora_deste_mac)
             .and_then(|endereco| na_principal_e_esperar(move |_| abrir(app, &endereco, so_no_log)));
         if let Err(recusa) = aberto {
-            eprintln!("acompanhante: {recusa}");
+            dizer(recusa);
             std::thread::sleep(ESPERA_DA_RECUSA);
         }
     }
@@ -204,10 +204,10 @@ fn abrir(app: u32, endereco: &str, so_no_log: bool) -> Result<(), Recusa> {
         return Err(Recusa::ForaDaFrente);
     }
     if so_no_log {
-        eprintln!(
-            "acompanhante: abriria {}",
+        dizer(format_args!(
+            "abriria {}",
             endereco.absoluteString().unwrap_or_default()
-        );
+        ));
         return Ok(());
     }
     area.openURLs_withApplicationAtURL_configuration_completionHandler(
