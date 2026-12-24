@@ -139,6 +139,7 @@ O botão de fechar vira o fim normal de uma Activity, e o app salva o que tem de
 - Apps que dependem do Google Play Services recebem a resposta de que ele não está instalado.
 - Vídeo e jogos: não há a API gráfica nativa do Android (OpenGL ES, Vulkan).
 - Um app com uma segunda Activity própria: abrir a segunda falha com o nome do que falta.
+- Levar um app em React Native para um monitor de outra escala com ele aberto: os textos mudam de tamanho e alguns ícones saem cortados. Feche o app e abra de novo no monitor em que ele vai ficar ([medidas do Degrau 6](../medicoes/degrau-6.md)).
 - APK de origem desconhecida: o isolamento não foi feito para conter um app malicioso.
 - Windows e Linux: há um estudo, e nada rodou ([Windows e Linux](windows-e-linux.md)).
 
