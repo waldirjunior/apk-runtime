@@ -48,7 +48,23 @@ impl Cenario {
             fs::write(arquivo, conteudo).unwrap();
         }
         fs::write(pacote.join("commit"), format!("{commit}\n")).unwrap();
+        let preparador = pacote.join(PREPARADOR);
+        let roteiro = format!(
+            "#!/bin/sh\necho \"$1\" >> '{}'\n",
+            self.preparos().display()
+        );
+        fs::write(&preparador, roteiro).unwrap();
+        let executavel = Command::new("/bin/chmod")
+            .arg("+x")
+            .arg(&preparador)
+            .status();
+        assert!(executavel.unwrap().success());
         pacote
+    }
+
+    /// Onde o preparador de mentira anota cada pasta que recebeu.
+    fn preparos(&self) -> PathBuf {
+        self.pasta.join("preparos")
     }
 
     fn instalar(&self, commit: &str, conteudo: &str) -> String {
@@ -213,4 +229,27 @@ fn pacote_incompleto_ou_com_link_nao_entra() {
     assert!(erro.contains("não é arquivo nem pasta"), "{erro}");
     assert_eq!(c.em_vigor(), "1");
     assert_eq!(c.papeis().len(), 1);
+}
+
+/// O que o macOS confere é a cópia, e não o pacote, e antes de ela entrar em vigor.
+#[test]
+fn cada_versao_nova_e_preparada_uma_vez_antes_de_entrar_em_vigor() {
+    let c = Cenario::novo();
+    let preparados = || fs::read_to_string(c.preparos()).unwrap_or_default();
+    c.instalar(COMMIT_A, "1");
+    c.instalar(COMMIT_A, "1");
+    let nova = c.runtimes.pasta.join(TEMPORARIA);
+    let vistos = preparados();
+    assert_eq!(vistos.lines().count(), 1, "{vistos}");
+    assert!(vistos.starts_with(&nova.display().to_string()), "{vistos}");
+    c.runtimes.voltar().unwrap_err();
+    c.instalar(COMMIT_B, "2");
+    c.runtimes.voltar().unwrap();
+    assert_eq!(preparados().lines().count(), 2);
+
+    // Um preparador que falha não impede a instalação.
+    let pacote = c.pacote(COMMIT_B, "3");
+    fs::write(pacote.join(PREPARADOR), "#!/bin/sh\nexit 1\n").unwrap();
+    c.runtimes.instalar(&pacote).unwrap();
+    assert_eq!(c.em_vigor(), "3");
 }

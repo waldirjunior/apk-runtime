@@ -5,6 +5,7 @@
 package apkruntime.servicos
 
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -20,22 +21,45 @@ import java.io.File
  * da barra de abas tem um pixel a menos do que quando o tema muda com ela na tela. As Views são achadas pelo que o usuário lê nelas: o
  * texto ou a descrição de acessibilidade.
  *
- * Argumentos: o APK da Instalação, a pasta das imagens de referência, a pasta onde gravar as fotos e
- * `escura`, que abre o app com o sistema na aparência escura, `primeira` ou `segunda`.
+ * Argumentos: o APK da Instalação, a pasta das imagens de referência, a pasta onde gravar as fotos,
+ * `escura`, que abre o app com o sistema na aparência escura, `primeira` ou `segunda`, e a versão do app.
  */
 object RoteiroDoOrcaMobile {
-    /** A animação de uma tela que entra acaba, e o texto da tela já é o dela. */
-    private const val PARADA_MS = 500L
+    /**
+     * A animação de uma tela que entra acaba, e o texto da tela já é o dela. É menos que os 500 ms em que
+     * o cursor de um campo de texto pisca: ele também desenha um quadro.
+     */
+    private const val PARADA_MS = 400L
+    private const val PONTOS_POR_PASSO = 20.0
+    private const val PASSO_MS = 16L
 
     private val COLUNAS = Regex("\\d+ columns")
 
-    /** Cada aba e o que só ela mostra. Em Bots a versão 0.0.78 desenha o texto com altura zero. */
+    /** Uma aba, o que só ela mostra e se ela abre pela gaveta de More, e não pela barra. */
+    private class Aba(
+        val nome: String,
+        val marca: String,
+        val emMore: Boolean = false,
+    )
+
+    /** As abas de cada versão. Em Bots a versão 0.0.78 desenha o texto com altura zero. */
     private val ABAS =
-        listOf(
-            "Bots" to "No bots yet",
-            "Agents" to "No agents running",
-            "Usage" to "No usage yet",
-            "Automations" to "Schedule agent work",
+        mapOf(
+            "0.0.78" to
+                listOf(
+                    Aba("Bots", "No bots yet"),
+                    Aba("Agents", "No agents running"),
+                    Aba("Usage", "No usage yet"),
+                    Aba("Automations", "Schedule agent work"),
+                ),
+            "0.0.82" to
+                listOf(
+                    Aba("Bots", "Bots on your phone"),
+                    Aba("Sessions", "No sessions yet"),
+                    Aba("Activity", "Pair a computer to see its activity here."),
+                    Aba("Usage", "No usage yet", emMore = true),
+                    Aba("Automations", "Schedule agent work", emMore = true),
+                ),
         )
 
     /** Cada página de Settings e o que só ela mostra. */
@@ -50,6 +74,9 @@ object RoteiroDoOrcaMobile {
             "Troubleshooting" to "Run check",
             "About" to "Open-source agent IDE for 100x builders",
         )
+
+    /** As páginas de Settings que só a versão tem. */
+    private val PAGINAS_NOVAS = mapOf("0.0.78" to emptyList(), "0.0.82" to listOf("Hosts" to "No computers paired yet."))
 
     private fun rotulo(vista: View): String? =
         (vista as? TextView)?.text?.toString()?.takeIf(String::isNotEmpty) ?: vista.contentDescription?.toString()
@@ -114,13 +141,17 @@ object RoteiroDoOrcaMobile {
         return TestesDaJanelaNativa.comparar(Hospedeiro.fotografar(), referencias, nome, saida)
     }
 
-    private fun AppEmTeste.abas() {
-        for ((aba, marca) in ABAS) {
-            tocar(aba)
-            esperarTexto(marca)
+    private fun AppEmTeste.abas(versao: String) {
+        for (aba in ABAS.getValue(versao)) {
+            if (aba.emMore) {
+                tocar("More")
+                esperarTexto("In More")
+            }
+            tocar(aba.nome)
+            esperarTexto(aba.marca)
             esperarParada(0, PARADA_MS)
-            semErroNaTela(aba)
-            println("ok aba $aba: \"$marca\"")
+            semErroNaTela(aba.nome)
+            println("ok aba ${aba.nome}: \"${aba.marca}\"")
         }
         tocar("Feed")
         esperarTexto("Connect your computer")
@@ -140,11 +171,36 @@ object RoteiroDoOrcaMobile {
         esperar("a gaveta fechada") { achar("Paste pairing code") == null }
     }
 
-    private fun AppEmTeste.configuracoes() {
+    /** Rola a lista de Settings até o item, que numa janela baixa pode estar além do fundo dela. */
+    private fun AppEmTeste.rolarAte(
+        item: String,
+        passo: Double = -PONTOS_POR_PASSO,
+    ) {
+        val ponto = Tela.densidadeDpi / 160.0
+        val limite = SystemClock.uptimeMillis() + AppEmTeste.PRAZO_MS
+        while (naPrincipal { achar(item) } == null) {
+            check(SystemClock.uptimeMillis() < limite) { "\"$item\" não apareceu na lista" }
+            Hospedeiro.sintetizarRolagem(
+                Tela.larguraPx / 2 / ponto,
+                Tela.alturaPx / 2 / ponto,
+                0.0,
+                passo,
+                trackpad = true,
+            )
+            Thread.sleep(PASSO_MS)
+        }
+    }
+
+    private fun AppEmTeste.abrirPagina(pagina: String) {
+        rolarAte(pagina)
+        tocar(pagina)
+    }
+
+    private fun AppEmTeste.configuracoes(versao: String) {
         tocar("Settings")
         esperarTexto("Default agent view")
-        for ((pagina, marca) in PAGINAS) {
-            tocar(pagina)
+        for ((pagina, marca) in PAGINAS_NOVAS.getValue(versao) + PAGINAS) {
+            abrirPagina(pagina)
             esperarTexto(marca)
             esperarParada(0, PARADA_MS)
             semErroNaTela(pagina)
@@ -172,7 +228,7 @@ object RoteiroDoOrcaMobile {
 
     /** O que o app diz quando a busca de versão nova não acha a rede, e o link que ele manda ao navegador. */
     private fun AppEmTeste.sobreOApp() {
-        tocar("About")
+        abrirPagina("About")
         tocar("Check for updates")
         esperarTexto("Couldn't check")
         println("ok Check for updates sem rede: \"Couldn't check\"")
@@ -184,6 +240,7 @@ object RoteiroDoOrcaMobile {
     }
 
     private fun AppEmTeste.temaEscuro() {
+        rolarAte("Appearance", PONTOS_POR_PASSO)
         tocar("Appearance")
         tocar("Dark")
         voltarDe("Appearance", "Default agent view")
@@ -210,15 +267,16 @@ object RoteiroDoOrcaMobile {
     private fun AppEmTeste.primeira(
         referencias: File,
         saida: File,
+        versao: String,
     ) {
         println("ok tela inicial: ${foto("orca-inicial", referencias, saida)}")
         seguirOSistema(referencias, saida)
         seguirOIdioma()
         Hospedeiro.sintetizarFoco(true)
         esperar("a janela com o foco") { atividade.hasWindowFocus() }
-        abas()
+        abas(versao)
         pareamento()
-        configuracoes()
+        configuracoes(versao)
         if (comWebView()) amostraDoTerminal(escura = false)
         sobreOApp()
         temaEscuro()
@@ -260,7 +318,7 @@ object RoteiroDoOrcaMobile {
             esperarTexto("Connect your computer")
             when (argumentos[3]) {
                 "escura" -> escura(referencias, saida)
-                "primeira" -> primeira(referencias, saida)
+                "primeira" -> primeira(referencias, saida, argumentos[4])
                 "segunda" -> println("ok tema escuro guardado: ${foto("orca-aberto-escuro", referencias, saida)}")
                 else -> error("execução desconhecida: ${argumentos[3]}")
             }

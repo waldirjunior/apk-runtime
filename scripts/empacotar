@@ -74,6 +74,7 @@ executavel "$CONSTRUCAO_NATIVA/dalvikvm" "$PACOTE/system/bin/dalvikvm"
 executavel "$CONSTRUCAO_NATIVA/processo-do-app" "$PACOTE/system/bin/processo-do-app"
 binario "$CONSTRUCAO_NATIVA/lancador" "$PACOTE/system/bin/lancador"
 binario "$CARGO_TARGET_DIR/release/acompanhante" "$PACOTE/system/bin/acompanhante"
+binario "$CARGO_TARGET_DIR/release/preparar-codigo" "$PACOTE/system/bin/preparar-codigo"
 binario "$CONSTRUCAO_NATIVA/preferencias-do-mac" "$PACOTE/system/bin/preferencias-do-mac"
 for biblioteca in "$CONSTRUCAO_NATIVA"/*.dylib; do
   binario "$biblioteca" "$PACOTE/system/lib64/${biblioteca##*/}"

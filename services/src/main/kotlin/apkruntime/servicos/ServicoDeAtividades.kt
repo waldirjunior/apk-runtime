@@ -5,6 +5,7 @@
 package apkruntime.servicos
 
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.ApplicationThreadConstants
 import android.app.ContentProviderHolder
 import android.app.IApplicationThread
@@ -14,6 +15,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PackageParser
+import android.content.pm.ParceledListSlice
 import android.content.pm.ProviderInfo
 import android.content.pm.ProviderInfoList
 import android.content.pm.pkg.FrameworkPackageUserState
@@ -284,6 +286,20 @@ open class ServicoDeAtividades(
         outInfo.lowMemory = outInfo.availMem < outInfo.threshold
     }
 
+    /** Como os processos do app terminaram antes: o Runtime não guarda esse registro, e não há nenhum. */
+    override fun getHistoricalProcessExitReasons(
+        packageName: String?,
+        pid: Int,
+        maxNum: Int,
+        userId: Int,
+    ): ParceledListSlice<ApplicationExitInfo> = ParceledListSlice.emptyList()
+
+    /**
+     * O que o app quer ver no registro da saída deste processo. Como não há registro, ninguém o lê; o
+     * limite de tamanho é o do Android.
+     */
+    override fun setProcessStateSummary(state: ByteArray?) = require((state?.size ?: 0) <= MAIOR_RESUMO) { "Data size is too large" }
+
     /** O processo está sempre em primeiro plano: a Activity só deixa de estar retomada para terminar. */
     override fun getMyMemoryState(outInfo: ActivityManager.RunningAppProcessInfo) {
         outInfo.pid = Process.myPid()
@@ -305,6 +321,9 @@ open class ServicoDeAtividades(
 
         /** O do ProcessList num aparelho arm64: com menos que isso, ele encerra os apps em cache. */
         private const val LIMIAR_DE_MEMORIA = 216L * 1024 * 1024
+
+        /** MAX_STATE_DATA_SIZE do ActivityManagerService, em bytes. */
+        private const val MAIOR_RESUMO = 128
         private const val PACOTE_DAS_CONFIGURACOES = "com.android.providers.settings"
     }
 }

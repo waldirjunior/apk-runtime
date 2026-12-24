@@ -18,10 +18,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use super::janelas::Retangulo;
-use super::{Hospedeiro, MAXIMO_DE_BUFFERS, Superficie};
+use super::{BufferTirado, Hospedeiro, Superficie};
 
 /// Quanto a entrega de um quadro espera o sistema soltar um buffer.
 const PRAZO_DO_BUFFER: Duration = Duration::from_millis(50);
+
+/// Quantas entregas uma página lembra. O buffer que ficou de fora por mais do que isso é copiado
+/// inteiro.
+const MUDANCAS_GUARDADAS: usize = 32;
 
 /// A textura do motor da página durante a entrega de um quadro: BGRA de 8 bits por canal, com alfa
 /// pré-multiplicado.
@@ -107,46 +111,59 @@ impl Pagina {
             }
         };
         let idade = buffer.idade as usize;
-        let copiar = if idade == 0 || idade > self.mudancas.len() {
-            inteira
+        if idade == 0 || idade > self.mudancas.len() {
+            copiar(textura, &buffer, inteira);
         } else {
-            self.mudancas
-                .iter()
-                .take(idade)
-                .copied()
-                .reduce(Retangulo::uniao)
-                .expect("idade maior que zero")
-        };
-        let pixels = (copiar.direita - copiar.esquerda).max(0) as usize;
-        for y in copiar.topo.max(0) as usize..copiar.fundo.max(0) as usize {
-            let coluna = copiar.esquerda.max(0) as usize * 4;
-            // SAFETY: `copiar` está dentro da textura e do buffer, que têm o mesmo tamanho, e cada
-            // linha y tem `pixels` a partir da coluna; os dois valem até o fim da entrega, e só esta
-            // chamada toca o buffer.
-            let (origem, destino) = unsafe {
-                (
-                    std::slice::from_raw_parts(
-                        textura
-                            .pixels()
-                            .add(y * textura.linha_bytes() + coluna)
-                            .cast::<[u8; 4]>(),
-                        pixels,
-                    ),
-                    std::slice::from_raw_parts_mut(
-                        buffer
-                            .pixels
-                            .add(y * buffer.linha_bytes + coluna)
-                            .cast::<[u8; 4]>(),
-                        pixels,
-                    ),
-                )
-            };
-            for (rgba, [b, g, r, a]) in destino.iter_mut().zip(origem) {
-                *rgba = [*r, *g, *b, *a];
+            for parte in separadas(self.mudancas.iter().take(idade).copied()) {
+                copiar(textura, &buffer, parte);
             }
         }
-        self.mudancas.truncate(MAXIMO_DE_BUFFERS);
+        self.mudancas.truncate(MUDANCAS_GUARDADAS);
         superficie.entregar(buffer.indice)
+    }
+}
+
+/// As mudanças sem pixels em comum: as que se tocam viram o retângulo que as envolve. Um só para todas
+/// seria, com duas distantes, quase todo de pixels que não mudaram.
+fn separadas(mudancas: impl Iterator<Item = Retangulo>) -> Vec<Retangulo> {
+    let mut partes: Vec<Retangulo> = Vec::new();
+    for mut nova in mudancas {
+        while let Some(i) = partes.iter().position(|p| !p.intersecao(nova).vazio()) {
+            nova = nova.uniao(partes.swap_remove(i));
+        }
+        partes.push(nova);
+    }
+    partes
+}
+
+/// Copia para o buffer o retângulo da textura, que está dentro dos dois.
+fn copiar(textura: &dyn Textura, buffer: &BufferTirado, parte: Retangulo) {
+    let pixels = (parte.direita - parte.esquerda).max(0) as usize;
+    let coluna = parte.esquerda.max(0) as usize * 4;
+    for y in parte.topo.max(0) as usize..parte.fundo.max(0) as usize {
+        // SAFETY: a parte está dentro da textura e do buffer, que têm o mesmo tamanho, e cada linha y
+        // tem `pixels` a partir da coluna; os dois valem até o fim da entrega, e só ela toca o buffer.
+        let (origem, destino) = unsafe {
+            (
+                std::slice::from_raw_parts(
+                    textura
+                        .pixels()
+                        .add(y * textura.linha_bytes() + coluna)
+                        .cast::<[u8; 4]>(),
+                    pixels,
+                ),
+                std::slice::from_raw_parts_mut(
+                    buffer
+                        .pixels
+                        .add(y * buffer.linha_bytes + coluna)
+                        .cast::<[u8; 4]>(),
+                    pixels,
+                ),
+            )
+        };
+        for (rgba, [b, g, r, a]) in destino.iter_mut().zip(origem) {
+            *rgba = [*r, *g, *b, *a];
+        }
     }
 }
 
@@ -326,6 +343,45 @@ pub mod testes {
             .entregar(&textura, retangulo(0, 0, 1, 1), 320)
             .unwrap();
         assert_eq!(mostrado(hospedeiro, 3, 1), [9, 9, 1]);
+    }
+
+    #[test]
+    fn duas_mudancas_distantes_nao_copiam_o_que_esta_entre_elas() {
+        let (hospedeiro, mut pagina) = pagina_no_canto();
+        let tudo = retangulo(0, 0, 3, 1);
+        for (valores, mudou) in [
+            ([1, 1, 1], tudo),
+            ([1, 1, 1], tudo),
+            ([2, 1, 1], retangulo(0, 0, 1, 1)),
+        ] {
+            let textura = TexturaDeTeste::nova(3, 1, |x, _| cinza(valores[x as usize]));
+            pagina.entregar(&textura, mudou, 320).unwrap();
+        }
+        let textura = TexturaDeTeste::nova(3, 1, |x, _| cinza([2, 9, 3][x as usize]));
+        pagina
+            .entregar(&textura, retangulo(2, 0, 3, 1), 320)
+            .unwrap();
+        assert_eq!(mostrado(hospedeiro, 3, 1), [2, 1, 3]);
+    }
+
+    #[test]
+    fn mudancas_que_se_tocam_viram_uma_so() {
+        let [a, b, longe] = [
+            retangulo(0, 0, 4, 4),
+            retangulo(2, 2, 6, 6),
+            retangulo(9, 9, 10, 10),
+        ];
+        // A que liga duas separadas junta as três.
+        let ponte = retangulo(5, 5, 10, 10);
+        assert_eq!(separadas([a, longe].into_iter()), [a, longe]);
+        assert_eq!(
+            separadas([a, longe, b].into_iter()),
+            [longe, retangulo(0, 0, 6, 6)]
+        );
+        assert_eq!(
+            separadas([a, longe, b, ponte].into_iter()),
+            [retangulo(0, 0, 10, 10)]
+        );
     }
 
     #[test]

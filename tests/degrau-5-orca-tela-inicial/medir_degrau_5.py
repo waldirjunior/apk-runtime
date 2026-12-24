@@ -24,21 +24,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "degrau-3-react-
 
 import medir_degrau_3 as medicao
 from memoria_e_repouso import observar_repouso
-from teste_janela import RAIZ
+from orca_mobile import PACOTE, REFERENCIA, apk
 from teste_vm_art import servicos_no_android
 
 PASTA = Path(__file__).resolve().parent
-PACOTE = "dev.orca.app"
 REFERENCIAS = "/data/local/tmp/referencias"
 SERVICOS, CLASSPATH = servicos_no_android()
 PROGRAMA = (
     *SERVICOS,
-    *("--raiz-leitura", f"{REFERENCIAS}={PASTA / 'referencias'}"),
+    *("--raiz-leitura", f"{REFERENCIAS}={PASTA / 'referencias' / REFERENCIA}"),
     *("--", "-cp", CLASSPATH, "apkruntime.servicos.MedicaoDoOrcaMobile"),
     f"/data/app/{PACOTE}/base.apk",
 )
 ORCA_MOBILE = medicao.App(
-    RAIZ / "fontes" / "aplicativos" / "orca-mobile-android-v0.0.78.apk",
+    apk(REFERENCIA),
     PACOTE,
     [
         ("lançador e opções da VM", "setting boot class path"),

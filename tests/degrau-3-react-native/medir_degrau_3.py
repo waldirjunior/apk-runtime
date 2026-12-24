@@ -35,7 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "degrau-1-app-kotlin-em-janela"))
 
-from memoria_e_repouso import observar_repouso, uso
+from memoria_e_repouso import instrucoes, observar_repouso, uso
 from teste_janela import RAIZ, pids_do_grupo
 from teste_vm_art import servicos_no_android
 
@@ -152,9 +152,10 @@ def campos(registro: dict[str, float]) -> list[tuple[str, str, str, bool]]:
         ("Memória", f"{registro['pegada_mb']:.0f} MB", "até 700 MB", registro["pegada_mb"] <= 700),
         (
             "CPU parado",
-            f"{registro['cpu_parado']:.2f}% de um núcleo",
-            "abaixo de 1%",
-            registro["cpu_parado"] < 1,
+            f"{registro['milhoes_de_instrucoes']:.1f} milhões de instruções por segundo "
+            f"({registro['cpu_parado']:.2f}% de um núcleo)",
+            "até 25 milhões",
+            registro["milhoes_de_instrucoes"] <= 25,
         ),
         (
             "Abertura a frio, por uma cópia nova",
@@ -245,7 +246,10 @@ def medir_parado(app: App, raiz: Path, log: Path) -> dict[str, float]:
     vm = processo_do_app(processo.pid)
     time.sleep(ESTABILIZAR_S)
     pegada = sum(uso(pid)[1] for pid in pids_do_grupo(processo.pid))
+    pids = pids_do_grupo(processo.pid)
+    antes = instrucoes(pids)
     threads, total_ms = observar_repouso(vm, PARADO_S)
+    executadas = instrucoes(pids) - antes
     subprocess.run(["kill", "-TERM", str(vm)], check=True)
     processo.wait(timeout=PRAZO_S)
     time.sleep(RESIDUAIS_S)
@@ -257,6 +261,7 @@ def medir_parado(app: App, raiz: Path, log: Path) -> dict[str, float]:
     return {
         "pegada_mb": pegada,
         "cpu_parado": total_ms / PARADO_S / 10,
+        "milhoes_de_instrucoes": executadas / PARADO_S / 1e6,
         "residuais": len(pids_do_grupo(processo.pid)),
     }
 
