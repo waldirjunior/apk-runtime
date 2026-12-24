@@ -1,0 +1,440 @@
+Conferência do Degrau B, rodada pelo coordenador em 2026-12-19 sobre o commit 1b5d955,
+pelo roteiro docs/roadmap/degrau-b-conferencia-manual.md.
+
+== 1. Verificação local a partir de uma árvore limpa ==
+$ git rev-parse --short HEAD
+1b5d955
+$ git status --short
+$ ./verificar
+Verificação local (completa)
+Data: 2026-12-19 19:37:26 UTC
+Commit: 1b5d9551231da573dbfc6e0cd2515434316f2bf2
+Árvore: limpa
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+cargo          cargo 1.92.0 (344c4567c 2025-10-21)
+java           openjdk version "17.0.18" 2026-01-20
+gradle         Gradle 9.9.4
+cmake          cmake version 4.5.1
+ninja          1.13.2
+clang          Apple clang version 21.0.0 (clang-2100.1.1.101)
+ktlint         ktlint version 2.0.0
+clang-format   clang-format version 23.1.7
+shellcheck     version: 0.12.0
+shfmt          3.15.0
+ruff           ruff 0.17.7
+gitleaks       8.30.1
+python3        Python 3.9.6
+d8             D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s))
+ndk            30.0.16248370 
+
+==> Formatação e lint: Rust
+
+==> Formatação e lint: Kotlin
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+
+==> Formatação: C++
+
+==> Formatação: Java
+
+==> Formatação e lint: shell
+
+==> Formatação e lint: Python
+
+==> Testes unitários
+
+==> Rust: cargo test
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/exemplo-ebd1f15f21885651)
+
+running 2 tests
+test testes::satura_no_maximo ... ok
+test testes::soma_sem_estouro ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/host-ef688d5f8875adb3)
+
+running 73 tests
+test constantes::testes::constantes_iguais_no_hospedeiro_passam_sem_traducao ... ok
+test constantes::testes::categorias_vem_do_numero_da_interface_em_c ... ok
+test composicao::testes::transacao_vazia_e_aplicada ... ok
+test constantes::testes::errno_do_hospedeiro_sem_equivalente_vira_eio ... ok
+test composicao::testes::juntar_move_e_esvazia_a_origem ... ok
+test composicao::testes::operacao_sobre_superficie_inexistente_e_recusada_com_o_nome ... ok
+test constantes::testes::mascara_combinada_vai_e_volta ... ok
+test composicao::testes::criar_e_liberar_pela_interface_em_c_sem_vazamento ... ok
+test constantes::testes::mascaras_nao_tem_constante_zero_nem_bit_desconhecido ... ok
+test constantes::testes::opcao_fixa_e_uma_opcao_sem_equivalente ... ok
+test constantes::testes::nomes_dao_o_valor_do_android ... ok
+test constantes::testes::opcoes_de_socket_vao_ao_hospedeiro ... ok
+test constantes::testes::sem_equivalente_falha_com_o_erro_da_categoria ... ok
+test constantes::testes::sinal_nulo_passa_direto ... ok
+test constantes::testes::textos_vem_do_hospedeiro_pelo_numero_do_android ... ok
+test constantes::testes::valor_de_so_error_e_de_so_type_volta_ao_android ... ok
+test depuracao::testes::identificadores_unicos_e_nunca_o_de_evento_pontual ... ok
+test depuracao::testes::guarda_so_os_ultimos ... ok
+test depuracao::testes::inicio_e_fim_com_o_mesmo_identificador ... ok
+test entrada::testes::o_par_liga_os_dois_lados_e_preserva_as_mensagens ... ok
+test depuracao::testes::evento_pontual_e_fim_sem_operacao ... ok
+test exportacoes::testes::interface_em_c_traduz_e_devolve_o_erro ... ok
+test exportacoes::testes::texto_e_cortado_no_tamanho_do_buffer ... ok
+test exportacoes::testes::categorias_do_cabecalho_em_c_sao_as_do_rust ... ok
+test exportacoes_da_libc::testes::texto_que_nao_cabe ... ok
+test exportacoes_da_libc::testes::modos_de_abertura ... ok
+test exportacoes_do_binder::testes::eventos_do_cabecalho_em_c_sao_os_do_rust ... ok
+test exportacoes_do_binder::testes::tipos_de_objeto_do_cabecalho_em_c_sao_os_do_rust ... ok
+test fachada::testes::instalacao_json ... ok
+test constantes::testes::ida_e_volta_por_categoria ... ok
+test fachada::testes::configuracao_invalida ... ok
+test fachada::testes::pastas_de_dados_no_grupo_do_processo ... ok
+test fachada::testes::dono_dos_arquivos_e_o_app ... ok
+test fachada::testes::caminho_do_hospedeiro_e_recusado ... ok
+test fachada::testes::cada_raiz_vai_para_a_pasta_dela_e_a_mais_longa_vale ... ok
+test fachada::testes::maiusculas_e_minusculas_no_prefixo_contam ... ok
+test fachada::testes::link_simbolico_para_fora_e_recusado ... ok
+test fila::testes::acordar_antes_da_espera_nao_se_perde ... ok
+test fachada::testes::ponto_ponto_nao_sai_da_raiz ... ok
+test fachada::testes::raiz_que_e_arquivo ... ok
+test fachada::testes::so_leitura_e_pasta_da_raiz_nao_e_trocada ... ok
+test fachada::testes::relativo_parte_do_diretorio_de_trabalho ... ok
+test mapa_de_teclas::testes::modificadores_exatos_e_o_ultimo_comportamento_primeiro ... ok
+test mapa_de_teclas::testes::arquivo_truncado_da_erro_na_ultima_linha ... ok
+test mapa_de_teclas::testes::o_que_o_leitor_nao_conhece_da_erro_com_a_linha ... ok
+test fachada::testes::volta_para_o_caminho_do_android ... ok
+test parcel::testes::anexar_copia_dados_e_retem_os_objetos_do_trecho ... ok
+test parcel::testes::binder_ocupa_um_flat_binder_object_e_volta_pela_tabela ... ok
+test parcel::testes::blob_vai_no_proprio_parcel ... ok
+test parcel::testes::capacidade_cresce_como_no_libbinder ... ok
+test parcel::testes::descritor_e_duplicado_e_fechado_com_o_parcel ... ok
+test parcel::testes::descritor_proibido_falha_com_fds_not_allowed ... ok
+test parcel::testes::escrita_no_lugar_zera_o_enchimento ... ok
+test parcel::testes::inteiros_e_reais_em_little_endian_alinhados_a_4 ... ok
+test parcel::testes::objeto_forjado_nos_dados_e_recusado ... ok
+test parcel::testes::sem_token_a_fonte_de_trabalho_e_indefinida ... ok
+test parcel::testes::string16_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::serializar_e_desserializar ... ok
+test parcel::testes::string8_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::string16_sem_terminador_e_recusada ... ok
+test parcel::testes::tamanho_menor_solta_os_objetos_de_fora ... ok
+test parcel::testes::token_de_interface_no_formato_do_android ... ok
+test parcel::testes::valores_acima_de_int32_max_sao_recusados ... ok
+test processo::testes::nome_da_thread ... ok
+test processo::testes::processo_inexistente_e_sinal_invalido_dao_o_errno_do_android ... ok
+test processo::testes::sinal_traduzido_chega_ao_proprio_processo ... ok
+test quadros::testes::o_ultimo_vsync_e_o_multiplo_do_periodo_ate_agora ... ok
+test quadros::testes::sinalizar_acorda_sem_quadro ... ok
+test mapa_de_teclas::testes::o_mapa_do_teclado_virtual_carrega_inteiro ... ok
+test fila::testes::descritor_pronto_para_leitura_e_escrita ... ok
+test fila::testes::acordar_de_outra_thread_interrompe_a_espera ... ok
+test fila::testes::sem_eventos_volta_no_prazo ... ok
+test quadros::testes::um_quadro_por_pedido_no_multiplo_do_periodo ... ok
+
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+   Doc-tests exemplo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests host
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+==> C++: ctest
+ninja: no work to do.
+Test project <raiz>/saida/glue
+    Start 1: exemplo_teste
+1/1 Test #1: exemplo_teste ....................   Passed    0.02 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.02 sec
+
+==> DEX de teste: javac
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+
+==> DEX de teste: d8
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+
+==> DEX de teste: biblioteca nativa do JNI
+DEX de teste: 38 classes, saída em <raiz>/saida/dex-testes
+
+==> ART: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+
+==> ART: camada de hospedeiro (libhost)
+    Finished `release` profile [optimized] target(s) in 0.03s
+
+==> ART: configurar (CMake)
+
+==> ART: compilar (Ninja)
+passos: 1; avisos do compilador: 0; saída completa em <raiz>/saida/art/build/ultima-compilacao.log
+
+==> Boot classpath: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+boot classpath em <raiz>/saida/art/boot-classpath (sem mudança)
+framework em <raiz>/saida/art/framework (sem mudança)
+
+==> Pacote do Runtime
+pacote em <raiz>/saida/pacote: 195M (du, clones do APFS contados inteiros)
+
+==> Kotlin: gradle test
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :gerarNaoAtendidos UP-TO-DATE
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :compileTestKotlin UP-TO-DATE
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test UP-TO-DATE
+
+BUILD SUCCESSFUL in 3s
+6 actionable tasks: 6 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> Serviços: Gradle
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :gerarNaoAtendidos UP-TO-DATE
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :compileTesteNoRuntimeKotlin UP-TO-DATE
+> Task :compileTesteNoRuntimeJava NO-SOURCE
+> Task :processTesteNoRuntimeResources NO-SOURCE
+> Task :testeNoRuntimeClasses UP-TO-DATE
+> Task :jarDosTestesNoRuntime UP-TO-DATE
+> Task :classesParaORuntime UP-TO-DATE
+
+BUILD SUCCESSFUL in 2s
+7 actionable tasks: 7 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> Serviços: d8
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+serviços em <raiz>/saida/services/dex
+
+==> hello-kotlin: aapt2
+
+==> hello-kotlin: Kotlin (Gradle)
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+
+==> hello-kotlin: d8
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+d8: 2977 avisos sobre os metadados do Kotlin 2.5 omitidos
+
+==> hello-kotlin: APK
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+APK em <raiz>/saida/apps/hello-kotlin/hello-kotlin.apk
+
+==> Scripts: unittest
+........................................................Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.........Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.......................................................................................................................Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+................Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.
+----------------------------------------------------------------------
+Ran 203 tests in 149.499s
+
+OK
+
+==> Guardrails
+ok    G1 licenças das dependências
+ok    G1 licenças dos projetos do AOSP
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+ok    G1 nenhum arquivo de licença proibida
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 1 crates de terceiros
+info  varredura de licenças: 39 crates de terceiros na ponte do minikin
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+
+==> Guardrails: segredos (G5)
+ok    G5 nenhum segredo nos arquivos
+ok    G5 nenhum segredo no histórico do git
+
+==> Testes de integração dos Degraus concluídos
+.
+----------------------------------------------------------------------
+Ran 1 test in 4.916s
+
+OK
+Degraus concluídos com integração executada: 1
+
+==> Disco (G3)
+pasta                     tamanho
+saida                   5070.7 MB
+fontes                  2376.7 MB
+evidencias                34.6 MB
+.git                      11.7 MB
+total                     7.32 GB  (teto 40 GB)
+ok    G3 projeto abaixo do teto de disco
+
+==> Processos residuais (G3)
+ok    G3 nenhum processo da verificação ficou vivo
+
+VERIFICAÇÃO LOCAL VERDE
+Saída guardada em <raiz>/evidencias/verificacao-local.log
+
+real	4m13.284s
+user	5m30.501s
+sys	0m26.503s
+código de saída: 0
+$ git status --short (depois)
+ M evidencias/verificacao-local.log
+
+== 2 a 4. Teste de integração (três vezes), o app à mão em duas execuções da mesma Instalação, inventário ==
+===== Passo 2: teste de integração, três vezes seguidas
+$ tests/degrau-b-framework-sem-janela/integracao.sh  (passagem 1)
+..
+----------------------------------------------------------------------
+Ran 2 tests in 9.976s
+
+OK
+
+real	0m10.213s
+user	0m1.620s
+sys	0m0.383s
+código de saída: 0
+$ tests/degrau-b-framework-sem-janela/integracao.sh  (passagem 2)
+..
+----------------------------------------------------------------------
+Ran 2 tests in 9.586s
+
+OK
+
+real	0m9.774s
+user	0m1.586s
+sys	0m0.310s
+código de saída: 0
+$ tests/degrau-b-framework-sem-janela/integracao.sh  (passagem 3)
+..
+----------------------------------------------------------------------
+Ran 2 tests in 9.385s
+
+OK
+
+real	0m9.592s
+user	0m1.580s
+sys	0m0.317s
+código de saída: 0
+
+===== Passo 3: o app à mão e a pasta da Instalação
+--- execução 1
+ok Activity retomada e ociosa: apkruntime.hello.MainActivity
+ok layout: android.widget.LinearLayout com 3 elementos
+ok android.widget.TextView @id/texto, texto "Olá do APK Runtime", medida e posta no display
+ok android.widget.Button @id/botao, texto "Contar", medida e posta no display
+ok android.widget.EditText @id/campo, dica "Seu nome", medida e posta no display
+ok o texto vem do recurso string/saudacao do APK
+ok preferências em /data/data/apkruntime.hello/shared_prefs/hello.xml: dono 10000:10000, modo 660
+ok parado no Looper da thread principal
+ok encerrando a pedido do teste: encerrar
+código de saída: 0
+$ grep HelloKotlin log1.txt
+12-19 16:43:47.941 63512 10277853 I HelloKotlin: Application.onCreate
+12-19 16:43:47.991 63512 10277853 I HelloKotlin: Activity.onCreate (execução 1)
+12-19 16:43:47.992 63512 10277853 I HelloKotlin: Activity.onStart
+12-19 16:43:47.993 63512 10277853 I HelloKotlin: Activity.onResume
+$ cat dados/shared_prefs/hello.xml
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="saudacao">Olá do APK Runtime</string>
+    <int name="execucoes" value="1" />
+</map>
+$ ls -l
+-rw-rw----@ 1 <usuário>  <grupo>  166 Dec 19 16:43 <instalação>/dados/shared_prefs/hello.xml
+--- execução 2
+ok Activity retomada e ociosa: apkruntime.hello.MainActivity
+ok layout: android.widget.LinearLayout com 3 elementos
+ok android.widget.TextView @id/texto, texto "Olá do APK Runtime", medida e posta no display
+ok android.widget.Button @id/botao, texto "Contar", medida e posta no display
+ok android.widget.EditText @id/campo, dica "Seu nome", medida e posta no display
+ok o texto vem do recurso string/saudacao do APK
+ok preferências em /data/data/apkruntime.hello/shared_prefs/hello.xml: dono 10000:10000, modo 660
+ok parado no Looper da thread principal
+ok encerrando a pedido do teste: encerrar
+código de saída: 0
+$ grep HelloKotlin log2.txt
+12-19 16:43:52.177 63529 10277962 I HelloKotlin: Application.onCreate
+12-19 16:43:52.227 63529 10277962 I HelloKotlin: Activity.onCreate (execução 2)
+12-19 16:43:52.227 63529 10277962 I HelloKotlin: Activity.onStart
+12-19 16:43:52.228 63529 10277962 I HelloKotlin: Activity.onResume
+$ cat dados/shared_prefs/hello.xml
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="saudacao">Olá do APK Runtime</string>
+    <int name="execucoes" value="2" />
+</map>
+$ ls -l
+-rw-rw----@ 1 <usuário>  <grupo>  166 Dec 19 16:43 <instalação>/dados/shared_prefs/hello.xml
+$ linhas de log com caminho do macOS:
+<instalação>/log1.txt:0
+<instalação>/log2.txt:0
+
+===== Passo 4: inventário da B.8
+..
+----------------------------------------------------------------------
+Ran 2 tests in 7.626s
+
+OK
+
+===== processos residuais
+       0
+
+== 5. Medições ==
+===== Passo 5: medições
+$ tests/degrau-b-framework-sem-janela/medir-b6.sh conferencia
+Activity pelo caminho da janela (B.6, conferencia), 2026-12-19 19:44:10 UTC
+Máquina: 10 núcleos; nice 10; commit 1b5d955; pacote de 195M (du, clones do APFS contados inteiros)
+Linha de comando até onResume e até a Activity ociosa (TestesDaAtividade, -Xmx128m)
+  execução 1: Application.onCreate em 0.59 s; onResume em 0.65 s; ociosa com o layout feito em 0.93 s; pico de 163.1 MB; parada: 162.8 MB residentes e 0.00% de CPU em 5 s
+  execução 2: Application.onCreate em 0.67 s; onResume em 0.72 s; ociosa com o layout feito em 0.96 s; pico de 163.4 MB; parada: 163.1 MB residentes e 0.00% de CPU em 5 s
+  execução 3: Application.onCreate em 0.65 s; onResume em 0.70 s; ociosa com o layout feito em 0.98 s; pico de 163.7 MB; parada: 163.3 MB residentes e 0.20% de CPU em 5 s
+  execução 4: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.89 s; pico de 163.5 MB; parada: 163.2 MB residentes e 0.00% de CPU em 5 s
+  execução 5: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.95 s; pico de 163.6 MB; parada: 163.2 MB residentes e 0.20% de CPU em 5 s
+  mediana: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.95 s; pico de 163.5 MB; parada: 163.2 MB residentes e 0.00% de CPU
+
+real	0m31.665s
+user	0m2.855s
+sys	0m0.630s
+código de saída: 0
+Activity pelo caminho da janela (B.6, conferencia), 2026-12-19 19:44:10 UTC
+Máquina: 10 núcleos; nice 10; commit 1b5d955; pacote de 195M (du, clones do APFS contados inteiros)
+Linha de comando até onResume e até a Activity ociosa (TestesDaAtividade, -Xmx128m)
+  execução 1: Application.onCreate em 0.59 s; onResume em 0.65 s; ociosa com o layout feito em 0.93 s; pico de 163.1 MB; parada: 162.8 MB residentes e 0.00% de CPU em 5 s
+  execução 2: Application.onCreate em 0.67 s; onResume em 0.72 s; ociosa com o layout feito em 0.96 s; pico de 163.4 MB; parada: 163.1 MB residentes e 0.00% de CPU em 5 s
+  execução 3: Application.onCreate em 0.65 s; onResume em 0.70 s; ociosa com o layout feito em 0.98 s; pico de 163.7 MB; parada: 163.3 MB residentes e 0.20% de CPU em 5 s
+  execução 4: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.89 s; pico de 163.5 MB; parada: 163.2 MB residentes e 0.00% de CPU em 5 s
+  execução 5: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.95 s; pico de 163.6 MB; parada: 163.2 MB residentes e 0.20% de CPU em 5 s
+  mediana: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.95 s; pico de 163.5 MB; parada: 163.2 MB residentes e 0.00% de CPU

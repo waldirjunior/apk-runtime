@@ -1,0 +1,55 @@
+Assunto: @CriticalNative sem JNIEnv nem jclass no macOS
+
+Motivo: core_jni_helpers.h, e o graphics_jni_helpers.h do libhwui, dão aos nativos
+@CriticalNative os parâmetros JNIEnv* e jclass fora do Android, porque o layoutlib roda o
+libandroid_runtime de hospedeiro na JVM de desktop, que chama todo nativo com eles. No macOS o
+Runtime roda esta biblioteca sobre o ART, que honra @CriticalNative e chama esses métodos sem os
+dois parâmetros (nativos de XmlBlock, ApkAssets, SystemProperties e, no libhwui, de Bitmap, Paint,
+Path, Matrix, Canvas e outros); com os parâmetros a mais, os argumentos chegariam deslocados. A
+mudança só acrescenta o macOS à condição do Android, nos dois cabeçalhos e no único lugar do
+libhwui que chama um nativo @CriticalNative com eles (PathIterator.nextHost); o Linux, onde o
+layoutlib e o Ravenwood usam a JVM, segue igual.
+
+Origem: própria (Degrau B, B.2).
+
+diff --git a/core/jni/core_jni_helpers.h b/core/jni/core_jni_helpers.h
+index 769fa72..ee094e2 100644
+--- a/core/jni/core_jni_helpers.h
++++ b/core/jni/core_jni_helpers.h
+@@ -28,7 +28,8 @@
+ // and they need all the JNI methods to have JNIEnv* and jclass/jobject as their first two arguments.
+ // The following macro allows to have those arguments when compiling for host while omitting them when
+ // compiling for Android.
+-#ifdef __ANDROID__
++// On macOS this library runs on ART, which calls @CriticalNative methods without those arguments.
++#if defined(__ANDROID__) || defined(__APPLE__)
+ #define CRITICAL_JNI_PARAMS
+ #define CRITICAL_JNI_PARAMS_COMMA
+ #else
+diff --git a/libs/hwui/jni/graphics_jni_helpers.h b/libs/hwui/jni/graphics_jni_helpers.h
+index ff26ec1..83f81b8 100644
+--- a/libs/hwui/jni/graphics_jni_helpers.h
++++ b/libs/hwui/jni/graphics_jni_helpers.h
+@@ -28,7 +28,8 @@
+ // and they need all the JNI methods to have JNIEnv* and jclass/jobject as their first two arguments.
+ // The following macro allows to have those arguments when compiling for host while omitting them when
+ // compiling for Android.
+-#ifdef __ANDROID__
++// On macOS this library runs on ART, which calls @CriticalNative methods without those arguments.
++#if defined(__ANDROID__) || defined(__APPLE__)
+ #define CRITICAL_JNI_PARAMS
+ #define CRITICAL_JNI_PARAMS_COMMA
+ #else
+diff --git a/libs/hwui/jni/PathIterator.cpp b/libs/hwui/jni/PathIterator.cpp
+index e9de655..fcd6346 100644
+--- a/libs/hwui/jni/PathIterator.cpp
++++ b/libs/hwui/jni/PathIterator.cpp
+@@ -40,7 +40,7 @@ public:
+     // A variant of 'next' (below) that is compatible with the host JVM.
+     static jint nextHost(JNIEnv* env, jclass clazz, jlong iteratorHandle, jfloatArray pointsArray) {
+         jfloat* points = env->GetFloatArrayElements(pointsArray, 0);
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__APPLE__)
+         jint result = next(iteratorHandle, reinterpret_cast<jlong>(points));
+ #else
+         jint result = next(env, clazz, iteratorHandle, reinterpret_cast<jlong>(points));

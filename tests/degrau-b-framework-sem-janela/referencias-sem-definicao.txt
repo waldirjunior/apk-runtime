@@ -1,0 +1,19 @@
+# Referências do framework (android-all, Android 16 BLR2.250402.052) a pacotes do boot classpath
+# compilado do fonte (android-16.0.0_r4) que não resolvem, como scripts/compilar-framework as acha.
+# scripts/teste_framework_art.py exige esta lista exata: uma referência nova é diferença de versão
+# entre o framework e o libcore a investigar antes de mudar a lista.
+#
+# Diferença de versão: o ICU do r4 trocou TelephonyNetworkFinder.findNetworkByMccMnc, que devolvia
+# TelephonyNetwork, por findCountriesByMccMnc, que devolve MobileCountries. Quem cita são
+# android.timezone.TelephonyNetwork e android.timezone.TelephonyNetworkFinder, usadas pela
+# detecção de fuso horário pela rede móvel.
+classe com/android/i18n/timezone/TelephonyNetwork
+método com/android/i18n/timezone/TelephonyNetworkFinder.findNetworkByMccMnc(Ljava/lang/String;Ljava/lang/String;)Lcom/android/i18n/timezone/TelephonyNetwork;
+# Concatenação de strings por invokedynamic no Kotlin do serviço de permissões
+# (com.android.server.permission.access): o d8 a reescreve, e nada do DEX cita a classe.
+classe java/lang/invoke/StringConcatFactory
+# Métodos da Unsafe da JVM de desktop, usados pelo protobuf só quando roda nela
+# (UnsafeUtil$JvmMemoryAccessor), que o libcore do Android não traz.
+método sun/misc/Unsafe.copyMemory([BJ[BJJ)V
+método sun/misc/Unsafe.staticFieldBase(Ljava/lang/reflect/Field;)Ljava/lang/Object;
+método sun/misc/Unsafe.staticFieldOffset(Ljava/lang/reflect/Field;)J

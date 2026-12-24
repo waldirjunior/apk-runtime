@@ -1,0 +1,9 @@
+Activity pelo caminho da janela (B.6, depois), 2026-12-19 19:29:02 UTC
+Máquina: 10 núcleos; nice 10; commit 9509ceb; pacote de 195M (du, clones do APFS contados inteiros)
+Linha de comando até onResume e até a Activity ociosa (TestesDaAtividade, -Xmx128m)
+  execução 1: Application.onCreate em 0.84 s; onResume em 0.91 s; ociosa com o layout feito em 1.01 s; pico de 163.3 MB; parada: 162.9 MB residentes e 0.00% de CPU em 5 s
+  execução 2: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.96 s; pico de 163.4 MB; parada: 163.1 MB residentes e 0.00% de CPU em 5 s
+  execução 3: Application.onCreate em 0.65 s; onResume em 0.70 s; ociosa com o layout feito em 0.84 s; pico de 163.4 MB; parada: 163.1 MB residentes e 0.00% de CPU em 5 s
+  execução 4: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.87 s; pico de 163.4 MB; parada: 163.0 MB residentes e 0.00% de CPU em 5 s
+  execução 5: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.89 s; pico de 163.5 MB; parada: 163.1 MB residentes e 0.00% de CPU em 5 s
+  mediana: Application.onCreate em 0.66 s; onResume em 0.71 s; ociosa com o layout feito em 0.89 s; pico de 163.4 MB; parada: 163.1 MB residentes e 0.00% de CPU

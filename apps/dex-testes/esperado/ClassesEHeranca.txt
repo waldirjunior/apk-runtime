@@ -1,0 +1,26 @@
+ordem de inicializacao: Base.static, Derivada.static, Base.instancia, Base(), Derivada.instancia, Derivada()
+descreve no construtor da base: derivadanull
+descreve depois de construido: derivada-derivada
+super em metodo sobrescrito: Derivada<Base>
+campo pelo tipo Base: campo-base
+campo pelo tipo Derivada: campo-derivada
+metodos estaticos: Base.estatico, Derivada.estatico
+nome da classe: dextestes.ClassesEHeranca$Derivada
+superclasse: dextestes.ClassesEHeranca$Base
+instanceof Base: true
+metodo default: bom dia, ola de Saudacao
+metodo estatico de interface: metodo estatico de interface
+instanceof Saudacao: true
+despacho abstrato: Retangulo=6 Quadrado=16
+enum com corpo por constante: SOMA#0=13 PRODUTO#1=42
+enum valueOf: true
+classe declarante da constante: Operacao
+metodo ponte de generico: texto:abc
+classe interna: interna ve externa
+classe anonima: anonima captura 10
+lambda: 42
+referencia de metodo: 8
+sobrecarga pelo tipo estatico: Object String
+alargamento antes de boxing: long
+equals e hashCode: true 33
+MARCADOR d0 classes-e-heranca

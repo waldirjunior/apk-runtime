@@ -1,0 +1,49 @@
+O que um PC tem para começar, medido no Mac em 2026-12-24: MacBook M4, macOS 26, Rust 1.92.0 com as
+bibliotecas padrão oficiais dos outros alvos, NDK 30.0.16248370. Nada aqui rodou no Linux nem no
+Windows. O código é o do commit d597bb9.
+
+== cargo check por alvo: erros do compilador e arquivos com erro
+crate        x86_64-unknown-linux-gnu    x86_64-pc-windows-gnullvm   x86_64-apple-darwin
+exemplo      0, com os testes            0, com os testes            não medido
+instalacao   0, com os testes            0, com os testes            não medido
+instalador   0, com os testes            0, com os testes            não medido
+host         160 em 19                   463 em 30                   6 em 1
+shims        para no host                para no host                para no host
+loader       para no host                para no host                para no host
+
+Com os 6 do host tirados numa cópia de rascunho, os shims em x86_64-apple-darwin param em 2: o tipo
+uint8x16_t de std::arch::aarch64, em matematica.rs e numeros.rs. O compilador não passou dali, e o que
+vem depois não foi contado. O loader depende dos shims e para no mesmo lugar.
+
+== Os 160 erros do host para Linux, por arquivo
+os que o loader e os shims usam direto: 80 em 11
+  14 sistema/sinais.rs     14 sistema/processo.rs   11 sistema/threads.rs   10 sistema/espera.rs
+  10 sistema/arquivos.rs    7 sistema/memoria.rs     1 sistema/tempo.rs      1 sistema.rs
+   6 constantes.rs          4 fuso/zona.rs           2 imagem.rs
+os outros: 80 em 8
+  43 fila.rs               11 quadros.rs             7 rede/conexoes.rs      7 exportacoes_da_libc.rs
+   6 lancamento.rs          3 rede.rs                2 exportacoes_da_rede.rs  1 processo.rs
+
+== O ART em ELF sem o build do Mac
+Numa pasta só com fontes/, compilacao/, o NDK, os cabeçalhos do bionic do baixar.sh, o inclusoes.json
+desta evidência e as flags geradas pelo aconfig.py (comandos no LEIA.md de evidencias/windows), sem
+saida/art do Mac:
+elf libart: 607 de 608
+elf libcore nativo: 81 de 81
+objetos: 607; ligação completa: não; símbolos que faltam: 3, os mesmos do estudo
+aceitando os que faltam, a biblioteca sai: sim, 24.1 MB
+segmento TLS: 8 bytes
+da libc, libm e libdl: 352; os shims têm 172
+
+== Testes na cópia pública, sem fontes/ nem saida/, com os programas só do macOS bloqueados
+Bloqueados: taskpolicy, lockf, security, codesign, xcrun, otool, lipo, lsappinfo, xattr, osascript,
+plutil, sandbox-exec, caffeinate, sw_vers, pmset, profiles.
+python3 -m unittest, em scripts/: passam inteiros
+  teste_aconfig 9, teste_avisos_de_licenca 5, teste_blueprint 16, teste_guardrails 98,
+  teste_guias_nas_duas_linguas 7, teste_licencas_do_build 9, teste_medicao_do_degrau_3 6,
+  teste_medicao_do_degrau_5 2, teste_nao_atendidos 9, teste_sysprop 5
+cargo test: exemplo 2 de 2, instalacao 6 de 6
+cargo test: instalador, 48 passam, 19 falham (Lançador e credenciais do macOS) e 1 não termina
+  (com_o_app_aberto_nao_abre_de_novo_nem_remove, pulado na conta)
+scripts/guardrails.py guardrails: para no começo, porque pede o cache do Gradle de um build completo
+scripts/baixar-aosp: confere os projetos já baixados; o download em si não foi repetido

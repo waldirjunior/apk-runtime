@@ -1,0 +1,343 @@
+Assunto: OsConstantsHolder no macOS
+
+Motivo: android_system_OsConstantsHolder.cpp preenche as constantes de android.system.OsConstants
+em que glibc e bionic divergem, e inclui cabeçalhos só do Linux. No macOS, os cabeçalhos de
+netlink, de pacote, de capacidades e de prctl saem. As constantes das categorias que o código
+nativo traduz na fronteira com o hospedeiro (ADR 0008 do apk-runtime: AI_*, EAI_*, F_GETLK e
+afins, NI_*, O_DIRECT, O_NOFOLLOW e os nomes _SC_* de sysconf) recebem o valor do Android, o do
+bionic no arm64, lido da tabela da camada de hospedeiro (crates/host); nome ausente da tabela
+aborta a inicialização. SIGRTMIN, cujo valor o bionic calcula em tempo de execução e que o macOS
+não tem, vale -1, que kill recusa com EINVAL. Linux segue igual.
+
+Origem: própria. O tiann/art-darwin reescrevia o antigo android_system_OsConstants.cpp com uma
+tabela própria (item D31 do inventário, docs/pesquisa/inventario-art-darwin.md); no Android 16 a
+maior parte das constantes está fixa no Java (OsConstants.java, com os valores do Linux), e só
+estas vêm do código nativo.
+
+diff --git a/luni/src/main/native/android_system_OsConstantsHolder.cpp b/luni/src/main/native/android_system_OsConstantsHolder.cpp
+index 36d9ec6..202801d 100644
+--- a/luni/src/main/native/android_system_OsConstantsHolder.cpp
++++ b/luni/src/main/native/android_system_OsConstantsHolder.cpp
+@@ -25,16 +25,22 @@
+ #include <netinet/ip_icmp.h>
+ #include <netinet/tcp.h>
+ #include <netinet/udp.h>
++#if !defined(__APPLE__)
+ #include <netpacket/packet.h>
++#endif
+ #include <net/if.h>
+ #include <net/if_arp.h>
+ #include <poll.h>
+ #include <signal.h>
+ #include <stdlib.h>
++#if !defined(__APPLE__)
+ #include <sys/capability.h>
++#endif
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
++#if !defined(__APPLE__)
+ #include <sys/prctl.h>
++#endif
+ #include <sys/resource.h>
+ #include <sys/socket.h>
+ #include <sys/stat.h>
+@@ -43,12 +49,19 @@
+ #include <sys/xattr.h>
+ #include <unistd.h>
+ 
++#if !defined(__APPLE__)
+ #include <linux/if_addr.h>
+ #include <linux/rtnetlink.h>
++#endif
+ 
+ #include <nativehelper/JNIHelp.h>
+ #include <nativehelper/jni_macros.h>
+ 
++#if defined(__APPLE__)
++#include <host/constantes.h>
++#include <log/log.h>
++#endif
++
+ #if defined(__GLIBC__)
+ // MADV_SOFT_OFFLINE is otherwise unavailable from glibc.
+ #include <asm-generic/mman-common.h>
+@@ -61,134 +74,155 @@ static void initConstant(JNIEnv* env, jclass c, const char* fieldName, int value
+     env->SetStaticIntField(c, field, value);
+ }
+ 
++// The constants of the categories that the native code translates at the host boundary keep
++// Android's values on macOS, taken from the table of apk-runtime's host layer (ADR 0008 of
++// apk-runtime).
++#if defined(__APPLE__)
++static void initTranslatedConstant(JNIEnv* env, jclass c, const char* fieldName) {
++    int32_t value;
++    if (!host_constante_android(fieldName, &value)) {
++        LOG_ALWAYS_FATAL("%s is not in the host layer's constant table", fieldName);
++    }
++    initConstant(env, c, fieldName, value);
++}
++#define INIT_TRANSLATED_CONSTANT(name) initTranslatedConstant(env, c, #name)
++#else
++#define INIT_TRANSLATED_CONSTANT(name) initConstant(env, c, #name, name)
++#endif
++
+ static void OsConstantsHolder_initConstants(JNIEnv* env, jclass c) {
+-    initConstant(env, c, "AI_ADDRCONFIG", AI_ADDRCONFIG);
+-    initConstant(env, c, "AI_ALL", AI_ALL);
+-    initConstant(env, c, "AI_CANONNAME", AI_CANONNAME);
+-    initConstant(env, c, "AI_NUMERICHOST", AI_NUMERICHOST);
+-    initConstant(env, c, "AI_NUMERICSERV", AI_NUMERICSERV);
+-    initConstant(env, c, "AI_PASSIVE", AI_PASSIVE);
+-    initConstant(env, c, "AI_V4MAPPED", AI_V4MAPPED);
+-
+-    initConstant(env, c, "EAI_AGAIN", EAI_AGAIN);
+-    initConstant(env, c, "EAI_BADFLAGS", EAI_BADFLAGS);
+-    initConstant(env, c, "EAI_FAIL", EAI_FAIL);
+-    initConstant(env, c, "EAI_FAMILY", EAI_FAMILY);
+-    initConstant(env, c, "EAI_MEMORY", EAI_MEMORY);
+-    initConstant(env, c, "EAI_NODATA", EAI_NODATA);
+-    initConstant(env, c, "EAI_NONAME", EAI_NONAME);
+-    initConstant(env, c, "EAI_OVERFLOW", EAI_OVERFLOW);
+-    initConstant(env, c, "EAI_SERVICE", EAI_SERVICE);
+-    initConstant(env, c, "EAI_SOCKTYPE", EAI_SOCKTYPE);
+-    initConstant(env, c, "EAI_SYSTEM", EAI_SYSTEM);
+-
+-    initConstant(env, c, "F_GETLK", F_GETLK);
+-    initConstant(env, c, "F_GETLK64", F_GETLK64);
+-    initConstant(env, c, "F_SETLK", F_SETLK);
+-    initConstant(env, c, "F_SETLK64", F_SETLK64);
+-    initConstant(env, c, "F_SETLKW", F_SETLKW);
+-    initConstant(env, c, "F_SETLKW64", F_SETLKW64);
+-
+-    initConstant(env, c, "NI_NAMEREQD", NI_NAMEREQD);
+-    initConstant(env, c, "NI_NOFQDN", NI_NOFQDN);
+-    initConstant(env, c, "NI_NUMERICHOST", NI_NUMERICHOST);
+-    initConstant(env, c, "NI_NUMERICSERV", NI_NUMERICSERV);
+-
+-    initConstant(env, c, "O_DIRECT", O_DIRECT);
+-    initConstant(env, c, "O_NOFOLLOW", O_NOFOLLOW);
++    INIT_TRANSLATED_CONSTANT(AI_ADDRCONFIG);
++    INIT_TRANSLATED_CONSTANT(AI_ALL);
++    INIT_TRANSLATED_CONSTANT(AI_CANONNAME);
++    INIT_TRANSLATED_CONSTANT(AI_NUMERICHOST);
++    INIT_TRANSLATED_CONSTANT(AI_NUMERICSERV);
++    INIT_TRANSLATED_CONSTANT(AI_PASSIVE);
++    INIT_TRANSLATED_CONSTANT(AI_V4MAPPED);
++
++    INIT_TRANSLATED_CONSTANT(EAI_AGAIN);
++    INIT_TRANSLATED_CONSTANT(EAI_BADFLAGS);
++    INIT_TRANSLATED_CONSTANT(EAI_FAIL);
++    INIT_TRANSLATED_CONSTANT(EAI_FAMILY);
++    INIT_TRANSLATED_CONSTANT(EAI_MEMORY);
++    INIT_TRANSLATED_CONSTANT(EAI_NODATA);
++    INIT_TRANSLATED_CONSTANT(EAI_NONAME);
++    INIT_TRANSLATED_CONSTANT(EAI_OVERFLOW);
++    INIT_TRANSLATED_CONSTANT(EAI_SERVICE);
++    INIT_TRANSLATED_CONSTANT(EAI_SOCKTYPE);
++    INIT_TRANSLATED_CONSTANT(EAI_SYSTEM);
++
++    INIT_TRANSLATED_CONSTANT(F_GETLK);
++    INIT_TRANSLATED_CONSTANT(F_SETLK);
++    INIT_TRANSLATED_CONSTANT(F_SETLKW);
++    INIT_TRANSLATED_CONSTANT(F_GETLK64);
++    INIT_TRANSLATED_CONSTANT(F_SETLK64);
++    INIT_TRANSLATED_CONSTANT(F_SETLKW64);
+ 
++    INIT_TRANSLATED_CONSTANT(NI_NAMEREQD);
++    INIT_TRANSLATED_CONSTANT(NI_NOFQDN);
++    INIT_TRANSLATED_CONSTANT(NI_NUMERICHOST);
++    INIT_TRANSLATED_CONSTANT(NI_NUMERICSERV);
++
++    INIT_TRANSLATED_CONSTANT(O_DIRECT);
++    INIT_TRANSLATED_CONSTANT(O_NOFOLLOW);
++
++#if defined(__APPLE__)
++    // macOS has no real-time signals; -1 is rejected as a signal number with EINVAL.
++    initConstant(env, c, "SIGRTMIN", -1);
++#else
+     initConstant(env, c, "SIGRTMIN", SIGRTMIN);
++#endif
+ 
+-    initConstant(env, c, "_SC_2_CHAR_TERM", _SC_2_CHAR_TERM);
+-    initConstant(env, c, "_SC_2_C_BIND", _SC_2_C_BIND);
+-    initConstant(env, c, "_SC_2_C_DEV", _SC_2_C_DEV);
+-    initConstant(env, c, "_SC_2_C_VERSION", _SC_2_C_VERSION);
+-    initConstant(env, c, "_SC_2_FORT_DEV", _SC_2_FORT_DEV);
+-    initConstant(env, c, "_SC_2_FORT_RUN", _SC_2_FORT_RUN);
+-    initConstant(env, c, "_SC_2_LOCALEDEF", _SC_2_LOCALEDEF);
+-    initConstant(env, c, "_SC_2_SW_DEV", _SC_2_SW_DEV);
+-    initConstant(env, c, "_SC_2_UPE", _SC_2_UPE);
+-    initConstant(env, c, "_SC_2_VERSION", _SC_2_VERSION);
+-    initConstant(env, c, "_SC_AIO_LISTIO_MAX", _SC_AIO_LISTIO_MAX);
+-    initConstant(env, c, "_SC_AIO_MAX", _SC_AIO_MAX);
+-    initConstant(env, c, "_SC_AIO_PRIO_DELTA_MAX", _SC_AIO_PRIO_DELTA_MAX);
+-    initConstant(env, c, "_SC_ARG_MAX", _SC_ARG_MAX);
+-    initConstant(env, c, "_SC_ASYNCHRONOUS_IO", _SC_ASYNCHRONOUS_IO);
+-    initConstant(env, c, "_SC_ATEXIT_MAX", _SC_ATEXIT_MAX);
+-    initConstant(env, c, "_SC_AVPHYS_PAGES", _SC_AVPHYS_PAGES);
+-    initConstant(env, c, "_SC_BC_BASE_MAX", _SC_BC_BASE_MAX);
+-    initConstant(env, c, "_SC_BC_DIM_MAX", _SC_BC_DIM_MAX);
+-    initConstant(env, c, "_SC_BC_SCALE_MAX", _SC_BC_SCALE_MAX);
+-    initConstant(env, c, "_SC_BC_STRING_MAX", _SC_BC_STRING_MAX);
+-    initConstant(env, c, "_SC_CHILD_MAX", _SC_CHILD_MAX);
+-    initConstant(env, c, "_SC_CLK_TCK", _SC_CLK_TCK);
+-    initConstant(env, c, "_SC_COLL_WEIGHTS_MAX", _SC_COLL_WEIGHTS_MAX);
+-    initConstant(env, c, "_SC_DELAYTIMER_MAX", _SC_DELAYTIMER_MAX);
+-    initConstant(env, c, "_SC_EXPR_NEST_MAX", _SC_EXPR_NEST_MAX);
+-    initConstant(env, c, "_SC_FSYNC", _SC_FSYNC);
+-    initConstant(env, c, "_SC_GETGR_R_SIZE_MAX", _SC_GETGR_R_SIZE_MAX);
+-    initConstant(env, c, "_SC_GETPW_R_SIZE_MAX", _SC_GETPW_R_SIZE_MAX);
+-    initConstant(env, c, "_SC_IOV_MAX", _SC_IOV_MAX);
+-    initConstant(env, c, "_SC_JOB_CONTROL", _SC_JOB_CONTROL);
+-    initConstant(env, c, "_SC_LINE_MAX", _SC_LINE_MAX);
+-    initConstant(env, c, "_SC_LOGIN_NAME_MAX", _SC_LOGIN_NAME_MAX);
+-    initConstant(env, c, "_SC_MAPPED_FILES", _SC_MAPPED_FILES);
+-    initConstant(env, c, "_SC_MEMLOCK", _SC_MEMLOCK);
+-    initConstant(env, c, "_SC_MEMLOCK_RANGE", _SC_MEMLOCK_RANGE);
+-    initConstant(env, c, "_SC_MEMORY_PROTECTION", _SC_MEMORY_PROTECTION);
+-    initConstant(env, c, "_SC_MESSAGE_PASSING", _SC_MESSAGE_PASSING);
+-    initConstant(env, c, "_SC_MQ_OPEN_MAX", _SC_MQ_OPEN_MAX);
+-    initConstant(env, c, "_SC_MQ_PRIO_MAX", _SC_MQ_PRIO_MAX);
+-    initConstant(env, c, "_SC_NGROUPS_MAX", _SC_NGROUPS_MAX);
+-    initConstant(env, c, "_SC_NPROCESSORS_CONF", _SC_NPROCESSORS_CONF);
+-    initConstant(env, c, "_SC_NPROCESSORS_ONLN", _SC_NPROCESSORS_ONLN);
+-    initConstant(env, c, "_SC_OPEN_MAX", _SC_OPEN_MAX);
+-    initConstant(env, c, "_SC_PAGESIZE", _SC_PAGESIZE);
+-    initConstant(env, c, "_SC_PAGE_SIZE", _SC_PAGE_SIZE);
+-    initConstant(env, c, "_SC_PASS_MAX", _SC_PASS_MAX);
+-    initConstant(env, c, "_SC_PHYS_PAGES", _SC_PHYS_PAGES);
+-    initConstant(env, c, "_SC_PRIORITIZED_IO", _SC_PRIORITIZED_IO);
+-    initConstant(env, c, "_SC_PRIORITY_SCHEDULING", _SC_PRIORITY_SCHEDULING);
+-    initConstant(env, c, "_SC_REALTIME_SIGNALS", _SC_REALTIME_SIGNALS);
+-    initConstant(env, c, "_SC_RE_DUP_MAX", _SC_RE_DUP_MAX);
+-    initConstant(env, c, "_SC_RTSIG_MAX", _SC_RTSIG_MAX);
+-    initConstant(env, c, "_SC_SAVED_IDS", _SC_SAVED_IDS);
+-    initConstant(env, c, "_SC_SEMAPHORES", _SC_SEMAPHORES);
+-    initConstant(env, c, "_SC_SEM_NSEMS_MAX", _SC_SEM_NSEMS_MAX);
+-    initConstant(env, c, "_SC_SEM_VALUE_MAX", _SC_SEM_VALUE_MAX);
+-    initConstant(env, c, "_SC_SHARED_MEMORY_OBJECTS", _SC_SHARED_MEMORY_OBJECTS);
+-    initConstant(env, c, "_SC_SIGQUEUE_MAX", _SC_SIGQUEUE_MAX);
+-    initConstant(env, c, "_SC_STREAM_MAX", _SC_STREAM_MAX);
+-    initConstant(env, c, "_SC_SYNCHRONIZED_IO", _SC_SYNCHRONIZED_IO);
+-    initConstant(env, c, "_SC_THREADS", _SC_THREADS);
+-    initConstant(env, c, "_SC_THREAD_ATTR_STACKADDR", _SC_THREAD_ATTR_STACKADDR);
+-    initConstant(env, c, "_SC_THREAD_ATTR_STACKSIZE", _SC_THREAD_ATTR_STACKSIZE);
+-    initConstant(env, c, "_SC_THREAD_DESTRUCTOR_ITERATIONS", _SC_THREAD_DESTRUCTOR_ITERATIONS);
+-    initConstant(env, c, "_SC_THREAD_KEYS_MAX", _SC_THREAD_KEYS_MAX);
+-    initConstant(env, c, "_SC_THREAD_PRIORITY_SCHEDULING", _SC_THREAD_PRIORITY_SCHEDULING);
+-    initConstant(env, c, "_SC_THREAD_PRIO_INHERIT", _SC_THREAD_PRIO_INHERIT);
+-    initConstant(env, c, "_SC_THREAD_PRIO_PROTECT", _SC_THREAD_PRIO_PROTECT);
+-    initConstant(env, c, "_SC_THREAD_SAFE_FUNCTIONS", _SC_THREAD_SAFE_FUNCTIONS);
+-    initConstant(env, c, "_SC_THREAD_STACK_MIN", _SC_THREAD_STACK_MIN);
+-    initConstant(env, c, "_SC_THREAD_THREADS_MAX", _SC_THREAD_THREADS_MAX);
+-    initConstant(env, c, "_SC_TIMERS", _SC_TIMERS);
+-    initConstant(env, c, "_SC_TIMER_MAX", _SC_TIMER_MAX);
+-    initConstant(env, c, "_SC_TTY_NAME_MAX", _SC_TTY_NAME_MAX);
+-    initConstant(env, c, "_SC_TZNAME_MAX", _SC_TZNAME_MAX);
+-    initConstant(env, c, "_SC_VERSION", _SC_VERSION);
+-    initConstant(env, c, "_SC_XBS5_ILP32_OFF32", _SC_XBS5_ILP32_OFF32);
+-    initConstant(env, c, "_SC_XBS5_ILP32_OFFBIG", _SC_XBS5_ILP32_OFFBIG);
+-    initConstant(env, c, "_SC_XBS5_LP64_OFF64", _SC_XBS5_LP64_OFF64);
+-    initConstant(env, c, "_SC_XBS5_LPBIG_OFFBIG", _SC_XBS5_LPBIG_OFFBIG);
+-    initConstant(env, c, "_SC_XOPEN_CRYPT", _SC_XOPEN_CRYPT);
+-    initConstant(env, c, "_SC_XOPEN_ENH_I18N", _SC_XOPEN_ENH_I18N);
+-    initConstant(env, c, "_SC_XOPEN_LEGACY", _SC_XOPEN_LEGACY);
+-    initConstant(env, c, "_SC_XOPEN_REALTIME", _SC_XOPEN_REALTIME);
+-    initConstant(env, c, "_SC_XOPEN_REALTIME_THREADS", _SC_XOPEN_REALTIME_THREADS);
+-    initConstant(env, c, "_SC_XOPEN_SHM", _SC_XOPEN_SHM);
+-    initConstant(env, c, "_SC_XOPEN_UNIX", _SC_XOPEN_UNIX);
+-    initConstant(env, c, "_SC_XOPEN_VERSION", _SC_XOPEN_VERSION);
+-    initConstant(env, c, "_SC_XOPEN_XCU_VERSION", _SC_XOPEN_XCU_VERSION);
++    INIT_TRANSLATED_CONSTANT(_SC_2_CHAR_TERM);
++    INIT_TRANSLATED_CONSTANT(_SC_2_C_BIND);
++    INIT_TRANSLATED_CONSTANT(_SC_2_C_DEV);
++    INIT_TRANSLATED_CONSTANT(_SC_2_C_VERSION);
++    INIT_TRANSLATED_CONSTANT(_SC_2_FORT_DEV);
++    INIT_TRANSLATED_CONSTANT(_SC_2_FORT_RUN);
++    INIT_TRANSLATED_CONSTANT(_SC_2_LOCALEDEF);
++    INIT_TRANSLATED_CONSTANT(_SC_2_SW_DEV);
++    INIT_TRANSLATED_CONSTANT(_SC_2_UPE);
++    INIT_TRANSLATED_CONSTANT(_SC_2_VERSION);
++    INIT_TRANSLATED_CONSTANT(_SC_AIO_LISTIO_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_AIO_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_AIO_PRIO_DELTA_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_ARG_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_ASYNCHRONOUS_IO);
++    INIT_TRANSLATED_CONSTANT(_SC_ATEXIT_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_AVPHYS_PAGES);
++    INIT_TRANSLATED_CONSTANT(_SC_BC_BASE_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_BC_DIM_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_BC_SCALE_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_BC_STRING_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_CHILD_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_CLK_TCK);
++    INIT_TRANSLATED_CONSTANT(_SC_COLL_WEIGHTS_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_DELAYTIMER_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_EXPR_NEST_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_FSYNC);
++    INIT_TRANSLATED_CONSTANT(_SC_GETGR_R_SIZE_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_GETPW_R_SIZE_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_IOV_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_JOB_CONTROL);
++    INIT_TRANSLATED_CONSTANT(_SC_LINE_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_LOGIN_NAME_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_MAPPED_FILES);
++    INIT_TRANSLATED_CONSTANT(_SC_MEMLOCK);
++    INIT_TRANSLATED_CONSTANT(_SC_MEMLOCK_RANGE);
++    INIT_TRANSLATED_CONSTANT(_SC_MEMORY_PROTECTION);
++    INIT_TRANSLATED_CONSTANT(_SC_MESSAGE_PASSING);
++    INIT_TRANSLATED_CONSTANT(_SC_MQ_OPEN_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_MQ_PRIO_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_NGROUPS_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_NPROCESSORS_CONF);
++    INIT_TRANSLATED_CONSTANT(_SC_NPROCESSORS_ONLN);
++    INIT_TRANSLATED_CONSTANT(_SC_OPEN_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_PAGESIZE);
++    INIT_TRANSLATED_CONSTANT(_SC_PAGE_SIZE);
++    INIT_TRANSLATED_CONSTANT(_SC_PASS_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_PHYS_PAGES);
++    INIT_TRANSLATED_CONSTANT(_SC_PRIORITIZED_IO);
++    INIT_TRANSLATED_CONSTANT(_SC_PRIORITY_SCHEDULING);
++    INIT_TRANSLATED_CONSTANT(_SC_REALTIME_SIGNALS);
++    INIT_TRANSLATED_CONSTANT(_SC_RE_DUP_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_RTSIG_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_SAVED_IDS);
++    INIT_TRANSLATED_CONSTANT(_SC_SEMAPHORES);
++    INIT_TRANSLATED_CONSTANT(_SC_SEM_NSEMS_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_SEM_VALUE_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_SHARED_MEMORY_OBJECTS);
++    INIT_TRANSLATED_CONSTANT(_SC_SIGQUEUE_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_STREAM_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_SYNCHRONIZED_IO);
++    INIT_TRANSLATED_CONSTANT(_SC_THREADS);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_ATTR_STACKADDR);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_ATTR_STACKSIZE);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_DESTRUCTOR_ITERATIONS);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_KEYS_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_PRIORITY_SCHEDULING);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_PRIO_INHERIT);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_PRIO_PROTECT);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_SAFE_FUNCTIONS);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_STACK_MIN);
++    INIT_TRANSLATED_CONSTANT(_SC_THREAD_THREADS_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_TIMERS);
++    INIT_TRANSLATED_CONSTANT(_SC_TIMER_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_TTY_NAME_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_TZNAME_MAX);
++    INIT_TRANSLATED_CONSTANT(_SC_VERSION);
++    INIT_TRANSLATED_CONSTANT(_SC_XBS5_ILP32_OFF32);
++    INIT_TRANSLATED_CONSTANT(_SC_XBS5_ILP32_OFFBIG);
++    INIT_TRANSLATED_CONSTANT(_SC_XBS5_LP64_OFF64);
++    INIT_TRANSLATED_CONSTANT(_SC_XBS5_LPBIG_OFFBIG);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_CRYPT);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_ENH_I18N);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_LEGACY);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_REALTIME);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_REALTIME_THREADS);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_SHM);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_UNIX);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_VERSION);
++    INIT_TRANSLATED_CONSTANT(_SC_XOPEN_XCU_VERSION);
+ }
+ 
+ static JNINativeMethod gMethods[] = {

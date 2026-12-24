@@ -1,0 +1,28 @@
+Assunto: a API de bitmap do libjnigraphics no libhwui de hospedeiro
+
+Motivo: no Android, o libjnigraphics chama o libhwui pelas funções de apex/android_bitmap.cpp
+(ABitmap_getInfoFromJava, ABitmap_acquireBitmapFromJava e as demais), que o Android.bp só compila no
+alvo Android. As bibliotecas nativas do app desenham em Bitmap por elas (AndroidBitmap_lockPixels), e o
+Runtime compila o arquivo no libhwui de hospedeiro (compilacao/CMakeLists.txt). Uma função dele,
+ABitmap_getHardwareBuffer, usa o AHardwareBuffer, que o hospedeiro não tem e o Bitmap de hospedeiro
+também não: fica só no Android, e quem a chamar não liga.
+
+Origem: própria (Degrau 2, D2.6).
+
+diff --git a/libs/hwui/apex/android_bitmap.cpp b/libs/hwui/apex/android_bitmap.cpp
+index 000f109..4bc82b2 100644
+--- a/libs/hwui/apex/android_bitmap.cpp
++++ b/libs/hwui/apex/android_bitmap.cpp
+@@ -366,6 +366,7 @@ int ABitmap_compressWithGainmap(const AndroidBitmapInfo* info, ADataSpace dataSp
+                    : ANDROID_BITMAP_RESULT_JNI_EXCEPTION;
+ }
+ 
++#ifdef __ANDROID__  // Hosts have no AHardwareBuffer.
+ AHardwareBuffer* ABitmap_getHardwareBuffer(ABitmap* bitmapHandle) {
+     Bitmap* bitmap = TypeCast::toBitmap(bitmapHandle);
+     AHardwareBuffer* buffer = bitmap->hardwareBuffer();
+@@ -374,3 +375,4 @@ AHardwareBuffer* ABitmap_getHardwareBuffer(ABitmap* bitmapHandle) {
+     }
+     return buffer;
+ }
++#endif

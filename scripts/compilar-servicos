@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila os serviços falsos (services/, Degrau B) para DEX, para rodar dentro do Runtime: o Gradle
+# compila o Kotlin contra o framework convertido (scripts/compilar-framework) e o d8 do SDK converte,
+# por `limitado`. O resultado fica em saida/services/dex/:
+#   servicos.jar         os serviços e o kotlin-stdlib
+#   webview.jar          o provider de android.webkit (Degrau 4), sobre o servicos.jar
+#   servicos-testes.jar  os testes de contrato que rodam no Runtime (scripts/teste_servicos.py)
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/arvore-aosp.sh
+source "$RAIZ/scripts/lib/arvore-aosp.sh"
+# shellcheck source=scripts/lib/gradle.sh
+source "$RAIZ/scripts/lib/gradle.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+CLASSES="$SAIDA/services/build/runtime"
+DESTINO="$SAIDA/services/dex"
+[[ -f $CONSTRUCAO_FRAMEWORK/classes.jar ]] || falha "framework ausente: rode scripts/compilar-framework"
+
+etapa "Serviços: Gradle"
+gradle_services classesParaORuntime
+
+etapa "Serviços: d8"
+rm -rf "$DESTINO"
+mkdir -p "$DESTINO"
+JARS=()
+for jar in "$CLASSES"/*.jar; do
+  [[ $jar == *-teste-no-runtime.jar || $jar == *-webview.jar ]] || JARS+=("$jar")
+done
+limitado "$ANDROID_BUILD_TOOLS/d8" --release --min-api 36 --thread-count "$THREADS_JVM" \
+  --lib "$ANDROID_JAR" --classpath "$CONSTRUCAO_FRAMEWORK/classes.jar" \
+  --output "$DESTINO/servicos.jar" "${JARS[@]}"
+CLASSPATH_DOS_SERVICOS=()
+for jar in "${JARS[@]}"; do
+  CLASSPATH_DOS_SERVICOS+=(--classpath "$jar")
+done
+for parte in webview:webview teste-no-runtime:servicos-testes; do
+  limitado "$ANDROID_BUILD_TOOLS/d8" --release --min-api 36 --thread-count "$THREADS_JVM" \
+    --lib "$ANDROID_JAR" --classpath "$CONSTRUCAO_FRAMEWORK/classes.jar" "${CLASSPATH_DOS_SERVICOS[@]}" \
+    --output "$DESTINO/${parte#*:}.jar" "$CLASSES"/*-"${parte%:*}".jar
+done
+printf 'serviços em %s\n' "${DESTINO/#$RAIZ/<raiz>}"

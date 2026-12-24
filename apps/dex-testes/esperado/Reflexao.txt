@@ -1,0 +1,24 @@
+forName: dextestes.Reflexao$Alvo simples=Alvo
+campos declarados: CONSTANTE,contador,itens,rotulo
+metodos declarados: estatico,falha,nome,segredo,soma
+construtores declarados: 2
+interfaces em ordem de declaracao: [Calculadora, Nomeado]
+superclasse: java.lang.Object
+atribuivel: true false
+modificadores do construtor: private
+campo privado: 42 tipo=int
+metodo privado: valor=42
+anotacao no metodo: no metodo 3
+anotacao na classe: na classe 7
+metodo estatico: *** modificadores=static synchronized
+constante: constante modificadores=public static final
+tipo generico: java.util.List de java.lang.String
+excecao do metodo invocado: java.lang.IllegalStateException: falha refletida
+metodo inexistente: java.lang.NoSuchMethodException
+proxy: 50 proxy de alvo padrao
+proxy implementa: true true
+vetor refletido: [I 9 componente=int
+nome de vetor de objetos: [[Ljava.lang.String;
+constantes de enum: VERMELHO,VERDE,AZUL isEnum=true
+tipos primitivos: int true true
+MARCADOR d0 reflexao

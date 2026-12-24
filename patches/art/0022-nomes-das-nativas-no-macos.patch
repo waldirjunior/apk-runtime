@@ -1,0 +1,55 @@
+Assunto: nomes das bibliotecas nativas do boot classpath no macOS
+
+Motivo: ao iniciar, o runtime carrega libicu_jni, libjavacore e libopenjdk pelos nomes com ".so";
+no macOS as bibliotecas dinâmicas terminam em ".dylib" (é o que System.mapLibraryName do ojluni
+devolve com MACOSX, e o nome que o build gera), e a VM aborta com "LoadNativeLibrary failed for
+libicu_jni.so". No macOS o sufixo dos três nomes passa a ".dylib". Os plug-ins que só carregam com
+opção de depuração (adbconnection, perfetto_hprof, openjdkjvmti) ficam como estão. Linux segue
+igual.
+
+Origem: própria.
+
+diff --git a/runtime/runtime.cc b/runtime/runtime.cc
+index 2bccb5d..07b4e03 100644
+--- a/runtime/runtime.cc
++++ b/runtime/runtime.cc
+@@ -2380,26 +2380,33 @@ void Runtime::InitNativeMethods() {
+         GetJavaVM()->AddGlobalRef(self, GetClassRoot<mirror::Object>(GetClassLinker())));
+   }
+ 
++#if defined(__APPLE__)
++#define ART_NATIVE_LIBRARY_SUFFIX ".dylib"
++#else
++#define ART_NATIVE_LIBRARY_SUFFIX ".so"
++#endif
+   // libicu_jni has to be initialized before libopenjdk{d} due to runtime dependency from
+   // libopenjdk{d} to Icu4cMetadata native methods in libicu_jni. See http://b/143888405
+   {
+     std::string error_msg;
+     if (!java_vm_->LoadNativeLibrary(
+-          env, "libicu_jni.so", nullptr, java_lang_Object, &error_msg)) {
+-      LOG(FATAL) << "LoadNativeLibrary failed for \"libicu_jni.so\": " << error_msg;
++          env, "libicu_jni" ART_NATIVE_LIBRARY_SUFFIX, nullptr, java_lang_Object, &error_msg)) {
++      LOG(FATAL) << "LoadNativeLibrary failed for \"libicu_jni" ART_NATIVE_LIBRARY_SUFFIX "\": "
++                 << error_msg;
+     }
+   }
+   {
+     std::string error_msg;
+     if (!java_vm_->LoadNativeLibrary(
+-          env, "libjavacore.so", nullptr, java_lang_Object, &error_msg)) {
+-      LOG(FATAL) << "LoadNativeLibrary failed for \"libjavacore.so\": " << error_msg;
++          env, "libjavacore" ART_NATIVE_LIBRARY_SUFFIX, nullptr, java_lang_Object, &error_msg)) {
++      LOG(FATAL) << "LoadNativeLibrary failed for \"libjavacore" ART_NATIVE_LIBRARY_SUFFIX "\": "
++                 << error_msg;
+     }
+   }
+   {
+     constexpr const char* kOpenJdkLibrary = kIsDebugBuild
+-                                                ? "libopenjdkd.so"
+-                                                : "libopenjdk.so";
++                                                ? "libopenjdkd" ART_NATIVE_LIBRARY_SUFFIX
++                                                : "libopenjdk" ART_NATIVE_LIBRARY_SUFFIX;
+     std::string error_msg;
+     if (!java_vm_->LoadNativeLibrary(
+           env, kOpenJdkLibrary, nullptr, java_lang_Object, &error_msg)) {

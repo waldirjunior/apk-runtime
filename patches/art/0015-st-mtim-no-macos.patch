@@ -1,0 +1,26 @@
+Assunto: data de modificação do arquivo .sdm no macOS
+
+Motivo: o struct stat do macOS chama de st_mtimespec o campo que no Linux é st_mtim. OatFile
+compara a data do .sdm com a gravada no .sdc; no macOS a leitura usa o nome da Apple. Linux
+segue igual.
+
+Origem: própria.
+
+diff --git a/runtime/oat/oat_file.cc b/runtime/oat/oat_file.cc
+index 1f5ec38..bcc08cb 100644
+--- a/runtime/oat/oat_file.cc
++++ b/runtime/oat/oat_file.cc
+@@ -355,7 +355,12 @@ OatFileBase* OatFileBase::OpenOatFileFromSdm(const std::string& sdm_filename,
+   if (sdc_reader == nullptr) {
+     return nullptr;
+   }
+-  if (sdc_reader->GetSdmTimestampNs() != TimeSpecToNs(sdm_st.st_mtim)) {
++#if defined(__APPLE__)
++  const timespec& sdm_mtime = sdm_st.st_mtimespec;
++#else
++  const timespec& sdm_mtime = sdm_st.st_mtim;
++#endif
++  if (sdc_reader->GetSdmTimestampNs() != TimeSpecToNs(sdm_mtime)) {
+     // The sdm file had been replaced after the sdc file was created.
+     *error_msg = ART_FORMAT("Obsolete sdc file '{}'", sdc_filename);
+     return nullptr;

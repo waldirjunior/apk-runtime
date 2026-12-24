@@ -1,0 +1,82 @@
+Assunto: verificar só as classes do app (-Xverify:app)
+
+Motivo: no Android, o dex2oat verifica as classes do boot classpath ao montar a imagem de boot, e o
+aparelho não as verifica de novo. O Runtime não tem essa imagem, e cada abertura de app verificava
+as classes do sistema que usa: 0,1 s de 1,4 s no Orca Mobile. Elas são sempre as mesmas, da pasta do
+Runtime, em que o sandbox não deixa o app escrever. A opção nova -Xverify:app as toma por
+verificadas. Quem decide é o DEX da classe, que tem de ser um dos do boot classpath, e não o
+carregador: o app também define classe no carregador do sistema, com DexFile.loadClass(nome, null).
+Tudo o que vem de outro DEX, do app e dos serviços do Runtime, segue verificado. As opções que já
+existiam, e o padrão, não mudam.
+
+Origem: própria (estudo do portão P4, docs/pesquisa/desempenho-do-java.md).
+
+diff --git a/runtime/class_linker.cc b/runtime/class_linker.cc
+--- a/runtime/class_linker.cc
++++ b/runtime/class_linker.cc
+@@ -5269,8 +5269,11 @@
+     DCHECK_EQ(klass->GetStatus(), ClassStatus::kResolved);
+     mirror::Class::SetStatus(klass, ClassStatus::kVerifying, self);
+ 
+-    // Skip verification if disabled.
+-    if (!Runtime::Current()->IsVerificationEnabled()) {
++    // Skip verification if disabled, or if only the app is to be verified and this class comes from
++    // the boot class path. The class loader does not tell: DexFile.loadClass(name, null) takes any.
++    if (!Runtime::Current()->IsVerificationEnabled() ||
++        (Runtime::Current()->IsBootClassPathAssumedVerified() &&
++         ContainsElement(boot_class_path_, &klass->GetDexFile()))) {
+       mirror::Class::SetStatus(klass, ClassStatus::kVerified, self);
+       UpdateClassAfterVerification(klass, image_pointer_size_, verifier::FailureKind::kNoFailure);
+       return verifier::FailureKind::kNoFailure;
+diff --git a/runtime/parsed_options.cc b/runtime/parsed_options.cc
+--- a/runtime/parsed_options.cc
++++ b/runtime/parsed_options.cc
+@@ -383,7 +383,8 @@
+           .WithValueMap({{"none",     verifier::VerifyMode::kNone},
+                          {"remote",   verifier::VerifyMode::kEnable},
+                          {"all",      verifier::VerifyMode::kEnable},
+-                         {"softfail", verifier::VerifyMode::kSoftFail}})
++                         {"softfail", verifier::VerifyMode::kSoftFail},
++                         {"app",      verifier::VerifyMode::kApp}})
+           .IntoKey(M::Verify)
+       .Define("-XX:NativeBridge=_")
+           .WithType<std::string>()
+diff --git a/runtime/runtime.cc b/runtime/runtime.cc
+--- a/runtime/runtime.cc
++++ b/runtime/runtime.cc
+@@ -3127,7 +3127,12 @@
+ 
+ bool Runtime::IsVerificationEnabled() const {
+   return verify_ == verifier::VerifyMode::kEnable ||
+-      verify_ == verifier::VerifyMode::kSoftFail;
++      verify_ == verifier::VerifyMode::kSoftFail ||
++      verify_ == verifier::VerifyMode::kApp;
++}
++
++bool Runtime::IsBootClassPathAssumedVerified() const {
++  return verify_ == verifier::VerifyMode::kNone || verify_ == verifier::VerifyMode::kApp;
+ }
+ 
+ bool Runtime::IsVerificationSoftFail() const {
+diff --git a/runtime/runtime.h b/runtime/runtime.h
+--- a/runtime/runtime.h
++++ b/runtime/runtime.h
+@@ -661,6 +661,7 @@
+ 
+   void DisableVerifier();
+   bool IsVerificationEnabled() const;
++  bool IsBootClassPathAssumedVerified() const;
+   EXPORT bool IsVerificationSoftFail() const;
+ 
+   void SetHiddenApiEnforcementPolicy(hiddenapi::EnforcementPolicy policy) {
+diff --git a/runtime/verifier/verifier_enums.h b/runtime/verifier/verifier_enums.h
+--- a/runtime/verifier/verifier_enums.h
++++ b/runtime/verifier/verifier_enums.h
+@@ -29,6 +29,7 @@
+   kNone,      // Everything is assumed verified.
+   kEnable,    // Standard verification, try pre-verifying at compile-time.
+   kSoftFail,  // Force a soft fail, punting to the interpreter with access checks.
++  kApp,       // As kEnable, but classes of the boot class path are assumed verified.
+ };
+ 
+ // The outcome of verification.

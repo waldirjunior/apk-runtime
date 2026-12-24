@@ -1,0 +1,28 @@
+Assunto: visibilidade protegida no Mach-O
+
+Motivo: o Mach-O não tem visibilidade protected; o clang avisa e usa default, e com -Werror o
+libart não compila (thread.h e runtime.h marcam variáveis com LIBART_PROTECTED). No macOS a
+macro PROTECTED passa a pedir default de forma explícita: com o espaço de nomes em dois níveis
+do dyld, as referências de dentro da imagem já ligam à definição da própria imagem, que é o
+efeito do protected no ELF. Linux segue com protected.
+
+Origem: própria.
+
+diff --git a/libartbase/base/macros.h b/libartbase/base/macros.h
+index fb8165a..5f2fb91 100644
+--- a/libartbase/base/macros.h
++++ b/libartbase/base/macros.h
+@@ -115,7 +115,13 @@ template<typename T> ART_FRIEND_TEST(test_set_name, individual_test)
+ // when changing the exported symbols.
+ #ifdef NDEBUG
+ #define HIDDEN __attribute__((visibility("hidden")))
++#if defined(__APPLE__)
++// Mach-O has no protected visibility. With the two-level namespace, references from inside the
++// image already bind to the image's own definition, which is what protected gives on ELF.
++#define PROTECTED __attribute__((visibility("default")))
++#else
+ #define PROTECTED __attribute__((visibility("protected")))
++#endif
+ #define EXPORT __attribute__((visibility("default")))
+ #else
+ #define HIDDEN

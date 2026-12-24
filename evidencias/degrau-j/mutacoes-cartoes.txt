@@ -1,0 +1,35 @@
+tests/degrau-j-java-mais-rapido/nterp/mutacoes.py cartoes, 2026-12-24, três rodadas por defeito
+
+cartão pela metade baixa do endereço
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: 201 valores estragados; 24 valores estragados; código 1
+cartão do valor, e não do dono
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: 278 valores estragados; código 1
+sem marcar o cartão em op_iput_object
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: código 1; não terminou em 60 s
+sem marcar o cartão em op_iput_object_slow_path
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: 200 valores estragados; 220 valores estragados; 288 valores estragados
+sem marcar o cartão em op_sput_object
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: 3 valores estragados; código 1
+sem marcar o cartão em op_sput_object_slow_path
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: 2 valores estragados; código 1
+sem marcar o cartão em aput_obj, tipo exato
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: 310 valores estragados; 47 valores estragados; código 1
+sem marcar o cartão em aput_obj, subtipo
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: cartão que falta, pela verificação do ART
+    EscritasComColeta: código 1
+8 defeitos, 0 não percebidos

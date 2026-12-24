@@ -1,0 +1,260 @@
+Assunto: tratador de falhas do ART com o contexto de sinal do macOS
+
+Motivo: no macOS, ucontext_t::uc_mcontext é ponteiro para o estado salvo, e os registradores
+arm64 se chamam __ss.__pc, __ss.__sp, __ss.__lr, __ss.__x[n] e __es.__far; não existem
+SEGV_MTEAERR, SYS_SECCOMP nem siginfo_t::si_syscall. fault_handler_arm64.cc passa a acessar o
+contexto por macros que no Linux dão os mesmos campos de antes e no macOS dão os campos da
+Apple; fault_handler.cc deixa de citar seccomp no macOS.
+
+O kernel do macOS entrega como SIGBUS o acesso a uma página protegida, menos na pilha da thread
+principal do processo, em que ele vira SIGSEGV. O nterp percebe a pilha cheia tocando uma página
+protegida, e o ART só esperava o SIGSEGV: numa thread que não é a principal, como a de todo app, a
+recursão sem fim derrubava o processo em vez de lançar StackOverflowError. O FaultManager registra
+também o SIGBUS e o passa pelos mesmos tratadores. Cada um só aceita a falha que reconhece, no código
+gerado: a da pilha tem o endereço exato do teste. Qualquer outro SIGBUS, como o de um arquivo mapeado
+que encolheu, segue adiante e derruba o processo, como antes.
+
+Linux segue igual.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+src/platform/darwin/fault_handler_arm64_darwin.cc, que substituía o arquivo inteiro (item N6
+do inventário, docs/pesquisa/inventario-art-darwin.md); aqui o arquivo do AOSP é o mesmo nos
+dois sistemas. O tratamento do SIGBUS é próprio.
+
+diff --git a/runtime/arch/arm64/fault_handler_arm64.cc b/runtime/arch/arm64/fault_handler_arm64.cc
+index 681a616..42ac86e 100644
+--- a/runtime/arch/arm64/fault_handler_arm64.cc
++++ b/runtime/arch/arm64/fault_handler_arm64.cc
+@@ -28,6 +28,23 @@
+ #include "runtime_globals.h"
+ #include "thread-current-inl.h"
+ 
++#if defined(__APPLE__)
++// On macOS, uc_mcontext points to the saved machine state, and the registers have other names.
++#define ARM64_MCONTEXT(uc) ((uc)->uc_mcontext)
++#define ARM64_PC(mc) ((mc)->__ss.__pc)
++#define ARM64_SP(mc) ((mc)->__ss.__sp)
++#define ARM64_LR(mc) ((mc)->__ss.__lr)
++#define ARM64_X(mc, n) ((mc)->__ss.__x[n])
++#define ARM64_FAULT_ADDRESS(mc) ((mc)->__es.__far)
++#else
++#define ARM64_MCONTEXT(uc) (reinterpret_cast<mcontext_t*>(&(uc)->uc_mcontext))
++#define ARM64_PC(mc) ((mc)->pc)
++#define ARM64_SP(mc) ((mc)->sp)
++#define ARM64_LR(mc) ((mc)->regs[30])
++#define ARM64_X(mc, n) ((mc)->regs[n])
++#define ARM64_FAULT_ADDRESS(mc) ((mc)->fault_address)
++#endif
++
+ extern "C" void art_quick_throw_stack_overflow();
+ extern "C" void art_quick_throw_null_pointer_exception_from_signal();
+ extern "C" void art_quick_implicit_suspend();
+@@ -42,24 +59,28 @@ uintptr_t FaultManager::GetFaultPc(siginfo_t* siginfo, void* context) {
+   // SEGV_MTEAERR (Async MTE fault) is delivered at an arbitrary point after the actual fault.
+   // Register contents, including PC and SP, are unrelated to the fault and can only confuse ART
+   // signal handlers.
++#if !defined(__APPLE__)
+   if (siginfo->si_signo == SIGSEGV && siginfo->si_code == SEGV_MTEAERR) {
+     VLOG(signals) << "Async MTE fault";
+     return 0u;
+   }
++#else
++  UNUSED(siginfo);
++#endif
+ 
+   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
+-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+-  if (mc->sp == 0) {
++  auto* mc = ARM64_MCONTEXT(uc);
++  if (ARM64_SP(mc) == 0) {
+     VLOG(signals) << "Missing SP";
+     return 0u;
+   }
+-  return mc->pc;
++  return ARM64_PC(mc);
+ }
+ 
+ uintptr_t FaultManager::GetFaultSp(void* context) {
+   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
+-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+-  return mc->sp;
++  auto* mc = ARM64_MCONTEXT(uc);
++  return ARM64_SP(mc);
+ }
+ 
+ bool NullPointerHandler::Action([[maybe_unused]] int sig, siginfo_t* info, void* context) {
+@@ -75,20 +96,20 @@ bool NullPointerHandler::Action([[maybe_unused]] int sig, siginfo_t* info, void*
+   // that the handler can get the needed data from the Nterp frame.
+ 
+   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
+-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+-  ArtMethod** sp = reinterpret_cast<ArtMethod**>(mc->sp);
+-  uintptr_t return_pc = mc->pc + 4u;
++  auto* mc = ARM64_MCONTEXT(uc);
++  ArtMethod** sp = reinterpret_cast<ArtMethod**>(ARM64_SP(mc));
++  uintptr_t return_pc = ARM64_PC(mc) + 4u;
+   if (!IsValidMethod(*sp) || !IsValidReturnPc(sp, return_pc)) {
+     return false;
+   }
+ 
+   // Push the return PC to the stack and pass the fault address in LR.
+-  mc->sp -= sizeof(uintptr_t);
+-  *reinterpret_cast<uintptr_t*>(mc->sp) = return_pc;
+-  mc->regs[30] = fault_address;
++  ARM64_SP(mc) -= sizeof(uintptr_t);
++  *reinterpret_cast<uintptr_t*>(ARM64_SP(mc)) = return_pc;
++  ARM64_LR(mc) = fault_address;
+ 
+   // Arrange for the signal handler to return to the NPE entrypoint.
+-  mc->pc = reinterpret_cast<uintptr_t>(art_quick_throw_null_pointer_exception_from_signal);
++  ARM64_PC(mc) = reinterpret_cast<uintptr_t>(art_quick_throw_null_pointer_exception_from_signal);
+   VLOG(signals) << "Generating null pointer exception";
+   return true;
+ }
+@@ -105,9 +126,9 @@ bool SuspensionHandler::Action([[maybe_unused]] int sig,
+       0xf9400000 | (kSuspendCheckRegister << 5) | (kSuspendCheckRegister << 0);
+ 
+   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
+-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
++  auto* mc = ARM64_MCONTEXT(uc);
+ 
+-  uint32_t inst = *reinterpret_cast<uint32_t*>(mc->pc);
++  uint32_t inst = *reinterpret_cast<uint32_t*>(ARM64_PC(mc));
+   VLOG(signals) << "checking suspend; inst: " << std::hex << inst << " checkinst: " << checkinst;
+   if (inst != checkinst) {
+     // The instruction is not good, not ours.
+@@ -119,9 +140,9 @@ bool SuspensionHandler::Action([[maybe_unused]] int sig,
+ 
+   // Set LR so that after the suspend check it will resume after the
+   // `ldr x21, [x21,#0]` instruction that triggered the suspend check.
+-  mc->regs[30] = mc->pc + 4;
++  ARM64_LR(mc) = ARM64_PC(mc) + 4;
+   // Arrange for the signal handler to return to `art_quick_implicit_suspend()`.
+-  mc->pc = reinterpret_cast<uintptr_t>(art_quick_implicit_suspend);
++  ARM64_PC(mc) = reinterpret_cast<uintptr_t>(art_quick_implicit_suspend);
+ 
+   // Now remove the suspend trigger that caused this fault.
+   Thread::Current()->RemoveSuspendTrigger();
+@@ -141,8 +162,8 @@ void FaultManager::SuspendFaster(siginfo_t* info, void* context) {
+     return;
+   }
+   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
+-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+-  mc->regs[kSuspendCheckRegister] = reinterpret_cast<uintptr_t>(static_cast<void*>(nullptr));
++  auto* mc = ARM64_MCONTEXT(uc);
++  ARM64_X(mc, kSuspendCheckRegister) = reinterpret_cast<uintptr_t>(static_cast<void*>(nullptr));
+   VLOG(signals) << "Accelerating suspension";
+ }
+ 
+@@ -150,14 +171,14 @@ bool StackOverflowHandler::Action([[maybe_unused]] int sig,
+                                   [[maybe_unused]] siginfo_t* info,
+                                   void* context) {
+   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
+-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
++  auto* mc = ARM64_MCONTEXT(uc);
+   VLOG(signals) << "stack overflow handler with sp at " << std::hex << &uc;
+   VLOG(signals) << "sigcontext: " << std::hex << mc;
+ 
+-  uintptr_t sp = mc->sp;
++  uintptr_t sp = ARM64_SP(mc);
+   VLOG(signals) << "sp: " << std::hex << sp;
+ 
+-  uintptr_t fault_addr = mc->fault_address;
++  uintptr_t fault_addr = ARM64_FAULT_ADDRESS(mc);
+   VLOG(signals) << "fault_addr: " << std::hex << fault_addr;
+   VLOG(signals) << "checking for stack overflow, sp: " << std::hex << sp <<
+       ", fault_addr: " << fault_addr;
+@@ -176,7 +197,7 @@ bool StackOverflowHandler::Action([[maybe_unused]] int sig,
+   // The value of LR must be the same as it was when we entered the code that
+   // caused this fault.  This will be inserted into a callee save frame by
+   // the function to which this handler returns (art_quick_throw_stack_overflow).
+-  mc->pc = reinterpret_cast<uintptr_t>(art_quick_throw_stack_overflow);
++  ARM64_PC(mc) = reinterpret_cast<uintptr_t>(art_quick_throw_stack_overflow);
+ 
+   // The kernel will now return to the address in sc->pc.
+   return true;
+diff --git a/runtime/fault_handler.cc b/runtime/fault_handler.cc
+--- a/runtime/fault_handler.cc
++++ b/runtime/fault_handler.cc
+@@ -58,6 +58,14 @@
+   VLOG(signals) << "Caught unknown SIGSYS in ART fault handler - chaining to next handler.";
+ }
+ 
++// The macOS kernel reports an access to a protected page as SIGBUS, except in the stack of the main
++// thread of the process, where it is SIGSEGV. An access to an address with no mapping is SIGSEGV.
++#if defined(__APPLE__)
++static constexpr bool kProtectedPageRaisesSigbus = true;
++#else
++static constexpr bool kProtectedPageRaisesSigbus = false;
++#endif
++
+ // Signal handler called on SIGSEGV.
+ static bool art_sigsegv_handler(int sig, siginfo_t* info, void* context) {
+   return fault_manager.HandleSigsegvFault(sig, info, context);
+@@ -102,12 +110,17 @@
+       default:         return "BUS_UNKNOWN";
+     }
+   } else if (sig == SIGSYS) {
++#if defined(__APPLE__)
++    // macOS has no seccomp.
++    return "SYS_UNKNOWN";
++#else
+     switch (code) {
+       case SYS_SECCOMP:
+         return "SYS_SECCOMP";
+       default:
+         return "SYS_UNKNOWN";
+     }
++#endif
+   } else {
+     return "UNKNOWN";
+   }
+@@ -119,8 +132,10 @@
+      << " (" << SignalCodeName(info->si_signo, info->si_code) << ")";
+   if (info->si_signo == SIGSEGV || info->si_signo == SIGBUS) {
+     os << "\n" << "  si_addr: " << info->si_addr;
++#if !defined(__APPLE__)
+   } else if (info->si_signo == SIGSYS) {
+     os << "\n" << " si_syscall: " << info->si_syscall;
++#endif
+   }
+   return os;
+ }
+@@ -153,10 +168,12 @@
+     };
+ 
+     AddSpecialSignalHandlerFn(SIGSEGV, &sa);
+-    if (gUseUserfaultfd) {
++    if (gUseUserfaultfd || kProtectedPageRaisesSigbus) {
+       sa.sc_sigaction = art_sigbus_handler;
+       AddSpecialSignalHandlerFn(SIGBUS, &sa);
++    }
+ 
++    if (gUseUserfaultfd) {
+       sa.sc_sigaction = art_sigsys_handler;
+       AddSpecialSignalHandlerFn(SIGSYS, &sa);
+     }
+@@ -210,8 +227,10 @@
+ void FaultManager::Release() {
+   if (initialized_) {
+     RemoveSpecialSignalHandlerFn(SIGSEGV, art_sigsegv_handler);
+-    if (gUseUserfaultfd) {
++    if (gUseUserfaultfd || kProtectedPageRaisesSigbus) {
+       RemoveSpecialSignalHandlerFn(SIGBUS, art_sigbus_handler);
++    }
++    if (gUseUserfaultfd) {
+       RemoveSpecialSignalHandlerFn(SIGSYS, art_sigsys_handler);
+     }
+     initialized_ = false;
+@@ -304,6 +323,11 @@
+   // Simulate a crash in a handler.
+   raise(SIGBUS);
+ #endif
++  if (kProtectedPageRaisesSigbus) {
++    // The implicit checks of the generated code recognize their own faults. Any other, such as reading
++    // a mapped file that shrank, goes on to the next handler of the chain.
++    return HandleSigsegvFault(sig, info, context);
++  }
+   if (mark_compact_->SigbusHandler(info)) {
+     MaybeSuspendFaster(this, info, context);
+     return true;

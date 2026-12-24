@@ -1,0 +1,73 @@
+syscall	168	libbarhopper_v3
+syscall	178	libbarhopper_v3,libc++_shared,libgifimage,libstatic-webp
+syscall	270	libappmodules,libbarhopper_v3,libc++_shared,libexpo-modules-core,libexpo-modules-jsi,libexpo-modules-v2,libexpo-modules-worklets,libfbjni,libgesturehandler,libgifimage,libhermestooling,libhermesvm,libjsi,liblibsodium,libnative-filters,libnative-imagetranscoder,libreact_codegen_rngesturehandler_codegen,libreact_codegen_rnscreens,libreact_codegen_rnsvg,libreact_codegen_safeareacontext,libreactnative,libreanimated,librnscreens,libstatic-webp,libworklets,libzstd-kmp
+syscall	278	libsodium
+syscall	98	libbarhopper_v3,libc++_shared
+getauxval	16	libappmodules,libbarhopper_v3,libc++_shared,libdatastore_shared_counter,libexpo-modules-core,libexpo-modules-jsi,libexpo-modules-v2,libexpo-modules-worklets,libgesturehandler,libgifimage,libhermestooling,libhermesvm,libimage_processing_util_jni,libjsi,liblibsodium,libnative-filters,libnative-imagetranscoder,libreact_codegen_rngesturehandler_codegen,libreact_codegen_rnscreens,libreact_codegen_rnsvg,libreact_codegen_safeareacontext,libreactnative,libreanimated,librnscreens,libstatic-webp,libworklets,libzstd-kmp
+getauxval	26	libappmodules,libbarhopper_v3,libc++_shared,libexpo-modules-core,libexpo-modules-jsi,libexpo-modules-v2,libexpo-modules-worklets,libgesturehandler,libgifimage,libhermestooling,libhermesvm,libimage_processing_util_jni,libjsi,liblibsodium,libnative-filters,libnative-imagetranscoder,libreact_codegen_rngesturehandler_codegen,libreact_codegen_rnscreens,libreact_codegen_rnsvg,libreact_codegen_safeareacontext,libreactnative,libreanimated,librnscreens,libstatic-webp,libworklets,libzstd-kmp
+sysconf	39	libbarhopper_v3,libhermesvm,libreactnative,libsodium
+sysconf	97	libbarhopper_v3,libc++_shared
+prctl	1398164801	libbarhopper_v3,libhermesvm
+prctl	15	libhermesvm
+prctl	16	libfbjni,libhermesvm
+__system_property_get	"ro.arch"	libappmodules,libbarhopper_v3,libc++_shared,libdatastore_shared_counter,libexpo-modules-core,libexpo-modules-jsi,libexpo-modules-v2,libexpo-modules-worklets,libgesturehandler,libgifimage,libhermestooling,libhermesvm,libjsi,liblibsodium,libnative-filters,libnative-imagetranscoder,libreact_codegen_rngesturehandler_codegen,libreact_codegen_rnscreens,libreact_codegen_rnsvg,libreact_codegen_safeareacontext,libreactnative,libreanimated,librnscreens,libstatic-webp,libworklets,libzstd-kmp
+__system_property_get	"ro.board.platform"	libbarhopper_v3
+__system_property_get	"ro.build.version.sdk"	libbarhopper_v3
+__system_property_get	"ro.chipname"	libbarhopper_v3
+__system_property_get	"ro.hardware.chipname"	libbarhopper_v3
+__system_property_get	"ro.mediatek.platform"	libbarhopper_v3
+__system_property_get	"ro.product.board"	libbarhopper_v3
+__system_property_get	(calculado)	libbarhopper_v3
+clock_gettime	0	libbarhopper_v3,libc++_shared
+clock_gettime	1	libbarhopper_v3,libc++_shared
+clock_gettime	3	libhermesvm
+clock_gettime	6	libbarhopper_v3
+sigaction	27	libhermesvm
+pathconf	5	libc++_shared
+fcntl	1	libsodium
+fcntl	2	libjsi,libreactnative,libsodium
+ioctl	2147766784	libc++_shared
+madvise	(calculado)	libhermesvm
+madvise	1	libhermesvm
+madvise	12	libbarhopper_v3
+madvise	16	libsodium
+madvise	17	libsodium
+madvise	2	libhermesvm
+madvise	21	libbarhopper_v3
+madvise	3	libhermesvm
+mmap	(resultado de chamada), (resultado de chamada)	libbarhopper_v3
+mmap	0 | 3, 16418 | 16434 | 34 | 50	libhermesvm
+mmap	1, 1	libbarhopper_v3
+mmap	1, 2	libjsi,libreactnative
+mmap	3, 1	libbarhopper_v3
+mmap	3, 32769	libdatastore_shared_counter
+mmap	3, 32802	libsodium
+mmap	3, 34	libbarhopper_v3,libhermesvm,libsodium
+mprotect	0	libhermesvm,libsodium
+mprotect	1	libsodium
+mprotect	3	libsodium
+mremap	1	libbarhopper_v3
+open	(calculado)	libhermesvm
+open	(resultado de chamada)	libc++_shared
+open	0	libbarhopper_v3,libc++_shared,libsodium
+open	1 | 65	libc++_shared
+open	193	libjsi,libreactnative
+open	524288	libbarhopper_v3
+open	525377	libbarhopper_v3
+open	577	libbarhopper_v3
+openat	573440	libc++_shared
+fopen	"ab"	libbarhopper_v3
+fopen	"r"	libhermesvm
+fopen	"r" | (argumento de função chamada por ponteiro)	libnative-imagetranscoder
+fopen	"rb"	libbarhopper_v3
+fopen	(resultado de chamada)	libc++_shared
+popen	(calculado) | (lido da memória)	libjsi,libreactnative
+newlocale	6, "C"	libbarhopper_v3
+newlocale	8127, "C"	libbarhopper_v3,libc++_shared
+newlocale	8127, "C" | (argumento de função chamada por ponteiro)	libc++_shared
+newlocale	8127, (argumento de função chamada por ponteiro)	libc++_shared
+newlocale	8127, (calculado)	libc++_shared
+newlocale	8127, (resultado de chamada)	libc++_shared
+setlocale	6, (calculado) | (lido da memória)	libc++_shared
+pthread_mutexattr_settype	1	libc++_shared
+pthread_kill	27	libhermesvm

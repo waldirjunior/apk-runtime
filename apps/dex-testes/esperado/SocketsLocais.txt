@@ -1,0 +1,9 @@
+ServerSocket: ligado=true endereco=127.0.0.1 porta efemera=true
+eco TCP: CLIENTE 1 AÇÃO / SEGUNDA LINHA / fim=true | CLIENTE 2 AÇÃO / SEGUNDA LINHA / fim=true | CLIENTE 3 AÇÃO / SEGUNDA LINHA / fim=true
+erro no servidor: nenhum
+tempo limite de leitura: java.net.SocketTimeoutException
+leitura depois do tempo limite: 42 43
+enderecos: local=127.0.0.1 remoto=127.0.0.1
+conexao recusada: java.net.ConnectException
+UDP: datagrama ç 12 bytes, do emissor=true
+MARCADOR d0 sockets-locais

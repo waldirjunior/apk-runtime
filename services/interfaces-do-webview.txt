@@ -1,0 +1,11 @@
+# Interfaces e classes abstratas de android.webkit que o provider do Runtime atende (Degrau 4). Para
+# cada uma, compilacao/ferramentas/nao_atendidos.py gera a classe base apkruntime.webview.gerado.
+# <Nome>NaoAtendido, em que todo método falha com o nome da API. O provider sobrescreve as da tabela
+# de docs/pesquisa/webview-cef.md.
+android.webkit.WebViewFactoryProvider
+android.webkit.WebViewFactoryProvider$Statics
+android.webkit.WebViewProvider
+android.webkit.WebViewProvider$ViewDelegate
+android.webkit.WebViewProvider$ScrollDelegate
+android.webkit.WebSettings
+android.webkit.CookieManager

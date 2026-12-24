@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Baixa para fontes/ os repositórios git da seção "repositorios" de fontes.json e deixa cada um no
+# commit registrado. Repositório já presente no commit certo não é baixado de novo. Se o commit
+# registrado não for alcançado, a cópia é apagada e o script falha.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/fontes.sh
+source "$RAIZ/scripts/lib/fontes.sh"
+
+[[ $# -eq 0 ]] || falha "opção desconhecida: $1"
+
+lista="$(mktemp "${TMPDIR:-/tmp}/repositorios.XXXXXX")"
+trap 'rm -f "$lista"' EXIT
+ler_repositorios >"$lista"
+
+falhas=0
+while IFS=$'\t' read -r caminho origem esperado; do
+  destino="$FONTES/$caminho"
+  if repositorio_confere "$destino" "$esperado"; then
+    printf 'ok    %s (já presente em %s)\n' "$caminho" "${esperado:0:12}"
+    continue
+  fi
+  rm -rf "$destino"
+  mkdir -p "$(dirname "$destino")"
+  git clone --quiet --no-checkout "$origem" "$destino"
+  if ! git -C "$destino" checkout --quiet --detach "$esperado" 2>/dev/null; then
+    git -C "$destino" fetch --quiet origin "$esperado" 2>/dev/null &&
+      git -C "$destino" checkout --quiet --detach "$esperado" 2>/dev/null || true
+  fi
+  obtido="$(git -C "$destino" rev-parse HEAD 2>/dev/null || printf 'nenhum')"
+  if [[ $obtido != "$esperado" ]]; then
+    rm -rf "$destino"
+    printf 'FALHA %s: commit %s, registrado %s\n' "$caminho" "$obtido" "$esperado"
+    falhas=$((falhas + 1))
+    continue
+  fi
+  printf 'ok    %s (baixado, commit %s conferido)\n' "$caminho" "${esperado:0:12}"
+done <"$lista"
+
+((falhas == 0)) || falha "$falhas repositório(s) fora do commit registrado"

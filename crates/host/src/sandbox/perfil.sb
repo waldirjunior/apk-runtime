@@ -1,0 +1,84 @@
+; This Source Code Form is subject to the terms of the Mozilla Public
+; License, v. 2.0. If a copy of the MPL was not distributed with this
+; file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+(version 1)
+
+; Perfil de sandbox de um app no Runtime (ADR 0029), que o processo do app aplica a si mesmo antes de
+; carregar a VM (crates/host/src/sandbox.rs): o que não está aqui é negado. Cada regra tem um caso
+; permitido e um negado em scripts/teste_sandbox.py. Parâmetros: RUNTIME (a pasta do Runtime
+; instalado), INSTALACAO (a do app), TEMPORARIA (a da execução), LANCADOR (o .app do app) e
+; IDENTIFICADOR (o do Lançador, que o CEF usa nas portas dele).
+(deny default)
+
+; O que o macOS pede de qualquer processo: bibliotecas do sistema, relógio, log. O perfil base ainda
+; libera a procura de qualquer serviço XPC, que volta a ser negada.
+(import "system.sb")
+(deny mach-lookup (xpc-service-name-prefix ""))
+
+(allow process-fork)
+(allow process-info* (target self) (target children))
+(allow signal (target self) (target children))
+
+; Arquivos. O Runtime, o Lançador e a Instalação, só para leitura: o app não troca o próprio APK, as
+; bibliotecas nem o registro que o Instalador lê fora daqui.
+(allow file-read* process-exec* file-map-executable (subpath (param "RUNTIME")))
+(allow file-read* process-exec* (subpath (param "LANCADOR")))
+(allow file-read* (subpath (param "INSTALACAO")))
+
+; Escrita só dentro das pastas de dados do app e da temporária. As pastas em si não saem do lugar, nem
+; viram link para outro: delas só mudam os atributos.
+(define (dentro-de pasta)
+  (allow file-read* file-write* (require-all (subpath pasta) (require-not (literal pasta))))
+  (allow file-read* file-write-data file-write-flags file-write-mode file-write-owner
+         file-write-times file-write-xattr (literal pasta)))
+(dentro-de (string-append (param "INSTALACAO") "/dados"))
+(dentro-de (string-append (param "INSTALACAO") "/dados-de-aparelho"))
+(dentro-de (string-append (param "INSTALACAO") "/cofre"))
+(dentro-de (param "TEMPORARIA"))
+
+; O caminho até cada pasta aparece, sem o que há ao lado.
+(allow file-read-metadata
+  (path-ancestors (param "RUNTIME"))
+  (path-ancestors (param "LANCADOR"))
+  (path-ancestors (param "INSTALACAO"))
+  (path-ancestors (param "TEMPORARIA"))
+  (literal "/dev") (literal "/usr") (literal "/Library") (literal "/System") (literal "/System/Library")
+  (literal "/private") (literal "/private/etc") (literal "/private/var"))
+
+; Rede: saída por IP, para qualquer endereço, inclusive deste Mac, onde está o Orca desktop, e a
+; resolução de nomes. Nenhuma porta de escuta. Soquete do sistema de arquivos, só na pasta temporária,
+; onde o CEF põe o dele: os de fora, como o do agente de chaves SSH, dariam acesso a outro programa.
+(system-network)
+(allow network-outbound (remote ip))
+(allow network-outbound (literal "/private/var/run/mDNSResponder"))
+; O estado da rede do Mac, só para saber quando ela cai e volta.
+(allow mach-lookup (global-name "com.apple.SystemConfiguration.configd"))
+(allow network-bind network-outbound (subpath (param "TEMPORARIA")))
+
+; Janela: servidor de janelas, composição na GPU, fontes do sistema, teclado. A área de transferência é
+; a do usuário, como em qualquer app: o pareamento cola o código dela.
+(system-graphics)
+(allow mach-lookup
+  (global-name "com.apple.windowserver.active")
+  (global-name "com.apple.windowmanager.server")
+  (global-name "com.apple.CoreServices.coreservicesd")
+  (global-name "com.apple.coreservices.launchservicesd")
+  (global-name "com.apple.coreservices.appleevents")
+  (global-name "com.apple.fonts")
+  (global-name "com.apple.FontObjectsServer")
+  (global-name "com.apple.pasteboard.1")
+  (global-name "com.apple.tsm.uiserver")
+  (global-name "com.apple.dock.server")
+  (global-name "com.apple.iohideventsystem")
+  (global-name "com.apple.distributed_notifications@Uv3")
+  (global-name "com.apple.cfprefsd.agent")
+  (global-name "com.apple.cfprefsd.daemon"))
+; O compilador de shaders do Metal, que o CEF usa para compor a página na GPU.
+(allow mach-lookup (xpc-service-name "com.apple.MTLCompilerService"))
+(allow iokit-open-user-client (iokit-user-client-class "AGXDeviceUserClient"))
+(allow file-read* (subpath "/System") (subpath "/Library/Fonts") (subpath "/usr/share"))
+
+; Processos auxiliares do CEF: a porta de encontro leva o pid no nome.
+(allow mach-register mach-lookup
+  (global-name-prefix (string-append (param "IDENTIFICADOR") ".MachPortRendezvousServer.")))

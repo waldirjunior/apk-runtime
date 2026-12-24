@@ -1,0 +1,71 @@
+Assunto: -Xgc:gcstress coleta em cada ponto de alocação no macOS
+
+Motivo: o gcstress coleta quando vê uma pilha de chamadas nova. Fora do Linux o ART não lê a pilha, todas
+as alocações parecem a mesma, e o modo coletava uma vez só. No macOS a pilha passa a ser a gerenciada,
+que já distingue os pontos de alocação: o método e o dex pc de cada quadro. Só vale para o modo de teste.
+
+A coleta que o gcstress pede é a completa, que não usa os cartões, e por isso ele não percebia uma
+marca que falta. O ART tem a verificação que percebe: antes de cada coleta, todo objeto que aponta para
+um recém-criado precisa ter o cartão marcado. O AOSP a deixa desligada no código. No macOS ela passa a
+rodar com o -Xgc:preverify, que os testes do ART usam junto com o gcstress.
+
+Origem: própria (Degrau J).
+
+diff --git a/runtime/backtrace_helper.cc b/runtime/backtrace_helper.cc
+--- a/runtime/backtrace_helper.cc
++++ b/runtime/backtrace_helper.cc
+@@ -31,6 +31,12 @@
+ #include "entrypoints/runtime_asm_entrypoints.h"
+ #include "thread-inl.h"
+ 
++#elif defined(__APPLE__)
++
++#include "art_method.h"
++#include "stack.h"
++#include "thread-current-inl.h"
++
+ #else
+ 
+ // For UNUSED
+@@ -148,6 +154,26 @@
+   return error == unwindstack::ERROR_NONE || error == unwindstack::ERROR_MAX_FRAMES_EXCEEDED;
+ }
+ 
++#elif defined(__APPLE__)
++
++// There is no libunwindstack on macOS. The managed stack tells the call sites of an allocation
++// apart: a method and a dex pc for each frame. The frames to skip are native, and not in it.
++void BacktraceCollector::Collect() NO_THREAD_SAFETY_ANALYSIS {
++  UNUSED(skip_count_);
++  num_frames_ = 0;
++  StackVisitor::WalkStack(
++      [this](const StackVisitor* visitor) NO_THREAD_SAFETY_ANALYSIS {
++        ArtMethod* method = visitor->GetMethod();
++        if (method != nullptr && !method->IsRuntimeMethod()) {
++          out_frames_[num_frames_++] = reinterpret_cast<uintptr_t>(method) + visitor->GetDexPc();
++        }
++        return num_frames_ != max_depth_;
++      },
++      Thread::Current(),
++      /* context= */ nullptr,
++      StackVisitor::StackWalkKind::kIncludeInlinedFrames);
++}
++
+ #else
+ 
+ #pragma clang diagnostic push
+diff --git a/runtime/gc/heap.cc b/runtime/gc/heap.cc
+--- a/runtime/gc/heap.cc
++++ b/runtime/gc/heap.cc
+@@ -366,7 +366,11 @@
+       native_objects_notified_(0),
+       num_bytes_freed_revoke_(0),
+       num_bytes_alive_after_gc_(0),
++#if defined(__APPLE__)
++      verify_missing_card_marks_(verify_pre_gc_heap),
++#else
+       verify_missing_card_marks_(false),
++#endif
+       verify_system_weaks_(false),
+       verify_pre_gc_heap_(verify_pre_gc_heap),
+       verify_pre_sweeping_heap_(verify_pre_sweeping_heap),

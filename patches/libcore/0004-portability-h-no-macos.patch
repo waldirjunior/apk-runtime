@@ -1,0 +1,38 @@
+Assunto: Portability.h do luni no macOS
+
+Motivo: Portability.h inclui <sys/sendfile.h>, que o macOS não tem, e, sem
+<linux/vm_sockets.h>, define AF_VSOCK e VMADDR_* como -1, o que no macOS redefine o AF_VSOCK de
+<sys/socket.h> e quebra o build com -Werror. No macOS, o cabeçalho deixa de incluir
+<sys/sendfile.h> (o sendfile do luni no macOS está em libcore_io_Linux.cpp) e pega as definições
+de VM sockets de <sys/vsock.h>, que o macOS tem com a mesma sockaddr_vm. Linux segue igual.
+
+Origem: a parte de <sys/sendfile.h> é de tiann/art-darwin, commit
+763fab2da2e8609485bc877d2f5c88183a5e1b79, patches/darwin/0001-platform-and-abi.patch, trecho de
+libcore/luni/src/main/native/Portability.h (item D25 do inventário,
+docs/pesquisa/inventario-art-darwin.md); a de VM sockets é própria (o Android 13 não tinha esse
+trecho).
+
+diff --git a/luni/src/main/native/Portability.h b/luni/src/main/native/Portability.h
+index 887a47b..ca47fee 100644
+--- a/luni/src/main/native/Portability.h
++++ b/luni/src/main/native/Portability.h
+@@ -18,7 +18,9 @@
+ #define PORTABILITY_H_included
+ 
+ #include <byteswap.h>
++#if !defined(__APPLE__)
+ #include <sys/sendfile.h>
++#endif
+ #include <sys/statvfs.h>
+ 
+ #include <netdb.h>
+@@ -33,6 +35,9 @@ static inline int android_getaddrinfofornet(const char* hostname, const char* se
+ 
+ #if __has_include(<linux/vm_sockets.h>)
+ #include <linux/vm_sockets.h>
++#elif defined(__APPLE__)
++// macOS has virtio-vsock too, with the same sockaddr_vm fields.
++#include <sys/vsock.h>
+ #else  // __has_include(<linux/vm_sockets.h>)
+ // the platform does not support virtio-vsock
+ #define AF_VSOCK (-1)

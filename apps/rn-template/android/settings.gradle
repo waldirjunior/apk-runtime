@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MIT
+// Adapted from the React Native template (react-native-community/template)
+// and modified by the APK Runtime project; see third_party/react-native-template/LICENSE.
+
+pluginManagement {
+    includeBuild("../node_modules/@react-native/gradle-plugin")
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+plugins {
+    id("com.facebook.react.settings")
+}
+extensions.configure(com.facebook.react.ReactSettingsExtension) { it.autolinkLibrariesFromCommand() }
+
+rootProject.name = "rn-template"
+include(":app")
+includeBuild("../node_modules/@react-native/gradle-plugin")

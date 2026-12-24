@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Confere as ferramentas que o build usa, nas pastas que scripts/lib/ambiente.sh achou, e diz como
+# instalar o que falta. Não instala nada.
+#
+#   scripts/conferir-ferramentas          falha se falta algo para compilar o Runtime e os apps
+#   scripts/conferir-ferramentas --tudo   falha também pelo que só os testes e a verificação usam
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+tudo=0
+case "${1:-}" in
+  '') ;;
+  --tudo) tudo=1 ;;
+  *) falha "opção desconhecida: $1" ;;
+esac
+
+FALTAM=()
+OPCIONAIS=()
+
+# conferir USO NOME INSTALAR CAMINHO [COMANDO...]: o caminho existe, e a primeira linha do comando é a
+# versão. USO é "compilar" ou o que mais usa a ferramenta.
+conferir() {
+  local uso="$1" nome="$2" instalar="$3" caminho="$4" versao=""
+  shift 4
+  if [[ -z $caminho || ! -e $caminho ]]; then
+    if [[ $uso == compilar ]] || ((tudo)); then
+      FALTAM+=("$nome: $instalar")
+    else
+      OPCIONAIS+=("$nome, para $uso: $instalar")
+    fi
+    printf 'falta %-14s %s\n' "$nome" "${caminho/#$HOME/~}"
+    return
+  fi
+  if (($# > 0)); then
+    versao="$(leve "$@" 2>&1 | awk '!/^Picked up/ && NF { print; exit }')"
+  fi
+  printf 'ok    %-14s %s\n' "$nome" "${versao:-${caminho/#$HOME/~}}"
+}
+
+# no_path USO NOME INSTALAR [OPÇÃO]: uma ferramenta do PATH, com a opção que mostra a versão.
+no_path() {
+  conferir "$1" "$2" "$3" "$(command -v "$2" || true)" "$2" "${4:---version}"
+}
+
+[[ "$(uname -sm)" == "Darwin arm64" ]] || falha "o Runtime só compila num Mac com Apple Silicon, e este é $(uname -sm)"
+
+no_path compilar clang "xcode-select --install"
+no_path compilar git "xcode-select --install"
+conferir compilar python3 "xcode-select --install" /usr/bin/python3 /usr/bin/python3 --version
+no_path compilar rustc "https://rustup.rs (testado com o 1.92)"
+no_path compilar cargo "https://rustup.rs (testado com o 1.92)"
+no_path compilar cmake "brew install cmake"
+no_path compilar ninja "brew install ninja"
+conferir compilar gradle "brew install gradle" "$(command -v gradle || true)" \
+  /bin/bash -c 'gradle --version | grep "^Gradle"'
+conferir compilar "JDK 17" "brew install openjdk@17" "$JAVA_HOME/bin/javac" "$JAVA_HOME/bin/java" -version
+conferir compilar "JDK 21" "brew install openjdk@21" "$JAVA21_HOME/bin/javac" "$JAVA21_HOME/bin/java" -version
+conferir compilar "SDK: d8" "sdkmanager 'build-tools;36.0.0'" "$ANDROID_BUILD_TOOLS/d8" \
+  "$ANDROID_BUILD_TOOLS/d8" --version
+for ferramenta in aapt2 zipalign apksigner; do
+  conferir compilar "SDK: $ferramenta" "sdkmanager 'build-tools;36.0.0'" "$ANDROID_BUILD_TOOLS/$ferramenta"
+done
+conferir compilar "SDK: API 36" "sdkmanager 'platforms;android-36'" "$ANDROID_HOME/platforms/android-36/android.jar"
+
+conferir "os testes e o hello-jni" NDK "sdkmanager 'ndk;30.0.16248370'" "$ANDROID_NDK/source.properties" \
+  sed -n 's/^Pkg.Revision = //p' "$ANDROID_NDK/source.properties"
+conferir "o rn-template" node "brew install node" \
+  "$(command -v node || printf '%s' "$HOME/.local/bin/node")" \
+  "$(command -v node || printf '%s' "$HOME/.local/bin/node")" --version
+no_path "a verificação" ktlint "brew install ktlint"
+no_path "a verificação" clang-format "brew install clang-format"
+conferir "a verificação" shellcheck "brew install shellcheck" "$(command -v shellcheck || true)" \
+  /bin/bash -c 'shellcheck --version | sed -n 2p'
+no_path "a verificação" shfmt "brew install shfmt"
+no_path "a verificação" ruff "brew install ruff"
+no_path "a verificação" gitleaks "brew install gitleaks" version
+
+if ((${#OPCIONAIS[@]} > 0)); then
+  printf '\nNão impedem o build:\n'
+  printf '  %s\n' "${OPCIONAIS[@]}"
+fi
+if ((${#FALTAM[@]} > 0)); then
+  printf '\nFaltam:\n'
+  printf '  %s\n' "${FALTAM[@]}"
+  printf '\nSe já as tem em outra pasta, diga onde com APK_RUNTIME_HOMEBREW, ANDROID_HOME, APK_RUNTIME_NDK,\nAPK_RUNTIME_JDK17 ou APK_RUNTIME_JDK21.\n'
+  exit 1
+fi

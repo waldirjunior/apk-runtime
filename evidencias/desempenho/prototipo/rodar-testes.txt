@@ -1,0 +1,20 @@
+import sys,concurrent.futures as cf
+from pathlib import Path
+R=Path("<raiz>"); sys.path.insert(0,str(R/"scripts"))
+import subconjunto_art as s
+modo=sys.argv[1]; opc={"nterp":"-Xusejit:true -XX:DumpJITInfoOnShutdown","jit":"-Xusejit:true","switch":"-Xusejit:false","tudo":"-Xusejit:true -Xjitthreshold:0"}[modo]
+l=R/f"saida/prototipo/executar-{modo}.sh"
+e=(R/"saida/pacote/executar").read_text()
+ex=R/"saida/prototipo/pacote/executar-proto"; 
+import re
+novo=re.sub(r"-Xusejit:false","${MODO_PROTO}",e); ex.write_text(novo); ex.chmod(0o755)
+l.write_text(f'#!/usr/bin/env bash\nMODO_PROTO="{opc}"; export MODO_PROTO\nexec nice -n 10 taskpolicy -c utility {ex} "$@"\n'); l.chmod(0o755)
+s.EXECUTAR_ART=l
+itens=[n for t,n in s.ler_lista() if t=="run-test"]
+ruins=[]
+with cf.ThreadPoolExecutor(2) as p:
+    for r in p.map(s.rodar_run_test,itens):
+        print("passou" if r.passou else "FALHOU", r.nome, flush=True)
+        if not r.passou: ruins.append(r)
+print(modo,len(itens)-len(ruins),"de",len(itens))
+for r in ruins: print("==",r.nome,"\n",r.detalhe[-700:] if len(sys.argv)>2 else r.detalhe[-160:].replace("\n"," | "))

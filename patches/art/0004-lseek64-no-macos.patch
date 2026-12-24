@@ -1,0 +1,26 @@
+Assunto: lseek64 no macOS
+
+Motivo: o profile_compilation_info.cc chama lseek64, que não existe no macOS, onde off_t já tem
+64 bits e lseek basta. Só no macOS o nome passa a apontar para lseek; Linux segue igual.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, trecho de art/libprofile/profile/
+profile_compilation_info.cc (item D4 do inventário), que trocava lseek64 por lseek para todos os
+sistemas.
+
+diff --git a/libprofile/profile/profile_compilation_info.cc b/libprofile/profile/profile_compilation_info.cc
+index 1e6f643..53a2fdf 100644
+--- a/libprofile/profile/profile_compilation_info.cc
++++ b/libprofile/profile/profile_compilation_info.cc
+@@ -23,6 +23,11 @@
+ #include <unistd.h>
+ #include <zlib.h>
+ 
++#if defined(__APPLE__)
++// O macOS não tem as variantes *64: off_t já tem 64 bits.
++#define lseek64 lseek
++#endif
++
+ #include <algorithm>
+ #include <cerrno>
+ #include <climits>

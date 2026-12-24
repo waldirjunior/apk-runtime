@@ -1,0 +1,296 @@
+Conferência do Degrau 0, rodada pelo coordenador em 2026-12-19 sobre o commit 363747b.
+
+== 1. Verificação local a partir de uma árvore limpa ==
+$ git status --short
+$ git log -1 --format='%h %s'
+363747b B.7: pacote do Runtime autocontido e relocável
+$ ./verificar
+Verificação local (completa)
+Data: 2026-12-19 13:41:17 UTC
+Commit: 363747b8c77fcc0dc9f8a6b31d5381dd21b31da8
+Árvore: limpa
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+[... a saída inteira está em evidencias/verificacao-local.log ...]
+----------------------------------------------------------------------
+Ran 183 tests in 106.472s
+
+OK
+
+==> Guardrails
+ok    G1 licenças das dependências
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+ok    G1 nenhum arquivo de licença proibida
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 1 crates de terceiros
+info  varredura de licenças: 39 crates de terceiros na ponte do minikin
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+
+==> Guardrails: segredos (G5)
+ok    G5 nenhum segredo nos arquivos
+ok    G5 nenhum segredo no histórico do git
+
+==> Testes de integração dos Degraus concluídos
+Degraus concluídos com integração executada: 0
+
+==> Disco (G3)
+pasta                     tamanho
+saida                   4939.2 MB
+fontes                  2358.6 MB
+evidencias                16.0 MB
+.git                       8.2 MB
+total                     7.15 GB  (teto 40 GB)
+ok    G3 projeto abaixo do teto de disco
+
+==> Processos residuais (G3)
+ok    G3 nenhum processo da verificação ficou vivo
+
+VERIFICAÇÃO LOCAL VERDE
+Saída guardada em <raiz>/evidencias/verificacao-local.log
+real 195.41
+user 253.12
+sys 21.48
+código de saída: 0
+
+== 2. Conjunto DEX à mão ==
+$ tests/degrau-0-art-macos/rodar-conjunto-dex.sh conferencia-manual.txt
+Conjunto DEX de D0.1 no ART para macOS, 2026-12-19 13:45:02 UTC
+Commit 363747b; prazo de 120 s por programa; -Xmx64m, salvo opção do programa
+passa     ClassesEHeranca
+passa     Excecoes
+passa     Reflexao
+passa     ThreadsESincronizacao
+passa     ColetaDeLixo
+passa     StringsEColecoes
+passa     Arquivos
+passa     SocketsLocais
+passa     Jni
+9 de 9 programas com a saída esperada
+código de saída do conjunto: 0
+
+$ scripts/executar-art --raiz-leitura /data/local/tmp/teste="$PWD/saida/dex-testes" -Xmx64m -cp /data/local/tmp/teste/dex-testes.jar dextestes.ClassesEHeranca
+12-19 10:45:07.133 96800 8729341 I dalvikvm: parsed_options.cc:697 setting boot class path to /apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar:/apex/com.android.art/javalib/okhttp.jar:/apex/com.android.art/javalib/bouncycastle.jar:/apex/com.android.art/javalib/apache-xml.jar:/apex/com.android.i18n/javalib/core-icu4j.jar:/apex/com.android.conscrypt/javalib/conscrypt.jar
+12-19 10:45:07.134 96800 8729341 I dalvikvm: heap.cc:446 Using CollectorTypeMS GC.
+12-19 10:45:07.134 96800 8729341 W dalvikvm: fault_handler.cc:174 FaultHandler: MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED failed: 78 Function not implemented
+u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/9/icu") succeeded. 
+I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt76l.dat
+12-19 10:45:07.211 96800 8729341 W dalvikvm: thread.cc:5066 Using default priority map due to SDK version
+ordem de inicializacao: Base.static, Derivada.static, Base.instancia, Base(), Derivada.instancia, Derivada()
+descreve no construtor da base: derivadanull
+descreve depois de construido: derivada-derivada
+super em metodo sobrescrito: Derivada<Base>
+campo pelo tipo Base: campo-base
+campo pelo tipo Derivada: campo-derivada
+metodos estaticos: Base.estatico, Derivada.estatico
+nome da classe: dextestes.ClassesEHeranca$Derivada
+superclasse: dextestes.ClassesEHeranca$Base
+instanceof Base: true
+metodo default: bom dia, ola de Saudacao
+metodo estatico de interface: metodo estatico de interface
+instanceof Saudacao: true
+despacho abstrato: Retangulo=6 Quadrado=16
+enum com corpo por constante: SOMA#0=13 PRODUTO#1=42
+enum valueOf: true
+classe declarante da constante: Operacao
+metodo ponte de generico: texto:abc
+classe interna: interna ve externa
+classe anonima: anonima captura 10
+lambda: 42
+referencia de metodo: 8
+sobrecarga pelo tipo estatico: Object String
+alargamento antes de boxing: long
+equals e hashCode: true 33
+MARCADOR d0 classes-e-heranca
+12-19 10:45:07.216 96800 8729343 W dalvikvm: thread.cc:5200 Cannot set niceness to -8: no per-thread niceness on macOS
+12-19 10:45:07.216 96800 8729344 W dalvikvm: thread.cc:5200 Cannot set niceness to -8: no per-thread niceness on macOS
+12-19 10:45:07.216 96800 8729345 W dalvikvm: thread.cc:5200 Cannot set niceness to -8: no per-thread niceness on macOS
+12-19 10:45:07.216 96800 8729346 W dalvikvm: thread.cc:5200 Cannot set niceness to -8: no per-thread niceness on macOS
+código de saída: 0
+
+$ scripts/executar-art ... -cp <raiz>/saida/dex-testes/dex-testes.jar (caminho do hospedeiro, deve ser recusado)
+u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/9/icu") succeeded. 
+I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt76l.dat
+Unable to locate class 'dextestes/ClassesEHeranca'
+java.lang.ClassNotFoundException: dextestes.ClassesEHeranca
+Exception in thread "main" java.lang.ClassNotFoundException: dextestes.ClassesEHeranca
+código de saída: 1
+
+== 4. Tempo total e pico de memória ==
+$ tests/degrau-0-art-macos/medir-testes.sh
+Conjunto DEX e subconjunto dos testes do ART no macOS (D0.7), 2026-12-19 13:45:13 UTC
+Máquina: 10 núcleos; limite 6; nice 10; commit 363747b
+conjunto-dex: 5.0 s de parede, 2.9 s de CPU, média 0.58 núcleos; amostras de %CPU: p95 31%, pico 68%; compiladores simultâneos no máximo: 0
+  pico de memória residente: 124 MB
+subconjunto-frio: 87.0 s de parede, 300.9 s de CPU, média 3.46 núcleos; amostras de %CPU: p95 597%, pico 708%; compiladores simultâneos no máximo: 0
+  pico de memória residente: 453 MB
+subconjunto-quente: 53.0 s de parede, 121.3 s de CPU, média 2.29 núcleos; amostras de %CPU: p95 598%, pico 731%; compiladores simultâneos no máximo: 0
+  pico de memória residente: 296 MB
+Cada teste na medida quente (6 ao mesmo tempo):
+  passa     gtest    libartbase/arch/instruction_set_test.cc                       0.4 s
+  passa     gtest    libartbase/base/arena_allocator_test.cc                       0.3 s
+  passa     gtest    libartbase/base/bit_field_test.cc                             0.2 s
+  passa     gtest    libartbase/base/bit_memory_region_test.cc                     0.3 s
+  passa     gtest    libartbase/base/bit_string_test.cc                            0.4 s
+  passa     gtest    libartbase/base/bit_struct_test.cc                            0.4 s
+  passa     gtest    libartbase/base/bit_table_test.cc                             0.4 s
+  passa     gtest    libartbase/base/bit_utils_test.cc                             0.3 s
+  passa     gtest    libartbase/base/bit_vector_test.cc                            0.6 s
+  passa     gtest    libartbase/base/compiler_filter_test.cc                       0.2 s
+  passa     gtest    libartbase/base/flags_test.cc                                 0.6 s
+  passa     gtest    libartbase/base/hash_map_test.cc                              0.3 s
+  passa     gtest    libartbase/base/hash_set_test.cc                              0.4 s
+  passa     gtest    libartbase/base/hex_dump_test.cc                              0.3 s
+  passa     gtest    libartbase/base/histogram_test.cc                             0.3 s
+  passa     gtest    libartbase/base/indenter_test.cc                              0.2 s
+  passa     gtest    libartbase/base/intrusive_forward_list_test.cc                0.5 s
+  passa     gtest    libartbase/base/leb128_test.cc                                0.4 s
+  passa     gtest    libartbase/base/logging_test.cc                               0.2 s
+  passa     gtest    libartbase/base/mem_map_test.cc                               0.5 s
+  passa     gtest    libartbase/base/memory_region_test.cc                         0.3 s
+  passa     gtest    libartbase/base/metrics/metrics_test.cc                       0.6 s
+  passa     gtest    libartbase/base/scoped_flock_test.cc                          0.1 s
+  passa     gtest    libartbase/base/time_utils_test.cc                            1.6 s
+  passa     gtest    libartbase/base/transform_array_ref_test.cc                   0.2 s
+  passa     gtest    libartbase/base/transform_iterator_test.cc                    0.2 s
+  passa     gtest    libartbase/base/unix_file/fd_file_test.cc                     0.4 s
+  passa     gtest    libartbase/base/variant_map_test.cc                           0.2 s
+  passa     run-test 001-HelloWorld                                                0.6 s
+  passa     run-test 001-Main                                                      0.7 s
+  passa     run-test 002-sleep                                                     1.8 s
+  passa     run-test 004-InterfaceTest                                             0.9 s
+  passa     run-test 006-args                                                      0.9 s
+  passa     run-test 007-count10                                                   0.7 s
+  passa     run-test 009-instanceof                                                0.7 s
+  passa     run-test 010-instance                                                  0.8 s
+  passa     run-test 011-array-copy                                                0.9 s
+  passa     run-test 011-array-copy2                                               0.8 s
+  passa     run-test 012-math                                                      1.0 s
+  passa     run-test 013-math2                                                     1.0 s
+  passa     run-test 014-math3                                                     0.9 s
+  passa     run-test 015-checker-switch                                            1.2 s
+  passa     run-test 016-intern                                                    1.2 s
+  passa     run-test 017-float                                                     1.1 s
+  passa     run-test 018-stack-overflow                                            1.0 s
+  passa     run-test 019-wrong-array-type                                          1.0 s
+  passa     run-test 020-string                                                    1.0 s
+  passa     run-test 021-string2                                                   2.3 s
+  passa     run-test 022-interface                                                 1.0 s
+  passa     run-test 025-access-controller                                         1.1 s
+  passa     run-test 026-access                                                    1.1 s
+  passa     run-test 027-arithmetic                                                1.1 s
+  passa     run-test 028-array-write                                               0.9 s
+  passa     run-test 029-assert                                                    0.9 s
+  passa     run-test 033-class-init-deadlock                                       6.8 s
+  passa     run-test 035-enum                                                      0.9 s
+  passa     run-test 036-finalizer                                                 2.9 s
+  passa     run-test 037-inherit                                                   0.8 s
+  passa     run-test 039-join-main                                                 1.2 s
+  passa     run-test 040-miranda                                                   0.6 s
+  passa     run-test 041-narrowing                                                 0.6 s
+  passa     run-test 043-privates                                                  0.6 s
+  passa     run-test 045-reflect-array                                             0.6 s
+  passa     run-test 046-reflect                                                   0.7 s
+  passa     run-test 047-returns                                                   0.7 s
+  passa     run-test 048-reflect-v8                                                0.7 s
+  passa     run-test 049-show-object                                               0.7 s
+  passa     run-test 050-sync-test                                                 3.7 s
+  passa     run-test 052-verifier-fun                                              0.7 s
+  passa     run-test 053-wait-some                                                15.9 s
+  passa     run-test 057-math-intrinsics                                           0.6 s
+  passa     run-test 058-enum-order                                                0.6 s
+  passa     run-test 061-out-of-memory                                             0.6 s
+  passa     run-test 062-character-encodings                                       0.5 s
+  passa     run-test 070-nio-buffer                                                0.5 s
+  passa     run-test 072-precise-gc                                                0.6 s
+  passa     run-test 072-reachability-fence                                        0.5 s
+  passa     run-test 076-boolean-put                                               0.5 s
+  passa     run-test 078-polymorphic-virtual                                       1.1 s
+  passa     run-test 079-phantom                                                   1.1 s
+  passa     run-test 080-oom-fragmentation                                         0.5 s
+  passa     run-test 080-oom-throw-with-finalizer                                  0.3 s
+  passa     run-test 081-hot-exceptions                                            0.4 s
+  passa     run-test 083-compiler-regressions                                      4.5 s
+  passa     run-test 084-class-init                                               10.5 s
+  passa     run-test 090-loop-formation                                            0.5 s
+  passa     run-test 092-locale                                                    0.6 s
+  passa     run-test 093-serialization                                             0.4 s
+  passa     run-test 095-switch-MAX_INT                                            0.5 s
+  passa     run-test 096-array-copy-concurrent-gc                                  1.6 s
+  passa     run-test 100-reflect2                                                  0.5 s
+  passa     run-test 101-fibonacci                                                 0.4 s
+  passa     run-test 102-concurrent-gc                                             1.0 s
+  passa     run-test 103-string-append                                             1.6 s
+  passa     run-test 105-invoke                                                    0.6 s
+  passa     run-test 106-exceptions2                                               0.5 s
+  passa     run-test 107-int-math2                                                 0.5 s
+  passa     run-test 108-check-cast                                                0.5 s
+  passa     run-test 109-suspend-check                                             5.6 s
+  passa     run-test 110-field-access                                              0.8 s
+  passa     run-test 112-double-math                                               0.8 s
+  passa     run-test 114-ParallelGC                                                1.3 s
+  passa     run-test 120-hashcode                                                  0.7 s
+  passa     run-test 121-simple-suspend-check                                      5.0 s
+  passa     run-test 123-compiler-regressions-mt                                   0.7 s
+  passa     run-test 123-inline-execute2                                           0.7 s
+  passa     run-test 125-gc-and-classloading                                       0.7 s
+  passa     run-test 128-reg-spill-on-implicit-nullcheck                           0.6 s
+  passa     run-test 129-ThreadGetId                                               1.8 s
+  passa     run-test 132-daemon-locks-shutdown                                     1.6 s
+  passa     run-test 140-dce-regression                                            0.4 s
+  passa     run-test 140-field-packing                                             0.5 s
+  passa     run-test 152-dead-large-object                                         0.5 s
+  passa     run-test 153-reference-stress                                          7.2 s
+  passa     run-test 156-register-dex-file-multi-loader                            0.7 s
+  passa     run-test 170-interface-init                                            0.7 s
+  passa     run-test 174-escaping-instance-of-bad-class                            0.5 s
+  passa     run-test 175-alloc-big-bignums                                        30.3 s
+  118 de 118 testes passam; 51.7 s
+real 145.72
+user 406.84
+sys 23.02
+código de saída: 0
+
+$ git diff --stat evidencias/degrau-0/d0.7-medicoes.txt
+ evidencias/degrau-0/d0.7-medicoes.txt | 216 +++++++++++++++++-----------------
+ 1 file changed, 108 insertions(+), 108 deletions(-)
+
+== Pacote do Runtime (condição do ADR 0007) ==
+$ (ambiente do projeto) python3 -m unittest -v teste_pacote
+ok
+test_dependencias_relativas_ou_do_sistema (teste_pacote.PacoteDoRuntime) ... ok
+test_nenhum_caminho_desta_maquina_nos_binarios (teste_pacote.PacoteDoRuntime) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 9.528s
+
+OK
+$ du -sh saida/pacote; busca por /Users/ nos binários do pacote
+185M	saida/pacote
+binários: 31 dylibs + dalvikvm; ocorrências de /Users/: 0
+$ otool -l saida/pacote/system/bin/dalvikvm | grep -A2 LC_RPATH
+         path @loader_path (offset 12)
+         path @loader_path/../lib64 (offset 12)
+	@rpath/libart.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/liblz4.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/liblzma.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libnativeloader.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libsigchain.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libprofile.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libnativebridge.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libdexfile.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libartbase.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libartpalette.dylib (compatibility version 0.0.0, current version 0.0.0)
+	@rpath/libziparchive.dylib (compatibility version 0.0.0, current version 0.0.0)
+CodeDirectory v=20400 size=15912 flags=0x2(adhoc) hashes=491+2 location=embedded
+Signature=adhoc

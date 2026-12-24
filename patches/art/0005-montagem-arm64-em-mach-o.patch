@@ -1,0 +1,108 @@
+Assunto: montagem arm64 do ART no formato Mach-O
+
+Motivo: o montador da Apple não aceita .type, .size nem .hidden, e não deixa um rótulo global
+dentro de um par .cfi_startproc/.cfi_endproc. No macOS, ENTRY e END deixam de usar .type e .size
+e trocam .hidden por .private_extern; LOAD_RUNTIME_INSTANCE usa as relocações @PAGE/@PAGEOFF e o
+nome do símbolo com o sublinhado do Mach-O; os dois pontos de entrada internos da marcação por
+introspecção (só usados com read barrier, que o build do macOS não liga) ficam locais. O resto da
+conversão fica no build: rótulos .L viram L numa cópia (compilacao/ferramentas/montagem_macho.py)
+e os nomes sem sublinhado ganham apelido na ligação (compilacao/ferramentas/simbolos_macho.py).
+Linux segue com as diretivas de ELF.
+
+Origem: própria. O tiann/art-darwin converte a montagem do Android 13 com um script
+(tools/build/prepare_apple_asm.py), lido como referência.
+
+diff --git a/runtime/arch/arm64/asm_support_arm64.S b/runtime/arch/arm64/asm_support_arm64.S
+index 7b89707..6db0ac7 100644
+--- a/runtime/arch/arm64/asm_support_arm64.S
++++ b/runtime/arch/arm64/asm_support_arm64.S
+@@ -104,6 +104,17 @@
+     .cfi_def_cfa \reg, \offset
+ .endm
+ 
++#if defined(__APPLE__)
++// Mach-O has no .type/.size and spells .hidden as .private_extern. Symbol names stay as in ELF
++// (no leading underscore); the build aliases them to the Mach-O names at link time.
++.macro ENTRY_ALIGNED name, alignment
++    .private_extern \name
++    .global \name
++    .balign \alignment
++\name:
++    .cfi_startproc
++.endm
++#else
+ .macro ENTRY_ALIGNED name, alignment
+     .type \name, #function
+     .hidden \name  // Hide this as a global symbol, so we do not incur plt calls.
+@@ -112,15 +123,22 @@
+ \name:
+     .cfi_startproc
+ .endm
++#endif
+ 
+ .macro ENTRY name
+     ENTRY_ALIGNED \name, 16
+ .endm
+ 
++#if defined(__APPLE__)
++.macro END name
++    .cfi_endproc
++.endm
++#else
+ .macro END name
+     .cfi_endproc
+     .size \name, .-\name
+ .endm
++#endif
+ 
+ .macro UNIMPLEMENTED name
+     ENTRY \name
+@@ -228,12 +246,17 @@
+ .endm
+ 
+ .macro LOAD_RUNTIME_INSTANCE reg
+-#if __has_feature(hwaddress_sanitizer)
++#if defined(__APPLE__)
++    adrp \reg, __ZN3art7Runtime9instance_E@PAGE
++    ldr \reg, [\reg, __ZN3art7Runtime9instance_E@PAGEOFF]
++#elif __has_feature(hwaddress_sanitizer)
+     adrp \reg, :pg_hi21_nc:_ZN3art7Runtime9instance_E
+ #else
+     adrp \reg, _ZN3art7Runtime9instance_E
+ #endif
++#if !defined(__APPLE__)
+     ldr \reg, [\reg, #:lo12:_ZN3art7Runtime9instance_E]
++#endif
+ .endm
+ 
+ // Macro to refresh the Marking Register (W20).
+diff --git a/runtime/arch/arm64/quick_entrypoints_arm64.S b/runtime/arch/arm64/quick_entrypoints_arm64.S
+index 9fbb9f4..d66b07a 100644
+--- a/runtime/arch/arm64/quick_entrypoints_arm64.S
++++ b/runtime/arch/arm64/quick_entrypoints_arm64.S
+@@ -2421,15 +2421,25 @@ ENTRY_ALIGNED art_quick_read_barrier_mark_introspection, 512
+     // array switch cases. Should we go a little bit over the limit, we can
+     // move some code after the array switch cases and return switch cases.
+     .balign 256
++#if defined(__APPLE__)
++    // Mach-O does not allow a global label inside a .cfi_startproc/.cfi_endproc pair. The arm64
++    // C++ code does not reference these two entry points by name, so they stay local.
++Lart_quick_read_barrier_mark_introspection_arrays:
++#else
+     .hidden art_quick_read_barrier_mark_introspection_arrays
+     .global art_quick_read_barrier_mark_introspection_arrays
+ art_quick_read_barrier_mark_introspection_arrays:
++#endif
+     FOR_XREGISTERS INTROSPECTION_ARRAY_LOAD, BRK0_BRK0
+ .Lmark_introspection_return_switch:
+     FOR_WREGISTERS MOV_WIP0_TO_WREG_AND_BL_LR, BRK0_BRK0
++#if defined(__APPLE__)
++Lart_quick_read_barrier_mark_introspection_gc_roots:
++#else
+     .hidden art_quick_read_barrier_mark_introspection_gc_roots
+     .global art_quick_read_barrier_mark_introspection_gc_roots
+ art_quick_read_barrier_mark_introspection_gc_roots:
++#endif
+     READ_BARRIER_MARK_INTROSPECTION_SLOW_PATH BAKER_MARK_INTROSPECTION_GC_ROOT_LDR_OFFSET
+ END art_quick_read_barrier_mark_introspection
+ 

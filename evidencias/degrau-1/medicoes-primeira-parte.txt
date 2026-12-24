@@ -1,0 +1,16 @@
+Janela do app (Degrau 1, primeira-parte), 2026-12-21 12:01:58 UTC
+Máquina: 10 núcleos; nice 10; commit e05ecc4; pacote de 195M (du, clones do APFS contados inteiros)
+Modo --janela-de-teste (MedicaoDaJanela, -Xmx128m)
+  execução 1: primeiro quadro na janela em 1.10 s (desenho no Skia 1.1 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 0.7 ms, entrega 0.0 ms; pico de 207.0 MB; parado: 177.3 MB residentes e 0.00% de CPU
+  execução 2: primeiro quadro na janela em 0.80 s (desenho no Skia 0.6 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 0.1 ms, entrega 0.0 ms; pico de 207.2 MB; parado: 124.2 MB residentes e 0.00% de CPU
+  execução 3: primeiro quadro na janela em 0.95 s (desenho no Skia 1.2 ms, entrega 0.2 ms); redesenho da janela inteira: Skia 0.6 ms, entrega 0.0 ms; pico de 207.7 MB; parado: 140.3 MB residentes e 0.00% de CPU
+  execução 4: primeiro quadro na janela em 0.84 s (desenho no Skia 0.4 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 0.1 ms, entrega 0.0 ms; pico de 207.4 MB; parado: 142.9 MB residentes e 0.03% de CPU
+  execução 5: primeiro quadro na janela em 0.92 s (desenho no Skia 0.5 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 0.2 ms, entrega 0.0 ms; pico de 208.0 MB; parado: 129.0 MB residentes e 0.03% de CPU
+  mediana: primeiro quadro na janela em 0.92 s (desenho no Skia 0.6 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 0.2 ms, entrega 0.0 ms; pico de 207.4 MB; parado: 140.3 MB residentes e 0.00% de CPU
+Modo --sem-janela (MedicaoDaJanela, -Xmx128m)
+  execução 1: primeiro quadro na janela em 0.82 s (desenho no Skia 0.8 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 2.6 ms, entrega 0.0 ms; pico de 171.8 MB; parado: 112.8 MB residentes e 0.00% de CPU
+  execução 2: primeiro quadro na janela em 0.87 s (desenho no Skia 0.8 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 1.0 ms, entrega 0.0 ms; pico de 163.0 MB; parado: 153.5 MB residentes e 0.00% de CPU
+  execução 3: primeiro quadro na janela em 0.75 s (desenho no Skia 0.7 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 1.1 ms, entrega 0.0 ms; pico de 172.0 MB; parado: 141.8 MB residentes e 0.00% de CPU
+  execução 4: primeiro quadro na janela em 0.82 s (desenho no Skia 0.6 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 0.8 ms, entrega 0.0 ms; pico de 171.7 MB; parado: 110.4 MB residentes e 0.00% de CPU
+  execução 5: primeiro quadro na janela em 0.94 s (desenho no Skia 0.7 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 1.2 ms, entrega 0.0 ms; pico de 172.0 MB; parado: 115.8 MB residentes e 0.00% de CPU
+  mediana: primeiro quadro na janela em 0.82 s (desenho no Skia 0.7 ms, entrega 0.1 ms); redesenho da janela inteira: Skia 1.1 ms, entrega 0.0 ms; pico de 171.8 MB; parado: 115.8 MB residentes e 0.00% de CPU

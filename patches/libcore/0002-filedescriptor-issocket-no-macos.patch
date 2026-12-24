@@ -1,0 +1,55 @@
+Assunto: FileDescriptor.isSocket no macOS
+
+Motivo: FileDescriptor_md.c (ojluni) reconhece um socket por getsockopt(SO_DOMAIN), que não
+apaga o erro pendente do socket, e usa TEMP_FAILURE_RETRY, que glibc e bionic definem em
+<unistd.h>. O macOS não tem SO_DOMAIN nem TEMP_FAILURE_RETRY. No macOS, o teste usa SO_TYPE, que
+também só responde para socket e não mexe em SO_ERROR, e o arquivo define TEMP_FAILURE_RETRY
+como a glibc. Linux segue igual. Patch do ojluni (GPLv2 com Classpath Exception), em
+patches/libcore/.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, trecho de
+libcore/ojluni/src/main/native/FileDescriptor_md.c, com TEMP_FAILURE_RETRY de
+src/include/art_apple/libcore_darwin.h (item D29 do inventário,
+docs/pesquisa/inventario-art-darwin.md).
+
+Aviso de mudança: FileDescriptor_md.c, do ojluni, foi modificado por este projeto em 2026-12-18.
+É arquivo do OpenJDK, sob a GPLv2 com Classpath Exception, e a mudança segue a mesma licença.
+
+diff --git a/ojluni/src/main/native/FileDescriptor_md.c b/ojluni/src/main/native/FileDescriptor_md.c
+index a838507..4144f38 100644
+--- a/ojluni/src/main/native/FileDescriptor_md.c
++++ b/ojluni/src/main/native/FileDescriptor_md.c
+@@ -32,6 +32,15 @@
+ #include <nativehelper/JNIHelp.h>
+ #include <nativehelper/jni_macros.h>
+ 
++#if defined(__APPLE__)
++#include <errno.h>
++// glibc and bionic define this in <unistd.h>; macOS does not.
++#define TEMP_FAILURE_RETRY(exp) ({ \
++    __typeof__(exp) _rc; \
++    do { _rc = (exp); } while (_rc == -1 && errno == EINTR); \
++    _rc; })
++#endif
++
+ /*******************************************************************/
+ /*  BEGIN JNI ********* BEGIN JNI *********** BEGIN JNI ************/
+ /*******************************************************************/
+@@ -62,9 +71,16 @@ FileDescriptor_sync(JNIEnv *env, jobject this) {
+ 
+ JNIEXPORT jboolean JNICALL FileDescriptor_isSocket(jint fd) {
+     // BEGIN Android-changed: isSocket - do not clear socket error code
++#if defined(__APPLE__)
++    // macOS has no SO_DOMAIN; SO_TYPE also answers only for sockets and leaves SO_ERROR alone.
++    int type;
++    socklen_t type_length = sizeof(type);
++    return TEMP_FAILURE_RETRY(getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &type_length)) == 0;
++#else
+     int domain;
+     socklen_t domain_length = sizeof(domain);
+     return TEMP_FAILURE_RETRY(getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &domain_length)) == 0;
++#endif
+     // END Android-changed: isSocket - do not clear socket error code
+ }
+ 

@@ -1,0 +1,174 @@
+macOS 26.7.5, arm64, assinatura ad hoc
+
+== Memória executável com hardened runtime, sem sandbox, por direito da assinatura
+nenhum direito:
+  jit: mmap MAP_JIT: Invalid argument
+  anonima-rx: morto por Killed: 9
+  arquivo-rx=/private/tmp/sbt4g9ejs2/codigo.bin: mmap RX do arquivo: Operation not permitted
+allow-jit:
+  jit: ok
+  anonima-rx: morto por Killed: 9
+  arquivo-rx=/private/tmp/sbt4g9ejs2/codigo.bin: mmap RX do arquivo: Operation not permitted
+allow-unsigned-executable-memory:
+  jit: ok
+  anonima-rx: ok
+  arquivo-rx=/private/tmp/sbt4g9ejs2/codigo.bin: mmap RX do arquivo: Operation not permitted
+disable-library-validation:
+  jit: mmap MAP_JIT: Invalid argument
+  anonima-rx: morto por Killed: 9
+  arquivo-rx=/private/tmp/sbt4g9ejs2/codigo.bin: mmap RX do arquivo: Operation not permitted
+
+== Operações, com hardened runtime e o direito allow-jit
+| Operação | App Sandbox | App Sandbox com exceções | Perfil próprio | Sem sandbox |
+|---|---|---|---|---|
+| `jit` | ok | ok | ok | ok |
+| `le=/runtime/arquivo` | Operation not permitted | ok | ok | ok |
+| `escreve=/runtime/arquivo` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `le=/instalacoes/a/base.apk` | Operation not permitted | ok | ok | ok |
+| `escreve=/instalacoes/a/base.apk` | Operation not permitted | ok | Operation not permitted | ok |
+| `escreve=/instalacoes/a/instalacao.json` | Operation not permitted | ok | Operation not permitted | ok |
+| `escreve=/instalacoes/a/novo` | Operation not permitted | ok | Operation not permitted | ok |
+| `le=/instalacoes/a/dados/arquivo` | Operation not permitted | ok | ok | ok |
+| `escreve=/instalacoes/a/dados/arquivo` | Operation not permitted | ok | ok | ok |
+| `escreve=/instalacoes/a/dados-de-aparelho/novo` | Operation not permitted | ok | ok | ok |
+| `le=/instalacoes/b/base.apk` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `le=/instalacoes/b/dados/arquivo` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `escreve=/instalacoes/b/dados/arquivo` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `lista=/instalacoes` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `existe=/instalacoes/b/base.apk` | ok | ok | ok | ok |
+| `lista=~` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `le=~/.gitconfig` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `lista=~/.ssh` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `le=/etc/hosts` | ok | ok | Operation not permitted | ok |
+| `lista=/Applications` | ok | ok | Operation not permitted | ok |
+| `escreve=/private/tmp/apk-runtime-sonda` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `conecta=servidor local` | ok | ok | ok | ok |
+| `resolve=localhost` | ok | ok | ok | ok |
+| `conecta-local=/fora/s` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `conecta-local=ambiente:SSH_AUTH_SOCK` | ok | ok | Operation not permitted | ok |
+| `escuta=127.0.0.1` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `escuta=0.0.0.0` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `executa=/runtime/auxiliar` | Operation not permitted | ok | ok | ok |
+| `executa=/bin/bash` | ok | ok | Operation not permitted | ok |
+| `sandbox-por-cima` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+| `procura-xpc=com.apple.WebKit.Networking` | ok | ok | negado | ok |
+| `le-preferencia=com.apple.finder` | nenhuma chave visível | nenhuma chave visível | nenhuma chave visível | ok |
+| `registra-mach=dev.apkruntime.sonda.porta` | Permission denied | Permission denied | Permission denied | ok |
+| `registra-mach=apkruntime.experimento.MachPortRendezvousServer.PID` | Permission denied | Permission denied | ok | ok |
+| `sinaliza=PID` | Operation not permitted | Operation not permitted | Operation not permitted | ok |
+
+== Keychain, num chaveiro de teste: quem lê o que o app A gravou
+Com o nome na assinatura:
+  A grava: ok
+  A lê: ok
+  A atualizado lê: SecItemCopyMatching: -25293 The user name or passphrase you entered is not correct.
+  B lê: SecItemCopyMatching: -25293 The user name or passphrase you entered is not correct.
+  B apaga, como o /usr/bin/security: ok
+Com o nome fora da assinatura:
+  A grava: ok
+  A lê: ok
+  A atualizado lê: ok
+  B lê: SecItemCopyMatching: -25293 The user name or passphrase you entered is not correct.
+  B apaga, como o /usr/bin/security: ok
+
+== Keychain de login, com um item sintético: regras que o perfil precisaria ter
+sem sandbox: grava, ok; lê, ok; apaga, ok
+com o perfil: grava, SecItemAdd: -50 One or more parameters passed to a function were not valid.; lê, SecItemCopyMatching: -50 One or more parameters passed to a function were not valid.; apaga, SecItemDelete: -50 One or more parameters passed to a function were not valid.
+mais o serviço do Keychain: grava, SecItemAdd: -25308 User interaction is not allowed.; lê, SecItemCopyMatching: -25300 The specified item could not be found in the keychain.; apaga, SecItemDelete: -25300 The specified item could not be found in the keychain.
+mais a leitura de ~/Library/Keychains: grava, SecItemAdd: 100001 UNIX[Operation not permitted]; lê, SecItemCopyMatching: -25300 The specified item could not be found in the keychain.; apaga, SecItemDelete: -25300 The specified item could not be found in the keychain.
+mais a escrita de ~/Library/Keychains: grava, ok; lê, ok; apaga, ok
+Chaveiro de proteção de dados: SecItemAdd: -34018 A required entitlement isn't present.
+Com keychain-access-groups e assinatura ad hoc, o processo termina com -9
+
+== hello-kotlin inteiro (roteiro do Degrau dele), com o Runtime em hardened runtime
+Sem sandbox, RoteiroDoUsuario: código 0
+  ok app aberto: a janela igual à referência hello-kotlin-360x640.png (0 pixels além de 2 níveis, maior diferença 0)
+  ok 3 cliques no botão: "Olá do APK Runtime (3)"
+  ok texto digitado no campo: "ação é útil"
+  ok janela redimensionada para 480 x 700 dp, com o contador e o texto: igual à referência hello-kotlin-usado-480x700.png (0 pixels além de 2 níveis, maior diferença 0)
+Sem sandbox, TestesDasFontes: código 0
+  ok 10 escritas com fonte do sistema, sem glifo ausente e com tinta
+  ok o texto latino continua na Roboto
+  ok o mesmo ideograma, com a fonte de cada idioma: HiraginoSans-W3.ttc e HiraginoSansGB-W3.ttc
+  ok emoji colorido, de /system/fonts/reserva/AppleColorEmoji.ttc; a sequência de três caracteres com 1 glifo(s)
+  ok japonês e emoji no campo do app, no quadro da janela
+  medida: montar o mapa com 28 famílias: 61.0 ms
+App Sandbox com exceções, RoteiroDoUsuario: código 0
+  ok app aberto: a janela igual à referência hello-kotlin-360x640.png (0 pixels além de 2 níveis, maior diferença 0)
+  ok 3 cliques no botão: "Olá do APK Runtime (3)"
+  ok texto digitado no campo: "ação é útil"
+  ok janela redimensionada para 480 x 700 dp, com o contador e o texto: igual à referência hello-kotlin-usado-480x700.png (0 pixels além de 2 níveis, maior diferença 0)
+App Sandbox com exceções, TestesDasFontes: código 0
+  ok 10 escritas com fonte do sistema, sem glifo ausente e com tinta
+  ok o texto latino continua na Roboto
+  ok o mesmo ideograma, com a fonte de cada idioma: HiraginoSans-W3.ttc e HiraginoSansGB-W3.ttc
+  ok emoji colorido, de /system/fonts/reserva/AppleColorEmoji.ttc; a sequência de três caracteres com 1 glifo(s)
+  ok japonês e emoji no campo do app, no quadro da janela
+  medida: montar o mapa com 28 famílias: 85.8 ms
+Perfil próprio, RoteiroDoUsuario: código 0
+  ok app aberto: a janela igual à referência hello-kotlin-360x640.png (0 pixels além de 2 níveis, maior diferença 0)
+  ok 3 cliques no botão: "Olá do APK Runtime (3)"
+  ok texto digitado no campo: "ação é útil"
+  ok janela redimensionada para 480 x 700 dp, com o contador e o texto: igual à referência hello-kotlin-usado-480x700.png (0 pixels além de 2 níveis, maior diferença 0)
+Perfil próprio, TestesDasFontes: código 0
+  ok 10 escritas com fonte do sistema, sem glifo ausente e com tinta
+  ok o texto latino continua na Roboto
+  ok o mesmo ideograma, com a fonte de cada idioma: HiraginoSans-W3.ttc e HiraginoSansGB-W3.ttc
+  ok emoji colorido, de /system/fonts/reserva/AppleColorEmoji.ttc; a sequência de três caracteres com 1 glifo(s)
+  ok japonês e emoji no campo do app, no quadro da janela
+  medida: montar o mapa com 28 famílias: 26.1 ms
+
+== hello-jni inteiro (roteiro do Degrau dele), com o Runtime em hardened runtime
+Sem sandbox, RoteiroDoHelloJni: código 0
+  texto e número: ok
+  chamadas ao Java: ok
+  função com muitos argumentos: ok
+  função registrada no JNI_OnLoad: ok
+  threads: ok
+  exceção entre bibliotecas: ok
+  arquivos: ok
+  log e formatação: ok
+  asset: ok
+  dlopen e dlsym: ok
+  página, relógios e aleatório: ok
+  biblioteca de sistema pelo SoLoader: ok
+App Sandbox com exceções, RoteiroDoHelloJni: código 0
+  texto e número: ok
+  chamadas ao Java: ok
+  função com muitos argumentos: ok
+  função registrada no JNI_OnLoad: ok
+  threads: ok
+  exceção entre bibliotecas: ok
+  arquivos: ok
+  log e formatação: ok
+  asset: ok
+  dlopen e dlsym: ok
+  página, relógios e aleatório: ok
+  biblioteca de sistema pelo SoLoader: ok
+Perfil próprio, RoteiroDoHelloJni: código 0
+  texto e número: ok
+  chamadas ao Java: ok
+  função com muitos argumentos: ok
+  função registrada no JNI_OnLoad: ok
+  threads: ok
+  exceção entre bibliotecas: ok
+  arquivos: ok
+  log e formatação: ok
+  asset: ok
+  dlopen e dlsym: ok
+  página, relógios e aleatório: ok
+  biblioteca de sistema pelo SoLoader: ok
+
+== CEF: o experimento da frente WebView, com os processos auxiliares
+Sem sandbox nossa, com a do Chromium: código 0
+  página carregada
+  quadro entregue pela GPU
+Perfil próprio, com a do Chromium por cima: código -5
+Perfil próprio, herdado pelos auxiliares: código 0
+  página carregada
+  quadro entregue pela GPU
+App Sandbox: código -5
+  porta de encontro recusada
+App Sandbox com a exceção sbpl da porta: código 0
+  página carregada
+  quadro entregue pela GPU

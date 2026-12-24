@@ -1,0 +1,8 @@
+# Pedidos das fontes de JNI do libandroid_runtime do Runtime ao Java que as classes do framework
+# convertido e do boot classpath não atendem com o nome e a assinatura pedidos
+# (scripts/teste_nativos_do_framework.py). O teste exige esta lista exata: diferença nova é par
+# Java/JNI de fontes diferentes, a resolver antes de mudar a lista (ADR 0011).
+#
+# Campo handle do java.io.FileDescriptor do OpenJDK para Windows, num trecho sob #ifdef _WIN32 que
+# não é compilado no macOS.
+android_util_AssetManager.cpp	campo	handle	J

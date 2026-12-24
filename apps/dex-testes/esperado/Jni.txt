@@ -1,0 +1,12 @@
+soma: 5 -2147483648
+RegisterNatives: 21
+strings: inj oãça []
+vetor: 2147483653 0
+chamada de volta: 41
+excecao do nativo: java.lang.UnsupportedOperationException: lancada no nativo
+excecao de Java capturada no nativo: lancada em Java
+objeto criado no nativo: Ponto 3,4
+campo de instancia: 77
+versao JNI >= 1.6: true
+thread nativa anexada: true nome=nativa-d0
+MARCADOR d0 jni

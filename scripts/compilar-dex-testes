@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila o conjunto DEX de teste do Degrau 0 (apps/dex-testes/, meta D0.1) para saida/dex-testes/:
+#   classes/                  as classes Java, compiladas contra a API pública do Android 36
+#   dex-testes.jar            as mesmas classes em DEX, pelo d8 do SDK
+#   libdextestes_jni.dylib    a biblioteca nativa do programa de JNI, para o hospedeiro
+# O android.jar e os stubs de lambda do SDK só servem de API para compilar; não entram na saída.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+ORIGEM="$RAIZ/apps/dex-testes"
+DESTINO="$SAIDA/dex-testes"
+ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+# O android.jar não traz LambdaMetafactory; o javac precisa dos stubs para emitir as lambdas, que o d8
+# reescreve em classes comuns.
+STUBS_DE_LAMBDA="$ANDROID_BUILD_TOOLS/core-lambda-stubs.jar"
+CABECALHOS_JNI="$FONTES/aosp/libnativehelper/include_jni"
+
+[[ -f $ANDROID_JAR ]] || falha "android.jar da API 36 ausente em $ANDROID_JAR"
+[[ -f $STUBS_DE_LAMBDA ]] || falha "core-lambda-stubs.jar ausente em $STUBS_DE_LAMBDA"
+[[ -f $CABECALHOS_JNI/jni.h ]] || falha "jni.h ausente em $CABECALHOS_JNI; rode scripts/baixar-aosp"
+
+rm -rf "$DESTINO"
+mkdir -p "$DESTINO/classes"
+
+FONTES_JAVA=()
+while IFS= read -r -d '' arquivo; do
+  FONTES_JAVA+=("$arquivo")
+done < <(find "$ORIGEM/java" -name '*.java' -print0 | sort -z)
+((${#FONTES_JAVA[@]} > 0)) || falha "nenhum fonte Java em $ORIGEM/java"
+
+etapa "DEX de teste: javac"
+limitado javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR:$STUBS_DE_LAMBDA" -encoding UTF-8 -Xlint:all -Werror \
+  -d "$DESTINO/classes" "${FONTES_JAVA[@]}"
+
+CLASSES=()
+while IFS= read -r -d '' arquivo; do
+  CLASSES+=("$arquivo")
+done < <(find "$DESTINO/classes" -name '*.class' -print0 | sort -z)
+
+etapa "DEX de teste: d8"
+limitado "$ANDROID_BUILD_TOOLS/d8" --release --min-api 36 --lib "$ANDROID_JAR" \
+  --thread-count "$THREADS_JVM" --output "$DESTINO/dex-testes.jar" "${CLASSES[@]}"
+
+etapa "DEX de teste: biblioteca nativa do JNI"
+limitado clang++ -std=c++17 -O2 -Wall -Wextra -Werror -fvisibility=hidden -dynamiclib \
+  -I"$CABECALHOS_JNI" -o "$DESTINO/libdextestes_jni.dylib" "$ORIGEM/jni/dextestes_jni.cc"
+
+printf 'DEX de teste: %s classes, saída em %s\n' "${#CLASSES[@]}" "${DESTINO/#$RAIZ/<raiz>}"

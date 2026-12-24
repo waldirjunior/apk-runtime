@@ -1,0 +1,35 @@
+# Boot classpath (D0.3b) do zero, árvore já preparada, 2026-12-18 21:43 UTC
+
+==> Boot classpath: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+
+==> Boot classpath: javac e d8
+API do Conscrypt para compilar: 383 classes
+javac: 4444 fontes do boot classpath
+classes só de compilação, fora dos jars: 19
+referências ao Conscrypt, resolvidas quando ele entrar: 1 classes
+core-oj: 3699 classes, 16 recursos
+core-libart: 495 classes, 0 recursos
+okhttp: 229 classes, 0 recursos
+bouncycastle: 1333 classes, 0 recursos
+apache-xml: 655 classes, 8 recursos
+core-icu4j: 1678 classes, 18 recursos
+d8: core-oj.jar
+d8: core-libart.jar
+d8: okhttp.jar
+d8: bouncycastle.jar
+d8: apache-xml.jar
+d8: core-icu4j.jar
+
+==> Boot classpath: medições
+tempo total: 41 s
+disco:  67M
+apache-xml.jar 483083 bytes
+bouncycastle.jar 612244 bytes
+core-icu4j.jar 1280148 bytes
+core-libart.jar 233992 bytes
+core-oj.jar 2290055 bytes
+okhttp.jar 167410 bytes
+real 40.52
+user 153.04
+sys 5.06

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+// Adapted from the React Native template (react-native-community/template)
+// and modified by the APK Runtime project; see third_party/react-native-template/LICENSE.
+
+// As versões são as do template 0.88.1 do React Native, com três diferenças: o compileSdk, as
+// build-tools e o NDK são os que o projeto já usa, em vez de outros a instalar.
+buildscript {
+    ext {
+        buildToolsVersion = "36.0.0"
+        minSdkVersion = 24
+        compileSdkVersion = 36
+        targetSdkVersion = 36
+        ndkVersion = "30.0.16248370"
+        kotlinVersion = "2.2.0"
+    }
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.android.tools.build:gradle")
+        classpath("com.facebook.react:react-native-gradle-plugin")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+    }
+    configurations.classpath {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
+apply plugin: "com.facebook.react.rootproject"
+
+allprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}

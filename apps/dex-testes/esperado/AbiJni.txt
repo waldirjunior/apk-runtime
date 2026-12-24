@@ -1,0 +1,16 @@
+estático normal: ok
+estático @FastNative: ok
+estático normal com nulo: ok
+de instância: ok
+estático @CriticalNative: ok
+byte do nativo: -1 -128
+char do nativo: 65535 32768
+short do nativo: -32768 -1
+boolean do nativo: false true
+byte do @CriticalNative: -1 127
+char do @CriticalNative: 65535
+nativo chamando Java por lista variável: ok
+nativo chamando Java por vetor de jvalue: ok
+nativo chamando Java por va_list: ok
+tipos pequenos de Java no nativo: ok
+MARCADOR d0 abi-jni

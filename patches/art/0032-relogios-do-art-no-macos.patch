@@ -1,0 +1,101 @@
+Assunto: relógios do ART com clock_gettime no macOS
+
+Motivo: fora do Linux, o time_utils do libartbase lia o gettimeofday para o MilliTime, o
+MicroTime, o NanoTime e os prazos absolutos do InitTimeSpec, e não implementava o
+ThreadCpuNanoTime (um aviso "unimplemented" em toda execução) nem o ProcessCpuNanoTime (o
+relógio de parede no lugar). O relógio de parede anda para trás e salta com o ajuste de hora,
+e o ART mede durações e prazos de espera com esses relógios. No macOS, o clock_gettime, como no
+Linux: o monotônico (o mesmo do System.nanoTime do libcore), CLOCK_THREAD_CPUTIME_ID,
+CLOCK_PROCESS_CPUTIME_ID e, no InitTimeSpec, o relógio pedido. O monotônico do Linux para com o
+sistema dormindo, como o CLOCK_UPTIME_RAW do macOS, em que contam as esperas com prazo; o
+CLOCK_MONOTONIC do macOS anda no sono, e um prazo medido nele durava o sono a mais. As esperas do
+futex do macOS (patches/art/0009) comparam o prazo com o agora no mesmo relógio. É o item D32 do
+inventário do ART no macOS; o mesmo defeito no libutils está em patches/system/core/0001. O Windows
+não muda.
+
+Origem: própria (Degrau B, B.6).
+
+diff --git a/libartbase/base/time_utils.cc b/libartbase/base/time_utils.cc
+index 4e420af..e057132 100644
+--- a/libartbase/base/time_utils.cc
++++ b/libartbase/base/time_utils.cc
+@@ -36,7 +36,15 @@ namespace art {
+ 
+ namespace {
+ 
+-#if !defined(__linux__)
++#if defined(__APPLE__)
++// The Linux clock stops while the system sleeps, and so do the futex and nanosleep waits of macOS.
++// Its CLOCK_MONOTONIC keeps counting.
++constexpr clockid_t kMonotonicClock = CLOCK_UPTIME_RAW;
++#elif defined(__linux__)
++constexpr clockid_t kMonotonicClock = CLOCK_MONOTONIC;
++#endif
++
++#if !defined(__linux__) && !defined(__APPLE__)
+ int GetTimeOfDay(struct timeval* tv, struct timezone* tz) {
+ #ifdef _WIN32
+   return mingw_gettimeofday(tv, tz);
+@@ -153,9 +161,9 @@ std::string GetIsoDate() {
+ }
+ 
+ uint64_t MilliTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)
+   timespec now;
+-  clock_gettime(CLOCK_MONOTONIC, &now);
++  clock_gettime(kMonotonicClock, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000) + now.tv_nsec / UINT64_C(1000000);
+ #else
+   timeval now;
+@@ -165,9 +173,9 @@ uint64_t MilliTime() {
+ }
+ 
+ uint64_t MicroTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)
+   timespec now;
+-  clock_gettime(CLOCK_MONOTONIC, &now);
++  clock_gettime(kMonotonicClock, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000) + now.tv_nsec / UINT64_C(1000);
+ #else
+   timeval now;
+@@ -177,9 +185,9 @@ uint64_t MicroTime() {
+ }
+ 
+ uint64_t NanoTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)
+   timespec now;
+-  clock_gettime(CLOCK_MONOTONIC, &now);
++  clock_gettime(kMonotonicClock, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+ #else
+   timeval now;
+@@ -189,7 +197,7 @@ uint64_t NanoTime() {
+ }
+ 
+ uint64_t ThreadCpuNanoTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)
+   timespec now;
+   if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) != 0) {
+     // TODO(415170313): For now just log an error. Once we have verified that
+@@ -204,7 +212,7 @@ uint64_t ThreadCpuNanoTime() {
+ }
+ 
+ uint64_t ProcessCpuNanoTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)
+   timespec now;
+   clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+@@ -230,6 +238,8 @@ void InitTimeSpec(bool absolute, int clock, int64_t ms, int32_t ns, timespec* ts
+   if (absolute) {
+ #if defined(__linux__)
+     clock_gettime(clock, ts);
++#elif defined(__APPLE__)
++    clock_gettime(clock == CLOCK_MONOTONIC ? kMonotonicClock : static_cast<clockid_t>(clock), ts);
+ #else
+     UNUSED(clock);
+     timeval tv;

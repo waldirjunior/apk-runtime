@@ -1,0 +1,225 @@
+Assunto: espera tipo futex no macOS
+
+Motivo: sem ART_USE_FUTEXES, o monitor.cc do Android 16 não compila (static_assert), os
+caminhos de pthread de thread.cc e thread_list.cc não compilam mais, e Thread::Park/Unpark
+viram sched_yield (LockSupport.park sem efeito). O macOS 14.4 tem os_sync_wait_on_address,
+espera por comparação num endereço como o futex. O patch liga ART_USE_FUTEXES no macOS e põe
+em runtime/base/futex_apple.h a parte do futex(2) que o ART usa: FUTEX_WAIT_PRIVATE com prazo
+relativo, FUTEX_WAIT_BITSET_PRIVATE com prazo absoluto (Thread::Park com data),
+FUTEX_WAKE_PRIVATE e FUTEX_REQUEUE_PRIVATE, que no macOS acorda os que esperam em vez de
+movê-los para o mutex (ConditionVariable::WaitHoldingLocks já disputa o mutex depois de
+acordar). mutex-inl.h, thread.cc e thread_list.cc incluem esse cabeçalho no lugar de
+<linux/futex.h>. Com a espera tipo futex, ReaderWriterMutex::ExclusiveLockWithTimeout passa a
+existir também no macOS (HAVE_TIMED_RWLOCK), porque o caminho de futex não usa o
+pthread_rwlock_timedwrlock que falta no macOS. Linux segue com a chamada de sistema.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch (mutex.h, mutex-inl.h, thread_list.cc) e
+src/include/art_apple/futex.h com src/platform/darwin/futex_darwin.cc, que emulam o futex com
+uma lista global de espera sobre pthread. Aqui a espera é do sistema (os_sync_wait_on_address),
+sem lista própria. Itens D6, D7, D9 e N1 do inventário (docs/pesquisa/inventario-art-darwin.md).
+
+diff --git a/runtime/base/futex_apple.h b/runtime/base/futex_apple.h
+new file mode 100644
+index 0000000..def13dc
+--- /dev/null
++++ b/runtime/base/futex_apple.h
+@@ -0,0 +1,117 @@
++#ifndef ART_RUNTIME_BASE_FUTEX_APPLE_H_
++#define ART_RUNTIME_BASE_FUTEX_APPLE_H_
++
++#include <errno.h>
++#include <os/clock.h>
++#include <os/os_sync_wait_on_address.h>
++#include <stdint.h>
++#include <time.h>
++
++#include <limits>
++
++#include "base/macros.h"
++
++// The part of Linux futex(2) that ART uses, on top of os_sync_wait_on_address (macOS 14.4).
++// Every wait is private to the process. FUTEX_REQUEUE_PRIVATE wakes the waiters instead of moving
++// them to the second address; woken waiters then contend for the mutex like any other thread.
++// Successful calls return 0 rather than the number of woken threads: ART only tests for -1.
++
++#define FUTEX_WAIT_PRIVATE 0
++#define FUTEX_WAKE_PRIVATE 1
++#define FUTEX_REQUEUE_PRIVATE 2
++#define FUTEX_WAIT_BITSET_PRIVATE 3
++#define FUTEX_CLOCK_REALTIME 0x100
++#define FUTEX_BITSET_MATCH_ANY 0xffffffffu
++
++namespace art HIDDEN {
++
++static inline int FutexWait(volatile int* uaddr, int op, int val, const struct timespec* timeout) {
++  void* address = const_cast<int*>(uaddr);
++  const uint64_t expected = static_cast<uint32_t>(val);
++  bool timed = false;
++  int64_t timeout_ns = 0;
++  if (timeout != nullptr) {
++    int64_t timeout_sec_ns;
++    // A timeout too large for 64-bit nanoseconds is a wait without timeout.
++    timed = !__builtin_mul_overflow(static_cast<int64_t>(timeout->tv_sec), 1'000'000'000,
++                                    &timeout_sec_ns) &&
++            !__builtin_add_overflow(timeout_sec_ns, timeout->tv_nsec, &timeout_ns);
++  }
++  if (timed) {
++    if ((op & ~FUTEX_CLOCK_REALTIME) == FUTEX_WAIT_BITSET_PRIVATE) {
++      // The timeout is a deadline on the realtime clock or on the one that stops during sleep.
++      const clockid_t clock =
++          (op & FUTEX_CLOCK_REALTIME) != 0 ? CLOCK_REALTIME : CLOCK_UPTIME_RAW;
++      timespec now;
++      clock_gettime(clock, &now);
++      timeout_ns -= static_cast<int64_t>(now.tv_sec) * 1'000'000'000 + now.tv_nsec;
++    }
++    if (timeout_ns <= 0) {
++      errno = *uaddr != val ? EAGAIN : ETIMEDOUT;
++      return -1;
++    }
++  }
++  int result;
++  if (!timed) {
++    result = os_sync_wait_on_address(address, expected, sizeof(int), OS_SYNC_WAIT_ON_ADDRESS_NONE);
++  } else {
++    result = os_sync_wait_on_address_with_timeout(address,
++                                                  expected,
++                                                  sizeof(int),
++                                                  OS_SYNC_WAIT_ON_ADDRESS_NONE,
++                                                  OS_CLOCK_MACH_ABSOLUTE_TIME,
++                                                  static_cast<uint64_t>(timeout_ns));
++  }
++  if (result >= 0) {
++    return 0;
++  }
++  if (errno == ENOMEM) {
++    // An early return the caller has to retry, which futex callers do for EINTR.
++    errno = EINTR;
++  }
++  return -1;
++}
++
++static inline int FutexWake(volatile int* uaddr, int count) {
++  if (count <= 0) {
++    return 0;
++  }
++  void* address = const_cast<int*>(uaddr);
++  int result = count == 1
++      ? os_sync_wake_by_address_any(address, sizeof(int), OS_SYNC_WAKE_BY_ADDRESS_NONE)
++      : os_sync_wake_by_address_all(address, sizeof(int), OS_SYNC_WAKE_BY_ADDRESS_NONE);
++  if (result == -1 && errno != ENOENT) {
++    return -1;
++  }
++  return 0;
++}
++
++static inline int futex(volatile int* uaddr,
++                        int op,
++                        int val,
++                        const struct timespec* timeout,
++                        [[maybe_unused]] volatile int* uaddr2,
++                        [[maybe_unused]] int val3) {
++  switch (op & ~FUTEX_CLOCK_REALTIME) {
++    case FUTEX_WAIT_PRIVATE:
++    case FUTEX_WAIT_BITSET_PRIVATE:
++      return FutexWait(uaddr, op, val, timeout);
++    case FUTEX_WAKE_PRIVATE:
++      return FutexWake(uaddr, val);
++    case FUTEX_REQUEUE_PRIVATE: {
++      // As in Linux, the number of waiters to requeue comes in the timeout argument.
++      const intptr_t requeue = reinterpret_cast<intptr_t>(timeout);
++      const int count = requeue > std::numeric_limits<int>::max() - val
++          ? std::numeric_limits<int>::max()
++          : val + static_cast<int>(requeue);
++      return FutexWake(uaddr, count);
++    }
++    default:
++      errno = ENOSYS;
++      return -1;
++  }
++}
++
++}  // namespace art
++
++#endif  // ART_RUNTIME_BASE_FUTEX_APPLE_H_
+diff --git a/runtime/base/mutex-inl.h b/runtime/base/mutex-inl.h
+index 6e572f0..d9cee10 100644
+--- a/runtime/base/mutex-inl.h
++++ b/runtime/base/mutex-inl.h
+@@ -26,15 +26,19 @@
+ #include "thread.h"
+ 
+ #if ART_USE_FUTEXES
++#if defined(__APPLE__)
++#include "base/futex_apple.h"
++#else
+ #include <linux/futex.h>
+ #include <sys/syscall.h>
++#endif
+ #endif  // ART_USE_FUTEXES
+ 
+ #define CHECK_MUTEX_CALL(call, args) CHECK_PTHREAD_CALL(call, args, name_)
+ 
+ namespace art HIDDEN {
+ 
+-#if ART_USE_FUTEXES
++#if ART_USE_FUTEXES && !defined(__APPLE__)
+ static inline int futex(volatile int *uaddr, int op, int val, const struct timespec *timeout,
+                         volatile int *uaddr2, int val3) {
+   return syscall(SYS_futex, uaddr, op, val, timeout, uaddr2, val3);
+diff --git a/runtime/base/mutex.h b/runtime/base/mutex.h
+index ca126e6..514b418 100644
+--- a/runtime/base/mutex.h
++++ b/runtime/base/mutex.h
+@@ -33,14 +33,14 @@
+ #include "base/macros.h"
+ #include "locks.h"
+ 
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)
+ #define ART_USE_FUTEXES 1
+ #else
+ #define ART_USE_FUTEXES 0
+ #endif
+ 
+-// Currently Darwin doesn't support locks with timeouts.
+-#if !defined(__APPLE__)
++// Currently Darwin doesn't support locks with timeouts, except through the futex wait.
++#if !defined(__APPLE__) || ART_USE_FUTEXES
+ #define HAVE_TIMED_RWLOCK 1
+ #else
+ #define HAVE_TIMED_RWLOCK 0
+diff --git a/runtime/thread.cc b/runtime/thread.cc
+index d6e4b6a..5081451 100644
+--- a/runtime/thread.cc
++++ b/runtime/thread.cc
+@@ -124,8 +124,12 @@
+ #endif
+ 
+ #if ART_USE_FUTEXES
++#if defined(__APPLE__)
++#include "base/futex_apple.h"
++#else
+ #include <linux/futex.h>
+ #include <sys/syscall.h>
++#endif
+ #endif  // ART_USE_FUTEXES
+ 
+ #pragma clang diagnostic push
+diff --git a/runtime/thread_list.cc b/runtime/thread_list.cc
+index 705587b..8ac841a 100644
+--- a/runtime/thread_list.cc
++++ b/runtime/thread_list.cc
+@@ -56,8 +56,12 @@
+ #include "well_known_classes.h"
+ 
+ #if ART_USE_FUTEXES
++#if defined(__APPLE__)
++#include "base/futex_apple.h"
++#else
+ #include <linux/futex.h>
+ #include <sys/syscall.h>
++#endif
+ #endif  // ART_USE_FUTEXES
+ 
+ namespace art HIDDEN {

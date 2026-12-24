@@ -1,0 +1,29 @@
+Assunto: o texto do erro de sistema nas exceções do ojluni no macOS
+
+Motivo: JVM_GetLastErrorString só preenche o texto na glibc e na bionic, cujo strerror_r devolve o
+texto; em outro sistema responde que não há texto, e a exceção de um canal do NIO sai com o nome
+reserva ("NioSocketError") no lugar de "Connection refused" ou "Network is unreachable", que o
+Android mostra. O macOS tem a versão POSIX da função, que devolve um número e escreve no buffer.
+Conferido em scripts/teste_servicos_do_app.py, pelos canais do NIO num processo sem rede.
+
+Origem: própria (Degrau 6, D6.1; visto no Degrau 5).
+
+Aviso de mudança: openjdkjvm/OpenjdkJvm.cc, do ART, foi modificado por este projeto em 2026-12-23.
+O arquivo segue a licença do jvm.h do OpenJDK, a GPLv2 com Classpath Exception, e a mudança também.
+
+diff --git a/openjdkjvm/OpenjdkJvm.cc b/openjdkjvm/OpenjdkJvm.cc
+--- a/openjdkjvm/OpenjdkJvm.cc
++++ b/openjdkjvm/OpenjdkJvm.cc
+@@ -172,6 +172,12 @@
+     buf[len - 1] = '\0';
+   }
+ 
++  return strlen(buf);
++#elif defined(__APPLE__)
++  // macOS only provides the POSIX version of strerror_r, which returns an error number.
++  if (len == 0 || strerror_r(errno, buf, len) != 0) {
++    return 0;
++  }
+   return strlen(buf);
+ #else
+   UNUSED(buf);

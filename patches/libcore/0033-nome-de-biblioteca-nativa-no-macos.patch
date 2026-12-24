@@ -1,0 +1,28 @@
+Assunto: nome de biblioteca nativa com .so no macOS
+
+Motivo: System.mapLibraryName devolve no macOS o nome com ".dylib", e o app o usa para procurar as
+próprias bibliotecas: o SoLoader e o DexPathList montam com ele o caminho em nativeLibraryDir, onde
+estão os arquivos do APK, que terminam em ".so". O app no Runtime vê o Android, e no Android o nome
+é "lib<nome>.so" (ADR 0004 e ADR 0012 do apk-runtime). As bibliotecas do próprio Runtime continuam
+em arquivos .dylib: a libc de fachada as acha pelo nome do Android. O sufixo só é usado aqui.
+
+Origem: própria (Degrau 2, D2.8). O arquivo é do OpenJDK, sob a GPLv2 com Classpath Exception
+(ADR 0002 do apk-runtime).
+
+Aviso de mudança: jvm_md.h, do ojluni, foi modificado por este projeto em 2026-12-22.
+É arquivo do OpenJDK, sob a GPLv2 com Classpath Exception, e a mudança segue a mesma licença.
+
+diff --git a/ojluni/src/main/native/jvm_md.h b/ojluni/src/main/native/jvm_md.h
+index 20baad9..08fdedd 100644
+--- a/ojluni/src/main/native/jvm_md.h
++++ b/ojluni/src/main/native/jvm_md.h
+@@ -42,7 +42,8 @@
+ 
+ #define JNI_LIB_PREFIX "lib"
+ #ifdef __APPLE__
+-#define JNI_LIB_SUFFIX ".dylib"
++// The app sees Android, where a native library is lib<name>.so.
++#define JNI_LIB_SUFFIX ".so"
+ #define VERSIONED_JNI_LIB_NAME(NAME, VERSION) JNI_LIB_PREFIX NAME "." VERSION JNI_LIB_SUFFIX
+ #else
+ #define JNI_LIB_SUFFIX ".so"

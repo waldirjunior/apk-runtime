@@ -1,0 +1,70 @@
+{
+  "README.md": {
+    "en": "0675920b926fe1b9dde713ae7780b4f89505e1fa8a157b08e0a3069707990509",
+    "pt": "9c75286dd4bed71fe20562d37a032c8d44d3f664752d2a024247b14549f533a8"
+  },
+  "agentes-em-paralelo.md": {
+    "en": "6b994890a3e73d323ded32b816041e45f8270c19dca3c894aee295f7852f8bd6",
+    "pt": "3a7fee5ba299a7be9f3a5117a879ca1ce1deba6cadb0b70de534d495bdfc02b3"
+  },
+  "armadilhas.md": {
+    "en": "21b30431a9c67ed743d835cfe958bfe3bd9eea52a795a24cad049ae04a756e6d",
+    "pt": "7e091a849a0a7d6c147ab819b8d32b40c51758fba6b93cf3042f1f9e760b6c9e"
+  },
+  "art-no-macos.md": {
+    "en": "612d11c5646042ce398961d3e613abb92ec9cdf4f044daa73cd368a7f5b42434",
+    "pt": "3ec7d11b29c375e0801cc77cc8bae5618dca9b0ae6f38765a5a8c3b9149d1558"
+  },
+  "bibliotecas-nativas.md": {
+    "en": "a67b3ee39446b92a3bbc2674da8cea3444427525caaaff6ca6e9a03086ed008a",
+    "pt": "c67e5e67cb7a9c07bbf1fcdc8c27f57685269cc937e2d1d770fbe37617e3d6ba"
+  },
+  "desempenho.md": {
+    "en": "15de74b0bbb6600f20612ebe86e019fd7721ed69c5075b66ce7aaf7ccbc5ad6b",
+    "pt": "ce347ecf81baad0fa7fcd63062af4e3a0fe9e05a981f0200102c9d35f20304cd"
+  },
+  "framework-sem-o-sistema.md": {
+    "en": "5501f7899d2d454e49bba96cb32568b5df6a781a39f24c6293e4973c7ec6c807",
+    "pt": "378d53b14e729e57b03f8cb87e5724f7e1bd8c1b70049722e161c5c7a0611cc7"
+  },
+  "instalar-e-abrir.md": {
+    "en": "827da8032a5aa866a14d1165377d96b548ad15f3dbcefddbc8274a69e6e0ff3f",
+    "pt": "1663d02046c4fb0348ac767476b98fb3dfe5a4e91a7676323c936c15372c88f8"
+  },
+  "isolamento-e-segredos.md": {
+    "en": "8154f44d568b76ac84ef54dc0bb3b6d7a87029b8b5da2c2ac0957da705d05060",
+    "pt": "fcf5df6c5a51e6f53e6addc927fade7734fe9e08d19e1dd70d13995dbe8f4219"
+  },
+  "janela-e-quadros.md": {
+    "en": "abd1197fa788f3a0f2a694ec31c054a189b0dffd966ca58cee9238f324fce62f",
+    "pt": "fd5a7fdaba1bd8f84053d1ab28f08d276b6ec852b5bcc5b14e9520e1f18874ef"
+  },
+  "licencas.md": {
+    "en": "dfcccb901e831968e3fb54f999573ffa79e33b42e09602479d1f8bea23e13994",
+    "pt": "bc81c2a4ee19bd4313bb840fd0adc55ec26686208aad28e938d7c87a2560f8d2"
+  },
+  "react-native-e-hermes.md": {
+    "en": "dc267c3199ea5557974d0685c81e904793cb7a6f5b4143949c85e6650e4059ee",
+    "pt": "22e0b6a98dc49b6956b90782f69b2c2a6113a63270b7ea73f4330cbda53112cb"
+  },
+  "rede-e-certificados.md": {
+    "en": "24e9c940f4cd9fc96da2e80f054115b302af2a18cfe4f6d55e8c88ded838cb8b",
+    "pt": "c3a6d1b3533108fc0e1b3174b2bd06a8babcb96e82fb1404830f89e6d91d42d1"
+  },
+  "testar-um-runtime.md": {
+    "en": "7b47f83efb7e81b984a58f68470d2daefcf045bd6c2bc610d80a9df3a2ca6bec",
+    "pt": "0bd7233a8224e6b2c267c9f76f728a708abee22fb93269e7091712bed8b8c606"
+  },
+  "visao-geral.md": {
+    "en": "0e0765262d3ed15ae08625401b5080c0608313014c6803dd8db3f11012f0aa87",
+    "pt": "a309438d374f761a88475243adf686dfa03791f1814d59f6b3535827f9ac6575"
+  },
+  "webview-sobre-cef.md": {
+    "en": "babdd5d02b496c5f4ba508ebe807ce3de1a3a08910b32b3d72ab015362ec2c65",
+    "pt": "e42f901f5bbc77781b8ab3633bd5bbc0ab7fe12a4b976e9a7c7b71871b804c07"
+  },
+  "windows-e-linux.md": {
+    "en": "5b1020ca5665a560e9e21139713e9814f813173383defa4785b1784e261faac8",
+    "pt": "9f21d74758dbf29b7c72459e184b399e22a5132a8d15b3937093771a59ca31d2"
+  }
+}

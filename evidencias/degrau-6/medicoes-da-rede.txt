@@ -1,0 +1,12 @@
+tests/degrau-6-primeira-entrega/medir_rede.py, em 0277018, 2026-12-23, com outras frentes trabalhando na máquina (carga de 8 a 12)
+
+abertura com a confiança do Mac: mediana 685 ms, de 664 a 18270, em 9
+abertura com a confiança de teste: mediana 564 ms, de 534 a 682, em 9
+medida: CPU parado com um WebSocket aberto: 4 ms em 60 s
+
+A de 18270 ms é a primeira execução do pacote recém-compilado. A mesma medida repetida em seguida, com 14 de cada:
+do Mac: mediana 696 ms: 1015 765 842 727 658 623 639 631 706 751 632 696 651 611
+de teste: mediana 554 ms: 855 661 767 630 626 539 554 569 539 544 548 549 520 539
+
+Por dentro, em quatro leituras seguidas (crates/host/src/certificados.rs, em release):
+resposta do macOS: 140, 113, 106 e 121 ms; escrita das 161 autoridades na primeira vez: 48 ms; conferência de que nada mudou: 5 a 19 ms

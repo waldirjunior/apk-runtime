@@ -1,0 +1,156 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O processo que acompanha um app aberto, fora do sandbox dele, e faz o que o app não pode fazer: abrir
+//! no navegador os endereços que ele pede (ADR 0031) e dizer ao usuário por que ele fechou, se o Runtime
+//! sumiu (ADR 0047). O app não tem como dar esse aviso: sem o Runtime, ele quebra na próxima classe ou
+//! biblioteca que pedir.
+//!
+//! O Lançador o cria antes de o perfil valer, e ele termina com o app.
+
+#[cfg(target_os = "macos")]
+mod navegador;
+mod vigia;
+
+use std::fs::File;
+use std::io;
+use std::os::unix::process::parent_id;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio, exit};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use self::vigia::Vigia;
+use crate::aviso;
+
+/// O programa do Runtime que acompanha o app.
+pub const PROGRAMA: &str = "system/bin/acompanhante";
+
+/// Nos testes, o que ele abriria ou mostraria só vai para a saída de erro.
+pub const SO_NO_LOG: &str = "--so-no-log";
+
+/// Quem apaga o Runtime pode ainda estar no meio quando o app quebra por causa disso.
+const ESPERA_DO_FIM: Duration = Duration::from_millis(500);
+
+/// O maior nome de app num aviso.
+const MAIOR_NOME: usize = 60;
+
+/// Cria o processo que acompanha este, com o ambiente do usuário, e devolve o pipe por onde vão os
+/// endereços.
+pub fn criar(programa: &Path, runtime: &Path, nome: &str, so_no_log: bool) -> io::Result<File> {
+    let filho = Command::new(programa)
+        .arg(runtime)
+        .arg(nome)
+        .args(so_no_log.then_some(SO_NO_LOG))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()?;
+    let entrada = filho.stdin.ok_or(io::ErrorKind::BrokenPipe)?;
+    Ok(File::from(std::os::fd::OwnedFd::from(entrada)))
+}
+
+/// O app que este processo acompanha: o pai dele.
+struct Acompanhado {
+    pid: u32,
+    nome: String,
+    vigia: Vigia,
+    so_no_log: bool,
+    /// Quem dá o aviso e encerra este processo, que é um só.
+    encerrando: Mutex<()>,
+}
+
+/// O programa `acompanhante RUNTIME NOME [--so-no-log]`.
+pub fn executar(argumentos: Vec<String>) -> ExitCode {
+    let motivo = match argumentos.as_slice() {
+        [runtime, nome] => acompanhar(runtime, nome, false),
+        [runtime, nome, opcao] if opcao == SO_NO_LOG => acompanhar(runtime, nome, true),
+        _ => io::Error::other("uso: acompanhante RUNTIME NOME"),
+    };
+    eprintln!("acompanhante: {motivo}");
+    ExitCode::FAILURE
+}
+
+/// Acompanha o app até ele terminar; só volta se não pode começar.
+fn acompanhar(runtime: &str, nome: &str, so_no_log: bool) -> io::Error {
+    let pid = parent_id();
+    let vigia = match Vigia::novo(&PathBuf::from(runtime), pid) {
+        Ok(vigia) => vigia,
+        Err(motivo) => return motivo,
+    };
+    // O número do app não passa para outro processo enquanto ele for o pai deste, e o aviso do fim dele já
+    // está pedido.
+    if pid == 1 || parent_id() != pid {
+        return io::Error::other("o app já terminou");
+    }
+    let app = Arc::new(Acompanhado {
+        pid,
+        nome: nome
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(MAIOR_NOME)
+            .collect(),
+        vigia,
+        so_no_log,
+        encerrando: Mutex::new(()),
+    });
+    let vigiado = Arc::clone(&app);
+    std::thread::spawn(move || vigiado.vigiar());
+    #[cfg(target_os = "macos")]
+    return navegador::atender(app);
+    #[cfg(not(target_os = "macos"))]
+    app.terminou(0)
+}
+
+impl Acompanhado {
+    /// Espera o app terminar ou o Runtime sumir. Sem ele o app vai quebrar: é fechado antes, pelo ciclo de
+    /// vida dele, para gravar o que tiver a gravar.
+    fn vigiar(&self) {
+        while parent_id() == self.pid {
+            if !self.vigia.inteiro() {
+                let _um_so = self.encerrar();
+                if parent_id() == self.pid {
+                    // SAFETY: só manda um sinal, e o número ainda é o do app, que é o pai deste processo.
+                    unsafe { libc::kill(self.pid as i32, libc::SIGTERM) };
+                }
+                self.avisar();
+                exit(0);
+            }
+            if self.vigia.esperar().is_err() {
+                return;
+            }
+        }
+        self.terminou(0)
+    }
+
+    /// O app terminou, ou não vai mais pedir nada: se foi porque o Runtime sumiu, diz.
+    fn terminou(&self, codigo: i32) -> ! {
+        let _um_so = self.encerrar();
+        if self.vigia.inteiro() {
+            std::thread::sleep(ESPERA_DO_FIM);
+        }
+        if !self.vigia.inteiro() {
+            self.avisar();
+        }
+        exit(codigo)
+    }
+
+    fn encerrar(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.encerrando
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn avisar(&self) {
+        let titulo = format!("{} fechou porque o APK Runtime sumiu", self.nome);
+        let texto = format!(
+            "O app não funciona sem o APK Runtime, que foi apagado ou mudou de lugar. Os dados do app \
+             continuam guardados. Para abrir de novo, instale o APK Runtime. Ele estava em {}.",
+            self.vigia.runtime().display()
+        );
+        eprintln!("acompanhante: {titulo}. {texto}");
+        if !self.so_no_log {
+            aviso::mostrar_e_esperar(&titulo, &texto);
+        }
+    }
+}

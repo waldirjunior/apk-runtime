@@ -1,0 +1,1161 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use super::*;
+use crate::apk::testes::{apk, apk_com, apk_com_rotulo, apk_de};
+use crate::assinatura::testes::Chave;
+
+const PACOTE: &str = "br.com.exemplo";
+
+/// Uma raiz de Instalações numa pasta própria, apagada no fim.
+struct Cenario {
+    pasta: PathBuf,
+    instalador: Instalador,
+}
+
+impl Cenario {
+    fn novo() -> Cenario {
+        static NUMERO: AtomicU32 = AtomicU32::new(0);
+        let pasta = std::env::temp_dir().join(format!(
+            "instalador-{}-{}",
+            std::process::id(),
+            NUMERO.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&pasta).unwrap();
+        Cenario {
+            instalador: Instalador::novo(pasta.join("Instalacoes")),
+            pasta,
+        }
+    }
+
+    fn arquivo(&self, nome: &str, conteudo: &[u8]) -> PathBuf {
+        let caminho = self.pasta.join(nome);
+        fs::write(&caminho, conteudo).unwrap();
+        caminho
+    }
+
+    fn instalar(&self, pacote: &str) -> Resultado<(Registro, PathBuf)> {
+        self.instalador
+            .instalar(&self.arquivo("app.apk", &apk(pacote)))
+    }
+
+    fn atualizar(&self, versao: u32, chave: &Chave) -> Resultado<(Registro, Registro)> {
+        let apk = self.arquivo("novo.apk", &apk_de(PACOTE, versao, chave));
+        self.instalador.atualizar(PACOTE, &apk)
+    }
+
+    /// O que há na raiz das Instalações.
+    fn na_raiz(&self) -> Vec<String> {
+        let mut nomes: Vec<String> = fs::read_dir(self.pasta.join("Instalacoes"))
+            .map(|itens| {
+                itens
+                    .map(|i| i.unwrap().file_name().into_string().unwrap())
+                    .collect()
+            })
+            .unwrap_or_default();
+        nomes.sort();
+        nomes
+    }
+}
+
+impl Drop for Cenario {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.pasta);
+    }
+}
+
+#[test]
+fn instalar_cria_a_pasta_com_o_apk_o_registro_e_os_dados() {
+    let c = Cenario::novo();
+    let (registro, pasta) = c.instalar(PACOTE).unwrap();
+    assert_eq!(pasta, c.pasta.join("Instalacoes").join(PACOTE));
+    assert_eq!(registro.app.uid, 10000);
+    assert_eq!(registro.rotulo, "Olá");
+    let mut itens: Vec<String> = fs::read_dir(&pasta)
+        .unwrap()
+        .map(|i| i.unwrap().file_name().into_string().unwrap())
+        .collect();
+    itens.sort();
+    assert_eq!(
+        itens,
+        [
+            "base.apk",
+            "dados",
+            "dados-de-aparelho",
+            "em-uso",
+            "instalacao.json"
+        ]
+    );
+    assert_eq!(fs::read(pasta.join("base.apk")).unwrap(), apk(PACOTE));
+    assert_eq!(c.na_raiz(), [PACOTE], "nenhuma pasta temporária");
+    assert_eq!(c.instalador.listar(), Ok(vec![registro]));
+}
+
+#[test]
+fn as_bibliotecas_nativas_vao_para_a_instalacao() {
+    let c = Cenario::novo();
+    let app = apk_com(
+        PACOTE,
+        7,
+        &[
+            ("lib/arm64-v8a/liba.so", b"a de arm64"),
+            ("lib/arm64-v8a/libc++_shared.so+", b"a biblioteca padrao"),
+            ("lib/arm64-v8a/../../fora.so", b"fora"),
+            ("lib/x86_64/liba.so", b"a de x86"),
+        ],
+    );
+    let (_, pasta) = c.instalador.instalar(&c.arquivo("app.apk", &app)).unwrap();
+    let bibliotecas = pasta.join("lib/arm64");
+    assert_eq!(
+        fs::read(bibliotecas.join("liba.so")).unwrap(),
+        b"a de arm64"
+    );
+    assert_eq!(
+        fs::read(bibliotecas.join("libc++_shared.so")).unwrap(),
+        b"a biblioteca padrao"
+    );
+    assert_eq!(fs::read_dir(&bibliotecas).unwrap().count(), 2);
+
+    let so_x86 = apk_com("a.b", 7, &[("lib/x86/liba.so", b"x")]);
+    let erro = c
+        .instalador
+        .instalar(&c.arquivo("x86.apk", &so_x86))
+        .unwrap_err();
+    assert!(erro.contains("são para x86"), "{erro}");
+    assert_eq!(c.na_raiz(), [PACOTE]);
+}
+
+#[test]
+fn cada_instalacao_tem_o_proprio_uid_e_o_de_uma_removida_volta() {
+    let c = Cenario::novo();
+    let uid = |pacote| c.instalar(pacote).unwrap().0.app.uid;
+    assert_eq!((uid("a.a"), uid("a.b"), uid("a.c")), (10000, 10001, 10002));
+    c.instalador.remover("a.b").unwrap();
+    assert_eq!(uid("a.d"), 10001);
+    let pacotes: Vec<String> = c
+        .instalador
+        .listar()
+        .unwrap()
+        .into_iter()
+        .map(|r| r.app.pacote)
+        .collect();
+    assert_eq!(pacotes, ["a.a", "a.c", "a.d"]);
+}
+
+#[test]
+fn pacote_ja_instalado_e_recusado_sem_mexer_nos_dados() {
+    let c = Cenario::novo();
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    fs::write(pasta.join("dados/preferencia"), "minha").unwrap();
+    let erro = c.instalar(PACOTE).unwrap_err();
+    assert!(
+        erro.contains("já está instalado") && erro.contains("atualizar"),
+        "{erro}"
+    );
+    assert_eq!(fs::read(pasta.join("dados/preferencia")).unwrap(), b"minha");
+    assert_eq!(c.na_raiz(), [PACOTE]);
+}
+
+#[test]
+fn apk_invalido_nao_deixa_nada() {
+    let c = Cenario::novo();
+    for (nome, dados) in [
+        ("texto.apk", b"nada".to_vec()),
+        ("vazio.apk", Vec::new()),
+        ("fora.apk", apk("../../fora.daqui")),
+    ] {
+        assert!(c.instalador.instalar(&c.arquivo(nome, &dados)).is_err());
+    }
+    assert!(c.instalador.instalar(&c.pasta).is_err(), "pasta");
+    assert!(
+        c.instalador
+            .instalar(Path::new("https://exemplo.com/a.apk"))
+            .is_err()
+    );
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+    assert!(!c.pasta.join("fora.daqui").exists());
+}
+
+#[test]
+fn remover_apaga_a_instalacao_com_os_dados() {
+    let c = Cenario::novo();
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    fs::create_dir_all(pasta.join("dados/files/a")).unwrap();
+    fs::write(pasta.join("dados/files/a/b"), "x").unwrap();
+    assert_eq!(c.instalador.remover(PACOTE), Ok(pasta.clone()));
+    assert!(!pasta.exists());
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+    let erro = c.instalador.remover(PACOTE).unwrap_err();
+    assert_eq!(erro, format!("{PACOTE} não está instalado"));
+}
+
+#[test]
+fn so_apaga_pasta_criada_pelo_instalador() {
+    let c = Cenario::novo();
+    let raiz = c.pasta.join("Instalacoes");
+    let preciosa = c.pasta.join("preciosa");
+    fs::create_dir_all(&preciosa).unwrap();
+    fs::create_dir_all(raiz.join("a.semregistro")).unwrap();
+    fs::create_dir_all(raiz.join("a.outroregistro")).unwrap();
+    fs::write(
+        raiz.join("a.outroregistro/instalacao.json"),
+        r#"{"pacote": "a.outroregistro", "uid": 10000}"#,
+    )
+    .unwrap();
+    let (registro, _) = c.instalar(PACOTE).unwrap();
+    fs::create_dir_all(raiz.join("a.trocado")).unwrap();
+    fs::write(raiz.join("a.trocado/instalacao.json"), registro.escrever()).unwrap();
+    for pacote in [
+        "a.semregistro",
+        "a.outroregistro",
+        "a.trocado",
+        "../preciosa",
+        "..",
+        "",
+        "/",
+    ] {
+        assert!(c.instalador.remover(pacote).is_err(), "{pacote:?}");
+    }
+    assert!(preciosa.exists() && raiz.join("a.semregistro").exists());
+    assert_eq!(c.instalador.listar().unwrap().len(), 1);
+}
+
+/// Um Runtime de teste, cujo processo do app prende a Instalação como o de verdade, grava os
+/// argumentos, avisa que começou e espera um arquivo para sair com 7.
+fn runtime_que_espera(c: &Cenario) -> PathBuf {
+    let runtime = c.pasta.join("runtime");
+    fs::create_dir_all(runtime.join("system/bin")).unwrap();
+    let base = c.pasta.display();
+    let processo = runtime.join("system/bin/processo-do-app");
+    let texto = format!(
+        "#!/bin/bash\nif [[ $1 == --abrir ]]; then exec /usr/bin/lockf -k \"$3/em-uso\" \"$0\" preso \"$@\"; fi\n\
+         shift; printf '%s\\n' \"$@\" >'{base}/argumentos'\n: >'{base}/comecou'\n\
+         while [[ ! -e '{base}/sair' ]]; do sleep 0.02; done\nexit 7\n"
+    );
+    fs::write(&processo, texto).unwrap();
+    executavel(&processo);
+    runtime
+}
+
+fn executavel(caminho: &Path) {
+    let chmod = Command::new("/bin/chmod").arg("+x").arg(caminho).status();
+    assert!(chmod.unwrap().success());
+}
+
+#[test]
+fn com_o_app_aberto_nao_abre_de_novo_nem_remove() {
+    let c = Cenario::novo();
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    let runtime = runtime_que_espera(&c);
+    let opcoes = ["--janela".to_owned()];
+    std::thread::scope(|escopo| {
+        let aberto = escopo.spawn(|| c.instalador.executar(PACOTE, &runtime, &opcoes).unwrap());
+        while !c.pasta.join("comecou").exists() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let esperado = Err(format!("{PACOTE} está aberto"));
+        assert_eq!(c.instalador.remover(PACOTE), esperado);
+        assert_eq!(c.atualizar(8, &MINHA).map(|_| PathBuf::new()), esperado);
+        assert_eq!(
+            c.instalador.voltar(PACOTE).map(|_| PathBuf::new()),
+            esperado
+        );
+        let outro = c.instalador.executar(PACOTE, &runtime, &opcoes);
+        assert_eq!(outro.map(|_| PathBuf::new()), esperado);
+        c.arquivo("sair", b"");
+        assert_eq!(aberto.join().unwrap().code(), Some(7));
+    });
+    let argumentos = fs::read_to_string(c.pasta.join("argumentos")).unwrap();
+    assert_eq!(
+        argumentos.lines().collect::<Vec<_>>(),
+        [
+            "--abrir",
+            runtime.to_str().unwrap(),
+            pasta.to_str().unwrap(),
+            "--janela",
+        ]
+    );
+    assert_eq!(c.instalador.remover(PACOTE), Ok(pasta));
+}
+
+const MINHA: Chave = Chave(1);
+const OUTRA: Chave = Chave(2);
+
+/// Tudo o que há na Instalação, com o conteúdo dos arquivos.
+fn retrato(pasta: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
+    let mut itens = Vec::new();
+    let mut pendentes = vec![pasta.to_owned()];
+    while let Some(atual) = pendentes.pop() {
+        for item in fs::read_dir(&atual).unwrap() {
+            let caminho = item.unwrap().path();
+            if caminho.is_dir() {
+                pendentes.push(caminho.clone());
+                itens.push((caminho, None));
+            } else {
+                let conteudo = fs::read(&caminho).unwrap();
+                itens.push((caminho, Some(conteudo)));
+            }
+        }
+    }
+    itens.sort();
+    itens
+}
+
+/// Uma Instalação da versão 7 com dados do app.
+fn com_dados(c: &Cenario) -> PathBuf {
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    fs::create_dir(pasta.join("dados/files")).unwrap();
+    fs::write(pasta.join("dados/files/a"), "meu").unwrap();
+    fs::write(pasta.join("dados-de-aparelho/b"), "aparelho").unwrap();
+    pasta
+}
+
+fn dados_do_app(pasta: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
+    let mut dados = retrato(&pasta.join("dados"));
+    dados.extend(retrato(&pasta.join("dados-de-aparelho")));
+    dados
+}
+
+#[test]
+fn atualizar_troca_o_apk_guarda_o_anterior_e_nao_toca_nos_dados() {
+    let c = Cenario::novo();
+    let pasta = com_dados(&c);
+    let dados = dados_do_app(&pasta);
+    let pasta_dos_dados = fs::metadata(pasta.join("dados")).unwrap();
+    for (de, para) in [(7, 8), (8, 8), (8, 30)] {
+        let (antes, depois) = c.atualizar(para, &MINHA).unwrap();
+        assert_eq!(antes.codigo_da_versao & 0xffff, i64::from(de));
+        assert_eq!(depois.codigo_da_versao & 0xffff, i64::from(para));
+        assert_eq!(
+            (depois.app.clone(), depois.instalado_em),
+            (antes.app, antes.instalado_em)
+        );
+        let de = apk_de(PACOTE, de, &MINHA);
+        assert_eq!(fs::read(pasta.join("anterior.apk")).unwrap(), de);
+        let para = apk_de(PACOTE, para, &MINHA);
+        assert_eq!(fs::read(pasta.join("base.apk")).unwrap(), para);
+        assert_eq!(c.instalador.listar(), Ok(vec![depois]));
+    }
+    assert_eq!(dados_do_app(&pasta), dados);
+    let depois = fs::metadata(pasta.join("dados")).unwrap();
+    assert_eq!(
+        depois.modified().unwrap(),
+        pasta_dos_dados.modified().unwrap()
+    );
+    let mut itens: Vec<_> = fs::read_dir(&pasta)
+        .unwrap()
+        .map(|i| i.unwrap().file_name().into_string().unwrap())
+        .collect();
+    itens.sort();
+    assert_eq!(
+        itens,
+        [
+            "anterior.apk",
+            "base.apk",
+            "dados",
+            "dados-de-aparelho",
+            "em-uso",
+            "instalacao.json",
+            "lib"
+        ]
+    );
+}
+
+#[test]
+fn as_bibliotecas_nativas_trocam_com_o_apk() {
+    let c = Cenario::novo();
+    let com = |versao: u32, mais: &[(&str, &[u8])]| {
+        c.arquivo(&format!("{versao}.apk"), &apk_com(PACOTE, versao, mais))
+    };
+    let (_, pasta) = c
+        .instalador
+        .instalar(&com(
+            7,
+            &[
+                ("lib/arm64-v8a/liba.so", b"a 7"),
+                ("lib/arm64-v8a/libvelha.so", b"velha"),
+            ],
+        ))
+        .unwrap();
+    let bibliotecas = || retrato(&pasta.join("lib"));
+    let da_7 = bibliotecas();
+
+    let nova = com(8, &[("lib/arm64-v8a/liba.so", b"a 8")]);
+    c.instalador.atualizar(PACOTE, &nova).unwrap();
+    let arm64 = pasta.join("lib/arm64");
+    assert_eq!(nomes(&arm64), ["liba.so"]);
+    assert_eq!(fs::read(arm64.join("liba.so")).unwrap(), b"a 8");
+
+    c.instalador.voltar(PACOTE).unwrap();
+    assert_eq!(bibliotecas(), da_7);
+
+    c.instalador.atualizar(PACOTE, &com(9, &[])).unwrap();
+    assert!(
+        nomes(&arm64).is_empty(),
+        "ficou biblioteca de um APK que saiu"
+    );
+}
+
+#[test]
+fn atualizacao_invalida_e_recusada_com_o_motivo_e_nada_muda() {
+    let c = Cenario::novo();
+    let pasta = com_dados(&c);
+    let antes = retrato(&pasta);
+    let outro_app = apk_de("br.com.outro", 9, &MINHA);
+    let mut corrompido = apk_de(PACOTE, 9, &MINHA);
+    corrompido[40] ^= 1;
+    for (apk, motivo) in [
+        (
+            outro_app,
+            "é o APK de br.com.outro, e não de br.com.exemplo",
+        ),
+        (apk_de(PACOTE, 9, &OUTRA), "assinado por outra chave"),
+        (apk_de(PACOTE, 6, &MINHA), "mais antiga que a instalada"),
+        (corrompido, "não é o que foi assinado"),
+        (b"nada".to_vec(), "não é um arquivo ZIP"),
+    ] {
+        let apk = c.arquivo("novo.apk", &apk);
+        let erro = c.instalador.atualizar(PACOTE, &apk).unwrap_err();
+        assert!(erro.contains(motivo), "{erro}");
+        assert_eq!(retrato(&pasta), antes, "{motivo}");
+    }
+    let apk = c.arquivo("novo.apk", &apk_de("a.b", 9, &MINHA));
+    let erro = c.instalador.atualizar("a.b", &apk).unwrap_err();
+    assert_eq!(erro, "a.b não está instalado");
+    assert_eq!(c.na_raiz(), [PACOTE]);
+}
+
+#[test]
+fn voltar_restaura_o_apk_anterior_e_desfaz_a_volta() {
+    let c = Cenario::novo();
+    let pasta = com_dados(&c);
+    let erro = c.instalador.voltar(PACOTE).unwrap_err();
+    assert!(erro.contains("não tem versão anterior"), "{erro}");
+    let (sete, oito) = c.atualizar(8, &MINHA).unwrap();
+    let dados = dados_do_app(&pasta);
+    for (de, para, versao) in [(&oito, &sete, 7), (&sete, &oito, 8)] {
+        assert_eq!(c.instalador.voltar(PACOTE), Ok((de.clone(), para.clone())));
+        let apk = apk_de(PACOTE, versao, &MINHA);
+        assert_eq!(fs::read(pasta.join("base.apk")).unwrap(), apk);
+        assert_eq!(c.instalador.listar(), Ok(vec![para.clone()]));
+    }
+    assert_eq!(dados_do_app(&pasta), dados);
+    fs::write(pasta.join("anterior.apk"), apk_de(PACOTE, 1, &OUTRA)).unwrap();
+    assert!(c.instalador.voltar(PACOTE).is_err(), "de outra chave");
+}
+
+#[test]
+fn troca_interrompida_antes_de_valer_deixa_a_versao_antiga_inteira() {
+    let c = Cenario::novo();
+    let pasta = com_dados(&c);
+    let antes = c.instalador.listar().unwrap();
+    troca::testes::incompleta(&pasta);
+    assert_eq!(c.instalador.listar(), Ok(antes));
+    assert_eq!(fs::read(pasta.join("base.apk")).unwrap(), apk(PACOTE));
+    c.atualizar(8, &MINHA).unwrap();
+    assert!(
+        retrato(&pasta)
+            .iter()
+            .all(|(p, _)| !p.ends_with("troca-incompleta"))
+    );
+}
+
+#[test]
+fn troca_interrompida_depois_de_valer_e_concluida_por_quem_usa_a_instalacao() {
+    let itens = ["base.apk", "instalacao.json", "anterior.apk"];
+    for levados in 0..=itens.len() {
+        let c = Cenario::novo();
+        let pasta = com_dados(&c);
+        let dados = dados_do_app(&pasta);
+        let velho = c.instalador.listar().unwrap().remove(0);
+        let novo = Registro {
+            nome_da_versao: "8".into(),
+            codigo_da_versao: 8,
+            ..velho
+        };
+        let apk_novo = apk_de(PACOTE, 8, &MINHA);
+        troca::testes::interrompida(&pasta, &apk_novo, &novo, &itens[..levados]);
+        assert_eq!(c.instalador.listar(), Ok(vec![novo.clone()]), "{levados}");
+        c.arquivo("sair", b"");
+        let runtime = runtime_que_espera(&c);
+        c.instalador.executar(PACOTE, &runtime, &[]).unwrap();
+        assert_eq!(fs::read(pasta.join("base.apk")).unwrap(), apk_novo);
+        assert_eq!(fs::read(pasta.join("anterior.apk")).unwrap(), apk(PACOTE));
+        assert!(!pasta.join("troca").exists());
+        assert_eq!(c.instalador.listar(), Ok(vec![novo]));
+        assert_eq!(dados_do_app(&pasta), dados);
+    }
+}
+
+#[test]
+fn falha_ao_gravar_a_troca_deixa_a_instalacao_como_estava() {
+    let c = Cenario::novo();
+    let pasta = com_dados(&c);
+    let antes = retrato(&pasta);
+    somente_leitura(&pasta, true);
+    let erro = c.atualizar(8, &MINHA).unwrap_err();
+    somente_leitura(&pasta, false);
+    assert!(erro.contains("Permission denied"), "{erro}");
+    assert_eq!(retrato(&pasta), antes);
+}
+
+fn somente_leitura(pasta: &Path, sim: bool) {
+    let modo = if sim { "a-w" } else { "u+w" };
+    let chmod = Command::new("/bin/chmod").arg(modo).arg(pasta).status();
+    assert!(chmod.unwrap().success());
+}
+
+#[test]
+fn instalacoes_ao_mesmo_tempo_recebem_uids_diferentes() {
+    let c = Cenario::novo();
+    let pacotes: Vec<String> = (0..8).map(|n| format!("a.p{n}")).collect();
+    let apks: Vec<PathBuf> = pacotes
+        .iter()
+        .map(|p| c.arquivo(&format!("{p}.apk"), &apk(p)))
+        .collect();
+    std::thread::scope(|escopo| {
+        for apk in &apks {
+            escopo.spawn(|| c.instalador.instalar(apk).unwrap());
+        }
+    });
+    let mut uids: Vec<u32> = c
+        .instalador
+        .listar()
+        .unwrap()
+        .iter()
+        .map(|r| r.app.uid)
+        .collect();
+    uids.sort_unstable();
+    assert_eq!(uids, (10000..10008).collect::<Vec<_>>());
+}
+
+#[test]
+fn o_proximo_comando_apaga_o_que_um_interrompido_deixou() {
+    let c = Cenario::novo();
+    c.instalar(PACOTE).unwrap();
+    let resto = c.pasta.join("Instalacoes/.temporaria-1");
+    let deixar = || {
+        fs::create_dir_all(resto.join("dados")).unwrap();
+        fs::write(resto.join("dados/segredo"), "do app").unwrap();
+    };
+    deixar();
+    c.instalar("a.b").unwrap();
+    assert_eq!(c.na_raiz(), ["a.b", PACOTE]);
+    deixar();
+    c.atualizar(8, &MINHA).unwrap();
+    assert!(!resto.exists());
+    deixar();
+    c.instalador.remover(PACOTE).unwrap();
+    assert_eq!(c.na_raiz(), ["a.b"]);
+}
+
+#[test]
+fn a_causa_de_nao_criar_a_instalacao_chega_a_quem_pediu() {
+    let c = Cenario::novo();
+    c.instalar("a.b").unwrap();
+    let raiz = c.pasta.join("Instalacoes");
+    somente_leitura(&raiz, true);
+    let erro = c.instalar(PACOTE).unwrap_err();
+    somente_leitura(&raiz, false);
+    assert!(erro.contains("Permission denied"), "{erro}");
+}
+
+#[test]
+fn o_maior_nome_de_pacote_do_android_cabe() {
+    let c = Cenario::novo();
+    let pacote = format!("a.{}", "b".repeat(221));
+    c.instalar(&pacote).unwrap();
+    c.instalador.remover(&pacote).unwrap();
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+}
+
+#[test]
+fn pacote_que_so_muda_em_maiusculas_diz_o_que_aconteceu() {
+    let c = Cenario::novo();
+    c.instalar(PACOTE).unwrap();
+    let parecido = "br.com.Exemplo";
+    if !c.pasta.join("Instalacoes").join(parecido).exists() {
+        return c.instalar(parecido).map(|_| ()).unwrap();
+    }
+    let erro = c.instalar(parecido).unwrap_err();
+    assert!(
+        erro.starts_with("br.com.exemplo já está instalado") && erro.contains("maiúsculas"),
+        "{erro}"
+    );
+    let erro = c.instalador.remover(parecido).unwrap_err();
+    assert_eq!(
+        erro,
+        "br.com.Exemplo não está instalado; br.com.exemplo está"
+    );
+    fs::create_dir(c.pasta.join("Instalacoes/a.b")).unwrap();
+    let erro = c.instalar("a.b").unwrap_err();
+    assert!(erro.contains("não é uma Instalação"), "{erro}");
+}
+
+#[test]
+fn a_copia_instalada_e_a_conferida_mesmo_com_o_arquivo_trocado_no_meio() {
+    let c = Cenario::novo();
+    let versoes = [1, 2].map(|v| c.arquivo(&format!("{v}.apk"), &apk_de(PACOTE, v, &MINHA)));
+    let apk = c.arquivo("app.apk", &apk_de(PACOTE, 1, &MINHA));
+    let parar = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|escopo| {
+        escopo.spawn(|| {
+            for versao in versoes.iter().cycle() {
+                if parar.load(Ordering::Relaxed) {
+                    break;
+                }
+                let copia = c.pasta.join("copia.apk");
+                fs::copy(versao, &copia).unwrap();
+                fs::rename(&copia, &apk).unwrap();
+            }
+        });
+        for _ in 0..40 {
+            let (registro, pasta) = c.instalador.instalar(&apk).unwrap();
+            let instalado = Apk::ler(&fs::read(pasta.join("base.apk")).unwrap()).unwrap();
+            let igual = instalado.codigo_da_versao == registro.codigo_da_versao;
+            c.instalador.remover(PACOTE).unwrap();
+            if !igual {
+                parar.store(true, Ordering::Relaxed);
+            }
+            assert!(igual, "o APK instalado não é o conferido");
+        }
+        parar.store(true, Ordering::Relaxed);
+    });
+}
+
+/// Um Runtime de teste: o executável do Lançador é um programa qualquer, e o `executar` grava como
+/// PNG de cada lado o texto do lado.
+fn com_lancadores() -> (Cenario, PathBuf) {
+    let mut c = Cenario::novo();
+    let runtime = c.pasta.join("runtime");
+    fs::create_dir_all(runtime.join("system/bin")).unwrap();
+    // Como o do Runtime, um programa de uma arquitetura só.
+    let feito = Command::new("/usr/bin/lipo")
+        .args(["/usr/bin/true", "-thin", "arm64e", "-output"])
+        .arg(runtime.join("system/bin/lancador"))
+        .status();
+    assert!(feito.unwrap().success());
+    let executar = "#!/bin/bash\n[[ $4 == --raiz ]] || exit 9\npasta=${5#*=}\nshift 11\n\
+                    for lado; do printf 'png %s' \"$lado\" >\"$pasta/$lado.png\"; done\n";
+    fs::write(runtime.join("executar"), executar).unwrap();
+    executavel(&runtime.join("executar"));
+    let pasta = c.pasta.join("Lancadores");
+    c.instalador = Instalador::novo(c.pasta.join("Instalacoes")).com_lancadores(Lancadores {
+        pasta: pasta.clone(),
+        vizinhas: vec![c.pasta.join("Aplicativos")],
+        runtime,
+    });
+    let pasta = c.pasta.canonicalize().unwrap().join("Lancadores");
+    (c, pasta)
+}
+
+fn nomes(pasta: &Path) -> Vec<String> {
+    let mut nomes: Vec<String> = fs::read_dir(pasta)
+        .unwrap()
+        .map(|i| i.unwrap().file_name().into_string().unwrap())
+        .collect();
+    nomes.sort();
+    nomes
+}
+
+/// O que o macOS diz da assinatura do executável do Lançador.
+fn assinatura(app: &Path) -> String {
+    let saida = Command::new("/usr/bin/codesign")
+        .args(["--display", "--verbose=3"])
+        .arg(app.join("Contents/MacOS/lancador"))
+        .output()
+        .unwrap();
+    String::from_utf8(saida.stderr).unwrap()
+}
+
+/// A identidade de uma assinatura sem desenvolvedor: o resumo do código.
+fn identidade(app: &Path) -> String {
+    let texto = assinatura(app);
+    let linha = texto.lines().find(|l| l.starts_with("CDHash="));
+    linha.unwrap().to_owned()
+}
+
+#[test]
+fn a_identidade_do_lancador_e_do_app_e_nao_muda_com_a_atualizacao() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    let antes = identidade(&lancadores.join("Olá.app"));
+    let apk = c.arquivo("novo.apk", &apk_com_rotulo(PACOTE, 8, &MINHA, "Outro"));
+    c.instalador.atualizar(PACOTE, &apk).unwrap();
+    assert_eq!(identidade(&lancadores.join("Outro.app")), antes);
+    c.instalar("a.b").unwrap();
+    assert_ne!(identidade(&lancadores.join("Olá.app")), antes);
+    assert_ne!(
+        uuid(&lancadores.join("Olá.app/Contents/MacOS/lancador")),
+        uuid(&lancadores.join("Outro.app/Contents/MacOS/lancador"))
+    );
+}
+
+/// O UUID que o macOS lê de um programa.
+fn uuid(programa: &Path) -> String {
+    let saida = Command::new("/usr/bin/otool")
+        .arg("-l")
+        .arg(programa)
+        .output();
+    let texto = String::from_utf8(saida.unwrap().stdout).unwrap();
+    let linha = texto.lines().find(|l| l.trim().starts_with("uuid "));
+    linha.unwrap().trim().to_owned()
+}
+
+#[test]
+fn lancador_feito_com_um_runtime_baixado_sai_sem_quarentena() {
+    let (c, lancadores) = com_lancadores();
+    let executavel = c.pasta.join("runtime/system/bin/lancador");
+    let marcar = Command::new("/usr/bin/xattr")
+        .args(["-w", "com.apple.quarantine", "0081;00000000;teste;"])
+        .arg(&executavel)
+        .status();
+    assert!(marcar.unwrap().success());
+    c.instalar(PACOTE).unwrap();
+    let marcas = Command::new("/usr/bin/xattr")
+        .args(["-r", "-l"])
+        .arg(&lancadores)
+        .output();
+    let marcas = String::from_utf8(marcas.unwrap().stdout).unwrap();
+    assert!(!marcas.contains("quarantine"), "{marcas}");
+}
+
+#[test]
+fn instalar_cria_o_lancador_com_nome_icone_e_assinatura_do_app() {
+    let (c, lancadores) = com_lancadores();
+    let (registro, _) = c.instalar("br.com.exemplo_1").unwrap();
+    let app = lancadores.join("Olá.app");
+    assert_eq!(registro.lancador.as_deref(), app.to_str());
+    assert_eq!(c.instalador.listar(), Ok(vec![registro]));
+    assert_eq!(nomes(&lancadores), ["Olá.app"], "nada temporário");
+    assert_eq!(c.na_raiz(), ["br.com.exemplo_1"]);
+    let icone = fs::read(app.join("Contents/Resources/icone.icns")).unwrap();
+    assert_eq!(&icone[..4], b"icns");
+    assert_eq!(icone[4..8], (icone.len() as u32).to_be_bytes());
+    assert_eq!(&icone[8..12], b"ic11");
+    assert_eq!(&icone[icone.len() - 8..], b"png 1024");
+    let assinatura = assinatura(&app);
+    assert!(
+        assinatura.contains("Info.plist entries=10\n"),
+        "{assinatura}"
+    );
+    assert!(assinatura.contains("Identifier=apkruntime.app.br.com.exemplo-1\n"));
+    assert!(assinatura.contains("(adhoc,runtime)"), "{assinatura}");
+    for lista in [
+        "Info.plist",
+        "Resources/abertura.plist",
+        "Resources/en.lproj/InfoPlist.strings",
+    ] {
+        let conferido = Command::new("/usr/bin/plutil")
+            .arg("-lint")
+            .arg(app.join("Contents").join(lista))
+            .output();
+        assert!(conferido.unwrap().status.success(), "{lista}");
+    }
+}
+
+#[test]
+fn atualizar_refaz_o_lancador_com_o_nome_novo_e_voltar_tambem() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    let apk = c.arquivo("novo.apk", &apk_com_rotulo(PACOTE, 8, &MINHA, "Nome/novo"));
+    let (_, novo) = c.instalador.atualizar(PACOTE, &apk).unwrap();
+    assert_eq!(nomes(&lancadores), ["Nome-novo.app"]);
+    let caminho = lancadores.join("Nome-novo.app");
+    assert_eq!(novo.lancador.as_deref(), caminho.to_str());
+    let (_, velho) = c.instalador.voltar(PACOTE).unwrap();
+    assert_eq!(nomes(&lancadores), ["Olá.app"]);
+    assert_eq!(c.instalador.listar(), Ok(vec![velho]));
+}
+
+#[test]
+fn dois_apps_com_o_mesmo_nome_e_um_app_alheio_ficam_lado_a_lado() {
+    let (c, lancadores) = com_lancadores();
+    fs::create_dir_all(lancadores.join("Olá.app/Contents")).unwrap();
+    c.instalar("a.b").unwrap();
+    c.instalar("a.c").unwrap();
+    let todos = ["Olá (Android).app", "Olá (a.c).app", "Olá.app"];
+    assert_eq!(nomes(&lancadores), todos);
+    assert_eq!(nome_mostrado(&lancadores.join(todos[0])), "Olá (Android)");
+    assert_eq!(nome_mostrado(&lancadores.join(todos[1])), "Olá (a.c)");
+    c.instalador.remover("a.b").unwrap();
+    assert_eq!(nomes(&lancadores), todos[1..]);
+    // O usuário pôs outro app no lugar do Lançador: a remoção não o apaga.
+    fs::write(
+        lancadores.join("Olá (a.c).app/Contents/Resources/abertura.plist"),
+        "alheio",
+    )
+    .unwrap();
+    c.instalador.remover("a.c").unwrap();
+    assert_eq!(nomes(&lancadores), todos[1..]);
+}
+
+/// O nome que o macOS mostra no Dock e no Spotlight.
+fn nome_mostrado(app: &Path) -> String {
+    let saida = Command::new("/usr/bin/plutil")
+        .args(["-extract", "CFBundleDisplayName", "raw", "-o", "-"])
+        .arg(app.join("Contents/Resources/en.lproj/InfoPlist.strings"))
+        .output();
+    let texto = String::from_utf8(saida.unwrap().stdout).unwrap();
+    texto.trim_end().to_owned()
+}
+
+/// O número da pasta do Lançador no disco: por ele o Dock segue um app que mudou de nome.
+fn no_disco(app: &Path) -> String {
+    let saida = Command::new("/usr/bin/stat")
+        .args(["-f", "%i"])
+        .arg(app)
+        .output();
+    String::from_utf8(saida.unwrap().stdout).unwrap()
+}
+
+#[test]
+fn app_do_mac_com_o_mesmo_nome_renomeia_o_lancador_e_ele_continua_o_mesmo() {
+    let (c, lancadores) = com_lancadores();
+    let com_dados = com_dados(&c);
+    let app = lancadores.join("Olá.app");
+    c.atualizar(8, &MINHA).unwrap();
+    assert_eq!(nomes(&lancadores), ["Olá.app"]);
+    let (identidade_antes, no_disco_antes) = (identidade(&app), no_disco(&app));
+    let dados = dados_do_app(&com_dados);
+
+    // Sem distinguir maiúsculas, como o disco do Mac.
+    let do_mac = c.pasta.join("Aplicativos/olá.app/Contents");
+    fs::create_dir_all(&do_mac).unwrap();
+    let (_, novo) = c.atualizar(9, &MINHA).unwrap();
+    let renomeado = lancadores.join("Olá (Android).app");
+    assert_eq!(nomes(&lancadores), ["Olá (Android).app"]);
+    assert_eq!(novo.lancador.as_deref(), renomeado.to_str());
+    assert_eq!(nome_mostrado(&renomeado), "Olá (Android)");
+    assert_eq!(identidade(&renomeado), identidade_antes);
+    assert_eq!(no_disco(&renomeado), no_disco_antes);
+    assert_eq!(dados_do_app(&com_dados), dados);
+
+    c.atualizar(10, &MINHA).unwrap();
+    assert_eq!(no_disco(&renomeado), no_disco_antes);
+    fs::remove_dir_all(c.pasta.join("Aplicativos")).unwrap();
+    c.atualizar(11, &MINHA).unwrap();
+    assert_eq!(nomes(&lancadores), ["Olá.app"]);
+    assert_eq!(nome_mostrado(&app), "Olá");
+}
+
+#[test]
+fn mudanca_so_de_maiusculas_e_troca_interrompida_ficam_na_mesma_pasta() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    let antes = no_disco(&lancadores.join("Olá.app"));
+    let apk = c.arquivo("novo.apk", &apk_com_rotulo(PACOTE, 8, &MINHA, "OLÁ"));
+    c.instalador.atualizar(PACOTE, &apk).unwrap();
+    assert_eq!(nomes(&lancadores), ["OLÁ.app"]);
+    assert_eq!(no_disco(&lancadores.join("OLÁ.app")), antes);
+
+    fs::remove_dir_all(lancadores.join("OLÁ.app/Contents")).unwrap();
+    c.instalador.atualizar(PACOTE, &apk).unwrap();
+    assert_eq!(nomes(&lancadores), ["OLÁ.app"]);
+    assert_eq!(nome_mostrado(&lancadores.join("OLÁ.app")), "OLÁ");
+}
+
+/// Um app do Mac com os nomes que o `Info.plist` dele diz.
+fn app_do_mac(app: &Path, nomes: &[(&str, &str)]) {
+    fs::create_dir_all(app.join("Contents")).unwrap();
+    let nomes: String = nomes
+        .iter()
+        .map(|(chave, nome)| format!("<key>{chave}</key><string>{nome}</string>"))
+        .collect();
+    let lista = format!("<plist version=\"1.0\"><dict>{nomes}</dict></plist>");
+    fs::write(app.join("Contents/Info.plist"), lista).unwrap();
+}
+
+#[test]
+fn app_do_mac_e_achado_em_subpasta_e_pelo_nome_exibido() {
+    let (c, lancadores) = com_lancadores();
+    let vizinha = c.pasta.join("Aplicativos");
+    let com_o_nome = |app: &str, nomes: &[(&str, &str)]| {
+        let app = vizinha.join(app);
+        app_do_mac(&app, nomes);
+        c.instalar(PACOTE).unwrap();
+        let lancador = self::nomes(&lancadores);
+        c.instalador.remover(PACOTE).unwrap();
+        fs::remove_dir_all(app).unwrap();
+        lancador
+    };
+    let com_android = ["Olá (Android).app"];
+    assert_eq!(com_o_nome("Utilitários/Olá.app", &[]), com_android);
+    let exibido = [("CFBundleDisplayName", "OLA")];
+    assert_eq!(com_o_nome("Outro.app", &exibido), com_android);
+    assert_eq!(
+        com_o_nome("Outro.app", &[("CFBundleName", "Olá")]),
+        com_android
+    );
+    // O que está dentro de outro app não aparece para o usuário.
+    let dentro = com_o_nome("Outro.app/Contents/Library/Olá.app", &[]);
+    assert_eq!(dentro, ["Olá.app"]);
+}
+
+#[test]
+fn app_do_sistema_com_o_mesmo_nome() {
+    let (mut c, lancadores) = com_lancadores();
+    c.instalador = Instalador::novo(c.pasta.join("Instalacoes")).com_lancadores(Lancadores {
+        pasta: lancadores.clone(),
+        vizinhas: vec!["/System/Applications".into()],
+        runtime: c.pasta.join("runtime"),
+    });
+    for (pacote, rotulo) in [("a.b", "Terminal"), ("a.c", "Mail")] {
+        let apk = apk_com_rotulo(pacote, 1, &MINHA, rotulo);
+        c.instalador.instalar(&c.arquivo("a.apk", &apk)).unwrap();
+    }
+    let esperado = ["Mail (Android).app", "Terminal (Android).app"];
+    assert_eq!(nomes(&lancadores), esperado);
+}
+
+#[test]
+fn caractere_invisivel_no_rotulo_nao_disfarca_o_nome() {
+    let (c, lancadores) = com_lancadores();
+    app_do_mac(&c.pasta.join("Aplicativos/Orca.app"), &[]);
+    for rotulo in [
+        "Or\u{200b}ca",
+        "\u{202e}Orca",
+        "Orca\u{feff}\u{ad}",
+        "\u{2003}Orca\u{a0}",
+        "Orca\u{fe0f}\u{e0041}",
+    ] {
+        let apk = c.arquivo("a.apk", &apk_com_rotulo(PACOTE, 1, &MINHA, rotulo));
+        c.instalador.instalar(&apk).unwrap();
+        assert_eq!(nomes(&lancadores), ["Orca (Android).app"], "{rotulo:?}");
+        let app = lancadores.join("Orca (Android).app");
+        assert_eq!(nome_mostrado(&app), "Orca (Android)");
+        c.instalador.remover(PACOTE).unwrap();
+    }
+}
+
+#[test]
+fn lancador_que_o_usuario_renomeou_ou_mudou_de_pasta_continua_um_so() {
+    let (c, lancadores) = com_lancadores();
+    let vizinha = c.pasta.canonicalize().unwrap().join("Aplicativos");
+    fs::create_dir(&vizinha).unwrap();
+    c.instalar(PACOTE).unwrap();
+    let antes = no_disco(&lancadores.join("Olá.app"));
+    fs::rename(lancadores.join("Olá.app"), lancadores.join("Meu.app")).unwrap();
+    for versao in [8, 9] {
+        c.atualizar(versao, &MINHA).unwrap();
+        assert_eq!(nomes(&lancadores), ["Meu.app"]);
+        assert_eq!(no_disco(&lancadores.join("Meu.app")), antes);
+    }
+
+    let mudado = vizinha.join("Olá.app");
+    fs::rename(lancadores.join("Meu.app"), &mudado).unwrap();
+    let (_, novo) = c.atualizar(10, &MINHA).unwrap();
+    assert_eq!(nomes(&lancadores), Vec::<String>::new());
+    assert_eq!(novo.lancador.as_deref(), mudado.to_str());
+    assert_eq!(no_disco(&mudado), antes);
+
+    fs::rename(&mudado, vizinha.join("Meu.app")).unwrap();
+    c.instalador.remover(PACOTE).unwrap();
+    assert_eq!(nomes(&vizinha), Vec::<String>::new());
+}
+
+#[test]
+fn lancador_repetido_da_mesma_instalacao_sai_na_atualizacao() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    let copia = Command::new("/bin/cp")
+        .arg("-R")
+        .args([lancadores.join("Olá.app"), lancadores.join("Meu.app")])
+        .status();
+    assert!(copia.unwrap().success());
+    c.atualizar(8, &MINHA).unwrap();
+    assert_eq!(nomes(&lancadores), ["Olá.app"]);
+}
+
+/// Outro Runtime de teste, com outro programa de Lançador.
+fn outro_runtime(c: &Cenario) -> PathBuf {
+    let outro = c.pasta.join("outro-runtime");
+    fs::create_dir_all(outro.join("system/bin")).unwrap();
+    fs::copy(c.pasta.join("runtime/executar"), outro.join("executar")).unwrap();
+    let feito = Command::new("/usr/bin/lipo")
+        .args(["/usr/bin/false", "-thin", "arm64e", "-output"])
+        .arg(outro.join("system/bin/lancador"))
+        .status();
+    assert!(feito.unwrap().success());
+    outro
+}
+
+fn abertura(app: &Path) -> String {
+    fs::read_to_string(app.join("Contents/Resources/abertura.plist")).unwrap()
+}
+
+#[test]
+fn apontar_os_lancadores_para_outro_runtime_nao_muda_quem_eles_sao() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    c.instalar("a.b").unwrap();
+    let app = lancadores.join("Olá.app");
+    let (antes, texto) = (identidade(&app), abertura(&app));
+    let atual = c.pasta.join("APK Runtime & cia/atual");
+    assert_eq!(c.instalador.apontar_lancadores(&atual), Ok(2));
+    assert_eq!(c.instalador.apontar_lancadores(&atual), Ok(0));
+    let runtime = c.pasta.join("runtime");
+    let trocado = texto.replace(
+        &format!("<string>{}</string>", runtime.display()),
+        &format!(
+            "<string>{}</string>",
+            atual.display().to_string().replace('&', "&amp;")
+        ),
+    );
+    assert_ne!(trocado, texto);
+    assert_eq!(abertura(&app), trocado);
+    assert_eq!(identidade(&app), antes);
+    assert_eq!(nomes(&app.join("Contents/Resources")).len(), 3);
+}
+
+#[test]
+fn com_chaves_no_cofre_o_lancador_refeito_continua_o_mesmo_para_o_keychain() {
+    let (mut c, lancadores) = com_lancadores();
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    let app = lancadores.join("Olá.app");
+    let do_primeiro = identidade(&app);
+    let runtime = outro_runtime(&c);
+    c.instalador = Instalador::novo(c.pasta.join("Instalacoes")).com_lancadores(Lancadores {
+        pasta: lancadores.clone(),
+        vizinhas: Vec::new(),
+        runtime: runtime.clone(),
+    });
+    let com_chaves = pasta.join("cofre/chaves.json");
+    fs::create_dir_all(com_chaves.parent().unwrap()).unwrap();
+    fs::write(&com_chaves, "{}").unwrap();
+    c.atualizar(8, &MINHA).unwrap();
+    assert_eq!(identidade(&app), do_primeiro);
+    assert!(abertura(&app).contains(&runtime.display().to_string()));
+    let conferida = Command::new("/usr/bin/codesign")
+        .arg("--verify")
+        .arg(app.join("Contents/MacOS/lancador"))
+        .output();
+    let erros = String::from_utf8(conferida.unwrap().stderr).unwrap();
+    assert!(!erros.contains("invalid signature"), "{erros}");
+
+    // Sem chave a perder, ele fica com o programa do Runtime novo.
+    fs::remove_file(&com_chaves).unwrap();
+    c.atualizar(9, &MINHA).unwrap();
+    assert_ne!(identidade(&app), do_primeiro);
+}
+
+#[test]
+fn lancador_de_outro_app_android_nao_conta_como_app_do_mac() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar("a.b").unwrap();
+    let vizinha = c.pasta.join("Aplicativos");
+    fs::create_dir(&vizinha).unwrap();
+    fs::rename(lancadores.join("Olá.app"), vizinha.join("Olá.app")).unwrap();
+    c.instalar("a.c").unwrap();
+    assert_eq!(nomes(&lancadores), ["Olá.app"]);
+}
+
+#[test]
+fn remover_acha_o_lancador_que_mudou_de_nome() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    fs::rename(lancadores.join("Olá.app"), lancadores.join("Meu.app")).unwrap();
+    c.instalador.remover(PACOTE).unwrap();
+    assert_eq!(nomes(&lancadores), Vec::<String>::new());
+}
+
+#[test]
+fn lancador_que_nao_fica_pronto_diz_por_que_e_deixa_o_app_instalado() {
+    let (c, lancadores) = com_lancadores();
+    let executar = c.pasta.join("runtime/executar");
+    fs::write(
+        &executar,
+        "#!/bin/bash\necho 'java.lang.Error: sem ícone' >&2\nexit 3\n",
+    )
+    .unwrap();
+    let erro = c.instalar(PACOTE).unwrap_err();
+    assert!(
+        erro.contains("está instalado, mas o Lançador") && erro.contains("sem ícone"),
+        "{erro}"
+    );
+    assert!(!lancadores.exists());
+    assert_eq!(c.na_raiz(), [PACOTE]);
+    assert_eq!(c.instalador.listar().unwrap()[0].lancador, None);
+}
+
+#[test]
+fn lancador_interrompido_no_meio_ainda_e_achado_pela_remocao() {
+    let (c, lancadores) = com_lancadores();
+    fs::remove_file(c.pasta.join("runtime/system/bin/lancador")).unwrap();
+    let erro = c.instalar(PACOTE).unwrap_err();
+    assert!(erro.contains("system/bin/lancador"), "{erro}");
+    let caminho = lancadores.join("Olá.app");
+    let anotado = c.instalador.listar().unwrap().remove(0).lancador;
+    assert_eq!(anotado.as_deref(), caminho.to_str());
+    assert_eq!(nomes(&lancadores), Vec::<String>::new());
+    c.instalador.remover(PACOTE).unwrap();
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+}
+
+#[test]
+fn remover_apaga_as_credenciais_do_app_e_so_as_dele() {
+    let mut c = Cenario::novo();
+    let chaveiro = c.pasta.join("teste.keychain-db");
+    let security = |argumentos: &[&str]| {
+        let mut comando = Command::new("/usr/bin/security");
+        let saida = comando.args(argumentos).arg(&chaveiro).output().unwrap();
+        saida.status.success()
+    };
+    assert!(security(&["create-keychain", "-p", "teste"]));
+    // O padrão tranca quando o Mac dorme, e com ele trancado o security pede a senha na tela.
+    assert!(security(&["set-keychain-settings"]));
+    c.instalador = Instalador::novo(c.pasta.join("Instalacoes"))
+        .com_chaveiro(Chaveiro::Arquivo(chaveiro.clone()));
+    let do_app = "apkruntime.app.br.com.exemplo";
+    let de_outro = "apkruntime.app.br.com.exemplo.outro";
+    for (servico, conta) in [(do_app, "1"), (do_app, "2"), (de_outro, "1")] {
+        let item = ["-s", servico, "-a", conta, "-w", "valor"];
+        assert!(security(&[&["add-generic-password"], &item[..]].concat()));
+    }
+    c.instalar(PACOTE).unwrap();
+    c.instalador.remover(PACOTE).unwrap();
+    let existe = |servico| security(&["find-generic-password", "-s", servico]);
+    assert!(!existe(do_app) && existe(de_outro));
+    c.instalar(PACOTE).unwrap();
+    c.instalador.remover(PACOTE).unwrap();
+    assert!(security(&["delete-keychain"]));
+}
+
+#[test]
+fn link_deixado_na_instalacao_nao_leva_o_instalador_para_fora() {
+    let c = Cenario::novo();
+    let pasta = com_dados(&c);
+    let alheia = c.pasta.join("alheia");
+    fs::create_dir(&alheia).unwrap();
+    fs::write(alheia.join("arquivo"), "do usuário").unwrap();
+    let ligar = |alvo: &Path, nome: &str| {
+        let ln = Command::new("/bin/ln")
+            .args(["-sfn"])
+            .arg(alvo)
+            .arg(pasta.join(nome))
+            .status();
+        assert!(ln.unwrap().success());
+    };
+    c.atualizar(8, &MINHA).unwrap();
+    fs::remove_file(pasta.join("anterior.apk")).unwrap();
+    ligar(&alheia.join("arquivo"), "anterior.apk");
+    for erro in [
+        c.atualizar(9, &MINHA).unwrap_err(),
+        c.instalador.voltar(PACOTE).unwrap_err(),
+    ] {
+        assert!(erro.contains("anterior.apk: é um link simbólico"), "{erro}");
+    }
+    fs::remove_file(pasta.join("anterior.apk")).unwrap();
+    fs::remove_dir_all(pasta.join("dados")).unwrap();
+    ligar(&alheia, "dados");
+    // A remoção apaga o link, e não o que está do outro lado.
+    c.instalador.remover(PACOTE).unwrap();
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+    assert_eq!(
+        fs::read(alheia.join("arquivo")).unwrap(),
+        "do usuário".as_bytes()
+    );
+}

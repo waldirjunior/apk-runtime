@@ -1,0 +1,49 @@
+Assunto: sinal de interrupção de E/S bloqueada no macOS
+
+Motivo: para acordar uma thread bloqueada em E/S quando outra fecha o descritor, o libcore manda
+um sinal à thread: AsynchronousCloseMonitor.cpp (luni) e linux_close.cpp (ojluni) usam
+SIGRTMAX - 2 fora do bionic, e NativeThread.c (ojluni), com _ALLBSD_SOURCE, já usa SIGIO. O
+macOS não tem sinais de tempo real. No macOS, os dois arquivos passam a SIGIO, o mesmo do
+OpenJDK em BSD e macOS (bsd_close.c), para que os três concordem. Linux segue igual. O trecho do
+ojluni (GPLv2 com Classpath Exception) fica neste patch, em patches/libcore/.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, trechos de
+libcore/luni/src/main/native/AsynchronousCloseMonitor.cpp e
+libcore/ojluni/src/main/native/linux_close.cpp (itens D26 e D27 do inventário,
+docs/pesquisa/inventario-art-darwin.md).
+
+Aviso de mudança: linux_close.cpp, do ojluni, foi modificado por este projeto em 2026-12-18.
+É arquivo do OpenJDK, sob a GPLv2 com Classpath Exception, e a mudança segue a mesma licença.
+
+diff --git a/luni/src/main/native/AsynchronousCloseMonitor.cpp b/luni/src/main/native/AsynchronousCloseMonitor.cpp
+index 1a13029..5cd14b7 100644
+--- a/luni/src/main/native/AsynchronousCloseMonitor.cpp
++++ b/luni/src/main/native/AsynchronousCloseMonitor.cpp
+@@ -66,6 +66,10 @@ static AsynchronousCloseMonitorImpl* blockedThreadList = NULL;
+  */
+ #if defined(__Fuchsia__)
+ static const int BLOCKED_THREAD_SIGNAL = SIGRTMIN + 2;
++#elif defined(__APPLE__)
++// macOS has no real-time signals. SIGIO is what OpenJDK uses on BSD and macOS (bsd_close.c), and
++// what ojluni's NativeThread.c and linux_close.cpp use here.
++static const int BLOCKED_THREAD_SIGNAL = SIGIO;
+ #elif !defined (__BIONIC__)
+ static const int BLOCKED_THREAD_SIGNAL = SIGRTMAX - 2;
+ #else
+diff --git a/ojluni/src/main/native/linux_close.cpp b/ojluni/src/main/native/linux_close.cpp
+index f588d63..050fdd9 100644
+--- a/ojluni/src/main/native/linux_close.cpp
++++ b/ojluni/src/main/native/linux_close.cpp
+@@ -49,7 +49,10 @@ extern "C" {
+ // Android-changed: Bionic (and AsynchronousCloseMonitor) expects libcore to use
+ // __SIGRTMIN + 2, not __SIGRTMAX - 2
+ // Also use SIGRTMAX instead of __SIGRTMAX, which is not defined by musl.
+-#if !defined (__BIONIC__)
++#if defined(__APPLE__)
++// macOS has no real-time signals; SIGIO, as in OpenJDK's bsd_close.c and NativeThread.c.
++static int sigWakeup = SIGIO;
++#elif !defined (__BIONIC__)
+ static int sigWakeup = (SIGRTMAX - 2);
+ #else
+ static int sigWakeup = (__SIGRTMIN + 2);

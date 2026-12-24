@@ -1,0 +1,206 @@
+Assunto: constantes do sistema traduzidas na fronteira com o hospedeiro nas nativas do ojluni
+
+Motivo: sun.nio.fs.UnixConstants e a família de java.net.InetAddress, no Android, usam os
+valores de android.system.OsConstants (os do Linux), e o macOS usa outros (O_CREAT é 0x200, não
+0x40; AT_REMOVEDIR é 0x80, não 0x200; AF_INET6 é 30, não 10; ENOENT coincide, mas EAGAIN, ELOOP
+e ENOTEMPTY não). Pelo ADR 0008 do apk-runtime, o código nativo converte na fronteira, com a
+tabela única da camada de hospedeiro (crates/host, cabeçalho host/constantes.h). No macOS:
+- UnixNativeDispatcher.c converte para o hospedeiro os sinalizadores de open0, openat0,
+  fstatat0 e unlinkat0; sinalizador sem equivalente faz a chamada falhar com EINVAL;
+- UnixNativeDispatcher.c e UnixCopyFile.c devolvem em UnixException o errno do Android;
+- em net_util.c, os dois acessos à família de java.net.InetAddress convertem na leitura e na
+  escrita, e as comparações do ojluni com IPv4 e IPv6 seguem com os valores do hospedeiro.
+Linux segue igual: a conversão é a identidade fora do macOS. Patch do ojluni (GPLv2 com
+Classpath Exception), em patches/libcore/.
+
+Origem: própria (ADR 0008 do apk-runtime).
+
+Aviso de mudança: UnixCopyFile.c, UnixNativeDispatcher.c e net_util.c, do ojluni, foram modificados por este projeto em 2026-12-19.
+São arquivos do OpenJDK, sob a GPLv2 com Classpath Exception, e a mudança segue a mesma licença.
+
+diff --git a/ojluni/src/main/native/UnixCopyFile.c b/ojluni/src/main/native/UnixCopyFile.c
+index e464b20..92859d4 100644
+--- a/ojluni/src/main/native/UnixCopyFile.c
++++ b/ojluni/src/main/native/UnixCopyFile.c
+@@ -32,6 +32,10 @@
+ 
+ #include "sun_nio_fs_UnixCopyFile.h"
+ 
++#ifdef MACOSX
++#include <host/constantes.h>
++#endif
++
+ #define RESTARTABLE(_cmd, _result) do { \
+   do { \
+     _result = _cmd; \
+@@ -39,6 +43,10 @@
+ } while(0)
+ 
+ static void throwUnixException(JNIEnv* env, int errnum) {
++#ifdef MACOSX
++    /* UnixConstants has Android's values (ADR 0008 of apk-runtime). */
++    errnum = host_errno_para_android(errnum);
++#endif
+     jobject x = JNU_NewObjectByName(env, "sun/nio/fs/UnixException",
+         "(I)V", errnum);
+     if (x != NULL) {
+diff --git a/ojluni/src/main/native/UnixNativeDispatcher.c b/ojluni/src/main/native/UnixNativeDispatcher.c
+index 2de1ad4..2d2ed01 100644
+--- a/ojluni/src/main/native/UnixNativeDispatcher.c
++++ b/ojluni/src/main/native/UnixNativeDispatcher.c
+@@ -81,6 +81,10 @@
+ #include "jni_util.h"
+ #include "jlong.h"
+ 
++#ifdef MACOSX
++#include <host/constantes.h>
++#endif
++
+ #include "sun_nio_fs_UnixNativeDispatcher.h"
+ 
+ #if defined(_AIX)
+@@ -178,11 +182,35 @@ static int fstatat64_wrapper(int dfd, const char *path,
+ }
+ #endif
+ 
++/*
++ * UnixConstants passes Android's values for the open and *at flags; on macOS they are translated
++ * to the host's with the table of apk-runtime's host layer (ADR 0008 of apk-runtime). Returns 0,
++ * or the host errno the call fails with when there is no host equivalent.
++ */
++#ifdef MACOSX
++#define HOST_CONSTANT(category) HOST_##category
++#else
++#define HOST_CONSTANT(category) 0
++#endif
++
++static int constantToHost(int category, jint android, int* host) {
++#ifdef MACOSX
++    return host_constante_para_hospedeiro(category, android, host);
++#else
++    *host = android;
++    return 0;
++#endif
++}
++
+ /**
+  * Call this to throw an internal UnixException when a system/library
+  * call fails
+  */
+ static void throwUnixException(JNIEnv* env, int errnum) {
++#ifdef MACOSX
++    /* UnixConstants has Android's values (ADR 0008 of apk-runtime). */
++    errnum = host_errno_para_android(errnum);
++#endif
+     jobject x = JNU_NewObjectByName(env, "sun/nio/fs/UnixException",
+         "(I)V", errnum);
+     if (x != NULL) {
+@@ -444,7 +472,13 @@ Java_sun_nio_fs_UnixNativeDispatcher_open0(JNIEnv* env, jclass this,
+     jint fd;
+     const char* path = (const char*)jlong_to_ptr(pathAddress);
+ 
+-    RESTARTABLE(open64(path, (int)oflags, (mode_t)mode), fd);
++    int hostFlags;
++    int error = constantToHost(HOST_CONSTANT(ABERTURA), oflags, &hostFlags);
++    if (error != 0) {
++        throwUnixException(env, error);
++        return -1;
++    }
++    RESTARTABLE(open64(path, hostFlags, (mode_t)mode), fd);
+     if (fd == -1) {
+         throwUnixException(env, errno);
+     }
+@@ -463,7 +497,13 @@ Java_sun_nio_fs_UnixNativeDispatcher_openat0(JNIEnv* env, jclass this, jint dfd,
+         return -1;
+     }
+ 
+-    RESTARTABLE((*my_openat64_func)(dfd, path, (int)oflags, (mode_t)mode), fd);
++    int hostFlags;
++    int error = constantToHost(HOST_CONSTANT(ABERTURA), oflags, &hostFlags);
++    if (error != 0) {
++        throwUnixException(env, error);
++        return -1;
++    }
++    RESTARTABLE((*my_openat64_func)(dfd, path, hostFlags, (mode_t)mode), fd);
+     if (fd == -1) {
+         throwUnixException(env, errno);
+     }
+@@ -615,7 +655,13 @@ Java_sun_nio_fs_UnixNativeDispatcher_fstatat0(JNIEnv* env, jclass this, jint dfd
+         JNU_ThrowInternalError(env, "should not reach here");
+         return;
+     }
+-    RESTARTABLE((*my_fstatat64_func)((int)dfd, path, &buf, (int)flag), err);
++    int hostFlag;
++    int error = constantToHost(HOST_CONSTANT(OPCAO_AT), flag, &hostFlag);
++    if (error != 0) {
++        throwUnixException(env, error);
++        return;
++    }
++    RESTARTABLE((*my_fstatat64_func)((int)dfd, path, &buf, hostFlag), err);
+     if (err == -1) {
+         throwUnixException(env, errno);
+     } else {
+@@ -897,8 +943,14 @@ Java_sun_nio_fs_UnixNativeDispatcher_unlinkat0(JNIEnv* env, jclass this, jint df
+         return;
+     }
+ 
++    int hostFlags;
++    int error = constantToHost(HOST_CONSTANT(OPCAO_AT), flags, &hostFlags);
++    if (error != 0) {
++        throwUnixException(env, error);
++        return;
++    }
+     /* EINTR not listed as a possible error */
+-    if ((*my_unlinkat_func)((int)dfd, path, (int)flags) == -1) {
++    if ((*my_unlinkat_func)((int)dfd, path, hostFlags) == -1) {
+         throwUnixException(env, errno);
+     }
+ }
+diff --git a/ojluni/src/main/native/net_util.c b/ojluni/src/main/native/net_util.c
+index 006192e..170bed2 100644
+--- a/ojluni/src/main/native/net_util.c
++++ b/ojluni/src/main/native/net_util.c
+@@ -28,6 +28,10 @@
+ #include "jni_util.h"
+ #include "net_util.h"
+ 
++#ifdef MACOSX
++#include <host/constantes.h>
++#endif
++
+ int IPv6_supported();
+ 
+ static int IPv6_available;
+@@ -165,10 +169,17 @@ void setInetAddress_addr(JNIEnv *env, jobject iaObj, int address) {
+     (*env)->SetIntField(env, holder, iac_addressID, address);
+ }
+ 
++/*
++ * The family in java.net.InetAddress has Android's values (OsConstants.AF_INET and AF_INET6); on
++ * macOS it is translated from and to the host's at these two accessors (ADR 0008 of apk-runtime).
++ */
+ void setInetAddress_family(JNIEnv *env, jobject iaObj, int family) {
+     jobject holder;
+     // Android-changed: initInetAddrs(env);
+     holder = (*env)->GetObjectField(env, iaObj, ia_holderID);
++#ifdef MACOSX
++    host_constante_para_android(HOST_FAMILIA, family, &family);
++#endif
+     (*env)->SetIntField(env, holder, iac_familyID, family);
+ }
+ 
+@@ -192,7 +203,14 @@ int getInetAddress_family(JNIEnv *env, jobject iaObj) {
+ 
+     // Android-changed: initInetAddrs(env);
+     holder = (*env)->GetObjectField(env, iaObj, ia_holderID);
++#ifdef MACOSX
++    int family = AF_UNSPEC;
++    host_constante_para_hospedeiro(HOST_FAMILIA, (*env)->GetIntField(env, holder, iac_familyID),
++                                   &family);
++    return family;
++#else
+     return (*env)->GetIntField(env, holder, iac_familyID);
++#endif
+ }
+ 
+ jobject getInetAddress_hostName(JNIEnv *env, jobject iaObj) {

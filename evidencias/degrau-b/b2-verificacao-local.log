@@ -1,0 +1,249 @@
+Verificação local (completa, índice do git)
+Data: 2026-12-19 07:59:46 UTC
+Commit: 25f8893e8ad33bc5740aa95cb4c5013a9bc14cc0
+Árvore: com mudanças sobre o commit
+  M  compilacao/CMakeLists.txt
+  M  compilacao/README.md
+  M  compilacao/blueprint/substitutos.bp
+  M  compilacao/cmake/aosp.cmake
+  A  compilacao/fontes-do-core-jni.txt
+  A  compilacao/sistema/build.prop
+  A  crates/host/include/host/binder.h
+  A  crates/host/include/host/fila.h
+  A  crates/host/src/descritores.rs
+  A  crates/host/src/exportacoes_da_fila.rs
+  A  crates/host/src/exportacoes_do_binder.rs
+  A  crates/host/src/fila.rs
+  M  crates/host/src/lib.rs
+  A  crates/host/src/parcel.rs
+  A  crates/host/src/parcel/testes.rs
+  A  crates/host/src/processo.rs
+  A  docs/adr/0010-binder-parcel-e-fila-de-mensagens-dentro-do-processo.md
+  A  docs/adr/0011-par-java-jni-do-frameworks-base-do-mesmo-fonte.md
+  M  docs/medicoes/degrau-b.md
+  M  docs/pesquisa/inventario-degrau-b.md
+  M  docs/roadmap/degrau-b-framework-sem-janela.md
+  M  evidencias/degrau-b/inventario/nativos.txt
+  M  fontes.json
+  M  glue/README.md
+  A  glue/jni/binder.cpp
+  A  glue/jni/cola.h
+  A  glue/jni/fila_de_mensagens.cpp
+  A  glue/jni/parcel.cpp
+  A  glue/jni/processo.cpp
+  A  glue/jni/rastreamento.cpp
+  A  glue/jni/registro.cpp
+  M  patches/README.md
+  A  patches/frameworks/base/0001-critical-native-no-macos.patch
+  M  scripts/executar-art
+  M  scripts/lib/arvore-aosp.sh
+  A  scripts/teste_nativos_do_framework.py
+  A  tests/degrau-b-framework-sem-janela/b2/NativosDoFramework.java
+  A  tests/degrau-b-framework-sem-janela/jni-sem-par.txt
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+cargo          cargo 1.92.0 (344c4567c 2025-10-21)
+java           openjdk version "17.0.18" 2026-01-20
+gradle         Gradle 9.9.4
+cmake          cmake version 4.5.1
+ninja          1.13.2
+clang          Apple clang version 21.0.0 (clang-2100.1.1.101)
+ktlint         ktlint version 2.0.0
+clang-format   clang-format version 23.1.7
+shellcheck     version: 0.12.0
+shfmt          3.15.0
+ruff           ruff 0.17.7
+gitleaks       8.30.1
+python3        Python 3.9.6
+d8             D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s))
+ndk            30.0.16248370 
+
+==> Formatação e lint: Rust
+
+==> Formatação e lint: Kotlin
+
+==> Formatação: C++
+
+==> Formatação: Java
+
+==> Formatação e lint: shell
+
+==> Formatação e lint: Python
+
+==> Testes unitários
+
+==> Rust: cargo test
+   Compiling host v0.0.0 (<raiz>/crates/host)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/exemplo-ebd1f15f21885651)
+
+running 2 tests
+test testes::satura_no_maximo ... ok
+test testes::soma_sem_estouro ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/host-ef688d5f8875adb3)
+
+running 42 tests
+test constantes::testes::constantes_iguais_no_hospedeiro_passam_sem_traducao ... ok
+test constantes::testes::errno_do_hospedeiro_sem_equivalente_vira_eio ... ok
+test constantes::testes::categorias_vem_do_numero_da_interface_em_c ... ok
+test constantes::testes::mascaras_nao_tem_constante_zero_nem_bit_desconhecido ... ok
+test constantes::testes::mascara_combinada_vai_e_volta ... ok
+test constantes::testes::nomes_dao_o_valor_do_android ... ok
+test constantes::testes::opcao_fixa_e_uma_opcao_sem_equivalente ... ok
+test constantes::testes::opcoes_de_socket_vao_ao_hospedeiro ... ok
+test constantes::testes::sinal_nulo_passa_direto ... ok
+test constantes::testes::sem_equivalente_falha_com_o_erro_da_categoria ... ok
+test constantes::testes::textos_vem_do_hospedeiro_pelo_numero_do_android ... ok
+test constantes::testes::valor_de_so_error_e_de_so_type_volta_ao_android ... ok
+test exportacoes::testes::interface_em_c_traduz_e_devolve_o_erro ... ok
+test exportacoes::testes::texto_e_cortado_no_tamanho_do_buffer ... ok
+test exportacoes::testes::categorias_do_cabecalho_em_c_sao_as_do_rust ... ok
+test exportacoes_do_binder::testes::eventos_do_cabecalho_em_c_sao_os_do_rust ... ok
+test fila::testes::acordar_antes_da_espera_nao_se_perde ... ok
+test exportacoes_do_binder::testes::tipos_de_objeto_do_cabecalho_em_c_sao_os_do_rust ... ok
+test parcel::testes::anexar_copia_dados_e_retem_os_objetos_do_trecho ... ok
+test parcel::testes::binder_ocupa_um_flat_binder_object_e_volta_pela_tabela ... ok
+test parcel::testes::blob_vai_no_proprio_parcel ... ok
+test parcel::testes::capacidade_cresce_como_no_libbinder ... ok
+test parcel::testes::descritor_e_duplicado_e_fechado_com_o_parcel ... ok
+test parcel::testes::descritor_proibido_falha_com_fds_not_allowed ... ok
+test parcel::testes::escrita_no_lugar_zera_o_enchimento ... ok
+test parcel::testes::inteiros_e_reais_em_little_endian_alinhados_a_4 ... ok
+test parcel::testes::objeto_forjado_nos_dados_e_recusado ... ok
+test parcel::testes::sem_token_a_fonte_de_trabalho_e_indefinida ... ok
+test parcel::testes::serializar_e_desserializar ... ok
+test parcel::testes::string16_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::string16_sem_terminador_e_recusada ... ok
+test parcel::testes::string8_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::tamanho_menor_solta_os_objetos_de_fora ... ok
+test parcel::testes::token_de_interface_no_formato_do_android ... ok
+test parcel::testes::valores_acima_de_int32_max_sao_recusados ... ok
+test processo::testes::processo_inexistente_e_sinal_invalido_dao_o_errno_do_android ... ok
+test processo::testes::nome_da_thread ... ok
+test processo::testes::sinal_traduzido_chega_ao_proprio_processo ... ok
+test constantes::testes::ida_e_volta_por_categoria ... ok
+test fila::testes::descritor_pronto_para_leitura_e_escrita ... ok
+test fila::testes::sem_eventos_volta_no_prazo ... ok
+test fila::testes::acordar_de_outra_thread_interrompe_a_espera ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+   Doc-tests exemplo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests host
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+==> Kotlin: gradle test
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava NO-SOURCE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :compileTestKotlin UP-TO-DATE
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test UP-TO-DATE
+
+BUILD SUCCESSFUL in 3s
+4 actionable tasks: 4 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> C++: ctest
+ninja: no work to do.
+Test project <raiz>/saida/glue
+    Start 1: exemplo_teste
+1/1 Test #1: exemplo_teste ....................   Passed    0.03 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.04 sec
+
+==> DEX de teste: javac
+
+==> DEX de teste: d8
+
+==> DEX de teste: biblioteca nativa do JNI
+DEX de teste: 37 classes, saída em <raiz>/saida/dex-testes
+
+==> ART: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+
+==> ART: camada de hospedeiro (libhost)
+    Finished `release` profile [optimized] target(s) in 0.01s
+
+==> ART: configurar (CMake)
+
+==> ART: compilar (Ninja)
+[0/2] Re-checking globbed directories...
+ninja: no work to do.
+
+==> Boot classpath: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+boot classpath em <raiz>/saida/art/boot-classpath (sem mudança)
+framework em <raiz>/saida/art/framework (sem mudança)
+
+==> Scripts: unittest
+.................................................Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.........Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+..................................................................................................Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.
+----------------------------------------------------------------------
+Ran 158 tests in 110.547s
+
+OK
+
+==> Guardrails
+ok    G1 licenças das dependências
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+ok    G1 nenhum arquivo de licença proibida
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 1 crates de terceiros
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+
+==> Guardrails: segredos (G5)
+ok    G5 nenhum segredo nos arquivos
+ok    G5 nenhum segredo no histórico do git
+
+==> Testes de integração dos Degraus concluídos
+Degraus concluídos com integração executada: 0
+
+==> Disco (G3)
+pasta                     tamanho
+saida                   3391.5 MB
+fontes                  2263.7 MB
+.git                       5.5 MB
+evidencias                 2.3 MB
+total                     5.53 GB  (teto 40 GB)
+ok    G3 projeto abaixo do teto de disco
+
+==> Processos residuais (G3)
+ok    G3 nenhum processo da verificação ficou vivo
+
+VERIFICAÇÃO LOCAL VERDE

@@ -1,0 +1,115 @@
+Arquivo: fontes/maven/org.robolectric/android-all-16-robolectric-13921718-2.jar
+SHA-256: ead18e465e8a4c2b93a59d7d7a68c1830f3cd8f1b6bcdfd96f45d658ba979ce3
+
+Entradas: 76765; classes: 57664
+
+Peças do boot classpath e do framework (presente ou ausente):
+  ausente  java.lang.Object (ojluni, core-oj)
+  ausente  java.util.HashMap (ojluni, core-oj)
+  ausente  sun.misc.Unsafe (ojluni, core-oj)
+  presente java.lang.Daemons (libcore/libart, core-libart)
+  presente dalvik.system.VMRuntime (core-libart)
+  presente libcore.io.Libcore (core-libart)
+  presente android.icu.util.ULocale (ICU4J, core-icu4j)
+  presente com.android.org.conscrypt.OpenSSLProvider (Conscrypt)
+  presente com.android.okhttp.OkHttpClient (OkHttp)
+  ausente  com.android.org.bouncycastle (Bouncy Castle do boot classpath)
+  ausente  org.apache.xalan (apache-xml)
+  presente android.app.Activity (framework.jar)
+  presente com.android.server.SystemServer (services.jar)
+
+Classes em java.*, javax.* e sun.*:
+  java/   26
+  javax/  111
+  sun/    0
+    java.lang.AndroidHardcodedSystemProperties
+    java.lang.CaseMapper$1
+    java.lang.CaseMapper
+    java.lang.Daemons$Daemon
+    java.lang.Daemons$FinalizerDaemon
+    java.lang.Daemons$FinalizerWatchdogDaemon
+    java.lang.Daemons$HeapTaskDaemon
+    java.lang.Daemons$ReferenceQueueDaemon
+    java.lang.Daemons
+    java.lang.DexCache
+    java.lang.FindBugsSuppressWarnings
+    java.lang.StringFactory
+    java.lang.VMClassLoader
+    java.lang.invoke.ArrayElementVarHandle
+    java.lang.invoke.ByteArrayViewVarHandle
+    java.lang.invoke.ByteBufferViewVarHandle
+    java.lang.invoke.FieldVarHandle
+    java.lang.invoke.StaticFieldVarHandle
+    java.lang.ref.FinalizerReference$Sentinel
+    java.lang.ref.FinalizerReference
+    java.net.AddressCache$AddressCacheEntry
+    java.net.AddressCache$AddressCacheKey
+    java.net.AddressCache
+    java.net.DefaultFileNameMap
+    java.nio.NIOAccess
+    java.nio.NioUtils
+
+Classes por pacote (três níveis, 40 maiores):
+    9963 com.android.server
+    6802 com.android.internal
+    2653 android.media.internal
+    1233 android.net.connectivity
+    1079 android.hardware.radio
+    1067 android.media.tv
+     983 android.net.wifi
+     960 org.apache.commons
+     737 android.icu.impl
+     651 android.health.connect
+     560 android.content.pm
+     539 android.icu.text
+     499 android.hardware.tv
+     484 android.hardware.camera2
+     439 android.hardware.gnss
+     389 android.telephony.ims
+     378 com.android.org
+     358 com.android.ims
+     336 android.app.appsearch
+     293 android.hardware.biometrics
+     254 com.android.framework
+     243 android.hardware.audio
+     241 com.android.okhttp
+     223 android.car.hardware
+     222 android.adservices.ondevicepersonalization
+     222 android.app.admin
+     210 android.hardware.input
+     187 android.telephony.satellite
+     182 android.icu.util
+     180 android.hardware.usb
+     180 android.service.autofill
+     177 android.view.inputmethod
+     176 android.media.audio
+     159 com.android.car
+     149 android.providers.settings
+     143 android.service.voice
+     142 android.adservices.adselection
+     141 android.hardware.hdmi
+     131 android.graphics.drawable
+     130 android.telephony.mbms
+
+Bibliotecas nativas:
+  native/linux/aarch64/libandroid_runtime.so (15041256 bytes)
+  native/linux/x86_64/libandroid_runtime.so (16186528 bytes)
+  native/mac/aarch64/libandroid_runtime.dylib (18142784 bytes)
+  native/mac/x86_64/libandroid_runtime.dylib (19876344 bytes)
+  native/windows/x86_64/libandroid_runtime.dll (14836736 bytes)
+
+Arquivos que não são classe, por extensão (20 maiores): [('png', 6243), ('res', 3973), ('uau', 2276), ('xml', 2221), ('cnv', 190), ('hyb', 53), ('html', 44), ('brk', 16), ('pb', 14), ('spp', 12), ('icu', 9), ('kotlin_builtins', 7), ('dict', 5), ('nrm', 5), ('kotlin_module', 4), ('types', 3), ('properties', 2), ('so', 2), ('arsc', 2), ('dylib', 2)]
+Arquivos de dados do ICU: 6487
+Kotlin embutido: ['META-INF/frameworks__base__services__permission__android_common__services.permission-pre-jarjar.kotlin_module', 'META-INF/kotlin-stdlib-jdk7.kotlin_module', 'META-INF/kotlin-stdlib-jdk8.kotlin_module', 'META-INF/kotlin-stdlib.kotlin_module']
+
+Versões de class file (major): {52: 4968, 53: 712, 55: 226, 65: 51758}
+Classes com marca de instrumentação do Robolectric: 0
+
+build.prop:
+  ro.build.id=BLR2.250402.052
+  ro.build.version.security_patch=2025-06-05
+  ro.build.version.sdk=36
+  ro.build.version.sdk_full=36.0
+  ro.build.version.release=16
+
+META-INF/MANIFEST.MF: 'Manifest-Version: 1.0\nCreated-By: soong_zip'

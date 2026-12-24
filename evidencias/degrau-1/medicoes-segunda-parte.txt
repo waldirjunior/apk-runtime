@@ -1,0 +1,30 @@
+Janela do app (Degrau 1, segunda-parte), 2026-12-22 17:11:38 UTC
+Máquina: 10 núcleos; nice 10; commit dc8669c; pacote de 197M (du, clones do APFS contados inteiros)
+Modo --janela-de-teste (MedicaoDaInteracao, -Xmx128m, prioridade normal)
+  execução 1: do clique ao quadro 31.3 ms; da tecla ao quadro 14.2 ms; arrasto da borda a 59.5 quadros por segundo
+  execução 2: do clique ao quadro 29.4 ms; da tecla ao quadro 14.9 ms; arrasto da borda a 60.0 quadros por segundo
+  execução 3: do clique ao quadro 30.5 ms; da tecla ao quadro 15.0 ms; arrasto da borda a 59.5 quadros por segundo
+  execução 4: do clique ao quadro 31.5 ms; da tecla ao quadro 14.6 ms; arrasto da borda a 60.0 quadros por segundo
+  execução 5: do clique ao quadro 30.1 ms; da tecla ao quadro 14.5 ms; arrasto da borda a 59.5 quadros por segundo
+  mediana: do clique ao quadro 30.5 ms; da tecla ao quadro 14.6 ms; arrasto da borda a 59.5 quadros por segundo
+Modo --sem-janela (MedicaoDaInteracao, -Xmx128m, prioridade normal)
+  execução 1: do clique ao quadro 34.1 ms; da tecla ao quadro 14.4 ms; arrasto da borda a 60.0 quadros por segundo
+  execução 2: do clique ao quadro 34.6 ms; da tecla ao quadro 14.3 ms; arrasto da borda a 59.5 quadros por segundo
+  execução 3: do clique ao quadro 34.9 ms; da tecla ao quadro 14.4 ms; arrasto da borda a 60.0 quadros por segundo
+  execução 4: do clique ao quadro 34.8 ms; da tecla ao quadro 14.1 ms; arrasto da borda a 59.5 quadros por segundo
+  execução 5: do clique ao quadro 34.3 ms; da tecla ao quadro 14.3 ms; arrasto da borda a 59.5 quadros por segundo
+  mediana: do clique ao quadro 34.6 ms; da tecla ao quadro 14.3 ms; arrasto da borda a 59.5 quadros por segundo
+Modo --janela-de-teste (MedicaoDaJanela, -Xmx128m)
+  execução 1: primeiro quadro na janela em 0.76 s (desenho no Skia 1.4 ms, entrega 1.2 ms); redesenho da janela inteira: Skia 0.1 ms, entrega 0.0 ms; pegada física parada de 70.8 MB, pico de 71.2 MB; 0.00% de CPU parado; residente: 244.0 MB parado, pico de 244.5 MB
+  execução 2: primeiro quadro na janela em 0.77 s (desenho no Skia 0.4 ms, entrega 1.0 ms); redesenho da janela inteira: Skia 0.7 ms, entrega 0.0 ms; pegada física parada de 70.7 MB, pico de 71.2 MB; 0.00% de CPU parado; residente: 244.0 MB parado, pico de 244.5 MB
+  execução 3: primeiro quadro na janela em 0.78 s (desenho no Skia 0.5 ms, entrega 1.1 ms); redesenho da janela inteira: Skia 0.2 ms, entrega 0.0 ms; pegada física parada de 70.5 MB, pico de 71.0 MB; 0.00% de CPU parado; residente: 243.8 MB parado, pico de 244.3 MB
+  execução 4: primeiro quadro na janela em 0.77 s (desenho no Skia 0.4 ms, entrega 1.2 ms); redesenho da janela inteira: Skia 0.7 ms, entrega 0.0 ms; pegada física parada de 70.7 MB, pico de 71.0 MB; 0.00% de CPU parado; residente: 243.9 MB parado, pico de 244.3 MB
+  execução 5: primeiro quadro na janela em 0.80 s (desenho no Skia 0.4 ms, entrega 1.2 ms); redesenho da janela inteira: Skia 0.2 ms, entrega 0.0 ms; pegada física parada de 70.6 MB, pico de 71.0 MB; 0.00% de CPU parado; residente: 243.9 MB parado, pico de 244.3 MB
+  mediana: primeiro quadro na janela em 0.77 s (desenho no Skia 0.4 ms, entrega 1.2 ms); redesenho da janela inteira: Skia 0.2 ms, entrega 0.0 ms; pegada física parada de 70.7 MB, pico de 71.0 MB; 0.00% de CPU parado; residente: 243.9 MB parado, pico de 244.3 MB
+Modo --sem-janela (MedicaoDaJanela, -Xmx128m)
+  execução 1: primeiro quadro na janela em 0.74 s (desenho no Skia 0.7 ms, entrega 1.0 ms); redesenho da janela inteira: Skia 1.7 ms, entrega 0.0 ms; pegada física parada de 63.3 MB, pico de 63.6 MB; 0.00% de CPU parado; residente: 186.1 MB parado, pico de 186.4 MB
+  execução 2: primeiro quadro na janela em 0.73 s (desenho no Skia 0.6 ms, entrega 0.9 ms); redesenho da janela inteira: Skia 1.8 ms, entrega 0.0 ms; pegada física parada de 63.3 MB, pico de 63.5 MB; 0.00% de CPU parado; residente: 186.1 MB parado, pico de 186.3 MB
+  execução 3: primeiro quadro na janela em 0.79 s (desenho no Skia 0.7 ms, entrega 1.0 ms); redesenho da janela inteira: Skia 0.4 ms, entrega 0.0 ms; pegada física parada de 63.4 MB, pico de 63.7 MB; 0.00% de CPU parado; residente: 157.5 MB parado, pico de 186.6 MB
+  execução 4: primeiro quadro na janela em 0.78 s (desenho no Skia 0.7 ms, entrega 1.0 ms); redesenho da janela inteira: Skia 0.6 ms, entrega 0.0 ms; pegada física parada de 63.4 MB, pico de 63.7 MB; 0.00% de CPU parado; residente: 157.5 MB parado, pico de 186.5 MB
+  execução 5: primeiro quadro na janela em 0.75 s (desenho no Skia 0.6 ms, entrega 1.0 ms); redesenho da janela inteira: Skia 1.8 ms, entrega 0.0 ms; pegada física parada de 63.2 MB, pico de 63.5 MB; 0.00% de CPU parado; residente: 153.8 MB parado, pico de 186.4 MB
+  mediana: primeiro quadro na janela em 0.75 s (desenho no Skia 0.7 ms, entrega 1.0 ms); redesenho da janela inteira: Skia 1.7 ms, entrega 0.0 ms; pegada física parada de 63.3 MB, pico de 63.6 MB; 0.00% de CPU parado; residente: 157.5 MB parado, pico de 186.4 MB

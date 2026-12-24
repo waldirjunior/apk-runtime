@@ -1,0 +1,18 @@
+Verificação local (rapida, índice do git)
+Data: 2026-12-18 22:56:11 UTC
+Commit: 5645d246f2c50f928aeb55f69a6e82359579c4e7
+Árvore: com mudanças sobre o commit
+  M  crates/exemplo/src/lib.rs
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Formatação e lint: Rust
+Diff in <raiz>/saida/verificacao/indice/crates/exemplo/src/lib.rs:1:
+ //! Prova que a verificação local compila e testa Rust. Sai quando o primeiro crate real entrar.
+ 
+-pub fn soma_saturada( a: u32, b: u32 ) -> u32 {
++pub fn soma_saturada(a: u32, b: u32) -> u32 {
+     a.saturating_add(b)
+ }
+ 
+
+VERIFICAÇÃO LOCAL VERMELHA

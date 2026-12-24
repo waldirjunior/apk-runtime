@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila o motor das páginas dos WebViews (Degrau 4, ADR 0022) em saida/cef/: abre o pacote do CEF
+# registrado em fontes.json, compila a libhost com o cargo e o projeto CMake de glue/cef, e monta em
+# saida/cef/bin/ o que o pacote do Runtime leva: a pasta cef/, com o framework, o executável dos processos
+# auxiliares e as licenças. Não depende do ART.
+#
+# A pasta cef/ fica ao lado do executável do processo do app: a sandbox do Chromium só deixa os processos
+# auxiliares lerem dentro da pasta dele. O auxiliar é assinado com o hardened runtime e só as exceções
+# que o V8 pede (glue/cef/auxiliar.entitlements). Do framework saem os idiomas que não são o usado e o
+# Vulkan por software, que só serve ao WebGL sem GPU.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+BASE_CEF="$SAIDA/cef"
+ABERTO="$BASE_CEF/pacote"
+CONSTRUCAO="$BASE_CEF/build"
+MONTADO="$BASE_CEF/bin"
+
+IFS=$'\t' read -r arquivo sha256 < <(/usr/bin/python3 -I -c '
+import json, sys
+[cef] = [b for b in json.load(open(sys.argv[1]))["binarios"] if b["caminho"].startswith("cef/")]
+print(cef["caminho"], cef["sha256"], sep="\t")
+' "$RAIZ/fontes.json")
+
+etapa "CEF: pacote"
+if [[ $(cat "$BASE_CEF/pacote.sha256" 2>/dev/null) != "$sha256" ]]; then
+  [[ -f $FONTES/$arquivo ]] || falha "$arquivo ausente: rode scripts/baixar-binarios"
+  [[ $(shasum -a 256 "$FONTES/$arquivo" | cut -d' ' -f1) == "$sha256" ]] ||
+    falha "$arquivo com SHA-256 diferente do registrado"
+  rm -rf "$BASE_CEF"
+  mkdir -p "$ABERTO"
+  limitado tar -xf "$FONTES/$arquivo" -C "$ABERTO" --strip-components 1
+  printf '%s\n' "$sha256" >"$BASE_CEF/pacote.sha256"
+fi
+printf '%s\n' "${arquivo#cef/}"
+
+etapa "CEF: camada de hospedeiro (libhost)"
+RUSTFLAGS="--remap-path-prefix=$RAIZ=. --remap-path-prefix=$(rustc --print sysroot)=/rustc" \
+  limitado cargo build --manifest-path "$RAIZ/Cargo.toml" --release --locked --package nativo
+
+etapa "CEF: motor (CMake e Ninja)"
+limitado cmake -S "$RAIZ/glue/cef" -B "$CONSTRUCAO" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCEF_PACOTE="$ABERTO" -DHOST_BIBLIOTECA="$CARGO_TARGET_DIR/release/libnativo.dylib" \
+  -DJNI_CABECALHOS="$FONTES/aosp/libnativehelper/include_jni" >/dev/null
+limitado cmake --build "$CONSTRUCAO" --parallel "$NUCLEOS_MAX"
+limitado ctest --test-dir "$CONSTRUCAO" --output-on-failure
+
+etapa "CEF: pasta do pacote"
+rm -rf "$MONTADO"
+mkdir -p "$MONTADO/cef"
+framework="$MONTADO/cef/Chromium Embedded Framework.framework"
+cp -c -R "$ABERTO/Release/Chromium Embedded Framework.framework" "$framework"
+find "$framework/Resources" -name '*.lproj' ! -name 'en.lproj' -exec rm -rf {} +
+rm "$framework/Libraries/libvk_swiftshader.dylib" "$framework/Libraries/libvulkan.dylib" \
+  "$framework/Libraries/vk_swiftshader_icd.json"
+cp -c "$ABERTO/LICENSE.txt" "$ABERTO/CREDITS.html" "$RAIZ/glue/cef/Info.plist" "$MONTADO/cef/"
+strip -S -o "$MONTADO/cef/auxiliar-do-cef" "$CONSTRUCAO/auxiliar-do-cef"
+codesign --force --sign - --options runtime --identifier apkruntime.webview.auxiliar \
+  --entitlements "$RAIZ/glue/cef/auxiliar.entitlements" "$MONTADO/cef/auxiliar-do-cef" 2>/dev/null
+cp -c "$CONSTRUCAO/teste-da-pagina" "$CONSTRUCAO/libwebview_cef.dylib" "$MONTADO/"
+cp -c "$CARGO_TARGET_DIR/release/libnativo.dylib" "$MONTADO/libhost.dylib"
+printf 'pasta cef/ em %s: %s\n' "${MONTADO/#$RAIZ/<raiz>}/cef" "$(du -sh "$MONTADO/cef" | cut -f1)"

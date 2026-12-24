@@ -1,0 +1,69 @@
+Correções da revisão do Degrau 1: o que cada teste dizia antes da correção (2026-12-22)
+
+Cada achado foi reproduzido com o teste novo contra o código de df45e4d. Nos itens 4, 5, 6, 9 e 11, em
+que o teste chegou junto ou depois da correção, a prova é por mutação: a linha que o teste protege foi
+retirada de propósito, o teste falhou, e a linha voltou.
+
+1. Tecla de atalho presa
+   cargo test -p host: o_atalho_repetido_nao_e_repeticao_quando_o_ctrl_sobe_antes_da_letra
+     visto:    [(true, 31, 0), (true, 31, 1)]
+     esperado: [(true, 31, 0), (false, 31, 0), (true, 31, 0), (false, 31, 0)]
+   teste_texto, sem janela e com a janela nativa:
+     FALHA: não aconteceu em 30000 ms: "dois" copiado
+
+2. Diálogo aberto antes da janela da Activity
+   teste_janelas_filhas.test_dialogo_na_abertura_sem_janela, ONCREATE e ONRESUME:
+     FALHA: não aconteceu em 30000 ms: o foco no diálogo
+
+3. Escala da abertura
+   teste_tamanho.test_janela_nativa_aberta_noutra_escala:
+     FALHA: não aconteceu em 30000 ms: a densidade da tela da janela
+
+4. Marcador do texto na D1.7 (hello-kotlin compilado sem o marcador)
+   teste_texto.test_sem_janela:
+     AssertionError: Lists differ: [] != ['a', 'aç', 'açã', 'ação', ...]
+
+5. O que a janela mostra em densidade 2 (sem o setContentsScale)
+   teste_tamanho.test_janela_nativa:
+     FALHA: a janela não mostra o quadro de 1440x960 que o app entregou
+
+6. Tecla com um acento à espera (sem o tratamento do comando de edição)
+   teste_texto.test_janela_nativa:
+     FALHA: não aconteceu em 30000 ms: ENTER depois da tecla morta
+
+7. Buffer a caminho da janela
+   cargo test -p host: o_buffer_entregue_e_ainda_nao_posto_na_janela_nao_e_reescrito
+     assertion `left == right` failed: os anteriores estão a caminho; left: 0, right: 2
+
+8. Janela escondida no meio de um gesto
+   cargo test -p host: a_janela_escondida_no_meio_do_gesto_recebe_o_cancelamento_e_a_perda_do_foco
+     a primeira entrega era Foco(true) da Activity: nem cancelamento, nem perda do foco
+
+9. teste_janela com a janela em branco (sem o setContents)
+   como estava: OK
+   com a foto:  FALHA: 27250 pixels diferem da referência em mais de 2 níveis (maior diferença 212)
+
+10. Vaga da tela no executor de testes
+   teste_rodar_testes.test_todo_teste_que_abre_janela_nativa_toma_a_vaga_da_tela, sem o módulo na lista:
+     'teste_janelas_filhas.JanelasFilhas.test_janela_nativa' abre janela nativa e não toma a vaga
+
+11. Captura na integração (janela congelada no primeiro quadro)
+   integracao.sh, nas três voltas:
+     FALHA: 8845 pixels diferem da referência em mais de 2 níveis (maior diferença 212)
+
+12. sintetizarTexto sem chamador: ganhou teste, e o teste achou outro defeito, fora da revisão
+   teste_texto, com o texto entregue logo depois de um setText:
+     FALHA: não aconteceu em 30000 ms: o campo com "👍🏽"; o campo tem "", teclas: []
+     W RemoteInputConnectionImpl: Session id mismatch header.sessionId: 0 currentSessionId: 1
+
+Dois defeitos dos próprios testes, achados na primeira verificação completa destas correções, com a
+máquina no fim de uma sessão do macOS e muito carregada:
+
+13. teste_fechamento.test_thread_de_interface_parada (reproduzido com a thread de interface ocupada por
+   300 ms antes do pedido)
+     visto:    o app recebeu o pedido de fechar e não terminou o ciclo de vida em 3 s
+     esperado: a thread de interface do app não leu o pedido de fechar em 3 s
+   O teste pedia o fim antes de a thread parar. Agora espera ela parar.
+
+14. app_em_primeiro_plano, sem nenhum app na frente (reproduzido com um lsappinfo que responde assim)
+     ValueError: invalid literal for int() with base 10: '[ NULL ]'

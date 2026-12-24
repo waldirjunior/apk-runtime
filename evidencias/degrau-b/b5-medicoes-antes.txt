@@ -1,0 +1,23 @@
+Início do processo (B.5, antes), 2026-12-19 14:40:53 UTC
+Máquina: 10 núcleos; nice 10; commit b6ecc53; pacote de 185M
+Início da VM (programa da D0.5, -Xmx64m)
+  0.56 s; 34373632 bytes de memória residente no pico
+  0.25 s; 34258944 bytes de memória residente no pico
+  0.21 s; 34144256 bytes de memória residente no pico
+  0.20 s; 34193408 bytes de memória residente no pico
+  0.20 s; 34209792 bytes de memória residente no pico
+  mediana: 0.21 s; 32.6 MB
+Início com o framework (programa da B.1, -Xmx64m)
+  0.54 s; 129007616 bytes de memória residente no pico
+  0.37 s; 129007616 bytes de memória residente no pico
+  0.37 s; 128925696 bytes de memória residente no pico
+  0.37 s; 128942080 bytes de memória residente no pico
+  0.37 s; 128958464 bytes de memória residente no pico
+  mediana: 0.37 s; 123.0 MB
+Processo do app até o fim do teste da B.5 (TestesDoProcessoDoApp, -Xmx128m)
+  0.68 s; 151977984 bytes de memória residente no pico
+  0.57 s; 151945216 bytes de memória residente no pico
+  0.60 s; 151961600 bytes de memória residente no pico
+  0.59 s; 151945216 bytes de memória residente no pico
+  0.59 s; 152027136 bytes de memória residente no pico
+  mediana: 0.59 s; 144.9 MB

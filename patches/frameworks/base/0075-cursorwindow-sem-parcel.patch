@@ -1,0 +1,221 @@
+Assunto: CursorWindow sem o libbinder, no macOS
+
+Motivo: o SQLite do framework (android.database.sqlite) entrega cada resultado ao Java por um
+CursorWindow, que no Android também atravessa processos: createFromParcel e writeToParcel leem e
+gravam a janela num Parcel do libbinder, que o Runtime não tem (ADR 0010). Saem as duas funções e os
+dois nativos que as chamam (nativeCreateFromParcel e nativeWriteToParcel), que passam a falhar pelo
+nome (UnsatisfiedLinkError). Aqui o provedor de conteúdo e quem o consulta estão no mesmo processo, e
+o cursor vai de um ao outro sem Parcel. O resto não muda.
+
+Origem: própria (Degrau 5, D5.6).
+
+diff --git a/core/jni/android_database_CursorWindow.cpp b/core/jni/android_database_CursorWindow.cpp
+index c0e9215..e92a512 100644
+--- a/core/jni/android_database_CursorWindow.cpp
++++ b/core/jni/android_database_CursorWindow.cpp
+@@ -38,8 +38,6 @@
+ #define LOG_NDEBUG 1
+ 
+ #include <androidfw/CursorWindow.h>
+-#include "android_os_Parcel.h"
+-#include "android_util_Binder.h"
+ #include "android_database_SQLiteCommon.h"
+ 
+ #include "core_jni_helpers.h"
+@@ -111,24 +109,6 @@ fail:
+     return 0;
+ }
+ 
+-static jlong nativeCreateFromParcel(JNIEnv* env, jclass clazz, jobject parcelObj) {
+-    Parcel* parcel = parcelForJavaObject(env, parcelObj);
+-
+-    CursorWindow* window;
+-    status_t status = CursorWindow::createFromParcel(parcel, &window);
+-    if (status || !window) {
+-        jniThrowExceptionFmt(env,
+-                "android/database/CursorWindowAllocationException",
+-                "Could not create CursorWindow from Parcel due to error %d, process fd count=%d",
+-                status, getFdCount());
+-        return 0;
+-    }
+-
+-    LOG_WINDOW("nativeInitializeFromBinder: numRows = %d, numColumns = %d, window = %p",
+-            window->getNumRows(), window->getNumColumns(), window);
+-    return reinterpret_cast<jlong>(window);
+-}
+-
+ static void nativeDispose(JNIEnv* env, jclass clazz, jlong windowPtr) {
+     CursorWindow* window = reinterpret_cast<CursorWindow*>(windowPtr);
+     if (window) {
+@@ -142,19 +122,6 @@ static jstring nativeGetName(JNIEnv* env, jclass clazz, jlong windowPtr) {
+     return env->NewStringUTF(window->name().c_str());
+ }
+ 
+-static void nativeWriteToParcel(JNIEnv * env, jclass clazz, jlong windowPtr,
+-        jobject parcelObj) {
+-    CursorWindow* window = reinterpret_cast<CursorWindow*>(windowPtr);
+-    Parcel* parcel = parcelForJavaObject(env, parcelObj);
+-
+-    status_t status = window->writeToParcel(parcel);
+-    if (status) {
+-        String8 msg;
+-        msg.appendFormat("Could not write CursorWindow to Parcel due to error %d.", status);
+-        jniThrowRuntimeException(env, msg.c_str());
+-    }
+-}
+-
+ static void nativeClear(JNIEnv * env, jclass clazz, jlong windowPtr) {
+     CursorWindow* window = reinterpret_cast<CursorWindow*>(windowPtr);
+     LOG_WINDOW("Clearing window %p", window);
+@@ -525,12 +492,8 @@ static const JNINativeMethod sMethods[] =
+     /* name, signature, funcPtr */
+     { "nativeCreate", "(Ljava/lang/String;I)J",
+             (void*)nativeCreate },
+-    { "nativeCreateFromParcel", "(Landroid/os/Parcel;)J",
+-            (void*)nativeCreateFromParcel },
+     { "nativeDispose", "(J)V",
+             (void*)nativeDispose },
+-    { "nativeWriteToParcel", "(JLandroid/os/Parcel;)V",
+-            (void*)nativeWriteToParcel },
+ 
+     { "nativeGetName", "(J)Ljava/lang/String;",
+             (void*)nativeGetName },
+diff --git a/libs/androidfw/CursorWindow.cpp b/libs/androidfw/CursorWindow.cpp
+index 6e11d43..8fc1079 100644
+--- a/libs/androidfw/CursorWindow.cpp
++++ b/libs/androidfw/CursorWindow.cpp
+@@ -135,111 +135,6 @@ fail_silent:
+     return UNKNOWN_ERROR;
+ }
+ 
+-status_t CursorWindow::createFromParcel(Parcel* parcel, CursorWindow** outWindow) {
+-    *outWindow = nullptr;
+-
+-    CursorWindow* window = new CursorWindow();
+-    if (!window) goto fail;
+-
+-    if (parcel->readString8(&window->mName)) goto fail;
+-    if (parcel->readUint32(&window->mNumRows)) goto fail;
+-    if (parcel->readUint32(&window->mNumColumns)) goto fail;
+-    if (parcel->readUint32(&window->mSize)) goto fail;
+-
+-    if ((window->mNumRows * window->mNumColumns * kSlotSizeBytes) > window->mSize) {
+-        LOG(ERROR) << "Unexpected size " << window->mSize << " for " << window->mNumRows
+-                << " rows and " << window->mNumColumns << " columns";
+-        goto fail_silent;
+-    }
+-
+-    bool isAshmem;
+-    if (parcel->readBool(&isAshmem)) goto fail;
+-    if (isAshmem) {
+-        int tempFd = parcel->readFileDescriptor();
+-        if (tempFd < 0) {
+-            LOG(ERROR) << "Failed readFileDescriptor";
+-            goto fail_silent;
+-        }
+-
+-        tempFd = ::fcntl(tempFd, F_DUPFD_CLOEXEC, 0);
+-        if (tempFd < 0) {
+-            PLOG(ERROR) << "Failed F_DUPFD_CLOEXEC";
+-            goto fail_silent;
+-        }
+-
+-        window->mData = ::mmap(nullptr, window->mSize, PROT_READ, MAP_SHARED, tempFd, 0);
+-        if (window->mData == MAP_FAILED) {
+-            ::close(tempFd);
+-            PLOG(ERROR) << "Failed mmap";
+-            goto fail_silent;
+-        }
+-
+-        window->mAshmemFd = tempFd;
+-
+-    } else {
+-        window->mAshmemFd = -1;
+-
+-        if (window->mSize > kInlineSize) {
+-            LOG(ERROR) << "Unexpected size " << window->mSize << " for inline window";
+-            goto fail_silent;
+-        }
+-
+-        window->mData = malloc(window->mSize);
+-        if (!window->mData) goto fail;
+-
+-        if (parcel->read(window->mData, window->mSize)) goto fail;
+-    }
+-
+-    // We just came from a remote source, so we're read-only
+-    // and we can't inflate ourselves
+-    window->mInflatedSize = window->mSize;
+-    window->mReadOnly = true;
+-
+-    window->updateSlotsData();
+-
+-    LOG(DEBUG) << "Created from parcel: " << window->toString();
+-    *outWindow = window;
+-    return OK;
+-
+-fail:
+-    LOG(ERROR) << "Failed createFromParcel";
+-fail_silent:
+-    delete window;
+-    return UNKNOWN_ERROR;
+-}
+-
+-status_t CursorWindow::writeToParcel(Parcel* parcel) {
+-    LOG(DEBUG) << "Writing to parcel: " << this->toString();
+-
+-    if (parcel->writeString8(mName)) goto fail;
+-    if (parcel->writeUint32(mNumRows)) goto fail;
+-    if (parcel->writeUint32(mNumColumns)) goto fail;
+-    if (mAshmemFd != -1) {
+-        if (parcel->writeUint32(mSize)) goto fail;
+-        if (parcel->writeBool(true)) goto fail;
+-        if (parcel->writeDupFileDescriptor(mAshmemFd)) goto fail;
+-    } else {
+-        // Since we know we're going to be read-only on the remote side,
+-        // we can compact ourselves on the wire.
+-        size_t slotsSize = sizeOfSlots();
+-        size_t compactedSize = sizeInUse();
+-        if (parcel->writeUint32(compactedSize)) goto fail;
+-        if (parcel->writeBool(false)) goto fail;
+-        void* dest = parcel->writeInplace(compactedSize);
+-        if (!dest) goto fail;
+-        memcpy(static_cast<uint8_t*>(dest),
+-                static_cast<uint8_t*>(mData), mAllocOffset);
+-        memcpy(static_cast<uint8_t*>(dest) + compactedSize - slotsSize,
+-                static_cast<uint8_t*>(mData) + mSlotsOffset, slotsSize);
+-    }
+-    return OK;
+-
+-fail:
+-    LOG(ERROR) << "Failed writeToParcel";
+-fail_silent:
+-    return UNKNOWN_ERROR;
+-}
+-
+ status_t CursorWindow::clear() {
+     if (mReadOnly) {
+         return INVALID_OPERATION;
+diff --git a/libs/androidfw/include/androidfw/CursorWindow.h b/libs/androidfw/include/androidfw/CursorWindow.h
+index 9ec026a..28ef684 100644
+--- a/libs/androidfw/include/androidfw/CursorWindow.h
++++ b/libs/androidfw/include/androidfw/CursorWindow.h
+@@ -23,7 +23,7 @@
+ #include <string>
+ 
+ #include "android-base/stringprintf.h"
+-#include "binder/Parcel.h"
++#include "utils/Errors.h"
+ #include "utils/String8.h"
+ 
+ #define LOG_WINDOW(...)
+@@ -80,9 +80,6 @@ public:
+     ~CursorWindow();
+ 
+     static status_t create(const String8& name, size_t size, CursorWindow** outCursorWindow);
+-    static status_t createFromParcel(Parcel* parcel, CursorWindow** outCursorWindow);
+-
+-    status_t writeToParcel(Parcel* parcel);
+ 
+     inline String8 name() { return mName; }
+     inline size_t size() { return mSize; }

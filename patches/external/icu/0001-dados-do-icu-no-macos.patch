@@ -1,0 +1,24 @@
+Assunto: dados do ICU carregados pelo libandroidicuinit no macOS
+
+Motivo: udata.cpp só chama android_icu_init (libandroidicuinit, que mapeia
+$ANDROID_I18N_ROOT/etc/icu/icudt76l.dat) quando o alvo é o Android ou o Linux de hospedeiro; no
+macOS o ICU procura os dados embutidos, que o stubdata deixa vazios, e o libicu_jni falha em
+u_init com U_FILE_ACCESS_ERROR ao carregar. O macOS entra na mesma condição do Linux de
+hospedeiro. Linux segue igual. O ICU é Unicode-3.0, licença aceita no portão P1.
+
+Origem: própria.
+
+diff --git a/icu4c/source/common/udata.cpp b/icu4c/source/common/udata.cpp
+index 29326d7..d0ef8cf 100644
+--- a/icu4c/source/common/udata.cpp
++++ b/icu4c/source/common/udata.cpp
+@@ -125,7 +125,8 @@ static UDataFileAccess  gDataFileAccess = UDATA_NO_FILES;
+ 
+ // BEGIN Android-added: Include android/host-linux-specific headers and variables.
+ #ifdef ANDROID // if using the AOSP build system, e.g. Soong, but not the normal GNU make used by ./updateicudata.py
+-  #if U_PLATFORM == U_PF_ANDROID ||  U_PLATFORM == U_PF_LINUX // if targeting Android or host linux
++  // apk-runtime: macOS joins host Linux, so the ART host on macOS loads the same data file.
++  #if U_PLATFORM == U_PF_ANDROID ||  U_PLATFORM == U_PF_LINUX || U_PLATFORM == U_PF_DARWIN
+     #define AOSP_ICU_INIT 1
+   #endif
+ #endif

@@ -1,0 +1,348 @@
+tests/degrau-j-java-mais-rapido/nterp/mutacoes.py referencias, 2026-12-24
+
+LExecuteNterpWithClinitImpl, linha 1592: sem DECODE_HEAP_REF wip
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_check_cast, linha 2524: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_check_cast, linha 2527: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_instance_of, linha 2569: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_instance_of, linha 2572: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_array_length, linha 2610: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_fill_array_data, linha 2778: sem DECODE_HEAP_REF w1
+    CadaInstrucao: código 1
+Lnterp_op_throw, linha 2799: sem DECODE_HEAP_REF w0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_aget, linha 3555: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aget_wide, linha 3605: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aget_object, linha 3655: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aget_object, linha 3670: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_aget_boolean, linha 3705: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aget_byte, linha 3755: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aget_char, linha 3805: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aget_short, linha 3855: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aput, linha 3905: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aput_wide, linha 3954: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aput_object, linha 4003: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aput_boolean, linha 4052: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aput_byte, linha 4101: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aput_char, linha 4150: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_aput_short, linha 4199: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_resume, linha 4251: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iget_wide_resume, linha 4300: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iget_object_resume, linha 4349: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iget_object_resume, linha 4357: sem UNPOISON_HEAP_REF w0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lop_iget_boolean_resume, linha 4398: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iget_byte_resume, linha 4447: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iget_char_resume, linha 4496: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iget_short_resume, linha 4545: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iput_resume, linha 4600: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lop_iput_wide_resume, linha 4643: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lop_iput_object_resume, linha 4686: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lop_iput_boolean_resume, linha 4729: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lop_iput_byte_resume, linha 4772: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lop_iput_char_resume, linha 4815: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lop_iput_short_resume, linha 4858: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lop_sget_resume, linha 4896: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_wide_resume, linha 4953: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_object_resume, linha 5010: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_object_resume_after_read_barrier, linha 5018: sem UNPOISON_HEAP_REF w0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lop_sget_object_read_barrier, linha 5033: sem UNPOISON_HEAP_REF w0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lop_sget_boolean_resume, linha 5067: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_byte_resume, linha 5124: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_char_resume, linha 5181: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_short_resume, linha 5238: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_resume, linha 5300: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_wide_resume, linha 5347: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_object_resume, linha 5394: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_boolean_resume, linha 5441: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_byte_resume, linha 5488: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_char_resume, linha 5535: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_short_resume, linha 5582: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_invoke_virtual, linha 5627: sem DECODE_HEAP_REF w1
+    CadaInstrucao: código 1
+Lnterp_op_invoke_virtual, linha 5634: sem UNPOISON_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_invoke_interface_resume, linha 5805: sem DECODE_HEAP_REF w1
+    CadaInstrucao: código 1
+Lop_invoke_interface_resume, linha 5812: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_invoke_virtual_range, linha 5884: sem DECODE_HEAP_REF w1
+    CadaInstrucao: código 1
+Lnterp_op_invoke_virtual_range, linha 5891: sem UNPOISON_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_invoke_interface_range_resume, linha 6062: sem DECODE_HEAP_REF w1
+    CadaInstrucao: código 1
+Lop_invoke_interface_range_resume, linha 6069: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_invoke_polymorphic, linha 10143: sem DECODE_HEAP_REF w1
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_invoke_polymorphic_range, linha 10163: sem DECODE_HEAP_REF w1
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_check_cast_slow_path, linha 10289: sem UNPOISON_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_check_cast_slow_path, linha 10293: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_check_cast_slow_path, linha 10309: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_check_cast_slow_path, linha 10313: sem UNPOISON_HEAP_REF w4
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_iget_boolean_slow_path, linha 10378: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_boolean_slow_path_continue, linha 10397: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_iget_byte_slow_path, linha 10426: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_byte_slow_path_continue, linha 10445: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_iget_char_slow_path, linha 10474: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_char_slow_path_continue, linha 10493: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_iget_object_slow_path, linha 10522: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_object_slow_path_continue, linha 10541: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lop_iget_object_slow_path_continue, linha 10550: sem UNPOISON_HEAP_REF w0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_iget_short_slow_path, linha 10570: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_short_slow_path_continue, linha 10589: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_iget_slow_path, linha 10618: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_slow_path_continue, linha 10637: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_iget_wide_slow_path, linha 10666: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iget_wide_slow_path_continue, linha 10685: sem DECODE_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_instance_of_slow_path, linha 10714: sem UNPOISON_HEAP_REF w3
+    CadaInstrucao: código 1
+Lnterp_op_instance_of_slow_path, linha 10718: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_instance_of_slow_path, linha 10728: sem UNPOISON_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_instance_of_slow_path, linha 10733: sem UNPOISON_HEAP_REF w4
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_iput_boolean_slow_path, linha 10780: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iput_boolean_slow_path_continue, linha 10808: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_iput_byte_slow_path, linha 10830: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iput_byte_slow_path_continue, linha 10858: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_iput_char_slow_path, linha 10880: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iput_char_slow_path_continue, linha 10908: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_iput_object_slow_path, linha 10930: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iput_object_slow_path_continue, linha 10958: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_iput_short_slow_path, linha 10980: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iput_short_slow_path_continue, linha 11008: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_iput_slow_path, linha 11030: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iput_slow_path_continue, linha 11058: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_iput_wide_slow_path, linha 11080: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_iput_wide_slow_path_continue, linha 11108: sem DECODE_HEAP_REF w2
+    CadaInstrucao: código 1
+Lnterp_op_sget_boolean_slow_path, linha 11130: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_boolean_slow_path_continue, linha 11146: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sget_byte_slow_path, linha 11178: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_byte_slow_path_continue, linha 11194: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sget_char_slow_path, linha 11226: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_char_slow_path_continue, linha 11242: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sget_object_slow_path, linha 11274: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_object_slow_path_continue, linha 11290: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_object_slow_path_resume_after_read_barrier, linha 11299: sem UNPOISON_HEAP_REF w0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+Lnterp_op_sget_short_slow_path, linha 11322: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_short_slow_path_continue, linha 11338: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sget_slow_path, linha 11370: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_slow_path_continue, linha 11386: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sget_wide_slow_path, linha 11418: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sget_wide_slow_path_continue, linha 11434: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sput_boolean_slow_path, linha 11466: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_boolean_slow_path_continue, linha 11494: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sput_byte_slow_path, linha 11520: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_byte_slow_path_continue, linha 11548: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sput_char_slow_path, linha 11574: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_char_slow_path_continue, linha 11602: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sput_object_slow_path, linha 11628: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_object_slow_path_continue, linha 11656: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sput_short_slow_path, linha 11682: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_short_slow_path_continue, linha 11710: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sput_slow_path, linha 11736: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_slow_path_continue, linha 11764: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lnterp_op_sput_wide_slow_path, linha 11790: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+Lop_sput_wide_slow_path_continue, linha 11818: sem DECODE_HEAP_REF w0
+    CadaInstrucao: código 1
+INVOKE_STUB_CALL_AND_RETURN, linha 504: sem orr x0, x0, x9
+    CadaInstrucao: código 1
+art_quick_osr_stub, linha 778: sem orr x0, x0, x9
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+art_quick_lock_object, linha 894: sem NORMALIZE_HEAP_REF x0
+    CadaInstrucao: código 1
+art_quick_lock_object_no_inline, linha 905: sem NORMALIZE_HEAP_REF x0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+art_quick_unlock_object, linha 920: sem NORMALIZE_HEAP_REF x0
+    CadaInstrucao: código 1
+art_quick_unlock_object_no_inline, linha 932: sem NORMALIZE_HEAP_REF x0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+art_quick_check_instance_of, linha 949: sem NORMALIZE_HEAP_REF x0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+art_quick_check_instance_of, linha 950: sem NORMALIZE_HEAP_REF x1
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+art_quick_aput_obj, linha 1065: sem NORMALIZE_HEAP_REF x0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+art_quick_aput_obj, linha 1066: sem NORMALIZE_HEAP_REF x2
+    CadaInstrucao: código 1
+art_quick_aput_obj, linha 1077: sem UNPOISON_HEAP_REF w3
+    CadaInstrucao: código 1
+art_quick_aput_obj, linha 1079: sem UNPOISON_HEAP_REF w3
+    CadaInstrucao: código 1
+art_quick_aput_obj, linha 1081: sem UNPOISON_HEAP_REF w4
+    CadaInstrucao: código 1
+READ_BARRIER_MARK_INTROSPECTION_SLOW_PATH, linha 2429: sem UNPOISON_HEAP_REF wIP0
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+144 defeitos, 19 não percebidos

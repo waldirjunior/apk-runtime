@@ -1,0 +1,52 @@
+Build do ART para macOS e do boot classpath (D0.4), 2026-12-19 00:54:56 UTC
+Máquina: 10 núcleos; limite 6; nice 10; commit d1363b4
+do-zero: 540.0 s de parede, 2265.0 s de CPU, média 4.19 núcleos; amostras de %CPU: p95 589%, pico 688%; compiladores simultâneos no máximo: 6
+  preparar fontes: 20 s
+  configurar: 23 s
+  compilar: 445 s
+  disco: árvore preparada 1.4G, build 1.2G (du, clones APFS contados inteiros)
+  tempo total: 50 s
+  disco:  68M
+sem-mudanca: 25.0 s de parede, 15.6 s de CPU, média 0.63 núcleos; amostras de %CPU: p95 21%, pico 50%; compiladores simultâneos no máximo: 0
+  preparar fontes: 2 s
+  configurar: 20 s
+  compilar: 0 s
+  disco: árvore preparada 1.4G, build 1.2G (du, clones APFS contados inteiros)
+Disco (du; os clones APFS da árvore preparada contam inteiros, sem ocupar espaço novo):
+  árvore preparada 1.4G, build nativo 1.2G, boot classpath  68M
+Produtos:
+  dalvikvm 36920 bytes
+  libandroidio.dylib 52160 bytes
+  libart.dylib 9104160 bytes
+  libartbase.dylib 463456 bytes
+  libartpalette.dylib 56576 bytes
+  libbase.dylib 318992 bytes
+  libcrypto.dylib 1818064 bytes
+  libdexfile.dylib 359088 bytes
+  libexpat.dylib 186256 bytes
+  libicu_jni.dylib 146016 bytes
+  libicu.dylib 5899536 bytes
+  libicui18n.dylib 3654720 bytes
+  libicuuc.dylib 2385184 bytes
+  libjavacore.dylib 1302128 bytes
+  libjavacrypto.dylib 2320544 bytes
+  liblog.dylib 88096 bytes
+  liblz4.dylib 193536 bytes
+  liblzma.dylib 216032 bytes
+  libnativebridge.dylib 38168 bytes
+  libnativehelper.dylib 60344 bytes
+  libnativeloader.dylib 36552 bytes
+  libopenjdk.dylib 319664 bytes
+  libopenjdkjvm.dylib 69712 bytes
+  libprofile.dylib 220640 bytes
+  libsigchain.dylib 34656 bytes
+  libssl.dylib 573616 bytes
+  libz.dylib 154248 bytes
+  libziparchive.dylib 121872 bytes
+  dex/apache-xml.jar 483083 bytes
+  dex/bouncycastle.jar 612244 bytes
+  dex/conscrypt.jar 202466 bytes
+  dex/core-icu4j.jar 1280148 bytes
+  dex/core-libart.jar 233992 bytes
+  dex/core-oj.jar 2290055 bytes
+  dex/okhttp.jar 167410 bytes

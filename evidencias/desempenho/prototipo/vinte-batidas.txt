@@ -1,0 +1,28 @@
+# Pacotes com 20 batidas por segundo à vista, sempre: só para medir o app parado.
+set -euo pipefail
+source <raiz>/scripts/lib/ambiente.sh
+P="$SAIDA/prototipo"
+rm -rf "$P/lento"; mkdir -p "$P/lento"
+cp -c -R "$RAIZ/crates" "$RAIZ/Cargo.toml" "$RAIZ/Cargo.lock" "$P/lento/"
+[[ -d $P/lento-alvo ]] || cp -c -R "$CARGO_TARGET_DIR" "$P/lento-alvo"
+python3 - "$P/lento/crates/host/src/quadros.rs" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]); t = p.read_text()
+a = "let lenta = ultima_ns + INTERVALO_COBERTA_NS;"
+assert a in t
+i = t.index("fn proxima_batida(coberta"); j = t.index("if !coberta {", i)
+k = t.index("}", j) + 1
+t = t[:j] + t[k:].replace(a, "let lenta = ultima_ns + if coberta { INTERVALO_COBERTA_NS } else { 49_000_000 };", 1)
+p.write_text(t)
+PY
+sed -n '/^fn proxima_batida/,/^}/p' "$P/lento/crates/host/src/quadros.rs"
+CARGO_TARGET_DIR="$P/lento-alvo" CARGO_BUILD_JOBS=2 leve cargo build --manifest-path "$P/lento/Cargo.toml" --release --package nativo --quiet
+for v in hoje jit; do
+  o="$SAIDA/pacote"; [[ $v == hoje ]] || o="$P/pacote"
+  rm -rf "$P/pacote-lento-$v"; cp -c -R "$o" "$P/pacote-lento-$v"
+  cmp -s "$o/system/lib64/libhost.dylib" /dev/null || true
+  rm "$P/pacote-lento-$v/system/lib64/libhost.dylib"
+  strip -S -o "$P/pacote-lento-$v/system/lib64/libhost.dylib" "$P/lento-alvo/release/libnativo.dylib"
+done
+otool -D "$SAIDA/pacote/system/lib64/libhost.dylib" "$P/pacote-lento-jit/system/lib64/libhost.dylib"
+otool -L "$SAIDA/pacote/system/lib64/libhost.dylib" | head -5

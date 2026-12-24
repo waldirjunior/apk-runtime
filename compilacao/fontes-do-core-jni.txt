@@ -1,0 +1,32 @@
+# Fontes de frameworks/base/core/jni compiladas no libandroid_runtime do Runtime (Degrau B, B.2, B.5
+# e B.6; Degrau 1, D1.6; Degrau 5, D5.6): as do caminho até Application.onCreate, até a Activity
+# retomada, com o layout feito, até o toque e a tecla no app, e o SQLite de android.database; os
+# nativos de android.graphics vêm do libhwui, que o libandroid_runtime liga. O android_view_Surface.cpp
+# e o platform/host/native_window_jni.cpp de hospedeiro saíram no Degrau 1 (ADR 0015): eram feitos
+# para o Surface de mentira do libhostgraphics, e a superfície da janela é da cola (glue/jni/superficie.cpp). Lidas pelo CMakeLists.txt e pelo teste do par Java/JNI
+# (scripts/teste_nativos_do_framework.py).
+android_animation_PropertyValuesHolder.cpp
+android_app_PropertyInvalidatedCache.cpp
+android_content_res_ApkAssets.cpp
+android_database_CursorWindow.cpp
+android_database_SQLiteCommon.cpp
+android_database_SQLiteConnection.cpp
+android_database_SQLiteDebug.cpp
+android_database_SQLiteGlobal.cpp
+android_database_SQLiteRawStatement.cpp
+android_os_SystemClock.cpp
+android_os_SystemProperties.cpp
+android_text_AndroidCharacter.cpp
+android_util_AssetManager.cpp
+android_util_EventLog.cpp
+android_util_Log.cpp
+android_util_StringBlock.cpp
+android_util_XmlBlock.cpp
+android_util_jar_StrictJarFile.cpp
+android_view_KeyEvent.cpp
+android_view_MotionEvent.cpp
+android_view_VelocityTracker.cpp
+com_android_internal_os_ApplicationSharedMemory.cpp
+com_android_internal_os_ClassLoaderFactory.cpp
+com_android_internal_util_VirtualRefBasePtr.cpp
+core_jni_helpers.cpp

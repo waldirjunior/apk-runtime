@@ -1,0 +1,50 @@
+Assunto: espera de processo filho no macOS
+
+Motivo: o macOS não tem pidfd_open nem SYS_pidfd_open, e exec_utils.cc usa kill() sem incluir
+<signal.h>, que no Linux chega por outro cabeçalho. No macOS, PidfdOpen devolve descritor
+inválido com errno ENOSYS, e ExecUtils já cai no caminho sem pidfd (waitpid bloqueante, com uma
+thread que mata o filho quando o prazo vence); exec_utils.cc passa a incluir <signal.h>. Linux
+segue igual.
+
+Origem: própria. O tiann/art-darwin substituía o exec_utils.cc inteiro por
+src/platform/darwin/exec_utils_darwin.cc (item N8 do inventário,
+docs/pesquisa/inventario-art-darwin.md); o Android 16 já tem o caminho sem pidfd.
+
+diff --git a/libartbase/base/pidfd.h b/libartbase/base/pidfd.h
+index 965a1a8..918e0f1 100644
+--- a/libartbase/base/pidfd.h
++++ b/libartbase/base/pidfd.h
+@@ -24,6 +24,8 @@
+ 
+ #ifdef __BIONIC__
+ #include <sys/pidfd.h>
++#elif defined(__APPLE__)
++#include <errno.h>
+ #else
+ #include <sys/syscall.h>
+ #endif
+@@ -33,6 +35,12 @@ namespace art {
+ [[maybe_unused]] static android::base::unique_fd PidfdOpen(pid_t pid, uint32_t flags) {
+ #ifdef __BIONIC__
+   return android::base::unique_fd(pidfd_open(pid, flags));
++#elif defined(__APPLE__)
++  // macOS has no process file descriptors; callers fall back to polling waitpid().
++  static_cast<void>(pid);
++  static_cast<void>(flags);
++  errno = ENOSYS;
++  return android::base::unique_fd();
+ #else
+   // There is no glibc wrapper for pidfd_open.
+   return android::base::unique_fd(syscall(SYS_pidfd_open, pid, flags));
+diff --git a/runtime/exec_utils.cc b/runtime/exec_utils.cc
+index 927cc38..d27e7e7 100644
+--- a/runtime/exec_utils.cc
++++ b/runtime/exec_utils.cc
+@@ -17,6 +17,7 @@
+ #include "exec_utils.h"
+ 
+ #include <poll.h>
++#include <signal.h>
+ #include <sys/types.h>
+ #include <sys/wait.h>
+ #include <unistd.h>

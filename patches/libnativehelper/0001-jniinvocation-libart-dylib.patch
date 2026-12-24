@@ -1,0 +1,26 @@
+Assunto: JniInvocation abre libart.dylib no macOS
+
+Motivo: o JniInvocation, que o dalvikvm usa para achar a implementação da JNI Invocation API, abre
+"libart.so" por padrão; no macOS a biblioteca é libart.dylib, e sem -XXlib:libart.dylib a VM não
+inicia. No macOS os nomes padrão passam a libart.dylib e libartd.dylib. Linux segue igual.
+
+Origem: própria.
+
+diff --git a/JniInvocation.c b/JniInvocation.c
+index 17d0dfd..b50840d 100644
+--- a/JniInvocation.c
++++ b/JniInvocation.c
+@@ -35,8 +35,13 @@
+ #include "DlHelp.h"
+ 
+ // Name the default library providing the JNI Invocation API.
++#if defined(__APPLE__)
++static const char* kDefaultJniInvocationLibrary = "libart.dylib";
++static const char* kDebugJniInvocationLibrary = "libartd.dylib";
++#else
+ static const char* kDefaultJniInvocationLibrary = "libart.so";
+ static const char* kDebugJniInvocationLibrary = "libartd.so";
++#endif
+ #if defined(__LP64__)
+ #define LIB_DIR "lib64"
+ #else

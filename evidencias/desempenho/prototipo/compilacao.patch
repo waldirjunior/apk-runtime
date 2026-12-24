@@ -1,0 +1,43 @@
+--- a/compilacao/CMakeLists.txt
++++ b/compilacao/CMakeLists.txt
+@@ -233,7 +233,6 @@
+   -fno-exceptions
+   -D__STDC_FORMAT_MACROS
+   -D__STDC_CONSTANT_MACROS
+-  -DART_USE_RESTRICTED_MODE=1
+   -DART_DEFAULT_GC_TYPE_IS_MS
+   -DART_STACK_OVERFLOW_GAP_arm=8192
+   -DART_STACK_OVERFLOW_GAP_arm64=8192
+@@ -369,8 +368,20 @@
+ # (patches/art/0003-libart-sem-compilador-no-macos.patch).
+ list(APPEND AOSP_DEPENDENCIAS_FORA libunwindstack)
+ aosp_biblioteca(MODULO libart-runtime TIPO SHARED ARQUIVO art OPCOES ${OPCOES_DO_ART}
+-  HABILITAR_DARWIN "${DARWIN_NO_PORTE}" MONTAGEM_MACHO)
++  HABILITAR_DARWIN "${DARWIN_NO_PORTE}" MONTAGEM_MACHO
++  FONTES "${AOSP_FONTES}/art/runtime/interpreter/mterp/nterp_arm64ng.S")
+ target_link_libraries(aosp_libart_runtime PRIVATE aosp_libunwindstack unwindstack_macos)
++aosp_cabecalhos(MODULO art_disassembler_headers)
++aosp_biblioteca(MODULO libvixl TIPO STATIC HABILITAR_DARWIN "${DARWIN_NO_PORTE}")
++aosp_operator_out(MODULO art_compiler_operator_srcs)
++aosp_biblioteca(MODULO libart-compiler TIPO STATIC OPCOES ${OPCOES_DO_ART}
++  FONTES "${AOSP_FONTES}/art/compiler/optimizing/instruction_simplifier_shared.cc"
++    "${AOSP_FONTES}/art/compiler/optimizing/nodes_shared.cc"
++  HABILITAR_DARWIN "${DARWIN_NO_PORTE}")
++add_library(sem_desmontador OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/../sem_desmontador.c")
++target_sources(aosp_libart_compiler INTERFACE $<TARGET_OBJECTS:sem_desmontador>)
++target_compile_options(aosp_libart_compiler PRIVATE -Wno-unreachable-code -Wno-unused-private-field)
++target_link_libraries(aosp_libart_runtime PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,aosp_libart_compiler>" aosp_libvixl)
+ # Quem pede libart nos Android.bp liga o libart-runtime.
+ add_library(aosp_libart ALIAS aosp_libart_runtime)
+ # Funções do HWASan que o ART declara fracas e só chama se existirem. No ELF, referência fraca
+--- a/compilacao/cmake/aosp.cmake
++++ b/compilacao/cmake/aosp.cmake
+@@ -17,6 +17,8 @@
+   art/libartbase/Android.bp
+   art/libartpalette/Android.bp
+   art/runtime/Android.bp
++  art/disassembler/Android.bp
++  external/vixl/Android.bp
+   external/fmtlib/Android.bp
+   external/googletest/googlemock/Android.bp
+   external/googletest/googletest/Android.bp

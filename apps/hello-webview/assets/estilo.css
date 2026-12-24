@@ -1,0 +1,52 @@
+:root {
+  --barra: 56px;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #102030;
+  color: #e0e8f0;
+  font: 14px/20px Menlo, monospace;
+}
+
+/* A barra nativa do app cobre a parte de cima da página. */
+body {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--barra) + 8px) 8px 8px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+
+#marca {
+  width: 24px;
+  height: 24px;
+}
+
+#grade {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: none;
+  white-space: pre;
+}
+
+#grade div {
+  height: 20px;
+}
+
+#entrada {
+  position: absolute;
+  left: -100px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}

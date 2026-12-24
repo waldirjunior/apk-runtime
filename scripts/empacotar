@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Monta em saida/pacote/ a pasta do Runtime, autocontida e relocável (ADR 0007, ADR 0012): o
+# dalvikvm, o processo-do-app (ADR 0014) e as bibliotecas do build, que acham as dependências relativas a quem as carrega, o boot
+# classpath, o framework, os dados do ICU e do fuso horário e a raiz do sistema, no layout do Android
+# que o lançador do pacote (compilacao/pacote/executar, copiado para a raiz do pacote) mostra à VM.
+# As cópias são clones do APFS, sem ocupar disco, menos as dos binários, que vão sem o mapa de
+# depuração (strip -S: os símbolos ficam, os nomes dos objetos do build, com o caminho absoluto das
+# fontes do AOSP, saem) e reassinadas; os executáveis que rodam a VM, com hardened runtime e as
+# permissões de compilacao/pacote/permissoes.plist (ADR 0016), como no produto. Em system/lib64 vão
+# também os arquivos ELF de fachada das bibliotecas de sistema do Android, que o loader gera das
+# tabelas de símbolos dele (ADR 0004). Requer scripts/compilar-art, scripts/compilar-boot-classpath,
+# scripts/compilar-framework, scripts/compilar-servicos e scripts/compilar-cef. Compila e põe na raiz
+# do pacote o comando do Instalador (crates/instalador), apk-runtime, ao lado do lançador que ele usa.
+#
+#   scripts/empacotar            monta o pacote e imprime o tamanho
+#
+# Ficam fora do pacote: os executáveis de teste do build (art_libartbase_tests,
+# libartbase_no_macos), as bibliotecas estáticas (a pilha gráfica, que entra ligada no
+# libandroid_runtime) e o que o CMake gera para compilar.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/arvore-aosp.sh
+source "$RAIZ/scripts/lib/arvore-aosp.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+PACOTE="$SAIDA/pacote"
+DEX="$CONSTRUCAO_BOOT_CLASSPATH/dex"
+RAIZ_DO_BUILD="$CONSTRUCAO_NATIVA/raiz"
+
+[[ -x $CONSTRUCAO_NATIVA/dalvikvm ]] || falha "dalvikvm ausente: rode scripts/compilar-art"
+[[ -x $CONSTRUCAO_NATIVA/processo-do-app ]] || falha "processo-do-app ausente: rode scripts/compilar-art"
+[[ -f $DEX/core-oj.jar ]] || falha "boot classpath ausente: rode scripts/compilar-boot-classpath"
+[[ -f $CONSTRUCAO_FRAMEWORK/dex/framework.jar ]] ||
+  falha "framework.jar ausente: rode scripts/compilar-framework"
+[[ -d $SAIDA/cef/bin/cef ]] || falha "motor do WebView ausente: rode scripts/compilar-cef"
+[[ -f $SAIDA/services/dex/servicos.jar ]] || falha "servicos.jar ausente: rode scripts/compilar-servicos"
+
+# copiar ORIGEM DESTINO: clone do APFS, com as pastas de DESTINO criadas.
+copiar() {
+  mkdir -p "$(dirname "$2")"
+  cp -c -R "$1" "$2"
+}
+
+# binario ORIGEM DESTINO: o binário sem o mapa de depuração, com assinatura ad hoc nova.
+binario() {
+  mkdir -p "$(dirname "$2")"
+  strip -S -o "$2" "$1"
+  codesign --force --sign - "$2" 2>/dev/null
+}
+
+# executavel ORIGEM DESTINO: o binário assinado com hardened runtime.
+executavel() {
+  binario "$1" "$2"
+  codesign --force --sign - --options runtime \
+    --entitlements "$RAIZ/compilacao/pacote/permissoes.plist" "$2" 2>/dev/null
+}
+
+etapa "Pacote do Runtime: Instalador e fachada de sistema"
+RUSTFLAGS="--remap-path-prefix=$RAIZ=. --remap-path-prefix=$(rustc --print sysroot)=/rustc" \
+  limitado cargo build --manifest-path "$RAIZ/Cargo.toml" --release --locked --package instalador \
+  --package loader --package host --bins
+
+etapa "Pacote do Runtime"
+rm -rf "$PACOTE"
+binario "$CARGO_TARGET_DIR/release/apk-runtime" "$PACOTE/apk-runtime"
+copiar "$RAIZ/compilacao/pacote/executar" "$PACOTE/executar"
+executavel "$CONSTRUCAO_NATIVA/dalvikvm" "$PACOTE/system/bin/dalvikvm"
+executavel "$CONSTRUCAO_NATIVA/processo-do-app" "$PACOTE/system/bin/processo-do-app"
+binario "$CONSTRUCAO_NATIVA/lancador" "$PACOTE/system/bin/lancador"
+binario "$CARGO_TARGET_DIR/release/acompanhante" "$PACOTE/system/bin/acompanhante"
+binario "$CONSTRUCAO_NATIVA/preferencias-do-mac" "$PACOTE/system/bin/preferencias-do-mac"
+for biblioteca in "$CONSTRUCAO_NATIVA"/*.dylib; do
+  binario "$biblioteca" "$PACOTE/system/lib64/${biblioteca##*/}"
+done
+limitado "$CARGO_TARGET_DIR/release/gerar-fachada-de-sistema" "$PACOTE/system/lib64" >/dev/null
+copiar "$RAIZ_DO_BUILD/sistema/build.prop" "$PACOTE/system/build.prop"
+copiar "$RAIZ_DO_BUILD/sistema/etc" "$PACOTE/system/etc"
+copiar "$RAIZ_DO_BUILD/sistema/fonts" "$PACOTE/system/fonts"
+copiar "$RAIZ_DO_BUILD/sistema/usr" "$PACOTE/system/usr"
+copiar "$RAIZ_DO_BUILD/sistema/framework/framework-res.apk" "$PACOTE/system/framework/framework-res.apk"
+copiar "$CONSTRUCAO_FRAMEWORK/dex/framework.jar" "$PACOTE/system/framework/framework.jar"
+copiar "$SAIDA/services/dex/servicos.jar" "$PACOTE/system/framework/servicos.jar"
+# O WebView (ADR 0022): o provider, a biblioteca dele e a pasta do CEF, já montada e assinada.
+copiar "$SAIDA/services/dex/webview.jar" "$PACOTE/system/framework/webview.jar"
+binario "$SAIDA/cef/bin/libwebview_cef.dylib" "$PACOTE/system/lib64/libwebview_cef.dylib"
+copiar "$SAIDA/cef/bin/cef" "$PACOTE/system/bin/cef"
+for jar in core-oj core-libart okhttp bouncycastle apache-xml; do
+  copiar "$DEX/$jar.jar" "$PACOTE/apex/com.android.art/javalib/$jar.jar"
+done
+copiar "$DEX/core-icu4j.jar" "$PACOTE/apex/com.android.i18n/javalib/core-icu4j.jar"
+copiar "$RAIZ_DO_BUILD/i18n/etc" "$PACOTE/apex/com.android.i18n/etc"
+copiar "$DEX/conscrypt.jar" "$PACOTE/apex/com.android.conscrypt/javalib/conscrypt.jar"
+copiar "$RAIZ_DO_BUILD/tzdata/etc" "$PACOTE/apex/com.android.tzdata/etc"
+# De que commit o pacote saiu, para o nome da versão instalada (ADR 0047).
+commit="$(git -C "$RAIZ" rev-parse HEAD)"
+[[ -z "$(git -C "$RAIZ" status --porcelain)" ]] || commit+="-modificado"
+printf '%s\n' "$commit" >"$PACOTE/commit"
+printf 'pacote em %s: %s (du, clones do APFS contados inteiros)\n' "${PACOTE/#$RAIZ/<raiz>}" \
+  "$(du -sh "$PACOTE" | cut -f1)"

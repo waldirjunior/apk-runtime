@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// Adapted from the Android Open Source Project
+// and modified by the APK Runtime project; see NOTICE.
+
+// Módulos de projetos do AOSP que não são baixados, declarados aqui só para que a herança por
+// `defaults` dos Android.bp baixados se resolva. Cada um reproduz o original e diz de onde veio.
+
+// Reproduzido de bionic/libc/Android.bp na tag android-16.0.0_r4 (commit
+// f22516cbc67e81c13cf943ce02f01b8929a98726), lido por gitiles sem baixar o projeto. Usado por
+// liblog.defaults. Só tem seções de Android arm e x86 de 32 bits, que não valem para o hospedeiro
+// darwin arm64; blueprint.py não as aplica.
+cc_defaults {
+    name: "bug_24465209_workaround",
+    target: {
+        android_arm: {
+            pack_relocations: false,
+            ldflags: ["-Wl,--hash-style=both"],
+        },
+        android_x86: {
+            pack_relocations: false,
+            ldflags: ["-Wl,--hash-style=both"],
+        },
+    },
+}
+
+// Reproduzido de packages/modules/common/sdk/Android.bp na tag android-16.0.0_r4 (commit
+// deef1ed99f28b761fe55ab4cac61027f6f78f3e8), lido por gitiles sem baixar o projeto. Usado pelo
+// libutils e pelo libutils_binder. O original (library_linking_strategy_cc_defaults) só define
+// min_sdk_version, com a constante APEX_LOWEST_MIN_SDK_VERSION do arquivo e "apex_inherit" na
+// estratégia prefer_static; a versão mínima do SDK não vale no hospedeiro, e blueprint.py não a lê.
+cc_defaults {
+    name: "apex-lowest-min-sdk-version",
+    min_sdk_version: "apex_inherit",
+}
+
+// Reproduzido de build/make/tools/aconfig/aconfig_storage_read_api/Android.bp na tag
+// android-16.0.0_r4 (commit b815dded1eafbf06191a6ae306956bb6ed6fb415), lido por gitiles sem baixar o
+// projeto. Usado pelo libandroid_runtime. A biblioteca que ele liga está em AOSP_DEPENDENCIAS_FORA.
+cc_defaults {
+    name: "aconfig_lib_cc_shared_link.defaults",
+    target: {
+        android: {
+            shared_libs: select(release_flag("RELEASE_READ_FROM_NEW_STORAGE"), {
+                true: ["libaconfig_storage_read_api_cc"],
+                default: [],
+            }),
+        },
+        host: {
+            static_libs: select(release_flag("RELEASE_READ_FROM_NEW_STORAGE"), {
+                true: ["libaconfig_storage_read_api_cc"],
+                default: [],
+            }),
+        },
+    },
+}
+
+// Reproduzido de system/hardware/interfaces/media/Android.bp na tag android-16.0.0_r4 (commit
+// 8266ce79ba801eb1cb71f123651ab083ad1c1044), lido por gitiles sem baixar o projeto. Usado pelo
+// libandroid_runtime. Só tem seção do alvo Android; o nome da biblioteca, que lá vem de uma variável
+// do arquivo, não importa no hospedeiro.
+cc_defaults {
+    name: "latest_android_media_audio_common_types_cpp_target_shared",
+    target: {
+        android: {
+            shared_libs: ["android.media.audio.common.types-cpp"],
+        },
+    },
+}
+
+// Reproduzidos de hardware/interfaces/graphics/Android.bp na tag android-16.0.0_r1 (commit
+// 3df8f63328b5a50d6a4ff5bf6d59df4b2fc6aca2), lido por gitiles sem baixar o projeto. Usados pelo
+// libhwui (hwui_static_deps). As bibliotecas do backend NDK do AIDL só entram no Linux; no darwin
+// os dois não acrescentam nada.
+cc_defaults {
+    name: "android.hardware.graphics.common-ndk_shared",
+    target: {
+        linux: {
+            shared_libs: [
+                "android.hardware.graphics.common-V6-ndk",
+            ],
+        },
+    },
+}
+
+cc_defaults {
+    name: "android.hardware.graphics.composer3-ndk_shared",
+    target: {
+        linux: {
+            shared_libs: [
+                "android.hardware.drm.common-V1-ndk",
+                "android.hardware.graphics.composer3-V4-ndk",
+            ],
+        },
+    },
+}
+
+// Reproduzido de bionic/linker/Android.bp na tag android-16.0.0_r1 (commit
+// 09a271af557444c9a6b3f3146d6d474156fd6cdb), lido por gitiles sem baixar o projeto. Usado pelo libhwui.
+// Só tem opções do lld para alinhar o ELF a páginas de 2 MiB; o libhwui do Runtime é uma
+// biblioteca estática, que não passa pelo ligador.
+cc_defaults {
+    name: "linker_hugepage_aligned",
+    arch: {
+        arm64: {
+            ldflags: ["-z max-page-size=0x200000"],
+        },
+        x86_64: {
+            ldflags: ["-z max-page-size=0x200000"],
+        },
+    },
+}

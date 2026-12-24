@@ -1,0 +1,31 @@
+Assunto: nome de sysconf traduzido na fronteira com o hospedeiro
+
+Motivo: os nomes _SC_* de android.system.OsConstants têm os valores do Android (o
+OsConstantsHolder os preenche com os do bionic, pelo patch 0006), e os do macOS são outros
+(_SC_PAGESIZE é 29, não 39; _SC_NPROCESSORS_ONLN é 58, não 97). No macOS, Linux_sysconf converte o
+nome para o do hospedeiro com a tabela da camada de hospedeiro (ADR 0008 do apk-runtime); nome sem
+equivalente (_SC_2_C_VERSION e _SC_AVPHYS_PAGES, que o macOS não tem) faz sysconf falhar com
+EINVAL, como um nome que o sistema não conhece. Linux segue igual: a conversão é a identidade fora
+do macOS.
+
+Origem: própria (ADR 0008 do apk-runtime).
+
+diff --git a/luni/src/main/native/libcore_io_Linux.cpp b/luni/src/main/native/libcore_io_Linux.cpp
+index 39cabae..8137a16 100644
+--- a/luni/src/main/native/libcore_io_Linux.cpp
++++ b/luni/src/main/native/libcore_io_Linux.cpp
+@@ -3178,9 +3178,13 @@ static void Linux_symlink(JNIEnv* env, jobject, jstring javaOldPath, jstring jav
+ }
+ 
+ static jlong Linux_sysconf(JNIEnv* env, jobject, jint name) {
++    int hostName;
++    if (!constantToHostOrThrow(env, "sysconf", HOST_CONSTANT(NOME_DE_SYSCONF), name, &hostName)) {
++        return -1;
++    }
+     // Since -1 is a valid result from sysconf(3), detecting failure is a little more awkward.
+     errno = 0;
+-    long result = sysconf(name);
++    long result = sysconf(hostName);
+     if (result == -1L && errno == EINVAL) {
+         throwErrnoException(env, "sysconf");
+     }

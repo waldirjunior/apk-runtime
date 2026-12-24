@@ -1,0 +1,207 @@
+Assunto: argumentos de pilha na ABI arm64 da Apple, no trampolim genérico de JNI
+
+Motivo: a máquina de estados que monta a chamada nativa do trampolim genérico de JNI põe cada
+argumento que não cabe nos registradores num slot de 8 bytes, como manda o AAPCS64. A ABI arm64 da
+Apple empacota esses argumentos: cada um ocupa o próprio tamanho (1 byte para boolean e byte, 2 para
+char e short, 4 para int e float, 8 para os demais) no alinhamento natural, e a área é completada
+até 8 bytes. Um nativo com mais de oito argumentos inteiros lia os da pilha fora do lugar: o
+Paint.nGetRunCharacterAdvance, com catorze, recebia um float[] inválido e o processo caía em
+SIGSEGV ao medir texto (Degrau B, B.6). No macOS arm64, a máquina de estados conta a pilha em
+bytes e o quadro grava cada argumento no tamanho e no deslocamento da ABI da Apple; nos
+registradores nada muda (o valor vai estendido a 32 bits, como as duas ABIs pedem). É o item D15
+do inventário do ART no macOS. Os stubs de JNI compilados (dex2oat e JIT) têm a própria convenção
+de chamada e não mudam: o Runtime executa sem código compilado. As demais plataformas não mudam.
+
+Origem: própria (Degrau B, B.6).
+
+diff --git a/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc b/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
+index ebd90e8..51f92ed 100644
+--- a/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
++++ b/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
+@@ -1425,6 +1425,10 @@ extern "C" const void* artQuickResolutionTrampoline(
+  *                            necessary.
+  *
+  * void PushStack(uintptr_t): Push a value to the stack.
++ *
++ * void PushStackAt(size_t offset, uintptr_t val, size_t size): Store the low `size` bytes of a
++ *                            value at a byte offset of the stack arguments. Used instead of
++ *                            PushStack when kStackArgsPacked.
+  */
+ template<class T> class BuildNativeCallFrameStateMachine {
+  public:
+@@ -1491,6 +1495,14 @@ template<class T> class BuildNativeCallFrameStateMachine {
+   static constexpr bool kAlignDoubleOnStack = false;
+ #else
+ #error "Unsupported architecture"
++#endif
++#if defined(__APPLE__) && defined(__aarch64__)
++  // The Apple arm64 ABI packs the arguments passed on the stack: each one takes its own size
++  // (1 byte for boolean and byte, 2 for char and short, 4 for int and float, 8 for the others) at
++  // its natural alignment, instead of an 8-byte slot, and the area is padded to 8 bytes.
++  static constexpr bool kStackArgsPacked = true;
++#else
++  static constexpr bool kStackArgsPacked = false;
+ #endif
+ 
+  public:
+@@ -1498,6 +1510,7 @@ template<class T> class BuildNativeCallFrameStateMachine {
+       : gpr_index_(kNumNativeGprArgs),
+         fpr_index_(kNumNativeFprArgs),
+         stack_entries_(0),
++        stack_bytes_(0),
+         delegate_(delegate) {
+     // For register alignment, we want to assume that counters (gpr_index_, fpr_index_) are even iff
+     // the next register is even; counting down is just to make the compiler happy...
+@@ -1515,6 +1528,9 @@ template<class T> class BuildNativeCallFrameStateMachine {
+     if (HavePointerGpr()) {
+       gpr_index_--;
+       PushGpr(reinterpret_cast<uintptr_t>(val));
++    } else if (kStackArgsPacked) {
++      PushPackedStack(reinterpret_cast<uintptr_t>(val), sizeof(val));
++      gpr_index_ = 0;
+     } else {
+       stack_entries_++;  // TODO: have a field for pointer length as multiple of 32b
+       PushStack(reinterpret_cast<uintptr_t>(val));
+@@ -1526,7 +1542,9 @@ template<class T> class BuildNativeCallFrameStateMachine {
+     return gpr_index_ > 0;
+   }
+ 
+-  void AdvanceInt(uint32_t val) {
++  // `size` is the size of the Java type (see kStackArgsPacked); in registers, the value is always
++  // extended to 32 bits, as both ABIs want.
++  void AdvanceInt(uint32_t val, size_t size = sizeof(uint32_t)) {
+     if (HaveIntGpr()) {
+       gpr_index_--;
+       if (kMultiGPRegistersWidened) {
+@@ -1535,6 +1553,9 @@ template<class T> class BuildNativeCallFrameStateMachine {
+       } else {
+         PushGpr(val);
+       }
++    } else if (kStackArgsPacked) {
++      PushPackedStack(val, size);
++      gpr_index_ = 0;
+     } else {
+       stack_entries_++;
+       if (kMultiGPRegistersWidened) {
+@@ -1576,6 +1597,9 @@ template<class T> class BuildNativeCallFrameStateMachine {
+         PushGpr(static_cast<uintptr_t>((val >> 32) & 0xFFFFFFFF));
+       }
+       gpr_index_ -= kRegistersNeededForLong;
++    } else if (kStackArgsPacked) {
++      PushPackedStack(static_cast<uintptr_t>(val), sizeof(val));
++      gpr_index_ = 0;
+     } else {
+       if (LongStackNeedsPadding()) {
+         PushStack(0);
+@@ -1617,6 +1641,9 @@ template<class T> class BuildNativeCallFrameStateMachine {
+     } else if (kNativeSoftFloatAfterHardFloat) {
+       // After using FP arg registers, pass FP args in general purpose registers or on the stack.
+       AdvanceInt(val);
++    } else if (kStackArgsPacked) {
++      PushPackedStack(val, sizeof(val));
++      fpr_index_ = 0;
+     } else {
+       stack_entries_++;
+       PushStack(static_cast<uintptr_t>(val));
+@@ -1653,6 +1680,9 @@ template<class T> class BuildNativeCallFrameStateMachine {
+     } else if (kNativeSoftFloatAfterHardFloat) {
+       // After using FP arg registers, pass FP args in general purpose registers or on the stack.
+       AdvanceLong(val);
++    } else if (kStackArgsPacked) {
++      PushPackedStack(static_cast<uintptr_t>(val), sizeof(val));
++      fpr_index_ = 0;
+     } else {
+       if (DoubleStackNeedsPadding()) {
+         PushStack(0);
+@@ -1671,6 +1701,9 @@ template<class T> class BuildNativeCallFrameStateMachine {
+   }
+ 
+   uint32_t GetStackEntries() const {
++    if (kStackArgsPacked) {
++      return RoundUp(stack_bytes_, sizeof(uintptr_t)) / sizeof(uintptr_t);
++    }
+     return stack_entries_;
+   }
+ 
+@@ -1695,11 +1728,17 @@ template<class T> class BuildNativeCallFrameStateMachine {
+   void PushStack(uintptr_t val) {
+     delegate_->PushStack(val);
+   }
++  void PushPackedStack(uintptr_t val, size_t size) {
++    const size_t offset = RoundUp(stack_bytes_, size);
++    delegate_->PushStackAt(offset, val, size);
++    stack_bytes_ = offset + size;
++  }
+ 
+   uint32_t gpr_index_;      // Number of free GPRs
+   uint32_t fpr_index_;      // Number of free FPRs
+   uint32_t stack_entries_;  // Stack entries are in multiples of 32b, as floats are usually not
+                             // extended
++  size_t stack_bytes_;      // Bytes of stack arguments, when kStackArgsPacked.
+   T* const delegate_;             // What Push implementation gets called
+ };
+ 
+@@ -1745,7 +1784,7 @@ class ComputeNativeCallFrameSize {
+         case Primitive::kPrimChar:
+         case Primitive::kPrimShort:
+         case Primitive::kPrimInt:
+-          sm.AdvanceInt(0);
++          sm.AdvanceInt(0, Primitive::ComponentSize(cur_type_));
+           break;
+         case Primitive::kPrimFloat:
+           sm.AdvanceFloat(0);
+@@ -1781,6 +1820,10 @@ class ComputeNativeCallFrameSize {
+     // counting is already done in the superclass
+   }
+ 
++  void PushStackAt(size_t /* offset */, uintptr_t /* val */, size_t /* size */) {
++    // counting is already done in the superclass
++  }
++
+  protected:
+   uint32_t num_stack_entries_;
+ };
+@@ -1858,7 +1901,8 @@ void ComputeGenericJniFrameSize::WalkHeader(
+ class FillNativeCall {
+  public:
+   FillNativeCall(uintptr_t* gpr_regs, uint32_t* fpr_regs, uintptr_t* stack_args) :
+-      cur_gpr_reg_(gpr_regs), cur_fpr_reg_(fpr_regs), cur_stack_arg_(stack_args) {}
++      cur_gpr_reg_(gpr_regs), cur_fpr_reg_(fpr_regs), cur_stack_arg_(stack_args),
++      stack_args_(stack_args) {}
+ 
+   virtual ~FillNativeCall() {}
+ 
+@@ -1866,6 +1910,7 @@ class FillNativeCall {
+     cur_gpr_reg_ = gpr_regs;
+     cur_fpr_reg_ = fpr_regs;
+     cur_stack_arg_ = stack_args;
++    stack_args_ = stack_args;
+   }
+ 
+   void PushGpr(uintptr_t val) {
+@@ -1889,10 +1934,16 @@ class FillNativeCall {
+     cur_stack_arg_++;
+   }
+ 
++  void PushStackAt(size_t offset, uintptr_t val, size_t size) {
++    // Little endian: the low `size` bytes come first.
++    memcpy(reinterpret_cast<uint8_t*>(stack_args_) + offset, &val, size);
++  }
++
+  private:
+   uintptr_t* cur_gpr_reg_;
+   uint32_t* cur_fpr_reg_;
+   uintptr_t* cur_stack_arg_;
++  uintptr_t* stack_args_;
+ };
+ 
+ // Visits arguments on the stack placing them into a region lower down the stack for the benefit
+@@ -2021,7 +2072,7 @@ void BuildGenericJniFrameVisitor::Visit() {
+     case Primitive::kPrimChar:     // Fall-through.
+     case Primitive::kPrimShort:    // Fall-through.
+     case Primitive::kPrimInt:      // Fall-through.
+-      sm_.AdvanceInt(*reinterpret_cast<jint*>(GetParamAddress()));
++      sm_.AdvanceInt(*reinterpret_cast<jint*>(GetParamAddress()), Primitive::ComponentSize(type));
+       current_vreg_ += 1u;
+       break;
+     case Primitive::kPrimVoid:

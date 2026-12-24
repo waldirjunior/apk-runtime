@@ -1,0 +1,44 @@
+Medições do nterp, 2026-12-24, por tests/desempenho-do-java/comparar.py
+antes: pacote de f9dd045; nterp: o do Degrau J. Carga da máquina entre 24 e 30.
+
+orca, parado, antes:
+     37.70 milhões de instruções/s (38.89 36.51)
+      7.76 mW (8.28 7.25)
+     58.28 despertares/s (60.06 56.50)
+      2.59 % de um núcleo (2.55 2.64)
+    184.10 pegada em MB (183.52 184.67)
+orca, parado, nterp:
+     17.48 milhões de instruções/s (17.76 17.19)
+      5.66 mW (5.71 5.60)
+     59.53 despertares/s (59.90 59.15)
+      2.45 % de um núcleo (2.43 2.47)
+    181.53 pegada em MB (181.14 181.92)
+
+orca, abertura, antes:
+      6.76 segundos (6.76 6.03 11.79 6.81 5.44)
+     21.58 bilhões de instruções (21.81 21.51 21.88 21.58 21.45)
+orca, abertura, nterp:
+      4.73 segundos (4.73 4.39 4.74 3.63 5.47)
+     13.33 bilhões de instruções (13.53 13.32 13.51 13.29 13.33)
+(os segundos da abertura foram medidos com a prioridade reduzida, e não se comparam com os do estudo)
+
+tests/degrau-j-java-mais-rapido/parado_do_orca.py:
+medida: 17.1 milhões de instruções por segundo
+medida: 18.9 milhões de instruções por segundo (integracao.sh, no pacote de a923e0d)
+
+tests/desempenho-do-java/medir_custo_do_java.py, no pacote com o nterp (a linha "conta" saiu zerada, com
+o tempo negativo, e não vale; nenhum número dela foi usado):
+
+operação         vezes  instruções   ciclos       ns  por vez
+conta          2000000           0        0    -99.9
+campos         1000000         215       68     33.7
+vetor          1000000          78       23     10.9
+virtual         500000         216       65     24.0
+interface       500000         220       76     35.3
+objetos         300000         273       94     52.0
+jni-critica     300000         678      208    103.0
+jni-rapida      300000         381      119     65.7
+jni-comum       100000         786      264    107.1
+mensagem         20000       44632    15890   7257.7
+parado               5       34975   112800 1000477816.6
+quadro             301      149960   420446 16689097.9

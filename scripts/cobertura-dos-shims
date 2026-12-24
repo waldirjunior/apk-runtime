@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Confere que os shims (crates/shims) exportam todos os símbolos que o Orca Mobile e o app do Degrau 2
+# importam de libc, libm, liblog, libandroid e libjnigraphics (metas D2.4 e D2.6).
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+mkdir -p "$SAIDA/orca-mobile"
+exportados="$SAIDA/orca-mobile/exportados-pelos-shims.txt"
+limitado cargo run --manifest-path "$RAIZ/Cargo.toml" --locked --quiet -p shims \
+  --example exportacoes >"$exportados"
+/usr/bin/python3 "$RAIZ/scripts/cobertura_dos_shims.py" "$exportados"

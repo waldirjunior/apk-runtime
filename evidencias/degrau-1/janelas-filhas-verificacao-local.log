@@ -1,0 +1,560 @@
+Verificação local (completa)
+Data: 2026-12-22 16:42:51 UTC
+Commit: 8fd33b2f6189db2d271ba9addfef017d75ad0225
+Árvore: com mudanças sobre o commit
+   M crates/host/include/host/composicao.h
+   M crates/host/include/host/entrada.h
+   M crates/host/include/host/hospedeiro.h
+   M crates/host/src/composicao.rs
+   M crates/host/src/entrada.rs
+   M crates/host/src/exportacoes_da_composicao.rs
+   M crates/host/src/exportacoes_da_entrada.rs
+   M crates/host/src/exportacoes_do_hospedeiro.rs
+   M crates/host/src/hospedeiro.rs
+   M crates/host/src/hospedeiro/eventos.rs
+   M crates/host/src/hospedeiro/fechamento.rs
+   M crates/host/src/hospedeiro/macos.rs
+   M crates/host/src/hospedeiro/sem_janela.rs
+   M crates/host/src/hospedeiro/testes.rs
+   M docs/adr/0014-camada-de-hospedeiro-da-janela.md
+   M docs/adr/0015-camada-da-janela-e-superficie-do-runtime.md
+   M docs/roadmap/degrau-1-app-kotlin-em-janela.md
+   M glue/jni/composicao.cpp
+   M glue/jni/hospedeiro.cpp
+   M glue/jni/receptor_de_entrada.cpp
+   M glue/jni/superficie.cpp
+   M scripts/rodar_testes.py
+   M scripts/teste_atividade.py
+   M services/src/main/kotlin/apkruntime/servicos/Hospedeiro.kt
+   M services/src/main/kotlin/apkruntime/servicos/ServicoDeEntradaDeTexto.kt
+   M services/src/main/kotlin/apkruntime/servicos/SessaoDeJanela.kt
+   M services/src/testeNoRuntime/kotlin/apkruntime/servicos/TestesDaJanela.kt
+   M services/src/testeNoRuntime/kotlin/apkruntime/servicos/TestesDoTexto.kt
+  ?? crates/host/src/hospedeiro/janelas.rs
+  ?? patches/frameworks/base/0006-pixelcopy-de-hospedeiro-responde-com-erro.patch
+  ?? scripts/teste_janelas_filhas.py
+  ?? services/src/testeNoRuntime/kotlin/apkruntime/servicos/TestesDasJanelasFilhas.kt
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+cargo          cargo 1.92.0 (344c4567c 2025-10-21)
+java           openjdk version "17.0.18" 2026-01-20
+gradle         Gradle 9.9.4
+cmake          cmake version 4.5.1
+ninja          1.13.2
+clang          Apple clang version 21.0.0 (clang-2100.1.1.101)
+ktlint         ktlint version 2.0.0
+clang-format   clang-format version 23.1.7
+shellcheck     version: 0.12.0
+shfmt          3.15.0
+ruff           ruff 0.17.7
+gitleaks       8.30.1
+python3        Python 3.9.6
+d8             D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s))
+ndk            30.0.16248370 
+
+==> Formatação e lint: Rust
+
+==> Formatação e lint: Kotlin
+
+==> Formatação: C++
+
+==> Formatação: Java
+
+==> Formatação e lint: shell
+
+==> Formatação e lint: Python
+
+==> Testes unitários
+
+==> Rust: cargo test
+   Compiling host v0.0.0 (<raiz>/crates/host)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.18s
+     Running unittests src/lib.rs (<raiz>/saida/cargo/target/debug/deps/exemplo-ebd1f15f21885651)
+
+running 2 tests
+test testes::satura_no_maximo ... ok
+test testes::soma_sem_estouro ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (<raiz>/saida/cargo/target/debug/deps/host-021b4dc022be6055)
+
+running 117 tests
+test composicao::testes::camada_de_efeito_ou_sem_blast_e_recusada_com_o_nome ... ok
+test composicao::testes::camada_de_janela_nasce_com_a_opacidade_da_criacao ... ok
+test composicao::testes::camada_presa_existe_e_se_solta_mas_nao_vai_para_a_tela ... ok
+test composicao::testes::flags_atendidas_sao_aplicadas_pela_mascara ... ok
+test composicao::testes::brilho_estendido_so_na_razao_sdr ... ok
+test composicao::testes::criar_e_liberar_pela_interface_em_c_sem_vazamento ... ok
+test composicao::testes::juntar_move_e_esvazia_a_origem_e_limpar_esvazia ... ok
+test composicao::testes::pedido_nao_atendido_recusa_a_transacao_inteira_com_o_nome ... ok
+test composicao::testes::retornos_de_conclusao_so_na_aplicacao_aceita ... ok
+test constantes::testes::constantes_iguais_no_hospedeiro_passam_sem_traducao ... ok
+test composicao::testes::transacao_vazia_e_aplicada ... ok
+test constantes::testes::categorias_vem_do_numero_da_interface_em_c ... ok
+test constantes::testes::errno_do_hospedeiro_sem_equivalente_vira_eio ... ok
+test constantes::testes::mascara_combinada_vai_e_volta ... ok
+test constantes::testes::mascaras_nao_tem_constante_zero_nem_bit_desconhecido ... ok
+test constantes::testes::opcao_fixa_e_uma_opcao_sem_equivalente ... ok
+test constantes::testes::opcoes_de_socket_vao_ao_hospedeiro ... ok
+test constantes::testes::sem_equivalente_falha_com_o_erro_da_categoria ... ok
+test constantes::testes::sinal_nulo_passa_direto ... ok
+test constantes::testes::nomes_dao_o_valor_do_android ... ok
+test constantes::testes::textos_vem_do_hospedeiro_pelo_numero_do_android ... ok
+test constantes::testes::valor_de_so_error_e_de_so_type_volta_ao_android ... ok
+test depuracao::testes::evento_pontual_e_fim_sem_operacao ... ok
+test depuracao::testes::identificadores_unicos_e_nunca_o_de_evento_pontual ... ok
+test depuracao::testes::guarda_so_os_ultimos ... ok
+test depuracao::testes::inicio_e_fim_com_o_mesmo_identificador ... ok
+test entrada::testes::o_par_liga_os_dois_lados_e_preserva_as_mensagens ... ok
+test exportacoes::testes::interface_em_c_traduz_e_devolve_o_erro ... ok
+test exportacoes::testes::texto_e_cortado_no_tamanho_do_buffer ... ok
+test exportacoes::testes::categorias_do_cabecalho_em_c_sao_as_do_rust ... ok
+test exportacoes_da_libc::testes::modos_de_abertura ... ok
+test exportacoes_da_libc::testes::texto_que_nao_cabe ... ok
+test exportacoes_do_binder::testes::eventos_do_cabecalho_em_c_sao_os_do_rust ... ok
+test exportacoes_do_hospedeiro::testes::os_numeros_do_cabecalho_em_c_sao_os_do_rust ... ok
+test exportacoes_do_binder::testes::tipos_de_objeto_do_cabecalho_em_c_sao_os_do_rust ... ok
+test constantes::testes::ida_e_volta_por_categoria ... ok
+test fachada::testes::configuracao_invalida ... ok
+test fachada::testes::pastas_de_dados_no_grupo_do_processo ... ok
+test fachada::testes::dono_dos_arquivos_e_o_app ... ok
+test fachada::testes::caminho_do_hospedeiro_e_recusado ... ok
+test fachada::testes::cada_raiz_vai_para_a_pasta_dela_e_a_mais_longa_vale ... ok
+test fachada::testes::maiusculas_e_minusculas_no_prefixo_contam ... ok
+test fachada::testes::link_simbolico_para_fora_e_recusado ... ok
+test fachada::testes::ponto_ponto_nao_sai_da_raiz ... ok
+test fila::testes::acordar_antes_da_espera_nao_se_perde ... ok
+test fachada::testes::relativo_parte_do_diretorio_de_trabalho ... ok
+test fachada::testes::raiz_que_e_arquivo ... ok
+test fachada::testes::raizes_tardias_esperam_so_quem_pede_um_caminho_delas ... ok
+test fachada::testes::so_leitura_e_pasta_da_raiz_nao_e_trocada ... ok
+test fila::testes::um_sinal_ignorado_acorda_a_espera ... ok
+test fontes::testes::as_familias_entram_no_fim_do_mapa ... ok
+test fachada::testes::volta_para_o_caminho_do_android ... ok
+test hospedeiro::eventos::testes::a_tecla_repete_e_a_soltura_so_vem_da_que_chegou_apertada ... ok
+test hospedeiro::eventos::testes::o_clique_com_arrasto_vira_um_gesto_com_o_mesmo_comeco ... ok
+test fontes::testes::a_posicao_da_fonte_no_arquivo_pelo_nome_postscript ... ok
+test hospedeiro::eventos::testes::o_descritor_fica_pronto_enquanto_ha_evento ... ok
+test hospedeiro::eventos::testes::o_tamanho_nao_lido_da_lugar_ao_novo_sem_trocar_a_ordem ... ok
+test hospedeiro::eventos::testes::perder_o_foco_cancela_as_teclas_apertadas ... ok
+test hospedeiro::eventos::testes::perder_o_foco_cancela_o_gesto_e_o_resto_dele_nao_e_toque ... ok
+test hospedeiro::eventos::testes::soltura_e_arrasto_sem_aperto_nao_sao_toque_e_foco_repetido_nao_e_evento ... ok
+test hospedeiro::janelas::testes::a_janela_modal_toma_o_toque_fora_dela ... ok
+test hospedeiro::janelas::testes::a_janela_que_sai_perde_o_resto_do_gesto ... ok
+test hospedeiro::janelas::testes::a_tecla_vai_para_a_janela_com_o_foco_e_o_resto_para_nenhuma ... ok
+test hospedeiro::janelas::testes::o_foco_e_da_mais_alta_que_o_aceita ... ok
+test hospedeiro::janelas::testes::o_gesto_e_da_janela_mais_alta_sob_o_comeco_dele ... ok
+test hospedeiro::janelas::testes::o_toque_fora_avisa_a_de_cima_e_vai_para_a_de_baixo ... ok
+test hospedeiro::janelas::testes::so_a_area_tocavel_recebe ... ok
+test hospedeiro::teclas_do_macos::testes::os_codigos_do_android ... ok
+test hospedeiro::teclas_do_macos::testes::toda_tecla_das_tabelas_existe_no_ndk ... ok
+test hospedeiro::testes::a_entrada_sem_janela_chega_em_pixels_na_fila ... ok
+test hospedeiro::testes::a_foto_da_janela_tem_o_quadro_no_canto_e_o_fundo_no_resto ... ok
+test hospedeiro::testes::a_tela_do_app_muda_quando_o_tamanho_e_lido ... ok
+test hospedeiro::testes::buffers_trocam_e_a_idade_conta_as_entregas ... ok
+test fila::testes::descritor_pronto_para_leitura_e_escrita ... ok
+test hospedeiro::testes::densidade_de_160_dpi_por_ponto ... ok
+test hospedeiro::testes::janela_sem_janela_guarda_titulo_icone_e_o_primeiro_quadro ... ok
+test hospedeiro::testes::modos_pelo_numero_da_interface_em_c ... ok
+test hospedeiro::testes::o_ultimo_quadro_entregue_e_o_que_foi_desenhado ... ok
+test hospedeiro::testes::tela_sem_janela_e_a_de_escala_2_a_60_hz ... ok
+test hospedeiro::testes::um_buffer_tirado_por_vez_e_so_ele_e_entregue ... ok
+test fila::testes::acordar_de_outra_thread_interrompe_a_espera ... ok
+test hospedeiro::testes::uma_superficie_por_janela ... ok
+test mapa_de_teclas::testes::arquivo_truncado_da_erro_na_ultima_linha ... ok
+test mapa_de_teclas::testes::as_teclas_de_um_texto_com_as_modificadoras_em_volta ... ok
+test mapa_de_teclas::testes::modificadores_exatos_e_o_ultimo_comportamento_primeiro ... ok
+test mapa_de_teclas::testes::o_mapa_do_teclado_virtual_carrega_inteiro ... ok
+test mapa_de_teclas::testes::o_que_o_leitor_nao_conhece_da_erro_com_a_linha ... ok
+test parcel::testes::anexar_copia_dados_e_retem_os_objetos_do_trecho ... ok
+test parcel::testes::binder_ocupa_um_flat_binder_object_e_volta_pela_tabela ... ok
+test parcel::testes::blob_vai_no_proprio_parcel ... ok
+test parcel::testes::capacidade_cresce_como_no_libbinder ... ok
+test parcel::testes::descritor_e_duplicado_e_fechado_com_o_parcel ... ok
+test parcel::testes::descritor_proibido_falha_com_fds_not_allowed ... ok
+test parcel::testes::escrita_no_lugar_zera_o_enchimento ... ok
+test parcel::testes::inteiros_e_reais_em_little_endian_alinhados_a_4 ... ok
+test parcel::testes::objeto_forjado_nos_dados_e_recusado ... ok
+test parcel::testes::sem_token_a_fonte_de_trabalho_e_indefinida ... ok
+test parcel::testes::serializar_e_desserializar ... ok
+test parcel::testes::string16_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::string16_sem_terminador_e_recusada ... ok
+test parcel::testes::string8_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::tamanho_menor_solta_os_objetos_de_fora ... ok
+test parcel::testes::token_de_interface_no_formato_do_android ... ok
+test parcel::testes::valores_acima_de_int32_max_sao_recusados ... ok
+test processo::testes::nome_da_thread ... ok
+test processo::testes::prioridade_do_android_vira_classe_de_servico_da_thread ... ok
+test processo::testes::processo_inexistente_e_sinal_invalido_dao_o_errno_do_android ... ok
+test processo::testes::sinal_traduzido_chega_ao_proprio_processo ... ok
+test quadros::testes::o_periodo_novo_vale_no_proximo_quadro ... ok
+test quadros::testes::o_ultimo_vsync_e_o_multiplo_do_periodo_ate_agora ... ok
+test quadros::testes::sinalizar_acorda_sem_quadro ... ok
+test hospedeiro::testes::com_todos_em_uso_espera_o_prazo_e_nao_passa_de_tres_buffers ... ok
+test fila::testes::sem_eventos_volta_no_prazo ... ok
+test hospedeiro::testes::uma_janela_por_cima_tem_a_propria_superficie_e_sai_quando_sai_da_lista ... ok
+test fontes::testes::o_macos_tem_fonte_para_o_japones_e_o_emoji ... ok
+test hospedeiro::fechamento::testes::no_fim_do_prazo_diz_se_o_app_leu_o_pedido ... ok
+test quadros::testes::um_quadro_por_pedido_no_multiplo_do_periodo ... ok
+
+test result: ok. 117 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running unittests src/lib.rs (<raiz>/saida/cargo/target/debug/deps/instalacao-a5e1defe670041c3)
+
+running 5 tests
+test testes::registro_que_nao_e_do_instalador_e_recusado ... ok
+test testes::o_registro_escrito_e_lido_de_volta ... ok
+test testes::o_app_do_registro_ou_o_motivo_da_recusa ... ok
+test testes::uid_fora_da_faixa_de_aplicativo_e_recusado ... ok
+test testes::nome_de_pacote_pela_regra_do_android ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (<raiz>/saida/cargo/target/debug/deps/instalador-21c66a9c475036fc)
+
+running 15 tests
+test recursos::testes::texto_de_recurso_na_configuracao_padrao_com_referencia ... ok
+test recursos::testes::elementos_e_atributos_do_xml ... ok
+test apk::testes::pacote_rotulo_e_versao ... ok
+test apk::testes::a_assinatura_de_cada_esquema ... ok
+test apk::testes::sem_rotulo_vale_o_pacote_e_apk_invalido_da_o_motivo ... ok
+test testes::apk_invalido_nao_deixa_nada ... ok
+test testes::instalar_cria_a_pasta_com_o_apk_o_registro_e_os_dados ... ok
+test testes::pacote_ja_instalado_e_recusado_sem_mexer_nos_dados ... ok
+test zip::testes::crc_do_padrao ... ok
+test zip::testes::arquivo_que_nao_e_zip_truncado_ou_corrompido_da_erro ... ok
+test testes::remover_apaga_a_instalacao_com_os_dados ... ok
+test zip::testes::entradas_guardadas_e_comprimidas ... ok
+test testes::so_apaga_pasta_criada_pelo_instalador ... ok
+test testes::cada_instalacao_tem_o_proprio_uid_e_o_de_uma_removida_volta ... ok
+test testes::com_o_app_aberto_nao_abre_de_novo_nem_remove ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running unittests src/main.rs (<raiz>/saida/cargo/target/debug/deps/apk_runtime-9c9bbb82ac311106)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests exemplo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests host
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests instalacao
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests instalador
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+==> C++: ctest
+ninja: no work to do.
+Test project <raiz>/saida/glue
+    Start 1: exemplo_teste
+1/1 Test #1: exemplo_teste ....................   Passed    0.04 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.04 sec
+
+==> DEX de teste: javac
+
+==> DEX de teste: d8
+
+==> DEX de teste: biblioteca nativa do JNI
+DEX de teste: 38 classes, saída em <raiz>/saida/dex-testes
+
+==> ART: preparar fontes
+patch aplicado: patches/art/0001-pagina-do-sistema-no-macos.patch
+patch aplicado: patches/art/0002-nterp-fora-do-build-no-macos.patch
+patch aplicado: patches/art/0003-libart-sem-compilador-no-macos.patch
+patch aplicado: patches/art/0004-lseek64-no-macos.patch
+patch aplicado: patches/art/0005-montagem-arm64-em-mach-o.patch
+patch aplicado: patches/art/0006-visibilidade-protegida-no-mach-o.patch
+patch aplicado: patches/art/0007-endian-no-macos.patch
+patch aplicado: patches/art/0008-signal-catcher-no-macos.patch
+patch aplicado: patches/art/0009-futex-no-macos.patch
+patch aplicado: patches/art/0010-tempo-de-cpu-de-thread-no-macos.patch
+patch aplicado: patches/art/0011-processo-filho-no-macos.patch
+patch aplicado: patches/art/0012-cmc-sem-userfaultfd-no-macos.patch
+patch aplicado: patches/art/0013-tratador-de-falhas-no-macos.patch
+patch aplicado: patches/art/0014-tipos-do-contexto-arm64.patch
+patch aplicado: patches/art/0015-st-mtim-no-macos.patch
+patch aplicado: patches/art/0016-isstub-no-macos.patch
+patch aplicado: patches/art/0017-janela-de-referencias-do-heap.patch
+patch aplicado: patches/art/0018-espacos-do-heap-na-janela.patch
+patch aplicado: patches/art/0019-referencias-comprimidas-pela-janela.patch
+patch aplicado: patches/art/0020-sigchain-no-macos.patch
+patch aplicado: patches/art/0021-pontos-de-entrada-de-alocacao-no-macos.patch
+patch aplicado: patches/art/0022-nomes-das-nativas-no-macos.patch
+patch aplicado: patches/art/0023-niceness-de-thread-no-macos.patch
+patch aplicado: patches/art/0024-pilha-nativa-no-macos.patch
+patch aplicado: patches/art/0025-bitmaps-de-objetos-grandes-na-janela.patch
+patch aplicado: patches/art/0026-endereco-pedido-na-janela.patch
+patch aplicado: patches/art/0027-mem-map-test-na-janela.patch
+patch aplicado: patches/art/0028-ambiente-dos-gtests-no-macos.patch
+patch aplicado: patches/art/0029-fd-file-test-no-macos.patch
+patch aplicado: patches/art/0030-zerar-e-devolver-memoria-no-macos.patch
+patch aplicado: patches/art/0031-argumentos-de-pilha-na-abi-da-apple.patch
+patch aplicado: patches/art/0032-relogios-do-art-no-macos.patch
+patch aplicado: patches/external/icu/0001-dados-do-icu-no-macos.patch
+patch aplicado: patches/external/skia/0001-codec-raw-fora-no-macos.patch
+patch aplicado: patches/frameworks/base/0001-critical-native-no-macos.patch
+patch aplicado: patches/frameworks/base/0002-yuvimage-fora-do-registro-de-hospedeiro.patch
+patch aplicado: patches/frameworks/base/0003-pipeline-de-cpu-entrega-quadros-a-janela.patch
+patch aplicado: patches/frameworks/base/0004-motionevent-sem-parcel.patch
+patch aplicado: patches/frameworks/base/0005-callbacks-de-quadro-no-renderthread-de-hospedeiro.patch
+patch aplicado: patches/frameworks/base/0006-pixelcopy-de-hospedeiro-responde-com-erro.patch
+patch aplicado: patches/frameworks/native/0001-input-sem-parcel-no-macos.patch
+patch aplicado: patches/libcore/0001-sinal-de-interrupcao-de-es-no-macos.patch
+patch aplicado: patches/libcore/0002-filedescriptor-issocket-no-macos.patch
+patch aplicado: patches/libcore/0003-wait-h-no-macos.patch
+patch aplicado: patches/libcore/0004-portability-h-no-macos.patch
+patch aplicado: patches/libcore/0005-libcore-io-linux-no-macos.patch
+patch aplicado: patches/libcore/0006-osconstantsholder-no-macos.patch
+patch aplicado: patches/libcore/0007-constantes-traduzidas-no-luni.patch
+patch aplicado: patches/libcore/0008-constantes-traduzidas-no-ojluni.patch
+patch aplicado: patches/libcore/0009-socket-aceito-sem-o-nonblock-no-macos.patch
+patch aplicado: patches/libcore/0010-nome-de-sysconf-traduzido.patch
+patch aplicado: patches/libnativehelper/0001-jniinvocation-libart-dylib.patch
+patch aplicado: patches/system/core/0001-relogios-do-libutils-no-macos.patch
+patch aplicado: patches/system/libbase/0001-temp-failure-retry-com-typeof.patch
+patch aplicado: patches/system/libbase/0002-propriedades-do-sistema-desde-o-inicio-no-macos.patch
+fontes preparados em <raiz>/saida/art/aosp
+
+==> ART: camada de hospedeiro (libhost)
+   Compiling host v0.0.0 (<raiz>/crates/host)
+    Finished `release` profile [optimized] target(s) in 2.53s
+
+==> ART: configurar (CMake)
+
+==> ART: compilar (Ninja)
+passos: 3260; avisos do compilador: 796; saída completa em <raiz>/saida/art/build/ultima-compilacao.log
+
+==> Boot classpath: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+
+==> Boot classpath: javac e d8
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+javac: 4625 fontes do boot classpath
+classes só de compilação, fora dos jars: 19
+core-oj: 3699 classes, 16 recursos
+core-libart: 495 classes, 0 recursos
+okhttp: 229 classes, 0 recursos
+bouncycastle: 1333 classes, 0 recursos
+apache-xml: 655 classes, 8 recursos
+core-icu4j: 1678 classes, 18 recursos
+conscrypt: 380 classes, 0 recursos
+d8: core-oj.jar
+d8: core-libart.jar
+d8: okhttp.jar
+d8: bouncycastle.jar
+d8: apache-xml.jar
+d8: core-icu4j.jar
+d8: conscrypt.jar
+
+==> Framework: separação do android-all e d8
+framework: 54863 classes, 4313 recursos
+fora do framework: 2801 classes do android-all em pacotes do boot classpath
+  conscrypt: 374 com o nome de uma compilada, 9 só no pacote
+  core-icu4j: 1677 com o nome de uma compilada, 6 só no pacote
+  core-libart: 486 com o nome de uma compilada, 8 só no pacote
+  okhttp: 229 com o nome de uma compilada, 12 só no pacote
+referências do framework ao boot classpath sem definição: 6
+d8: framework.jar
+
+==> Kotlin: gradle test
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :gerarNaoAtendidos
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :compileTestKotlin
+> Task :compileTestJava NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+BUILD SUCCESSFUL in 7s
+6 actionable tasks: 3 executed, 3 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> Serviços: Gradle
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :gerarNaoAtendidos UP-TO-DATE
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :processTesteNoRuntimeResources NO-SOURCE
+> Task :compileTesteNoRuntimeKotlin
+> Task :compileTesteNoRuntimeJava NO-SOURCE
+> Task :testeNoRuntimeClasses UP-TO-DATE
+> Task :jarDosTestesNoRuntime
+> Task :classesParaORuntime
+
+BUILD SUCCESSFUL in 6s
+7 actionable tasks: 3 executed, 4 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> Serviços: d8
+serviços em <raiz>/saida/services/dex
+
+==> Pacote do Runtime: Instalador
+    Finished `release` profile [optimized] target(s) in 0.08s
+
+==> Pacote do Runtime
+pacote em <raiz>/saida/pacote: 197M (du, clones do APFS contados inteiros)
+
+==> hello-kotlin: aapt2
+
+==> hello-kotlin: Kotlin (Gradle)
+
+==> hello-kotlin: d8
+d8: 2978 avisos sobre os metadados do Kotlin 2.5 omitidos
+
+==> hello-kotlin: APK
+APK em <raiz>/saida/apps/hello-kotlin/hello-kotlin.apk
+
+==> Scripts: unittest
+ok    teste_texto.Texto.test_sem_janela: 1 de 1 testes em 31.5 s, 1.7 s de CPU (0.1 núcleos)
+      medida: cursor piscando: 20 quadros em 10 s, área de 4x49 pixels
+      medida: CPU com o cursor piscando: 0.26%
+ok    teste_janela.Janela.test_sem_janela: 1 de 1 testes em 44.3 s, 6.1 s de CPU (0.1 núcleos)
+      medida: CPU sem janela: 0.01% no repouso de 20 s, 0.02% nos últimos 10 s
+ok    teste_janela.Janela.test_janela_nativa_de_teste: 1 de 1 testes em 45.9 s, 3.0 s de CPU (0.1 núcleos)
+      medida: CPU com a janela nativa: 0.01% no repouso de 25 s, 0.01% nos últimos 10 s
+ok    teste_pacote: 3 de 3 testes em 15.4 s, 8.6 s de CPU (0.6 núcleos)
+ok    teste_texto.Texto.test_janela_nativa: 1 de 1 testes em 15.8 s, 2.2 s de CPU (0.1 núcleos)
+      medida: cursor piscando: 20 quadros em 10 s, área de 2x25 pixels
+      medida: CPU com o cursor piscando: 0.41%
+ok    teste_nativos_do_framework: 7 de 7 testes em 67.6 s, 53.2 s de CPU (0.8 núcleos)
+ok    teste_entrada.Entrada.test_janela_nativa: 1 de 1 testes em 13.1 s, 1.9 s de CPU (0.1 núcleos)
+      medida: do clique ao quadro, em 5 cliques: mediana 88.9 ms, de 56.9 ms a 103.2 ms
+ok    teste_entrada.Entrada.test_sem_janela: 1 de 1 testes em 14.7 s, 3.4 s de CPU (0.2 núcleos)
+      medida: do clique ao quadro, em 5 cliques: mediana 78.6 ms, de 55.9 ms a 108.0 ms
+ok    teste_tamanho.Tamanho.test_janela_nativa: 1 de 1 testes em 16.0 s, 9.6 s de CPU (0.6 núcleos)
+      medida: quadros no arrasto de 60 tamanhos em 960 ms: 23
+ok    teste_tamanho.Tamanho.test_sem_janela: 1 de 1 testes em 27.5 s, 20.8 s de CPU (0.8 núcleos)
+      medida: quadros no arrasto de 60 tamanhos em 960 ms: 20
+ok    teste_atividade: 2 de 2 testes em 9.6 s, 2.3 s de CPU (0.2 núcleos)
+ok    teste_janelas_filhas: 2 de 2 testes em 29.0 s, 8.6 s de CPU (0.3 núcleos)
+ok    teste_fechamento.Fechamento.test_excecao_nao_tratada: 1 de 1 testes em 2.1 s, 1.0 s de CPU (0.5 núcleos)
+ok    teste_fechamento.Fechamento.test_janela_nativa: 1 de 1 testes em 4.8 s, 2.8 s de CPU (0.6 núcleos)
+      medida: fim do app por JANELA: 0.11 s
+      medida: fim do app por SAIR: 0.11 s
+      medida: fim do app por ACTIVITY: 0.11 s
+ok    teste_fechamento.Fechamento.test_sem_janela: 1 de 1 testes em 6.4 s, 3.5 s de CPU (0.5 núcleos)
+      medida: fim do app por JANELA: 0.11 s
+      medida: fim do app por SAIR: 0.11 s
+      medida: fim do app por ACTIVITY: 0.11 s
+      medida: fim do app por SINAL: 0.14 s
+ok    teste_fechamento.Fechamento.test_thread_de_interface_parada: 1 de 1 testes em 4.6 s, 0.8 s de CPU (0.2 núcleos)
+ok    teste_subconjunto_art: 2 de 2 testes em 131.0 s, 324.3 s de CPU (2.5 núcleos)
+ok    teste_blueprint: 15 de 15 testes em 0.2 s, 0.1 s de CPU (0.5 núcleos)
+ok    teste_aconfig: 9 de 9 testes em 0.2 s, 0.1 s de CPU (0.4 núcleos)
+ok    teste_boot_classpath: 13 de 13 testes em 0.5 s, 0.3 s de CPU (0.5 núcleos)
+ok    teste_apk: 1 de 1 testes em 1.2 s, 0.6 s de CPU (0.5 núcleos)
+ok    teste_fontes: 1 de 1 testes em 3.0 s, 1.7 s de CPU (0.6 núcleos)
+      medida: montar o mapa com 28 famílias: 14.5 ms
+ok    teste_instalador: 2 de 2 testes em 2.3 s, 1.0 s de CPU (0.4 núcleos)
+ok    teste_dex_testes: 8 de 8 testes em 1.7 s, 0.9 s de CPU (0.5 núcleos)
+ok    teste_geradores_da_entrada: 7 de 7 testes em 0.2 s, 0.1 s de CPU (0.4 núcleos)
+ok    teste_fachada: 2 de 2 testes em 2.1 s, 1.0 s de CPU (0.5 núcleos)
+ok    teste_libc_de_fachada: 1 de 1 testes em 3.0 s, 0.9 s de CPU (0.3 núcleos)
+ok    teste_montagem_macho: 5 de 5 testes em 0.7 s, 0.2 s de CPU (0.3 núcleos)
+ok    teste_nao_atendidos: 7 de 7 testes em 0.1 s, 0.1 s de CPU (0.5 núcleos)
+ok    teste_compilacao_art: 5 de 5 testes em 8.2 s, 4.2 s de CPU (0.5 núcleos)
+ok    teste_inventario_de_servicos: 2 de 2 testes em 12.8 s, 11.8 s de CPU (0.9 núcleos)
+ok    teste_conjunto_dex_art: 1 de 1 testes em 9.3 s, 4.1 s de CPU (0.4 núcleos)
+ok    teste_processo_do_app: 1 de 1 testes em 1.9 s, 1.2 s de CPU (0.6 núcleos)
+ok    teste_sysprop: 5 de 5 testes em 0.2 s, 0.0 s de CPU (0.2 núcleos)
+ok    teste_rodar_testes: 5 de 5 testes em 1.0 s, 0.4 s de CPU (0.4 núcleos)
+ok    teste_tabela_de_constantes: 1 de 1 testes em 0.4 s, 0.1 s de CPU (0.2 núcleos)
+ok    teste_servicos: 2 de 2 testes em 1.3 s, 0.5 s de CPU (0.4 núcleos)
+ok    teste_guardrails: 89 de 89 testes em 8.2 s, 3.1 s de CPU (0.4 núcleos)
+ok    teste_framework_art: 18 de 18 testes em 9.0 s, 8.4 s de CPU (0.9 núcleos)
+ok    teste_pilha_grafica: 2 de 2 testes em 3.2 s, 3.7 s de CPU (1.1 núcleos)
+ok    teste_vm_art: 3 de 3 testes em 4.6 s, 4.5 s de CPU (1.0 núcleos)
+Testes de scripts: 233 em 146.2 s, 502.5 s de CPU, média de 3.4 núcleos
+
+==> Guardrails
+ok    G1 licenças das dependências
+ok    G1 licenças dos projetos do AOSP
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+ok    G1 nenhum arquivo de licença proibida
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 11 crates de terceiros
+info  varredura de licenças: 39 crates de terceiros na ponte do minikin
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+
+==> Guardrails: segredos (G5)
+ok    G5 nenhum segredo nos arquivos
+ok    G5 nenhum segredo no histórico do git
+
+==> Testes de integração dos Degraus concluídos
+.
+----------------------------------------------------------------------
+Ran 1 test in 4.887s
+
+OK
+..
+----------------------------------------------------------------------
+Ran 2 tests in 9.235s
+
+OK
+Degraus concluídos com integração executada: 2
+
+==> Disco (G3)
+pasta                     tamanho
+saida                   8427.7 MB
+fontes                  2376.7 MB
+evidencias                34.8 MB
+.git                      16.7 MB
+total                    10.61 GB  (teto 40 GB)
+ok    G3 projeto abaixo do teto de disco
+
+==> Processos residuais (G3)
+ok    G3 nenhum processo da verificação ficou vivo
+
+VERIFICAÇÃO LOCAL VERDE

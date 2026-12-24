@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila as bibliotecas nativas do ART e as dependências delas para macOS arm64 (Degrau 0,
+# ADR 0007) em saida/art/build/: prepara a árvore de fontes (scripts/lib/arvore-aosp.sh), compila
+# a libhost da camada de hospedeiro com o cargo, configura compilacao/ com CMake e compila com
+# Ninja, tudo por `limitado`.
+#
+#   scripts/compilar-art            prepara, configura e compila
+#   scripts/compilar-art --medir    o mesmo, e imprime tempo de cada etapa e uso de disco
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/arvore-aosp.sh
+source "$RAIZ/scripts/lib/arvore-aosp.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+medir=0
+if [[ ${1:-} == --medir ]]; then
+  medir=1
+elif [[ $# -gt 0 ]]; then
+  falha "opção desconhecida: $1"
+fi
+
+inicio="$(date +%s)"
+etapa "ART: preparar fontes"
+preparar_arvore_aosp
+preparado="$(date +%s)"
+
+etapa "ART: camada de hospedeiro, loader e shims (libhost)"
+# Os fontes aparecem relativos ao projeto, e os da biblioteca padrão relativos ao toolchain, nos
+# textos da libhost (mensagens de pânico), sem caminho desta máquina, como nos binários do CMake.
+RUSTFLAGS="--remap-path-prefix=$RAIZ=. --remap-path-prefix=$(rustc --print sysroot)=/rustc" \
+  limitado cargo build --manifest-path "$RAIZ/Cargo.toml" \
+  --release --locked --package nativo
+
+etapa "ART: configurar (CMake)"
+limitado cmake -S "$RAIZ/compilacao" -B "$CONSTRUCAO_NATIVA" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DAOSP_FONTES="$ARVORE_AOSP" -DHOST_BIBLIOTECA="$CARGO_TARGET_DIR/release/libnativo.dylib" >/dev/null
+configurado="$(date +%s)"
+
+# A saída do Ninja (uma linha por passo e os avisos do compilador no código do AOSP, dezenas de
+# milhares de linhas num build do zero) fica num arquivo; aqui saem a contagem e, se falhar, os
+# passos que falharam.
+etapa "ART: compilar (Ninja)"
+SAIDA_DO_NINJA="$CONSTRUCAO_NATIVA/ultima-compilacao.log"
+if ! limitado cmake --build "$CONSTRUCAO_NATIVA" --parallel "$NUCLEOS_MAX" >"$SAIDA_DO_NINJA" 2>&1; then
+  grep -A40 '^FAILED: ' "$SAIDA_DO_NINJA" | head -400 >&2
+  falha "o Ninja falhou; saída completa em ${SAIDA_DO_NINJA/#$RAIZ/<raiz>}"
+fi
+compilado="$(date +%s)"
+printf 'passos: %s; avisos do compilador: %s; saída completa em %s\n' \
+  "$(grep -c '^\[[0-9]*/[0-9]*\] ' "$SAIDA_DO_NINJA" || true)" \
+  "$(grep -c ' warning: ' "$SAIDA_DO_NINJA" || true)" "${SAIDA_DO_NINJA/#$RAIZ/<raiz>}"
+
+if ((medir)); then
+  etapa "ART: medições"
+  printf 'preparar fontes: %s s\n' "$((preparado - inicio))"
+  printf 'configurar: %s s\n' "$((configurado - preparado))"
+  printf 'compilar: %s s\n' "$((compilado - configurado))"
+  printf 'disco: árvore preparada %s, build %s (du, clones APFS contados inteiros)\n' \
+    "$(du -sh "$ARVORE_AOSP" | cut -f1)" "$(du -sh "$CONSTRUCAO_NATIVA" | cut -f1)"
+fi

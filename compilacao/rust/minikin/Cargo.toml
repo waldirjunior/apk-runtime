@@ -1,0 +1,25 @@
+# O crate em Rust do minikin (frameworks/minikin/rust, o hifenizador), compilado da árvore preparada
+# do AOSP (saida/art/aosp) como no Soong (libminikin_rust_ffi): a biblioteca estática em Rust e, pelo
+# build.rs, a ponte em C++ que o cxxbridge gera no AOSP. Projeto próprio, fora do workspace do
+# Runtime, porque os fontes são do AOSP; o compilacao/CMakeLists.txt o compila por cargo.
+[package]
+name = "minikin"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+build = "build.rs"
+
+[lib]
+path = "../../../saida/art/aosp/frameworks/minikin/rust/minikin.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+cxx = "1"
+log = "0.4"
+logger = { path = "../../../saida/art/aosp/system/logging/rust" }
+
+[build-dependencies]
+cxx-gen = "0.7"
+
+[workspace]

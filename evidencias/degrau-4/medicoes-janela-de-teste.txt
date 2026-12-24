@@ -1,0 +1,16 @@
+hello-webview parado e no fim (Degrau 4, janela-de-teste), 2026-12-23 13:31:03 UTC
+Commit 708ee5f; 3 execuções, 60 s de repouso; System-wide memory free percentage: 52%; carga { 17.32 22.99 26.63 }
+Pacote do Runtime: 480M, dos quais 280M da pasta do CEF (du)
+execução 1: CPU parado 0.39%; todos os processos fora em 0.11 s
+  processo do app: 122.0 MB de pegada (pico 233.7), 318.2 MB residentes
+  auxiliar renderer: 30.8 MB de pegada (pico 31.7), 111.2 MB residentes
+  auxiliar StorageService: 19.1 MB de pegada (pico 19.3), 56.7 MB residentes
+execução 2: CPU parado 0.36%; todos os processos fora em 0.10 s
+  processo do app: 120.6 MB de pegada (pico 231.9), 266.1 MB residentes
+  auxiliar renderer: 30.8 MB de pegada (pico 31.6), 103.0 MB residentes
+  auxiliar StorageService: 19.1 MB de pegada (pico 19.3), 55.5 MB residentes
+execução 3: CPU parado 0.35%; todos os processos fora em 0.21 s
+  processo do app: 123.2 MB de pegada (pico 235.5), 266.0 MB residentes
+  auxiliar renderer: 30.8 MB de pegada (pico 31.6), 103.1 MB residentes
+  auxiliar StorageService: 19.1 MB de pegada (pico 19.4), 55.6 MB residentes
+mediana: 171.9 MB de pegada somada, 284.7 MB na soma dos picos, CPU parado 0.36%, fim em 0.11 s

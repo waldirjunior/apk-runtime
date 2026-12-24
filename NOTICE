@@ -1,0 +1,82 @@
+APK Runtime
+
+The code written for this project is subject to the terms of the Mozilla Public License, v. 2.0, in
+LICENSE. That covers every file that carries the MPL notice, and also the files that cannot carry one
+(images, data, lists, resources and documentation), except the ones listed below.
+
+This project is not affiliated with, endorsed by or sponsored by Google, Apple or the makers of Orca.
+Android is a trademark of Google LLC.
+
+
+FILES UNDER OTHER LICENSES
+
+Apache-2.0 (the text is in third_party/apksim/LICENSE). Each file was modified by this project.
+
+  From aglose/apksim, Copyright 2026 The apksim authors (third_party/apksim/NOTICE):
+    `crates/loader/src/canario.rs`
+    `crates/loader/src/carregador.rs`
+    `crates/loader/src/elf.rs`
+    `crates/loader/src/modulo.rs`
+    `crates/shims/src/variadicas.rs`
+
+  From the Android Open Source Project, Copyright The Android Open Source Project:
+    `crates/host/src/depuracao.rs`
+    `crates/host/src/parcel.rs`
+    `glue/jni/parcel.cpp`
+    `glue/jni/registro.cpp`
+    `compilacao/blueprint/substitutos.bp`
+    `compilacao/ferramentas/aconfig.py`
+    `compilacao/ferramentas/sysprop.py`
+    `compilacao/rust/minikin/`
+    `compilacao/sistema/etc/font_fallback.xml`
+    `compilacao/sistema/etc/fonts.xml`
+    `apps/rn-template/android/app/src/main/res/drawable/rn_edit_text_material.xml` (unmodified)
+
+BSD-2-Clause (third_party/bionic/LICENSE), from the Android Open Source Project's bionic:
+    `compilacao/substitutos/temp_failure_retry.h`
+
+MPL-2.0, with portions adapted from bionic under BSD-2-Clause (third_party/bionic/LICENSE):
+    `crates/shims/src/finais.rs`
+    `crates/shims/src/largos.rs`
+    `crates/shims/src/localidade.rs`
+    `crates/shims/src/sincronia.rs`
+    `crates/shims/src/textos.rs`
+
+MPL-2.0, with tables generated from the Unicode Character Database under Unicode-3.0
+(third_party/unicode/LICENSE):
+    `crates/shims/src/unicode.rs`
+
+MIT (third_party/react-native-template/LICENSE), from the React Native template. The other files in
+apps/rn-template that are not code, such as its JSON files, also start from the template:
+    `apps/rn-template/android/`
+    `apps/rn-template/babel.config.js`
+    `apps/rn-template/index.js`
+    `apps/rn-template/metro.config.js`
+
+
+PATCHES
+
+A patch in patches/ is under the license of the file it changes, and says in its header what it changes
+and where it came from. Patches adapted from tiann/art-darwin keep its notice
+(third_party/art-darwin/NOTICE).
+
+    patches/art, patches/frameworks, patches/libnativehelper, patches/system    Apache-2.0, except:
+    patches/art/0085-texto-do-erro-de-sistema-no-macos.patch                    GPL-2.0-only WITH
+                                                                                Classpath-exception-2.0
+    patches/external/icu                                                        Unicode-3.0
+    patches/external/skia                                                       BSD-3-Clause
+    patches/libcore, except changes to files under ojluni/                      Apache-2.0
+    patches/libcore, changes to files under ojluni/                             GPL-2.0-only WITH
+                                                                                Classpath-exception-2.0
+
+The texts are in third_party/apksim/LICENSE (Apache-2.0), third_party/unicode/LICENSE (Unicode-3.0),
+third_party/skia/LICENSE (BSD-3-Clause) and patches/libcore/LICENSE (GPL-2.0 with the Classpath
+Exception).
+
+
+DOWNLOADED, NOT INCLUDED
+
+The build downloads the Android Open Source Project, CEF and other projects. They are not part of
+this repository, and each one keeps its own license. fontes.json lists them, and THIRD_PARTY.md has
+the notices that a binary distribution has to show. The text of the W3C license, which some of those
+files carry, is in third_party/w3c/LICENSE.

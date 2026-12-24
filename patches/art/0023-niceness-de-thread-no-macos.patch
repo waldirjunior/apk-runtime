@@ -1,0 +1,78 @@
+Assunto: niceness de thread no macOS
+
+Motivo: no Linux, getpriority e setpriority com PRIO_PROCESS e o id de uma thread chegam àquela
+thread. O macOS não tem niceness por thread, e o id de thread passado como PRIO_PROCESS nomeia
+outro processo (ou nenhum): o despejo de threads aborta com "Check failed: niceness != -1 || errno
+== 0 No such process", e setpriority poderia mudar a prioridade de um processo qualquer do
+usuário. No macOS as threads informam a niceness do processo, e SetNativeNiceness devolve ENOTSUP
+sem chamar setpriority. Linux segue igual.
+
+Origem: própria.
+
+diff --git a/runtime/thread.cc b/runtime/thread.cc
+index 5373b85..bfbd46c 100644
+--- a/runtime/thread.cc
++++ b/runtime/thread.cc
+@@ -2107,6 +2107,19 @@ static std::string GetSchedulerGroupName(pid_t tid) {
+   return "";
+ }
+ 
++#if defined(__APPLE__)
++// On Linux, PRIO_PROCESS with a thread id reaches that thread. macOS has no per-thread niceness, and
++// a thread id passed as PRIO_PROCESS would name some other process: threads report the niceness of
++// the process and cannot change their own.
++static int ThreadNiceness([[maybe_unused]] pid_t tid) {
++  return getpriority(PRIO_PROCESS, 0);
++}
++#else
++static int ThreadNiceness(pid_t tid) {
++  return getpriority(PRIO_PROCESS, static_cast<id_t>(tid));
++}
++#endif
++
+ void Thread::DumpState(std::ostream& os, const Thread* thread, pid_t tid) {
+   std::string group_name;
+   int priority;
+@@ -2150,7 +2163,7 @@ void Thread::DumpState(std::ostream& os, const Thread* thread, pid_t tid) {
+     priority = thread->GetNativePriority();
+   } else {
+     errno = 0;
+-    int niceness = getpriority(PRIO_PROCESS, static_cast<id_t>(tid));
++    int niceness = ThreadNiceness(tid);
+     if (niceness == -1 && errno != 0) {
+       priority = -1;  // A recognizably bogus value.
+     } else {
+@@ -2234,7 +2247,7 @@ void Thread::DumpState(std::ostream& os, const Thread* thread, pid_t tid) {
+   }
+ 
+   os << "  | sysTid=" << tid
+-     << " nice=" << getpriority(PRIO_PROCESS, static_cast<id_t>(tid))
++     << " nice=" << ThreadNiceness(tid)
+      << " cgrp=" << scheduler_group_name;
+   if (thread != nullptr) {
+     int policy;
+@@ -5183,6 +5196,10 @@ int Thread::NicenessToPriority(int niceness) {
+ }
+ 
+ int Thread::SetNativeNiceness(int niceness) {
++#if defined(__APPLE__)
++  LOG(WARNING) << "Cannot set niceness to " << niceness << ": no per-thread niceness on macOS";
++  return ENOTSUP;
++#else
+   int ret = setpriority(PRIO_PROCESS, static_cast<id_t>(GetTid()), niceness);
+   if (ret == 0) {
+     return 0;
+@@ -5190,11 +5207,12 @@ int Thread::SetNativeNiceness(int niceness) {
+   LOG(WARNING) << "Cannot set niceness to " << niceness;
+   // TODO: With PaletteMapPriority we may want to do more here.
+   return errno;
++#endif
+ }
+ 
+ int Thread::GetNativeNiceness() const {
+   errno = 0;
+-  int niceness = getpriority(PRIO_PROCESS, static_cast<id_t>(GetTid()));
++  int niceness = ThreadNiceness(GetTid());
+   CHECK(niceness != -1 || errno == 0) << " " << strerror(errno);
+   return niceness;
+ }

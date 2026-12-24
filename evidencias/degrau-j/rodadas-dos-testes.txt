@@ -1,0 +1,49 @@
+Os testes do nterp em várias rodadas, 2026-12-24, com a máquina ocupada (carga de 24 a 37)
+
+Os 90 run-tests do subconjunto da D0.7 em nterp e switch, e 89 em nterp-gcstress
+(scripts/subconjunto_art.py --so run-test; o 152-dead-large-object fica fora do gcstress, como no AOSP):
+
+rodada 1: 269 de 269 testes passam; 358.3 s
+rodada 2: 269 de 269 testes passam; 330.3 s
+rodada 3: 269 de 269 testes passam; 348.8 s
+rodada 4: 269 de 269 testes passam; 263.2 s
+rodada 5: 269 de 269 testes passam; 345.5 s
+
+Depois da revisão, com o preverify no modo nterp-gcstress e os testes 952 e 979:
+
+nterp-gcstress: 91 de 91 testes passam; 200.6 s
+nterp e switch: 184 de 184 (a rodada dos três modos teve 15 falhas no gcstress, porque o pacote foi
+trocado no meio dela; o modo foi repetido inteiro, na linha de cima)
+
+EscritasComColeta, dez rodadas por modo, com as coletas que cada uma fez:
+
+nterp rodada 1: voltas: 30, estragados: 0; 103 coletas parciais, 199 ao todo
+nterp rodada 2: voltas: 30, estragados: 0; 121 coletas parciais, 185 ao todo
+nterp rodada 3: voltas: 30, estragados: 0; 101 coletas parciais, 190 ao todo
+nterp rodada 4: voltas: 30, estragados: 0; 106 coletas parciais, 199 ao todo
+nterp rodada 5: voltas: 30, estragados: 0; 106 coletas parciais, 197 ao todo
+nterp rodada 6: voltas: 30, estragados: 0; 95 coletas parciais, 182 ao todo
+nterp rodada 7: voltas: 30, estragados: 0; 114 coletas parciais, 200 ao todo
+nterp rodada 8: voltas: 30, estragados: 0; 102 coletas parciais, 172 ao todo
+nterp rodada 9: voltas: 30, estragados: 0; 100 coletas parciais, 169 ao todo
+nterp rodada 10: voltas: 30, estragados: 0; 89 coletas parciais, 168 ao todo
+switch rodada 1: voltas: 30, estragados: 0; 111 coletas parciais, 190 ao todo
+switch rodada 2: voltas: 30, estragados: 0; 108 coletas parciais, 190 ao todo
+switch rodada 3: voltas: 30, estragados: 0; 104 coletas parciais, 180 ao todo
+switch rodada 4: voltas: 30, estragados: 0; 112 coletas parciais, 202 ao todo
+switch rodada 5: voltas: 30, estragados: 0; 110 coletas parciais, 184 ao todo
+switch rodada 6: voltas: 30, estragados: 0; 100 coletas parciais, 182 ao todo
+switch rodada 7: voltas: 30, estragados: 0; 108 coletas parciais, 177 ao todo
+switch rodada 8: voltas: 30, estragados: 0; 107 coletas parciais, 178 ao todo
+switch rodada 9: voltas: 30, estragados: 0; 107 coletas parciais, 176 ao todo
+switch rodada 10: voltas: 30, estragados: 0; 128 coletas parciais, 217 ao todo
+nterp-gcstress rodada 1: voltas: 30, estragados: 0; 217 coletas parciais, 1316 ao todo
+nterp-gcstress rodada 2: voltas: 30, estragados: 0; 210 coletas parciais, 1305 ao todo
+nterp-gcstress rodada 3: voltas: 30, estragados: 0; 219 coletas parciais, 1318 ao todo
+nterp-gcstress rodada 4: voltas: 30, estragados: 0; 205 coletas parciais, 1306 ao todo
+nterp-gcstress rodada 5: voltas: 30, estragados: 0; 191 coletas parciais, 1289 ao todo
+nterp-gcstress rodada 6: voltas: 30, estragados: 0; 213 coletas parciais, 1312 ao todo
+nterp-gcstress rodada 7: voltas: 30, estragados: 0; 187 coletas parciais, 1285 ao todo
+nterp-gcstress rodada 8: voltas: 30, estragados: 0; 216 coletas parciais, 1315 ao todo
+nterp-gcstress rodada 9: voltas: 30, estragados: 0; 227 coletas parciais, 1324 ao todo
+nterp-gcstress rodada 10: voltas: 30, estragados: 0; 197 coletas parciais, 1296 ao todo

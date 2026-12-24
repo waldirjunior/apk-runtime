@@ -1,0 +1,54 @@
+commit 8ace7bf
+== 1
+apkruntime.hellojni instalado: Hello JNI, versão 1.0, em ~/Library/Application Support/APK Runtime/Instalacoes/apkruntime.hellojni
+Lançador em ~/Applications/Hello JNI.app
+libc++_shared.so
+libhello.so
+libhello2.so
+== 3
+~/Library/Application Support/APK Runtime/Instalacoes/apkruntime.hellojni/dados/files/nativo.txt
+gravado pelo código nativo
+2 linhas
+== 4
+CodeDirectory v=20500 size=473 flags=0x10002(adhoc,runtime) hashes=3+7 location=embedded
+	[Key] com.apple.security.cs.allow-jit
+	[Key] com.apple.security.cs.disable-library-validation
+== janela
+a ferramenta que lê janelas não achou o app pelo nome
+processo-do-app aberto com --janela-de-teste
+== 5 (encerrado por sinal, não pelo botão)
+[um processo de outra frente, aberto por outro teste ao mesmo tempo]
+apkruntime.hellojni removido: ~/Library/Application Support/APK Runtime/Instalacoes/apkruntime.hellojni apagada
+sem Lançador
+
+== marcadores (8ace7bf, janela de teste)
+texto e número: ok
+chamadas ao Java: ok
+função com muitos argumentos: ok
+função registrada no JNI_OnLoad: ok
+threads: ok
+exceção entre bibliotecas: ok
+arquivos: ok
+log e formatação: ok
+asset: ok
+bitmap: ok
+dlopen e dlsym: ok
+página, relógios e aleatório: ok
+biblioteca de sistema pelo SoLoader: ok
+
+== repetição em b580c16, sem janela, depois das correções das revisões
+texto e número: ok
+chamadas ao Java: ok
+função com muitos argumentos: ok
+função registrada no JNI_OnLoad: ok
+métodos rápidos e críticos: ok
+threads: ok
+exceção entre bibliotecas: ok
+arquivos: ok
+log e formatação: ok
+asset: ok
+bitmap: ok
+dlopen e dlsym: ok
+página, relógios e aleatório: ok
+biblioteca de sistema pelo SoLoader: ok
+fim: 14 de 14

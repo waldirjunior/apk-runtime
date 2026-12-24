@@ -1,0 +1,110 @@
+Os 90 run-tests do ART do subconjunto da D0.7 (tests/degrau-0-art-macos/subconjunto-d0.7.txt), com o
+protótipo (prototipo/rodar-testes.txt), em 2026-12-24. 'tudo' compila cada método na primeira chamada.
+
+nterp: 90 de 90
+JIT: 90 de 90
+tudo, 1ª: 89 de 90; falhou 017-float
+tudo, 2ª: 89 de 90; falhou 027-arithmetic
+tudo, 3ª: 89 de 90; falhou 027-arithmetic
+tudo, 4ª: 89 de 90; falhou 017-float
+Numa rodada anterior, no mesmo dia, 'tudo' passou nos 90.
+
+A queda de 017-float, 4ª rodada:
+  fault addr 0x40f4b20
+	#00 pc 0000000107f0f07c  /system/lib64/libart.dylib (art::StringBuilderAppend::Builder::ConvertFpArgs()+328)
+	#01 pc 0000000107f0f7e4  /system/lib64/libart.dylib (art::StringBuilderAppend::Builder::CalculateLengthWithFlag()+656)
+	#02 pc 0000000107f0f4a0  /system/lib64/libart.dylib (art::StringBuilderAppend::AppendF(unsigned int, unsigned int const*, art::Thread*)+144)
+	#03 pc 0000000107bbe47c  /system/lib64/libart.dylib (art_quick_string_builder_append+60)
+	#04 pc 000000010240c3e3  <unknown>
+
+Os testes, um a um, com o nterp e com o JIT:
+001-HelloWorld                           passou   passou
+001-Main                                 passou   passou
+002-sleep                                passou   passou
+004-InterfaceTest                        passou   passou
+006-args                                 passou   passou
+007-count10                              passou   passou
+009-instanceof                           passou   passou
+010-instance                             passou   passou
+011-array-copy                           passou   passou
+011-array-copy2                          passou   passou
+012-math                                 passou   passou
+013-math2                                passou   passou
+014-math3                                passou   passou
+015-checker-switch                       passou   passou
+016-intern                               passou   passou
+017-float                                passou   passou
+018-stack-overflow                       passou   passou
+019-wrong-array-type                     passou   passou
+020-string                               passou   passou
+021-string2                              passou   passou
+022-interface                            passou   passou
+025-access-controller                    passou   passou
+026-access                               passou   passou
+027-arithmetic                           passou   passou
+028-array-write                          passou   passou
+029-assert                               passou   passou
+033-class-init-deadlock                  passou   passou
+035-enum                                 passou   passou
+036-finalizer                            passou   passou
+037-inherit                              passou   passou
+039-join-main                            passou   passou
+040-miranda                              passou   passou
+041-narrowing                            passou   passou
+043-privates                             passou   passou
+045-reflect-array                        passou   passou
+046-reflect                              passou   passou
+047-returns                              passou   passou
+048-reflect-v8                           passou   passou
+049-show-object                          passou   passou
+050-sync-test                            passou   passou
+052-verifier-fun                         passou   passou
+053-wait-some                            passou   passou
+057-math-intrinsics                      passou   passou
+058-enum-order                           passou   passou
+061-out-of-memory                        passou   passou
+062-character-encodings                  passou   passou
+070-nio-buffer                           passou   passou
+072-precise-gc                           passou   passou
+072-reachability-fence                   passou   passou
+076-boolean-put                          passou   passou
+078-polymorphic-virtual                  passou   passou
+079-phantom                              passou   passou
+080-oom-fragmentation                    passou   passou
+080-oom-throw-with-finalizer             passou   passou
+081-hot-exceptions                       passou   passou
+083-compiler-regressions                 passou   passou
+084-class-init                           passou   passou
+090-loop-formation                       passou   passou
+092-locale                               passou   passou
+093-serialization                        passou   passou
+095-switch-MAX_INT                       passou   passou
+096-array-copy-concurrent-gc             passou   passou
+100-reflect2                             passou   passou
+101-fibonacci                            passou   passou
+102-concurrent-gc                        passou   passou
+103-string-append                        passou   passou
+105-invoke                               passou   passou
+106-exceptions2                          passou   passou
+107-int-math2                            passou   passou
+108-check-cast                           passou   passou
+109-suspend-check                        passou   passou
+110-field-access                         passou   passou
+112-double-math                          passou   passou
+114-ParallelGC                           passou   passou
+120-hashcode                             passou   passou
+121-simple-suspend-check                 passou   passou
+123-compiler-regressions-mt              passou   passou
+123-inline-execute2                      passou   passou
+125-gc-and-classloading                  passou   passou
+128-reg-spill-on-implicit-nullcheck      passou   passou
+129-ThreadGetId                          passou   passou
+132-daemon-locks-shutdown                passou   passou
+140-dce-regression                       passou   passou
+140-field-packing                        passou   passou
+152-dead-large-object                    passou   passou
+153-reference-stress                     passou   passou
+156-register-dex-file-multi-loader       passou   passou
+170-interface-init                       passou   passou
+174-escaping-instance-of-bad-class       passou   passou
+175-alloc-big-bignums                    passou   passou

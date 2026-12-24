@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Baixa para fontes/aosp/ os projetos do AOSP listados em fontes.json, por clone raso do ramo
+# registrado, e confere que cada um ficou no commit registrado. Se o ramo andou, busca o commit
+# registrado diretamente. Projeto já presente no commit certo não é baixado de novo. O endereço é o
+# remoto comum mais o caminho, ou o campo "url" do projeto quando ele fica fora de platform/.
+# Projeto com o campo "esparso" (lista de pastas) é baixado só com essas pastas, por clone parcial
+# sem os arquivos de fora delas e checkout esparso em modo cone, que inclui os arquivos da raiz.
+# Com o campo "arquivos" (arquivos avulsos, quando a pasta deles tem o que não pode entrar), o
+# checkout esparso é por padrões: os arquivos da raiz, as pastas de "esparso" e esses arquivos. Com
+# o campo "raiz" (quando a raiz do projeto tem o que não pode entrar), da raiz entram só os padrões
+# dessa lista, no lugar de todos os arquivos dela.
+#
+#   scripts/baixar-aosp               baixa e confere
+#   scripts/baixar-aosp --registrar   para projetos sem commit registrado, grava em fontes.json o
+#                                     commit atual do ramo e a tag do Android 16 que aponta para ele
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/fontes.sh
+source "$RAIZ/scripts/lib/fontes.sh"
+
+registrar=0
+if [[ ${1:-} == --registrar ]]; then
+  registrar=1
+elif [[ $# -gt 0 ]]; then
+  falha "opção desconhecida: $1"
+fi
+
+gravar_registro() {
+  local caminho="$1" commit="$2" tag="$3"
+  /usr/bin/python3 -I -c '
+import json, sys
+arquivo, caminho, commit, tag = sys.argv[1:5]
+registro = json.load(open(arquivo))
+for projeto in registro["aosp"]["projetos"]:
+    if projeto["caminho"] == caminho:
+        projeto["commit"] = commit
+        projeto["tag"] = tag
+with open(arquivo, "w") as saida:
+    json.dump(registro, saida, indent=2, ensure_ascii=False)
+    saida.write("\n")
+' "$REGISTRO" "$caminho" "$commit" "$tag"
+}
+
+tag_do_commit() {
+  git ls-remote --tags "$1" 'refs/tags/android-16*' |
+    awk -v alvo="$2" '$1 == alvo && $2 ~ /\^\{\}$/ { sub(/^refs\/tags\//, "", $2); sub(/\^\{\}$/, "", $2); print $2 }' |
+    sort -V | tail -1
+}
+
+lista="$(mktemp "${TMPDIR:-/tmp}/aosp.XXXXXX")"
+trap 'rm -f "$lista"' EXIT
+ler_projetos_do_aosp >"$lista"
+IFS=$'\t' read -r pasta ramo <"$lista"
+destino_base="$FONTES/$pasta"
+
+baixar_esparso() {
+  local destino="$1" url="$2" referencia="$3" modo="${4%% *}" itens=()
+  read -r -a itens <<<"${4#* }"
+  git init --quiet "$destino"
+  git -C "$destino" remote add origin "$url"
+  if [[ $modo == cone ]]; then
+    git -C "$destino" sparse-checkout set --cone "${itens[@]}"
+  else
+    git -C "$destino" sparse-checkout set --no-cone "${itens[@]}"
+  fi
+  git -C "$destino" fetch --quiet --depth 1 --filter=blob:none --no-tags origin "$referencia"
+  git -C "$destino" checkout --quiet --detach FETCH_HEAD
+}
+
+falhas=0
+while IFS=$'\t' read -r caminho url esperado esparso; do
+  [[ $esperado == - ]] && esperado=""
+  [[ $esparso == - ]] && esparso=""
+  destino="$destino_base/$caminho"
+  if [[ -z $esperado && $registrar -eq 0 ]]; then
+    printf 'FALHA %s: sem commit registrado em fontes.json (rode com --registrar)\n' "$caminho"
+    falhas=$((falhas + 1))
+    continue
+  fi
+  if [[ -n $esperado ]] && projeto_do_aosp_confere "$destino" "$esperado" "$esparso"; then
+    printf 'ok    %s (já presente em %s)\n' "$caminho" "${esperado:0:12}"
+    continue
+  fi
+  rm -rf "$destino"
+  mkdir -p "$(dirname "$destino")"
+  if [[ -n $esparso ]]; then
+    baixar_esparso "$destino" "$url" "${esperado:-$ramo}" "$esparso"
+  else
+    git clone --quiet --depth 1 --single-branch --no-tags --branch "$ramo" "$url" "$destino"
+  fi
+  obtido="$(git -C "$destino" rev-parse HEAD)"
+  if [[ -z $esperado ]]; then
+    tag="$(tag_do_commit "$url" "$obtido")"
+    gravar_registro "$caminho" "$obtido" "$tag"
+    printf 'novo  %s em %s (%s)\n' "$caminho" "${obtido:0:12}" "${tag:-sem tag}"
+    continue
+  fi
+  if [[ $obtido != "$esperado" ]]; then
+    git -C "$destino" fetch --quiet --depth 1 origin "$esperado" &&
+      git -C "$destino" checkout --quiet --detach "$esperado" || true
+    obtido="$(git -C "$destino" rev-parse HEAD)"
+  fi
+  if [[ $obtido != "$esperado" ]]; then
+    rm -rf "$destino"
+    printf 'FALHA %s: commit %s, registrado %s\n' "$caminho" "$obtido" "$esperado"
+    falhas=$((falhas + 1))
+    continue
+  fi
+  printf 'ok    %s (baixado, commit %s conferido)\n' "$caminho" "${esperado:0:12}"
+done < <(tail -n +2 "$lista")
+
+((falhas == 0)) || falha "$falhas projeto(s) do AOSP fora do commit registrado"

@@ -1,0 +1,53 @@
+Assunto: libsigchain com o encadeamento real de sinais no macOS
+
+Motivo: o Android.bp põe no darwin o sigchain_fake.cc, cujo AddSpecialSignalHandlerFn aborta, e o
+runtime o chama ao iniciar (FaultManager::Init) para registrar os tratadores de SIGSEGV e SIGBUS:
+a VM aborta com "SetSpecialSignalHandlerFn is not exported by the main executable". O build do
+macOS passa a compilar o sigchain.cc, que já tem ramos de macOS (_NSIG, sig_t, _XOPEN_SOURCE), e
+este patch completa o que faltava: a biblioteca de onde vêm sigaction e sigprocmask é o
+libSystem, aberto pelo nome como o libc.so do Android (o carregador do sistema o acha; caminho
+absoluto do hospedeiro a fachada de sistema de arquivos recusa, ADR 0012 do apk-runtime), o macOS
+não tem sa_restorer (SA_RESTORER deixa de ser definido) e não tem seccomp. A
+ligação aceita sem definição a android_handle_signal, declarada fraca e que só o libdl do Android
+traz (-Wl,-U no CMake). Linux segue igual.
+
+Origem: própria. O tiann/art-darwin usava um sigchain próprio (patches/darwin/0001, item D20 do
+inventário, docs/pesquisa/inventario-art-darwin.md, classificado obsoleto porque o Android 16
+compila o sigchain_fake.cc no darwin; o fake só não basta para o runtime iniciar).
+
+diff --git a/sigchainlib/sigchain.cc b/sigchainlib/sigchain.cc
+index aaaa49f..946afe3 100644
+--- a/sigchainlib/sigchain.cc
++++ b/sigchainlib/sigchain.cc
+@@ -141,6 +141,8 @@ static void lookup_libc_symbol(T* output, T wrapper, const char* name) {
+   constexpr const char* libc_name = "libc.so.6";
+ #elif defined(ANDROID_HOST_MUSL)
+   constexpr const char* libc_name = "libc_musl.so";
++#elif defined(__APPLE__)
++  constexpr const char* libc_name = "libSystem.B.dylib";
+ #else
+ #error unsupported libc: not bionic or glibc?
+ #endif
+@@ -319,7 +321,7 @@ class SignalChain {
+     //
+     // [1] https://github.com/mpe/linux-fullhistory/commit/c0f806c86fc8b07ad426df023f1a4bb0e53c64f6
+     // [2] https://lore.kernel.org/linux-arm-kernel/cover.1605235762.git.pcc@google.com/
+-#if !defined(__BIONIC__)
++#if !defined(__BIONIC__) && !defined(__APPLE__)
+ #define SA_RESTORER 0x04000000
+ #endif
+     kernel_supported_flags_ = SA_NOCLDSTOP | SA_NOCLDWAIT | SA_SIGINFO | SA_ONSTACK | SA_RESTART |
+@@ -525,8 +527,13 @@ void SignalChain::Handler(int signo, siginfo_t* siginfo, void* ucontext_raw) {
+     chains[signo].action_.sa_sigaction(signo, siginfo, ucontext_raw);
+   } else {
+     auto handler = chains[signo].action_.sa_handler;
++#if defined(__APPLE__)
++    // macOS has no seccomp.
++    if (handler == SIG_DFL) {
++#else
+     if (handler == SIG_DFL ||
+         (handler == SIG_IGN && signo == SIGSYS && siginfo->si_code == SYS_SECCOMP)) {
++#endif
+       // We'll only get here if debuggerd is disabled. In that case, whatever next tries to handle
+       // the crash will have no way to know our ucontext, and thus no way to dump the original crash
+       // stack (since we're on an alternate stack.) Let's remove our handler and return. Then the

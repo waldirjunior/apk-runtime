@@ -1,0 +1,77 @@
+Assunto: o RenderThread de hospedeiro acorda na hora do quadro
+
+Motivo: o RenderThread de hospedeiro espera a hora do vsync e a do desenho num condition_variable, e o
+macOS adia os prazos comuns, em meio quadro na mediana. A animação que anda nele sem a thread de
+interface (o toque num botão, um AnimatedVectorDrawable) perdia metade dos quadros: a do botão do
+hello-kotlin ficava entre 30 e 44 por segundo, e agora chega a 60. A espera passa a ser a da fila da camada de hospedeiro, com o temporizador
+que o sistema não adia, o mesmo do relógio de quadros do Choreographer.
+
+Origem: própria (docs/pesquisa/desempenho-do-java.md).
+
+diff --git a/libs/hwui/platform/host/thread/ThreadBase.h b/libs/hwui/platform/host/thread/ThreadBase.h
+--- a/libs/hwui/platform/host/thread/ThreadBase.h
++++ b/libs/hwui/platform/host/thread/ThreadBase.h
+@@ -17,6 +17,8 @@
+ #ifndef HWUI_THREADBASE_H
+ #define HWUI_THREADBASE_H
+ 
++#include <host/fila.h>
++#include <log/log.h>
+ #include <utils/Thread.h>
+ 
+ #include <algorithm>
+@@ -30,8 +32,10 @@
+     PREVENT_COPY_AND_ASSIGN(ThreadBase);
+ 
+ public:
+-    ThreadBase() : Thread(false), mQueue([this]() { mCondition.notify_all(); }, mLock) {}
++    ThreadBase() : Thread(false), mQueue([this]() { host_fila_acordar(mFila); }, mLock) {}
+ 
++    ~ThreadBase() override { host_fila_destruir(mFila); }
++
+     WorkQueue& queue() { return mQueue; }
+ 
+     void requestExit() { Thread::requestExit(); }
+@@ -44,15 +48,17 @@
+ 
+ protected:
+     void waitForWork() {
+-        std::unique_lock lock{mLock};
+-        nsecs_t nextWakeup = mQueue.nextWakeup(lock);
+-        std::chrono::nanoseconds duration = std::chrono::nanoseconds::max();
++        nsecs_t nextWakeup;
++        {
++            std::unique_lock lock{mLock};
++            nextWakeup = mQueue.nextWakeup(lock);
++        }
++        // A wakeup between the unlock and the wait is not lost: it ends the next wait.
++        nsecs_t timeout = -1;
+         if (nextWakeup < std::numeric_limits<nsecs_t>::max()) {
+-            nsecs_t timeout = nextWakeup - WorkQueue::clock::now();
+-            if (timeout < 0) timeout = 0;
+-            duration = std::chrono::nanoseconds(timeout);
++            timeout = std::max<nsecs_t>(nextWakeup - WorkQueue::clock::now(), 0);
+         }
+-        mCondition.wait_for(lock, duration);
++        host_fila_esperar_o_quadro(mFila, timeout);
+     }
+ 
+     void processQueue() { mQueue.process(); }
+@@ -66,9 +72,16 @@
+     }
+ 
+ private:
++    static host_fila* newFila() {
++        int32_t error = 0;
++        host_fila* fila = host_fila_criar(&error);
++        LOG_ALWAYS_FATAL_IF(fila == nullptr, "host_fila_criar: errno %d", error);
++        return fila;
++    }
++
++    host_fila* const mFila = newFila();
+     WorkQueue mQueue;
+     std::mutex mLock;
+-    std::condition_variable mCondition;
+ };
+ 
+ }  // namespace android::uirenderer

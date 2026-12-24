@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-License-Identifier: Apache-2.0
+    Adapted from the Android Open Source Project (frameworks/base)
+    and modified by the APK Runtime project; see NOTICE.
+-->
+<!--
+    Mapa de fontes do sistema do Runtime (/system/etc/font_fallback.xml), o que o framework lê
+    em SystemFonts.getSystemPreinstalledFontConfig. Só a Roboto (Degrau B): o que o gerador do
+    frameworks/base (data/fonts/script, na tag android-16.0.0_r1) escreve a partir do
+    font_config.json do external/roboto-fonts e dos nomes de alias.json que apontam para as
+    famílias dele. As outras escritas
+    vêm das fontes do sistema hospedeiro, que a camada de hospedeiro acrescenta (Degrau 1).
+-->
+<familyset>
+  <family name="sans-serif">
+    <font supportedAxes="wght,ital">Roboto-Regular.ttf<axis tag="wdth" stylevalue="100"/></font>
+  </family>
+  <family name="sans-serif-condensed">
+    <font supportedAxes="wght,ital">Roboto-Regular.ttf<axis tag="wdth" stylevalue="75"/></font>
+  </family>
+  <family name="roboto">
+    <font supportedAxes="wght,ital">Roboto-Regular.ttf<axis tag="wdth" stylevalue="100"/></font>
+  </family>
+  <alias name="arial" to="sans-serif"/>
+  <alias name="helvetica" to="sans-serif"/>
+  <alias name="tahoma" to="sans-serif"/>
+  <alias name="verdana" to="sans-serif"/>
+  <alias name="sans-serif-black" to="sans-serif" weight="900"/>
+  <alias name="sans-serif-light" to="sans-serif" weight="300"/>
+  <alias name="sans-serif-medium" to="sans-serif" weight="500"/>
+  <alias name="sans-serif-thin" to="sans-serif" weight="100"/>
+  <alias name="sans-serif-condensed-light" to="sans-serif-condensed" weight="300"/>
+  <alias name="sans-serif-condensed-medium" to="sans-serif-condensed" weight="500"/>
+</familyset>

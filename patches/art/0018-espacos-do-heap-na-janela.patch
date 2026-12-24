@@ -1,0 +1,76 @@
+Assunto: espaços do heap na janela de referências no macOS
+
+Motivo: com os objetos gerenciados na janela de referências do macOS (patch 0017), duas coisas do
+heap ainda supõem os 4 GiB baixos. A tabela de cartões cobre [4 KiB, 4 GiB), e no macOS passa a
+cobrir a janela, a partir da primeira página depois da base. A página sentinela que o runtime tenta
+reservar em 0xebad.... para registradores sobrescritos fica dentro do __PAGEZERO, que já falha em
+qualquer acesso e não pode ser mapeado; no macOS o runtime não tenta reservá-la (antes, o aviso
+"Could not reserve sentinel fault page" saía em toda inicialização). Linux segue igual.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/highheap/0001-initial-v1.patch, trecho de art/runtime/gc/heap.cc, e
+patches/highheap/0002-probe-v2.patch, trecho de art/runtime/runtime.cc (itens H6 e H27 do
+inventário, docs/pesquisa/inventario-art-darwin.md); lá a página sentinela ia para fora da faixa
+baixa, aqui ela já é protegida pelo sistema.
+
+diff --git a/runtime/gc/heap.cc b/runtime/gc/heap.cc
+index 77e01c1..6a17787 100644
+--- a/runtime/gc/heap.cc
++++ b/runtime/gc/heap.cc
+@@ -34,6 +34,7 @@
+ #include "base/arena_allocator.h"
+ #include "base/dumpable.h"
+ #include "base/file_utils.h"
++#include "base/heap_reference.h"
+ #include "base/histogram-inl.h"
+ #include "base/logging.h"  // For VLOG.
+ #include "base/memory_tool.h"
+@@ -734,9 +735,17 @@ Heap::Heap(size_t initial_size,
+   UNUSED(heap_capacity);
+   // Start at 4 KB, we can be sure there are no spaces mapped this low since the address range is
+   // reserved by the kernel.
++#if ART_HEAP_REFERENCE_WINDOW
++  // On macOS the spaces live in the heap reference window (base/heap_reference.h), whose first
++  // page is never mapped.
++  card_table_.reset(accounting::CardTable::Create(
++      reinterpret_cast<uint8_t*>(gHeapReferenceWindowBase + gPageSize),
++      kHeapReferenceWindowSize - gPageSize));
++#else
+   static constexpr size_t kMinHeapAddress = 4 * KB;
+   card_table_.reset(accounting::CardTable::Create(reinterpret_cast<uint8_t*>(kMinHeapAddress),
+                                                   4 * GB - kMinHeapAddress));
++#endif
+   CHECK(card_table_.get() != nullptr) << "Failed to create card table";
+   if (foreground_collector_type_ == kCollectorTypeCC && kUseTableLookupReadBarrier) {
+     rb_table_.reset(new accounting::ReadBarrierTable());
+diff --git a/runtime/runtime.cc b/runtime/runtime.cc
+index bcb97c6..2bccb5d 100644
+--- a/runtime/runtime.cc
++++ b/runtime/runtime.cc
+@@ -58,6 +58,7 @@
+ #include "base/atomic.h"
+ #include "base/calloc_arena_pool.h"
+ #include "base/dumpable.h"
++#include "base/heap_reference.h"
+ #include "base/file_utils.h"
+ #include "base/flags.h"
+ #include "base/mem_map_arena_pool.h"
+@@ -1606,6 +1607,10 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
+   //       is out-of-the-way enough that it should not collide with boot image mapping.
+   // Note: Don't request an error message. That will lead to a maps dump in the case of failure,
+   //       leading to logspam.
++#if ART_HEAP_REFERENCE_WINDOW
++  // On macOS the page is inside __PAGEZERO, which already faults on any access and cannot be
++  // mapped; managed objects live in the heap reference window instead (base/heap_reference.h).
++#else
+   {
+     const uintptr_t sentinel_addr =
+         RoundDown(static_cast<uintptr_t>(Context::kBadGprBase), gPageSize);
+@@ -1624,6 +1629,7 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
+       protected_fault_page_.Reset();
+     }
+   }
++#endif
+ 
+   VLOG(startup) << "Runtime::Init -verbose:startup enabled";
+ 

@@ -1,0 +1,91 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O uso de uma Instalação por um processo de cada vez, e a troca de APK que ficou no meio.
+//!
+//! A troca do APK é montada pelo Instalador numa pasta dentro da Instalação e vale quando essa pasta
+//! ganha o nome `troca`. Falta então só levar cada item para o lugar, e quem abre, atualiza ou
+//! remove a Instalação conclui isso antes, se um comando parou no meio.
+
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::{REGISTRO, TRAVA};
+
+/// A pasta com o que uma troca de APK muda na Instalação.
+pub const TROCA: &str = "troca";
+
+fn em(caminho: &Path) -> impl Fn(io::Error) -> String + '_ {
+    move |e| format!("{}: {e}", caminho.display())
+}
+
+/// Confere que a Instalação e o que há nela são pastas e arquivos, e não links simbólicos: quem lê
+/// ou escreve fora do sandbox do app não pode ser levado para outro lugar por um que ele tenha
+/// deixado.
+pub fn recusar_links(pasta: &Path) -> Result<(), String> {
+    let de_link = |caminho: &Path| {
+        fs::symlink_metadata(caminho)
+            .map(|m| m.is_symlink())
+            .map_err(em(caminho))
+    };
+    let mut caminhos = vec![pasta.to_owned()];
+    for lida in [pasta.to_owned(), pasta.join(TROCA)] {
+        if lida.is_dir() {
+            for item in fs::read_dir(&lida).map_err(em(&lida))? {
+                caminhos.push(item.map_err(em(&lida))?.path());
+            }
+        }
+    }
+    for caminho in caminhos {
+        if de_link(&caminho)? {
+            return Err(format!(
+                "{}: é um link simbólico, e uma Instalação não tem nenhum",
+                caminho.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A trava da Instalação, que o processo do app mantém enquanto roda e que vale até o arquivo ser
+/// fechado; erro se o app está aberto.
+pub fn travar(pasta: &Path, pacote: &str) -> Result<File, String> {
+    let caminho = pasta.join(TRAVA);
+    let trava = File::open(&caminho).map_err(em(&caminho))?;
+    match trava.try_lock() {
+        Ok(()) => Ok(trava),
+        Err(TryLockError::WouldBlock) => Err(format!("{pacote} está aberto")),
+        Err(TryLockError::Error(e)) => Err(em(&caminho)(e)),
+    }
+}
+
+/// Leva para o lugar os itens de uma troca que já vale. Pode parar em qualquer ponto e recomeçar.
+pub fn concluir_troca(pasta: &Path) -> Result<(), String> {
+    let troca = pasta.join(TROCA);
+    let itens = match fs::read_dir(&troca) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        outro => outro.map_err(em(&troca))?,
+    };
+    for item in itens {
+        let item = item.map_err(em(&troca))?;
+        let destino = pasta.join(item.file_name());
+        // A renomeação troca um arquivo por outro, mas não uma pasta com conteúdo.
+        if destino.is_dir() {
+            fs::remove_dir_all(&destino).map_err(em(&destino))?;
+        }
+        fs::rename(item.path(), &destino).map_err(em(&destino))?;
+    }
+    fs::remove_dir(&troca).map_err(em(&troca))
+}
+
+/// O registro que vale: o da troca que ainda não foi levado para o lugar, ou o da Instalação.
+pub fn registro_em_vigor(pasta: &Path) -> PathBuf {
+    let da_troca = pasta.join(TROCA).join(REGISTRO);
+    if da_troca.exists() {
+        da_troca
+    } else {
+        pasta.join(REGISTRO)
+    }
+}

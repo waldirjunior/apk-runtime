@@ -1,0 +1,25 @@
+[package]
+name = "shims"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MPL-2.0 AND Apache-2.0 AND BSD-2-Clause AND Unicode-3.0"
+
+[dependencies]
+host = { path = "../host" }
+
+# O loader usa os shims; aqui é o contrário, só para carregar a biblioteca de conformidade.
+[dev-dependencies]
+loader = { path = "../loader" }
+
+[[test]]
+name = "conformidade"
+harness = false
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"

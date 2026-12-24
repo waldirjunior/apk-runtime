@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Executa o Runtime do build (Degrau 0, Degrau B) pelo lançador do pacote de saida/pacote/
+# (scripts/empacotar), por `leve`, porque uma VM não passa de 2 núcleos e o prazo de quem chama não pode
+# contar a espera por uma trava: o dalvikvm sem compilador, no nterp ou, com -Xint, no interpretador
+# em C++ (ADR 0033), no espaço de nomes do Android (ADR 0012), com as opções do lançador
+# (compilacao/pacote/executar: --raiz, --raiz-leitura, --instalacao, --uid e --framework) e as do
+# dalvikvm.
+#
+#   scripts/executar-art [opções do lançador] [opções do dalvikvm] -cp ARQUIVO Classe [argumentos]
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+[[ -x $SAIDA/pacote/executar ]] || falha "pacote do Runtime ausente: rode scripts/empacotar"
+status=0
+leve "$SAIDA/pacote/executar" "$@" || status=$?
+exit "$status"

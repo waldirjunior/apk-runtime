@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- As bibliotecas do APK executam em memória MAP_JIT (ADR 0016). É a única exceção do hardened
+	     runtime que vai para a notarização. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<!-- Só da assinatura local (ad hoc): sem equipe na assinatura, o executável e as bibliotecas do
+	     pacote não têm como provar que são do mesmo autor. Com o certificado do produto sai. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

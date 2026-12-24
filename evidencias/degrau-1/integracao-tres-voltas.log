@@ -1,0 +1,9 @@
+Teste de integração do Degrau 1 (tests/degrau-1-app-kotlin-em-janela/integracao.sh), 2026-12-22 17:23:38 UTC, commit dc8669c com o preparo do fechamento
+ok volta 1 de 3: do instalar ao remover
+ok volta 2 de 3: do instalar ao remover
+ok volta 3 de 3: do instalar ao remover
+.
+----------------------------------------------------------------------
+Ran 1 test in 9.894s
+
+OK

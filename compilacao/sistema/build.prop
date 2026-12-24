@@ -1,0 +1,44 @@
+# Propriedades do sistema do Runtime (Degrau B, B.2): o /system/build.prop que o libbase carrega no
+# início do processo (patches/system/libbase/0002) e que o ART e android.os.Build leem. A versão é a do framework do
+# android-all (ADR 0006); o produto é o Runtime, com a ABI dos apps em macOS arm64.
+ro.build.id=BLR2.250402.052
+ro.build.display.id=BLR2.250402.052
+ro.build.version.incremental=1
+ro.build.version.sdk=36
+ro.build.version.sdk_full=36.0
+ro.build.version.release=16
+ro.build.version.release_or_codename=16
+ro.build.version.codename=REL
+ro.build.version.all_codenames=REL
+ro.build.version.known_codenames=REL
+ro.build.version.preview_sdk=0
+ro.build.version.preview_sdk_fingerprint=REL
+ro.build.version.security_patch=2025-06-05
+ro.build.version.base_os=
+ro.build.version.min_supported_target_sdk=28
+ro.build.type=user
+ro.build.tags=release-keys
+ro.build.user=apkruntime
+ro.build.host=apkruntime
+ro.build.date=Thu Jun  5 00:00:00 UTC 2025
+ro.build.date.utc=1749081600
+ro.build.fingerprint=apkruntime/apk_runtime/apk_runtime:16/BLR2.250402.052/1:user/release-keys
+ro.build.characteristics=default
+ro.product.brand=apkruntime
+ro.product.name=apk_runtime
+ro.product.device=apk_runtime
+ro.product.board=apk_runtime
+ro.product.manufacturer=APK Runtime
+ro.product.model=APK Runtime
+ro.product.cpu.abi=arm64-v8a
+ro.product.cpu.abilist=arm64-v8a
+ro.product.cpu.abilist32=
+ro.product.cpu.abilist64=arm64-v8a
+ro.product.first_api_level=36
+ro.product.locale=pt-BR
+ro.hardware=apk_runtime
+ro.debuggable=0
+# O display do Runtime não tem taxa de quadros variável por camada (Degrau 1): o compositor da
+# janela não atende os votos de taxa de quadros do ViewRootImpl ao SurfaceFlinger, como num
+# aparelho sem dVRR.
+ro.view.vrr.enabled=false

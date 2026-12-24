@@ -1,0 +1,39 @@
+---
+status: accepted
+---
+
+# Objetos gerenciados numa janela de 4 GiB alinhada a 4 GiB, com a referência comprimida igual aos 32 bits baixos do endereço
+
+No macOS, o ART guarda os objetos gerenciados numa janela de 4 GiB que `MemMap::Init` reserva no início do processo, num endereço múltiplo de 4 GiB, e mantém `PROT_NONE` a vida toda. A referência comprimida de 32 bits continua sendo os 32 bits baixos do endereço do objeto; decodificar soma (por "ou") a base da janela, e a referência 0 continua sendo nula, porque a primeira página da janela nunca é mapeada. Linux e Android seguem com o heap nos 4 GiB baixos e a referência igual ao endereço. Proposto em 2026-12-19, na meta D0.6 do [Degrau 0](../roadmap/degrau-0-art-macos.md), sobre o que as metas D0.5 e D0.6 implementaram, e consolidado no mesmo dia com o que a meta D0.7 acrescentou, sem mudar a escolha. Aceito pelo dono do projeto em 2026-12-19, no fechamento do Degrau 0, depois da explicação de que os 4 GiB são faixa de endereços reservada, não memória usada.
+
+## O que o código e o sistema mostram
+
+- O ART guarda referência a objeto gerenciado em 32 bits (`HeapReference`, `StackReference`, `ObjPtr` comprimido, registradores do interpretador, tabelas de classes) e espera o heap abaixo de 4 GiB: no Linux de 64 bits, os mapeamentos `low_4gb` vêm do alocador próprio `MapInternalArtLow4GBAllocator` (`USE_ART_LOW_4G_ALLOCATOR`). Não há modo com referência de 64 bits.
+- O macOS arm64 não mapeia nada abaixo de 4 GiB: a faixa é o `__PAGEZERO` do executável, e um executável com `__PAGEZERO` menor é morto ao iniciar, com código 137 (experimento da D0.2, em `evidencias/degrau-0/inventario/experimentos-do-hospedeiro.txt`). Na D0.4, a VM parava na varredura do alocador de 4 GiB baixos, sem chance de achar lugar.
+- O `tiann/art-darwin` resolve com uma janela de 4 GiB alta em endereço alinhado só à página, com referência igual ao deslocamento dentro dela: `EncodeHeapReference` subtrai a base e `DecodeHeapReference` soma (`highheap/0001-initial-v1.patch` e `0002-probe-v2.patch`, itens H1 a H27 do [inventário](../pesquisa/inventario-art-darwin.md)).
+
+## Como funciona
+
+- `art/0017`: `MemMap::Init` reserva 8 GiB `PROT_NONE`, fica com os 4 GiB alinhados a 4 GiB que eles contêm e devolve o resto. Os mapeamentos `low_4gb` (os espaços do heap e o que mais o ART pede nos 4 GiB baixos) vão para o primeiro espaço livre da janela entre os `MemMap` registrados; desmapear dentro dela refaz a reserva, para que nenhum outro mapeamento do processo caia ali. `libartbase/base/heap_reference.h` traz `EncodeHeapReference` (truncamento) e `DecodeHeapReference` (base | referência, 0 vira nulo).
+- `art/0018`: a tabela de cartões cobre a janela; a página sentinela que o runtime reserva nos 4 GiB baixos já é protegida pelo `__PAGEZERO`.
+- `art/0019`: decodificação pela base nos pontos que convertem referência em ponteiro direto (`PtrCompression`, tabela de classes, argumentos e registradores do interpretador, auxiliares do nterp que o interpretador `switch` usa, pilha, travas).
+- `art/0025`: os bitmaps de objetos grandes cobrem a janela, e não [0, 4 GiB) (a queda na coleta da D0.6).
+- `art/0026`: um mapeamento `low_4gb` com endereço pedido dentro da janela é atendido nesse endereço; pedido fora dela falha na hora, sem tradução implícita, como um endereço acima de 4 GiB falha no Linux. Quem tem um endereço de 32 bits decodifica antes de pedir: o heap faz isso com os endereços preferidos do espaço principal.
+- `art/0027`: quatro casos de `mem_map_test` afirmam o que este ADR troca, e têm a afirmação adaptada só no macOS, com a mesma intenção. Em `MapAnonymousEmpty32bit`, `MapFile32Bit` e `RemapFileViewAtEnd`, "começa abaixo de 4 GiB" vira "está dentro da janela"; `MapAnonymousExactAddr32bitHighAddr` pede os mesmos deslocamentos de 2 a 4 GiB dentro da janela e confere que recebeu o endereço pedido. Nenhum caso é desligado, e o Linux segue com as afirmações originais.
+
+## Considered Options
+
+- **Janela alinhada só à página, com codificação por deslocamento** (a do `art-darwin`): rejeitada. Todo ponto que comprime referência por truncamento (`reinterpret_cast32`, `static_cast<uint32_t>`, `PtrCompression`) precisa passar a subtrair a base; o `art-darwin` muda 23 arquivos e 60 trechos no Android 13, e o Android 16 tem pontos novos. Um ponto de codificação esquecido produz uma referência errada em silêncio, que só aparece longe dali. Com o alinhamento, comprimir continua certo sem patch, e um ponto de decodificação esquecido acessa endereço abaixo de 4 GiB e cai no `__PAGEZERO` na hora.
+- **`__PAGEZERO` menor** (`-pagezero_size`), para usar o alocador de 4 GiB baixos do ART: inviável, o macOS arm64 mata o executável ao iniciar.
+- **Referências de 64 bits**: o ART não tem esse modo; seria mudar o layout de todo objeto, do DEX compilado e da imagem.
+- **`MAP_32BIT` ou dica de endereço baixo no `mmap`**: o macOS não tem `MAP_32BIT`, e a dica abaixo de 4 GiB é ignorada (o `mmap` devolve endereço alto e `MAP_FIXED` ali falha).
+
+## Consequences
+
+- O espaço gerenciado do processo inteiro, heap e demais mapeamentos `low_4gb`, cabe em 4 GiB, como no Android de 64 bits. A janela ocupa 4 GiB de espaço de endereçamento reservado (não de memória) desde o início do processo.
+- Código do ART que supõe objetos em [0, 4 GiB) sem converter referência em ponteiro (bitmaps e tabelas indexados por endereço a partir de 0) não quebra no acesso, mas na conta: foi o caso dos bitmaps de objetos grandes. Ficam por conferir os pontos do inventário ainda não exercitados: endereço de encaminhamento no lock word (coletores com cópia), despejo de heap (H7) e desotimização (`quick_exception_handler.cc`). Os proxies passam pelos testes do ART da D0.7 sem o item H24 do inventário.
+- Teste do próprio ART que afirma endereço abaixo de 4 GiB precisa da afirmação equivalente da janela no macOS. Na lista da D0.7 são os quatro casos de `mem_map_test`; os outros 215 casos de gtest e os 90 run-tests passam sem mudança.
+- Código compilado (JIT ou AOT), fora deste Degrau, tem de decodificar toda referência que carrega: no Android o código arm64 usa os 32 bits carregados (`ldr w`) direto como endereço. Seria preciso um registrador reservado com a base (como a base de "compressed oops" de outras VMs) ou um `adrp`/`ldr` da base a cada uso, no gerador de código do compilador otimizado, nos intrínsecos, nas barreiras de leitura e nos pontos de entrada em assembly de `runtime/arch/arm64` (o nterp, desligado neste Degrau, tem a mesma dependência). Para não ter desvio no nulo, o código compilado decodificaria com `base | ref` sem testar zero, o que leva o nulo à primeira página da janela, nunca mapeada; as verificações implícitas de nulo do tratador de falhas teriam de tratar essa página como nulo.
+- Uma imagem de boot (fora deste Degrau) gerada para endereço abaixo de 4 GiB pode ser mapeada na janela com os mesmos 32 bits baixos, e as referências comprimidas dentro dela continuam válidas; os ponteiros nativos de 64 bits da imagem passam pela relocação que o ART já faz. O `MemMap` já atende endereço pedido dentro da janela (`art/0026`); carregar uma imagem assim é estimativa a partir do desenho, não testada.
+- O `-Xmx` tem teto perto de 1 GiB: o espaço principal e o de objetos grandes reservam, cada um, a capacidade do `-Xmx`, e os dois com o resto do heap precisam caber na janela. Medido no Degrau B: `-Xmx1g` inicia e `-Xmx1500m` não (`Failed to allocate large object space mem map`), com ou sem o patch `art/0030`. O orçamento de memória do [plano](../plano.md) (até 700 MB, somando o app e os auxiliares) fica abaixo disso; se um app pedir mais, a saída é rever como o heap reparte a janela, não a janela.
+- Linux e Android não mudam: toda mudança está atrás de `ART_HEAP_REFERENCE_WINDOW`, que só vale no Apple de 64 bits.

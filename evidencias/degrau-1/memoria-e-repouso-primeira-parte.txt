@@ -1,0 +1,83 @@
+Memória e repouso do processo do app (Degrau 1, primeira-parte), 2026-12-22 14:13:47 UTC
+Commit 4f4cbac; 3 execuções por caso, 60 s de repouso; memória do Mac: System-wide memory free percentage: 46%; total = 8192.00M  used = 7163.00M  free = 1029.00M  (encrypted)
+dalvikvm, sem desenho (B.6, TestesDaAtividade)
+  ao parar: 163.0 MB residentes, 51.3 MB de pegada; depois de 60 s: 112.4 e 45.7 MB; pico da pegada 51.3 MB; CPU no repouso 0.7 ms
+    apkruntime.hello: 0.38 ms (1 s: 0.16, 30 s: 0.22)
+    AsyncTask #1: 0.23 ms (3 s: 0.23)
+    HeapTaskDaemon: 0.06 ms (5 s: 0.06)
+  ao parar: 163.1 MB residentes, 51.4 MB de pegada; depois de 60 s: 112.3 e 45.6 MB; pico da pegada 51.4 MB; CPU no repouso 0.9 ms
+    apkruntime.hello: 0.47 ms (1 s: 0.28, 30 s: 0.19)
+    HeapTaskDaemon: 0.25 ms (5 s: 0.25)
+    AsyncTask #2: 0.14 ms (3 s: 0.14)
+  ao parar: 163.8 MB residentes, 52.0 MB de pegada; depois de 60 s: 113.3 e 46.7 MB; pico da pegada 52.0 MB; CPU no repouso 2.3 ms
+    apkruntime.hello: 1.18 ms (1 s: 0.30, 30 s: 0.88)
+    AsyncTask #2: 0.81 ms (3 s: 0.81)
+    HeapTaskDaemon: 0.32 ms (5 s: 0.32)
+    mapeado residente: 85.2 MB de framework.jar
+    mapeado residente: 3.6 MB de framework-res.apk
+    mapeado residente: 2.3 MB de base.apk
+    mapeado residente: 1.2 MB de icudt76l.dat
+    mapeado residente: 0.4 MB de Roboto-Regular.ttf
+  mediana: residente ao parar 163.1 MB; pegada ao parar 51.4 MB; residente no fim 112.4 MB; pegada no fim 45.7 MB; pico da pegada 51.4 MB
+processo-do-app --sem-janela (MedicaoDaJanela)
+  ao parar: 172.0 MB residentes, 60.0 MB de pegada; depois de 60 s: 141.4 e 57.2 MB; pico da pegada 60.0 MB; CPU no repouso 0.9 ms
+    AsyncTask #2: 0.44 ms (3 s: 0.44)
+    apkruntime.hello: 0.30 ms (1 s: 0.21, 3 s: 0.08)
+    HeapTaskDaemon: 0.11 ms (4 s: 0.11)
+    SurfaceSyncGroupTimer: 0.05 ms (1 s: 0.05)
+  ao parar: 171.7 MB residentes, 59.7 MB de pegada; depois de 60 s: 112.8 e 57.0 MB; pico da pegada 59.7 MB; CPU no repouso 1.7 ms
+    AsyncTask #1: 0.93 ms (3 s: 0.93)
+    apkruntime.hello: 0.38 ms (1 s: 0.21, 3 s: 0.16)
+    HeapTaskDaemon: 0.31 ms (4 s: 0.31)
+    SurfaceSyncGroupTimer: 0.07 ms (1 s: 0.07)
+  ao parar: 171.8 MB residentes, 59.8 MB de pegada; depois de 60 s: 132.6 e 54.4 MB; pico da pegada 59.8 MB; CPU no repouso 1.5 ms
+    AsyncTask #1: 0.73 ms (3 s: 0.73)
+    apkruntime.hello: 0.62 ms (1 s: 0.45, 3 s: 0.17)
+    HeapTaskDaemon: 0.14 ms (4 s: 0.14)
+    SurfaceSyncGroupTimer: 0.06 ms (1 s: 0.06)
+    mapeado residente: 85.2 MB de framework.jar
+    mapeado residente: 3.6 MB de framework-res.apk
+    mapeado residente: 2.3 MB de base.apk
+    mapeado residente: 1.2 MB de icudt76l.dat
+    mapeado residente: 0.4 MB de Roboto-Regular.ttf
+  mediana: residente ao parar 171.8 MB; pegada ao parar 59.8 MB; residente no fim 132.6 MB; pegada no fim 57.0 MB; pico da pegada 59.8 MB
+processo-do-app --janela-de-teste (MedicaoDaJanela)
+  ao parar: 207.5 MB residentes, 67.6 MB de pegada; depois de 60 s: 142.2 e 61.9 MB; pico da pegada 67.8 MB; CPU no repouso 56.5 ms
+    (principal): 35.60 ms (1 s: 3.32, 2 s: 3.27, 3 s: 2.83, 4 s: 3.27, 5 s: 3.45, 6 s: 3.23, 7 s: 3.10, 8 s: 3.03, 9 s: 2.97, 10 s: 3.29, 11 s: 2.88, 32 s: 0.95)
+    (libdispatch): 19.83 ms (1 s: 2.07, 2 s: 2.09, 3 s: 1.74, 4 s: 2.12, 5 s: 1.00, 5 s: 0.00, 6 s: 1.75, 7 s: 1.78, 8 s: 1.70, 9 s: 1.71, 10 s: 1.89, 11 s: 1.65 e mais 1 s)
+    apkruntime.hello: 0.47 ms (1 s: 0.32, 2 s: 0.15)
+    HeapTaskDaemon: 0.27 ms (4 s: 0.27)
+    AsyncTask #1: 0.24 ms (2 s: 0.24)
+    com.apple.NSEventThread: 0.04 ms (2 s: 0.04)
+  ao parar: 205.0 MB residentes, 65.3 MB de pegada; depois de 60 s: 140.8 e 62.0 MB; pico da pegada 67.5 MB; CPU no repouso 58.0 ms
+    (principal): 37.87 ms (1 s: 3.41, 2 s: 2.99, 3 s: 3.46, 4 s: 3.58, 5 s: 3.89, 6 s: 3.11, 7 s: 3.60, 8 s: 3.64, 9 s: 3.52, 10 s: 3.47, 11 s: 2.97, 32 s: 0.23)
+    (libdispatch): 18.63 ms (1 s: 2.15, 2 s: 1.91, 3 s: 2.18, 4 s: 2.16, 5 s: 0.05, 6 s: 1.76, 7 s: 2.00, 8 s: 1.99, 9 s: 1.98, 10 s: 0.74, 11 s: 1.65, 32 s: 0.05)
+    AsyncTask #1: 0.75 ms (3 s: 0.75)
+    apkruntime.hello: 0.45 ms (1 s: 0.24, 3 s: 0.22)
+    HeapTaskDaemon: 0.20 ms (4 s: 0.20)
+    com.apple.NSEventThread: 0.06 ms (2 s: 0.06)
+    SurfaceSyncGroupTimer: 0.04 ms (1 s: 0.04)
+  ao parar: 205.9 MB residentes, 65.4 MB de pegada; depois de 60 s: 141.1 e 64.9 MB; pico da pegada 67.7 MB; CPU no repouso 57.2 ms
+    (principal): 37.71 ms (1 s: 3.19, 2 s: 3.40, 3 s: 3.21, 4 s: 3.35, 5 s: 3.85, 6 s: 3.33, 7 s: 3.29, 8 s: 3.44, 9 s: 3.40, 10 s: 3.66, 11 s: 2.99, 32 s: 0.59)
+    (libdispatch): 18.34 ms (1 s: 1.91, 2 s: 2.04, 3 s: 1.99, 4 s: 1.94, 5 s: 0.06, 6 s: 1.85, 7 s: 1.75, 8 s: 1.98, 9 s: 1.95, 10 s: 1.04, 11 s: 1.66, 32 s: 0.17)
+    AsyncTask #1: 0.44 ms (3 s: 0.44)
+    HeapTaskDaemon: 0.36 ms (4 s: 0.36)
+    apkruntime.hello: 0.25 ms (1 s: 0.11, 3 s: 0.14)
+    SurfaceSyncGroupTimer: 0.06 ms (1 s: 0.06)
+    com.apple.NSEventThread: 0.03 ms (2 s: 0.03)
+    mapeado residente: 85.2 MB de framework.jar
+    mapeado residente: 4.3 MB de com.apple.LaunchServices-20971545-v2.csstore
+    mapeado residente: 3.6 MB de framework-res.apk
+    mapeado residente: 2.3 MB de base.apk
+    mapeado residente: 1.2 MB de icudt76l.dat
+    mapeado residente: 0.8 MB de SFNS.ttf
+    mapeado residente: 0.6 MB de Aqua.car
+    mapeado residente: 0.5 MB de Assets.car
+    mapeado residente: 0.4 MB de icudt78l.dat
+    mapeado residente: 0.4 MB de Roboto-Regular.ttf
+    mapeado residente: 0.3 MB de VibrantLight.car
+    mapeado residente: 0.2 MB de FauxVibrantLight.car
+    mapeado residente: 0.1 MB de InfoPlist.loctable
+    mapeado residente: 0.1 MB de icutz44l.dat
+    mapeado residente: 0.1 MB de Helvetica.ttc
+  mediana: residente ao parar 205.9 MB; pegada ao parar 65.4 MB; residente no fim 141.1 MB; pegada no fim 62.0 MB; pico da pegada 67.7 MB

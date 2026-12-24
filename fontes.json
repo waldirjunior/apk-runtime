@@ -1,0 +1,487 @@
+{
+  "binarios": [
+    {
+      "caminho": "maven/org.robolectric/android-all-16-robolectric-13921718-2.jar",
+      "origem": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/android-all-16-robolectric-13921718-2.jar",
+      "sha256": "ead18e465e8a4c2b93a59d7d7a68c1830f3cd8f1b6bcdfd96f45d658ba979ce3",
+      "licenca": "POM declara Apache-2.0; o conteúdo herda a licença de cada componente do AOSP (ver docs/adr/0006-origem-do-framework.md)",
+      "redistribuicao": "Não decidido: depende do ADR 0006 e de P.8. Uso local para desenvolver"
+    },
+    {
+      "caminho": "maven/org.robolectric/android-all-16-robolectric-13921718-2.pom",
+      "origem": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/android-all-16-robolectric-13921718-2.pom",
+      "sha256": "2206d4a1e45d0d5bdd9ac130596f35c09387829865a2eda1b1d56041bb7c9236",
+      "licenca": "Apache-2.0",
+      "redistribuicao": "Não se aplica: metadado do artefato"
+    },
+    {
+      "caminho": "maven/org.ow2.asm/asm-9.6.jar",
+      "origem": "https://repo1.maven.org/maven2/org/ow2/asm/asm/9.6/asm-9.6.jar",
+      "sha256": "3c6fac2424db3d4a853b669f4e3d1d9c3c552235e19a319673f887083c2303a1",
+      "licenca": "BSD-3-Clause",
+      "redistribuicao": "Permitida pela licença, e não é feita: só transforma as classes de dois run-tests do ART, na máquina de quem os roda"
+    },
+    {
+      "caminho": "aplicativos/orca-mobile-android-v0.0.78.apk",
+      "opcional": true,
+      "origem": "https://github.com/stablyai/orca/releases/download/android-v0.0.78/app-release.apk",
+      "sha256": "a5f8ed34fa8b0f295ded296ce2a448e2e9a2f9bda818df7ecba717e27d4f400c",
+      "licenca": "MIT (repositório stablyai/orca); as bibliotecas dentro do APK têm a licença de cada projeto",
+      "redistribuicao": "Não: app de terceiro (G4). Uso local para levantar símbolos e testar"
+    },
+    {
+      "caminho": "ferramentas/gradle-9.4.1-bin.zip",
+      "origem": "https://services.gradle.org/distributions/gradle-9.4.1-bin.zip",
+      "sha256": "2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb",
+      "licenca": "Apache-2.0; os JARs que vêm dentro têm a licença de cada projeto (LICENSE do pacote)",
+      "redistribuicao": "Não se aplica: ferramenta do build do apps/rn-template, a versão do Gradle do template 0.88.1 do React Native"
+    },
+    {
+      "caminho": "cef/cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal.tar.bz2",
+      "origem": "https://cef-builds.spotifycdn.com/cef_binary_158.0.7%2Bg8900448%2Bchromium-158.0.8127.108_macosarm64_minimal.tar.bz2",
+      "sha256": "45a375d112040bd5b1aa38df1dedb6152b5bc44fd5cf5ee5fca85a3050aa7647",
+      "licenca": "BSD-3-Clause no CEF e no Chromium, com partes sob LGPL e MPL ligadas na mesma biblioteca (ver docs/pesquisa/webview-cef.md)",
+      "redistribuicao": "O projeto só redistribui o pacote oficial, sem alteração (docs/guardrails.md, G1)"
+    }
+  ],
+  "aosp": {
+    "pasta": "aosp",
+    "remoto": "https://android.googlesource.com/platform/",
+    "ramo": "android16-qpr2-release",
+    "projetos": [
+      {
+        "caminho": "art",
+        "commit": "1690c6912a7972c9e62c39b48c706de9b8b18b4a",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "libcore",
+        "commit": "1c599b67bcd3de5c50c79d0622e40b6de99b4cb4",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "libnativehelper",
+        "commit": "2d584ec2da2c5271ed1576593c6590d652806f0d",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/libbase",
+        "commit": "bdf0f4db82fae78492c92a55d473aacc4e963e79",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/logging",
+        "commit": "58dac317ea08b8f275ebd01ce864acab2de30b93",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/libziparchive",
+        "commit": "94db64a81930e4cc8bacca4010bf935f664c97e1",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/unwinding",
+        "commit": "dca355ef5ab1af481f2eb0f249a87ad2e43f9fff",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/libprocinfo",
+        "commit": "f29c3352895ef664ef31fcf6d1cfcd281297a4b1",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/fmtlib",
+        "commit": "d50695f04854e474766da7d713bf8242f4ceb4f8",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/zlib",
+        "commit": "a6f47e8bd7c1ba412c4b5a3539aa77fe628d0172",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/lz4",
+        "commit": "2fe12748754b3c4f6456b63207fe39d9bffa56c2",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/zstd",
+        "commit": "996b72e71cca662bb3dbcc6dc490ab8c6f1f8d17",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/lzma",
+        "commit": "1ce995691b4d4bf3a64683765c04e5b507746c24",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/tinyxml2",
+        "commit": "5f2c372c6213bfcb312adcfc9cafbce9f99eee78",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/dlmalloc",
+        "commit": "01a95ac67e502c00c9d546c3ccee2a00313f90ee",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/cpu_features",
+        "commit": "76df2471cbea083fd15823ef051bbd85a7cddabb",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/vixl",
+        "commit": "c55682a8f0573d52d644a0e31354a29b49640b1d",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/googletest",
+        "commit": "cbeab5d01811d23ea488efc07f2c31f7c53024e2",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/icu",
+        "commit": "042af546d67c5dde78d6e7c43d17e6e219462409",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/fdlibm",
+        "commit": "34840811850a2924f1fcc7eee23dde1193e39eb6",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/expat",
+        "commit": "79dde19a8fe1dfb580d39de37854221a6de5f09b",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/boringssl",
+        "commit": "1e3b727981831886a0910cd9e82d5bbee4cc7029",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/conscrypt",
+        "commit": "771401e90ac8728487b599e5b87e0628ed528ea0",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/okhttp",
+        "commit": "e3d37d381375156dfad90887870775137e0481bf",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/bouncycastle",
+        "commit": "448496fc508bc8ab69bf16170927769a0d588551",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/apache-xml",
+        "commit": "35bfcabed8bb443a21d004044e962e6826fdee04",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "build/release",
+        "commit": "0998133091794b56253fd6bd5c33ed0e0e5bd9de",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/core",
+        "commit": "e9d1fa3705d7fbd0ac1c942bc4c276161bfbfed1",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "frameworks/libs/modules-utils",
+        "commit": "e945bbce0ccb83e1111b6031a3bba89e6b5cac6f",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "tools/platform-compat",
+        "url": "https://android.googlesource.com/tools/platform-compat",
+        "commit": "4ab77c670ae118637c8f9d2aadc8885243449d07",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/musl",
+        "commit": "685ca1143a42c396698919efb5954f42143e96be",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/timezone",
+        "commit": "eb1eda717eca4335d9f15109a86efe91fcb78c13",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "system/testing/gtest_extras",
+        "commit": "bcd079a69b19521e10945d119819d6419fd0c0f5",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "frameworks/base",
+        "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "core/java",
+          "core/jni",
+          "data/etc",
+          "graphics/java",
+          "libs/androidfw",
+          "libs/hostgraphics",
+          "libs/hwui",
+          "libs/nativehelper_jvm",
+          "media/jni",
+          "ravenwood"
+        ],
+        "arquivos": [
+          "data/keyboards/Virtual.kcm"
+        ],
+        "motivo_dos_arquivos": "Da pasta data/keyboards só entra o mapa de caracteres do teclado virtual (Apache-2.0), que o InputReader sempre cria com o id -1 e que o serviço input do Runtime lê (Degrau B, B.6). Os demais mapas e layouts são de teclados físicos, que o Runtime não tem neste Degrau."
+      },
+      {
+        "caminho": "frameworks/native",
+        "commit": "fcbde2bcff56ca1d7bec9cabf8bdca5e288bf103",
+        "tag": "android-16.0.0_r4",
+        "esparso": [
+          "aidl",
+          "include",
+          "libs/arect",
+          "libs/binder",
+          "libs/ftl",
+          "libs/gui/include",
+          "libs/math",
+          "libs/nativebase",
+          "libs/nativedisplay",
+          "libs/nativewindow",
+          "libs/ui",
+          "opengl/include/EGL",
+          "opengl/include/GLES",
+          "opengl/include/GLES2",
+          "opengl/include/KHR"
+        ],
+        "arquivos": [
+          "libs/input/Input.cpp",
+          "libs/input/VelocityTracker.cpp",
+          "libs/input/android/os/IInputConstants.aidl",
+          "libs/input/android/os/MotionEventFlag.aidl",
+          "libs/input/android/os/PointerCaptureMode.aidl",
+          "libs/input/android/os/PointerIconType.aidl",
+          "opengl/include/GLES3/gl3.h",
+          "opengl/include/GLES3/gl3platform.h"
+        ],
+        "motivo_dos_arquivos": "Da pasta libs/input só entram o Input.cpp, com o MotionEvent e o KeyEvent nativos, o VelocityTracker.cpp, com a velocidade do dedo que as listas medem, e os .aidl das constantes que o Input.h usa, sob a Apache-2.0: o InputEventLabels.cpp da pasta inclui os cabeçalhos UAPI linux/input.h e linux/input-event-codes.h do kernel, sob GPL, fora pelo ADR 0002. Da pasta opengl/include/GLES3 só entram os cabeçalhos que o libhwui inclui: gl3.h (MIT, Khronos) e gl3platform.h (Apache-2.0). O gl3ext.h e o NOTICE da pasta estão sob a SGI Free Software B 2.0, fora da lista do G1, e nenhuma fonte compilada os inclui."
+      },
+      {
+        "caminho": "system/incremental_delivery",
+        "commit": "6d8b9b339e7cc9abfeba475fc4c89984c2824cd9",
+        "tag": "android-16.0.0_r4"
+      },
+      {
+        "caminho": "external/sqlite",
+        "commit": "f696549905d99b79c505532e2bf7fc17a64a9671",
+        "tag": "android-16.0.0_r1"
+      },
+      {
+        "caminho": "external/skia",
+        "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "client_utils",
+          "include",
+          "mac",
+          "modules/skcms",
+          "modules/skottie/include",
+          "modules/skparagraph/include",
+          "modules/skshaper",
+          "modules/skunicode/include",
+          "modules/svg/include",
+          "src",
+          "tools"
+        ]
+      },
+      {
+        "caminho": "frameworks/minikin",
+        "commit": "1e1d5d137d487df875d7db69b5ff24e7d0291612",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "include",
+          "libs/minikin",
+          "rust"
+        ]
+      },
+      {
+        "caminho": "external/harfbuzz_ng",
+        "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "src"
+        ]
+      },
+      {
+        "caminho": "external/webp",
+        "commit": "7698c1d3a5cbecdf336510eeb3366d1de752454a",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "include",
+          "sharpyuv",
+          "src"
+        ]
+      },
+      {
+        "caminho": "external/wuffs-mirror-release-c",
+        "commit": "ecaeabeb59e4fb29313f893ead3c9d90dc2fb586",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "release"
+        ]
+      },
+      {
+        "caminho": "external/vulkan-headers",
+        "commit": "7e80b474147eb0c6a9464c2e867ae6ba277a3102",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "include"
+        ]
+      },
+      {
+        "caminho": "frameworks/av",
+        "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "media/ndk/include"
+        ]
+      },
+      {
+        "caminho": "hardware/libhardware",
+        "commit": "cd2b68d71a1dd9a45668ddd9a507000ccd7ff114",
+        "tag": "android-16.0.0_r1",
+        "esparso": [
+          "include",
+          "include_all"
+        ]
+      },
+      {
+        "caminho": "external/freetype",
+        "commit": "d968d2541f7158e18ab22680bfa08a538019bf6a",
+        "tag": "android-16.0.0_r1",
+        "licenca": "FTL AND MIT",
+        "esparso": [
+          "include",
+          "src/autofit",
+          "src/base",
+          "src/cff",
+          "src/cid",
+          "src/gzip",
+          "src/psaux",
+          "src/pshinter",
+          "src/psnames",
+          "src/raster",
+          "src/sdf",
+          "src/sfnt",
+          "src/smooth",
+          "src/svg",
+          "src/truetype",
+          "src/type1"
+        ],
+        "arquivos": [
+          "docs/FTL.TXT"
+        ],
+        "raiz": [
+          "Android.bp",
+          "LICENSE.TXT",
+          "METADATA",
+          "MODULE_LICENSE_BSD_LIKE",
+          "README",
+          "README.android"
+        ],
+        "motivo_dos_arquivos": "Entram só os módulos que o libft2 do Android.bp compila, os cabeçalhos e, da documentação, a FTL (docs/FTL.TXT), a licença escolhida. Ficam fora docs/GPLv2.TXT (a alternativa GPLv2, que o projeto não usa), builds/ (scripts do autoconf sob GPL com exceção), o LICENSE da raiz (o aviso agregado do AOSP, com os textos de GPL desses scripts) e os módulos de src/ que o libft2 não compila."
+      },
+      {
+        "caminho": "external/libpng",
+        "commit": "6dd415783321a0c670387f0a5d51776b2c1f629a",
+        "tag": "android-16.0.0_r1",
+        "licenca": "libpng-2.0",
+        "esparso": [
+          "arm"
+        ],
+        "raiz": [
+          "*.c",
+          "*.h",
+          "Android.bp",
+          "LICENSE",
+          "METADATA",
+          "MODULE_LICENSE_BSD_LIKE",
+          "README",
+          "README.android"
+        ],
+        "motivo_dos_arquivos": "Da raiz entram as fontes e os cabeçalhos do libpng, que o Android.bp compila com as de arm/, e a licença. Ficam fora os scripts do autoconf da raiz (ltmain.sh, config.guess, config.sub, compile, depcomp, missing, test-driver, aclocal.m4, configure, Makefile.in, sob GPL com exceção) e contrib/ (o gregbook, sob GPL)."
+      },
+      {
+        "caminho": "external/libjpeg-turbo",
+        "commit": "6cedbd6ff13946bef76a015693d02723b0d3226e",
+        "tag": "android-16.0.0_r1",
+        "licenca": "IJG AND BSD-3-Clause AND Zlib",
+        "esparso": [
+          "simd/arm"
+        ],
+        "arquivos": [
+          "simd/jsimd.h",
+          "simd/nasm/jsimdext.inc"
+        ],
+        "raiz": [
+          "*.c",
+          "*.h",
+          "Android.bp",
+          "LICENSE.md",
+          "METADATA",
+          "MODULE_LICENSE_BSD",
+          "README.android",
+          "README.ijg",
+          "README.md"
+        ],
+        "motivo_dos_arquivos": "Entram as fontes e os cabeçalhos da raiz e as rotinas NEON de simd/arm, que o Android.bp compila para arm64, com o jsimdext.inc, onde está a licença zlib das rotinas SIMD. Fica fora md5/ (sob a licença Beerware, só dos testes) e o resto, que o libjpeg não compila."
+      },
+      {
+        "caminho": "external/roboto-fonts",
+        "commit": "c50938f329a44707b06b336166c95ec2aa49c331",
+        "tag": "android-16.0.0_r1",
+        "licenca": "Apache-2.0",
+        "raiz": [
+          "Android.bp",
+          "METADATA",
+          "MODULE_LICENSE_APACHE2",
+          "NOTICE",
+          "README.android",
+          "Roboto-Regular.ttf",
+          "font_config.json"
+        ],
+        "motivo_dos_arquivos": "Só o arquivo que o mapa de fontes do Runtime usa (Roboto-Regular.ttf, a Roboto variável), com a licença. Fica fora RobotoStatic-Regular.ttf, que o mapa não cita."
+      }
+    ],
+    "fora_do_download": [
+      {
+        "caminho": "external/libultrahdr",
+        "motivo": "Decisão do coordenador de 2026-12-19: o Android.bp aplica a todo alvo do projeto, além da Apache-2.0, a licença adobe_hdr_gain_map_license (tipo legacy_by_exception_only do AOSP; o NOTICE diz 'This product includes Gain Map technology under license by Adobe'), que não está na lista do G1. Só serve ao jni/YuvToJpegEncoder.cpp do libhwui (YuvImage.compressToJpeg e compressToJpegR), que fica fora do build."
+      },
+      {
+        "caminho": "external/image_io",
+        "motivo": "Apache-2.0, mas só o libultrahdr o usa; fica fora com ele."
+      },
+      {
+        "caminho": "external/dng_sdk",
+        "motivo": "Decisão do dono do projeto de 2026-12-19 (G1): fora de vez; só serve ao codec de fotos RAW do Skia (SkRawCodec.cpp)."
+      },
+      {
+        "caminho": "external/piex",
+        "motivo": "Decisão do dono do projeto de 2026-12-19 (G1): fora de vez; só serve ao codec de fotos RAW do Skia (SkRawCodec.cpp)."
+      }
+    ]
+  },
+  "repositorios": [
+    {
+      "caminho": "repositorios/art-darwin",
+      "origem": "https://github.com/tiann/art-darwin.git",
+      "commit": "763fab2da2e8609485bc877d2f5c88183a5e1b79",
+      "licenca": "Apache-2.0",
+      "uso": "Leitura e origem de patches do porte do ART para macOS (Degrau 0); não é compilado nem embarcado"
+    }
+  ]
+}

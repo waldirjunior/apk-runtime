@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila Rust, Kotlin, C++, o conjunto DEX de teste, o ART e o boot classpath para saida/, dentro
+# dos limites de uso da máquina.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/gradle.sh
+source "$RAIZ/scripts/lib/gradle.sh"
+
+etapa "Rust: cargo build"
+limitado cargo build --manifest-path "$RAIZ/Cargo.toml" --workspace --all-targets --locked
+
+etapa "Kotlin: gradle assemble testClasses"
+gradle_services assemble testClasses
+
+etapa "C++: cmake e ninja"
+limitado cmake -S "$RAIZ/glue" -B "$SAIDA/glue" -G Ninja -DCMAKE_BUILD_TYPE=Debug >/dev/null
+limitado cmake --build "$SAIDA/glue" --parallel "$NUCLEOS_MAX"
+
+"$RAIZ/scripts/compilar-dex-testes"
+"$RAIZ/scripts/compilar-art"
+"$RAIZ/scripts/compilar-boot-classpath"

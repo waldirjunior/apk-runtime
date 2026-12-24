@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila o apps/rn-template, o app do Degrau 3, em APK de release só para arm64: o npm instala o
+# React Native travado no package-lock.json, o Metro monta o bundle, o hermesc o compila, e o Gradle
+# (AGP) gera a libappmodules.so do app e junta as bibliotecas dos AARs oficiais do Maven. O projeto é
+# copiado para saida/apps/rn-template/projeto, e nada é escrito em apps/ nem fora da pasta do projeto.
+# O Gradle é o do template (fontes.json): o Kotlin 2.2 do plugin do React Native não lê a biblioteca
+# do Kotlin que vem no Gradle instalado.
+# Saída em saida/apps/rn-template/rn-template.apk. Se nenhuma entrada mudou, o APK pronto fica.
+#
+# Tudo usa até 2 núcleos, por `leve`, e não espera a trava de trabalho pesado: a JVM e o Metro pelo
+# ambiente daqui, e o C++ pelo grupo de tarefas do CMake no android/app/build.gradle.
+#
+#   scripts/compilar-rn-template             compila
+#   scripts/compilar-rn-template --travar    refaz o package-lock.json e os lockfiles do Gradle
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/apk.sh
+source "$RAIZ/scripts/lib/apk.sh"
+
+travar=0
+case "${1:-}" in
+  '') ;;
+  --travar) travar=1 ;;
+  *) falha "opção desconhecida: $1" ;;
+esac
+
+APP="$RAIZ/apps/rn-template"
+DESTINO="$SAIDA/apps/rn-template"
+PROJETO="$DESTINO/projeto"
+NUCLEOS_LEVES=2
+APK="$DESTINO/rn-template.apk"
+NODE="$(command -v node || printf '%s' "$HOME/.local/bin/node")"
+[[ -x $NODE ]] || falha "node ausente: o React Native 0.88 pede a versão 22.13, 24.3, 26 ou mais nova"
+GRADLE_DO_TEMPLATE="$SAIDA/ferramentas/gradle-9.4.1"
+ZIP_DO_GRADLE="$FONTES/ferramentas/gradle-9.4.1-bin.zip"
+[[ -f $ZIP_DO_GRADLE ]] || falha "Gradle do template ausente: rode scripts/baixar-binarios"
+PATH="$(dirname "$NODE"):$PATH"
+export PATH ANDROID_USER_HOME="$SAIDA/android" npm_config_cache="$SAIDA/npm"
+export npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false
+export METRO_MAX_WORKERS=1 CI=1 JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=$NUCLEOS_LEVES"
+
+resumo_das_entradas() {
+  (cd "$RAIZ" && find apps/rn-template scripts/compilar-rn-template scripts/lib/apk.sh -type f -print0 |
+    sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)
+}
+
+entradas="$(resumo_das_entradas)"
+if ((! travar)) && [[ -f $APK && "$(cat "$DESTINO/entradas" 2>/dev/null)" == "$entradas" ]]; then
+  printf 'rn-template: nenhuma entrada mudou, o APK de %s vale\n' "${APK/#$RAIZ/<raiz>}"
+  exit
+fi
+
+mkdir -p "$PROJETO"
+rm -f "$APK" "$DESTINO/entradas"
+rsync -a --delete --exclude /node_modules --exclude /android/.gradle --exclude /android/build \
+  --exclude /android/app/build --exclude /android/app/.cxx "$APP/" "$PROJETO/"
+
+etapa "rn-template: npm"
+OPCOES_DO_GRADLE=()
+if ((travar)); then
+  (cd "$PROJETO" && leve npm install --package-lock-only)
+  cp "$PROJETO/package-lock.json" "$APP/package-lock.json"
+  OPCOES_DO_GRADLE=(--write-locks)
+fi
+if ! cmp -s "$PROJETO/package-lock.json" "$PROJETO/node_modules/.travado"; then
+  (cd "$PROJETO" && leve npm ci --prefer-offline --no-progress)
+  cp "$PROJETO/package-lock.json" "$PROJETO/node_modules/.travado"
+fi
+
+etapa "rn-template: Gradle"
+if [[ ! -x $GRADLE_DO_TEMPLATE/bin/gradle ]]; then
+  mkdir -p "$SAIDA/ferramentas"
+  leve /usr/bin/unzip -q -o "$ZIP_DO_GRADLE" -d "$SAIDA/ferramentas"
+fi
+leve "$GRADLE_DO_TEMPLATE/bin/gradle" --project-dir "$PROJETO/android" --no-daemon --max-workers="$NUCLEOS_LEVES" \
+  --console=plain --quiet ${OPCOES_DO_GRADLE[@]+"${OPCOES_DO_GRADLE[@]}"} :app:assembleRelease
+if ((travar)); then
+  (cd "$PROJETO/android" && find . -maxdepth 2 -name '*.lockfile' -exec cp {} "$APP/android/{}" \;)
+  entradas="$(resumo_das_entradas)"
+fi
+
+etapa "rn-template: assinatura"
+assinar_apk "$PROJETO/android/app/build/outputs/apk/release/app-release-unsigned.apk" "$APK"
+printf '%s\n' "$entradas" >"$DESTINO/entradas"
+printf 'APK em %s\n' "${APK/#$RAIZ/<raiz>}"

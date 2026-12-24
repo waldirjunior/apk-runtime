@@ -1,0 +1,31 @@
+Assunto: zerar a memória de um objeto grande liberado no macOS
+
+Motivo: o FreeListSpace, que guarda os objetos de 12 KB ou mais, devolve as páginas de um objeto
+coletado com madvise(MADV_DONTNEED) e as entrega de novo como estão, contando que o núcleo as zerou. O
+madvise do macOS não zera: uma matriz nova vinha com o conteúdo de outra já coletada, onde o Java
+garante zeros. O Orca Mobile mostrou o defeito: o decodificador brotli dele usa como contexto os
+bytes antes do começo do buffer, errava o primeiro símbolo de alguns arquivos e a soma SHA-256 da
+página de trabalho não conferia. No macOS, zera e devolve com ZeroAndReleaseMemory, que o patch 0030
+adaptou. Os outros usos de MADV_DONTNEED do ART não contam com o zero, zeram à parte ou são de
+coletores que o Runtime não usa.
+
+Origem: própria (Degrau 6, D6.3).
+
+diff --git a/runtime/gc/space/large_object_space.cc b/runtime/gc/space/large_object_space.cc
+index a4b9d24..83070df 100644
+--- a/runtime/gc/space/large_object_space.cc
++++ b/runtime/gc/space/large_object_space.cc
+@@ -466,7 +466,13 @@ size_t FreeListSpace::Free(Thread* self, mirror::Object* obj) {
+   DCHECK_ALIGNED_PARAM(allocation_size, ObjectAlignment());
+ 
+   // madvise the pages without lock
++#if defined(__APPLE__)
++  // Alloc hands this memory out again as is and relies on it being zero, which the macOS madvise
++  // does not do.
++  ZeroAndReleaseMemory(obj, allocation_size);
++#else
+   madvise(obj, allocation_size, MADV_DONTNEED);
++#endif
+   if (kIsDebugBuild) {
+     // Can't disallow reads since we use them to find next chunks during coalescing.
+     CheckedCall(mprotect, __FUNCTION__, obj, allocation_size, PROT_READ);

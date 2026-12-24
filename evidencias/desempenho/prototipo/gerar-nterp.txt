@@ -1,0 +1,32 @@
+"""Gera o nterp arm64 e o converte para Mach-O: um símbolo só, rótulos locais, sem CFI."""
+import re, subprocess, sys
+from pathlib import Path
+P=Path("<raiz>/saida/prototipo"); A=P/"aosp/art/runtime/interpreter/mterp"
+bruto=P/"nterp_bruto.S"
+subprocess.run([sys.executable,str(A/"gen_mterp.py"),str(bruto),*map(str,sorted((A/"arm64ng").glob("*.S")))],check=True)
+t=bruto.read_text()
+exportados=["ExecuteNterpImpl","EndExecuteNterpImpl","ExecuteNterpWithClinitImpl","EndExecuteNterpWithClinitImpl","artNterpAsmInstructionStart","artNterpAsmInstructionEnd"]
+nomes=set(exportados)
+nomes|=set(re.findall(r"^([A-Za-z_]\w*):",t,re.M))
+nomes|=set(re.findall(r"^\s*(?:NAME_START|OAT_ENTRY|ENTRY|NTERP_TRAMPOLINE)\s+(\w+)",t,re.M))
+nomes-={"L"}
+# CFI e atributos do ELF fora
+t=re.sub(r"^\s*(\.cfi_\w+|\.type|\.size|\.hidden|\.global|CFI_DEF_CFA_BREG_PLUS_UCONST|CFI_DEFINE_DEX_PC_WITH_OFFSET|CFI_\w+STATE\w*)\b.*$","",t,flags=re.M)
+t=re.sub(r"^\s*(SIZE|NAME_END)\s+\w+.*$","",t,flags=re.M)
+t=re.sub(r"\.macro CFI\w+.*?\.endm","",t,flags=re.S)
+t=t.replace(".macro NTERP_TRAMPOLINE name, helper\nENTRY \\name",".macro NTERP_TRAMPOLINE name, helper\n.balign 16\n\\name:")
+t=t.replace("END \\name\n.endm",".endm",1)
+t=re.sub(r"^ENTRY (\w+)",r".balign 16\n\1:",t,flags=re.M); t=re.sub(r"^END \w+","",t,flags=re.M)
+t=re.sub(r"adrp x1, _ZN3art6Thread21jit_sensitive_thread_E","adrp x1, __ZN3art6Thread21jit_sensitive_thread_E@PAGE",t)
+t=t.replace("[x1, #:lo12:_ZN3art6Thread21jit_sensitive_thread_E]","[x1, __ZN3art6Thread21jit_sensitive_thread_E@PAGEOFF]")
+t=re.sub(r"(?<![\w.$])\.L(?=[A-Za-z0-9_$\\])","L",t)
+t=re.sub(r"(?<![\w\\])("+"|".join(sorted(map(re.escape,nomes),key=len,reverse=True))+r")\b",r"L\1",t)
+t=t.replace("artNterpAsmInstructionStart = ","artNterpAsmInstructionStart = ")
+# primeiro símbolo do bloco
+i=t.index("    .text") if "    .text" in t else 0
+t=t.replace("LOAT_ENTRY","OAT_ENTRY")
+m=re.search(r"^OAT_ENTRY ",t,re.M); t=t[:m.start()]+"    .text\n    .balign 16\n    .globl nterp_bloco\nnterp_bloco:\n    .cfi_startproc\n"+t[m.start():]
+t+="\n    .cfi_endproc\n"+"".join(f"    .globl {n}\n    .set {n}, L{n}\n" for n in exportados)
+t=re.sub(r'(LOOP_RANGE_OVER_SHORTY_LOADING_GPRS x1, w1, x9, w10, w11) L',r'\1, L',t)
+(A/"nterp_arm64ng.S").write_text(t)
+print(len(nomes),"rótulos;",len(t.splitlines()),"linhas")

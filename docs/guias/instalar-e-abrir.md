@@ -1,0 +1,190 @@
+# Instalar, atualizar e abrir como app do Mac
+
+Este guia responde como um arquivo APK vira um app com nome e ícone no macOS, como ele é atualizado sem perder os dados, como abre e fecha e o que falta para distribuir.
+
+Estado: em `main`, o comando `apk-runtime` instala, atualiza, volta e remove um APK, cria um app do macOS para ele e mantém o Runtime numa pasta própria; nada é assinado com certificado da Apple nem notarizado.
+
+## O problema
+
+Um **APK** é o arquivo de um app Android. No aparelho, o sistema confere quem o assinou, guarda o app e os dados em separado, mostra o ícone e controla a vida do processo. No Runtime não há sistema Android. Há um Mac, e o usuário espera dele um app comum: com ícone no Dock, que abre com um clique e fecha com Cmd+Q.
+
+O projeto divide isso em três peças:
+
+- O **Runtime**: o motor instalado uma vez na máquina, com o ART (a máquina que executa o código do app), o framework do Android e o motor de páginas.
+- A **Instalação**: a cópia de um APK e dos dados dele, uma pasta por app.
+- O **Lançador**: um app `.app` pequeno do macOS, um por APK, que o usuário vê como o app em si.
+
+O comando que cria e remove Instalações é o **Instalador** ([`crates/instalador`](../../crates/instalador/src/lib.rs)).
+
+```mermaid
+flowchart LR
+    l["Lançador (.app do app)"] -->|"abertura.plist"| atual["Link 'atual'"]
+    atual --> v["Pasta de uma versão do Runtime"]
+    l -->|"abertura.plist"| i["Instalação: APK, bibliotecas e dados"]
+    l --> k["Chave mestra no Keychain"]
+```
+
+## O que há numa Instalação
+
+A pasta leva o nome do pacote (o identificador do app, como `dev.orca.app`). Dentro dela ([arquitetura](../arquitetura.md#instalação)):
+
+| Item | O que é |
+|---|---|
+| `base.apk` e `anterior.apk` | O APK em uso e o da versão anterior |
+| `lib/` | As bibliotecas nativas extraídas do APK |
+| `dados/` e `dados-de-aparelho/` | O que o app vê como as pastas de dados dele |
+| `cofre/` | Nomes, regras e sal das chaves do app, sem segredo |
+| `instalacao.json` | Pacote, uid, nome, versão, quem assinou e onde está o Lançador |
+| `em-uso` | Arquivo que o processo do app trava enquanto roda |
+
+A Instalação é montada numa pasta temporária ao lado e aparece inteira, por uma renomeação. A remoção faz o caminho contrário: tira o nome antes de apagar. Um comando por vez mexe na raiz das Instalações, por uma trava na própria pasta. Essa trava também garante um **uid** (o número de usuário que o Android dá a cada app) diferente por app.
+
+## A assinatura do APK é conferida em Rust
+
+Todo APK é assinado por quem o fez. O Android não exige uma autoridade: ele exige que a versão nova tenha a mesma chave da instalada. O Runtime precisa da mesma regra, senão qualquer arquivo com o mesmo nome de pacote herdaria os dados e as senhas do app.
+
+O Instalador confere a assinatura contra o conteúdo, em Rust, sem API do sistema ([`assinatura.rs`](../../crates/instalador/src/assinatura.rs), [ADR 0028](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md)). O Android tem quatro **esquemas de assinatura** que importam aqui. Vale o mais novo presente que serve ao nível de API do Runtime: 3.1, 3 e depois 2.
+
+- O esquema 1, o dos arquivos JAR, é recusado quando vem sozinho. Ele não protege o arquivo inteiro.
+- Um APK do qual a assinatura do esquema 3 foi retirada é recusado, por uma marca que o esquema 2 guarda.
+- Os algoritmos atendidos são os que o `apksigner` (a ferramenta de assinatura do Android) grava: RSA PKCS#1 com SHA-256 ou SHA-512, e ECDSA P-256 com SHA-256.
+- Quem assinou é o SHA-256 do certificado, guardado em `instalacao.json`.
+
+A cópia que vai para a Instalação sai dos mesmos bytes que foram conferidos, e não de uma segunda leitura do arquivo.
+
+## Atualizar: uma renomeação faz valer
+
+A **Atualização manual** troca o APK por um mais novo que o usuário fornece. As regras são as do Android: mesmo pacote, mesma chave, versão igual ou maior. Com o app aberto, ela é recusada.
+
+O problema é o meio. Trocar o APK, as bibliotecas e o registro são várias operações, e o processo pode parar entre elas.
+
+```mermaid
+flowchart TD
+    a["Grava tudo em '.troca-incompleta', até o disco"] --> b["Renomeia para 'troca'"]
+    b --> c["Leva cada item para o lugar"]
+    c --> d["Apaga 'troca'"]
+```
+
+A renomeação do segundo passo é o instante em que a versão nova passa a valer. Parar antes dele deixa a antiga inteira. Parar depois não tem problema: o próximo comando, ou a próxima abertura do app, conclui ([`troca.rs`](../../crates/instalador/src/troca.rs), [`uso.rs`](../../crates/instalacao/src/uso.rs)). `dados/` não é aberto, movido nem copiado. `lib/` entra em toda troca, mesmo vazia, para as bibliotecas de um APK antigo não sobrarem.
+
+Trocar a pasta inteira da Instalação foi recusado, porque moveria os dados do app ([alternativas](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md#considered-options)).
+
+`voltar` põe o `anterior.apk` em uso, depois de conferi-lo de novo, e guarda o que saiu. Voltar outra vez desfaz. É a única forma de pôr uma versão mais antiga.
+
+O Instalador roda fora do sandbox (a regra do macOS que limita o que o app alcança), e o app escreve em parte da Instalação. Por isso o Instalador recusa link simbólico dentro dela: um link deixado pelo app poderia levar a gravação para outro lugar.
+
+## O Lançador: por que um programa pequeno por app
+
+O macOS mostra no Dock e no Finder o pacote do executável do processo que abriu a janela. O Keychain (o cofre de senhas do macOS) separa os itens pela identidade de código desse programa. Daí a escolha ([ADR 0027](../adr/0027-lancador-fino-por-app-com-o-processo-no-runtime.md)):
+
+| Caminho | Resultado |
+|---|---|
+| `.app` com um script que chama o Runtime | Recusado. O processo seria o do Runtime, com o nome e o ícone dele no Dock, e um só dono no Keychain para todos os apps |
+| O Runtime inteiro dentro de cada `.app` | Recusado. Eram 197 MB por app na época, e atualizar o Runtime pediria refazer todos |
+| Executável pequeno que carrega o Runtime dentro do próprio processo | Escolhido |
+
+O programa do Lançador tem poucas linhas de C e liga só o CoreFoundation ([`lancador.c`](../../glue/processo/lancador.c)). Ele lê nos recursos do pacote onde estão o Runtime e a Instalação, carrega a `libhost` (a Camada de hospedeiro, a parte que fala com o macOS) e chama uma função. A assinatura dessa função é estável, para um Lançador antigo abrir um Runtime novo. O processo que o usuário abriu vira o processo do app.
+
+A abertura, já dentro da `libhost`, trava a Instalação, conclui uma troca interrompida, lê os certificados e a chave mestra, monta o ambiente do Android, aplica o sandbox e só então carrega o resto ([`lancamento.rs`](../../crates/host/src/lancamento.rs)). A ordem importa: o que o app não pode alcançar é lido antes do sandbox. O sandbox e o cofre estão em [isolamento e segredos](isolamento-e-segredos.md), e os certificados, em [rede e certificados](rede-e-certificados.md).
+
+`apk-runtime executar` passa pelo mesmo caminho. Não há como abrir um app instalado sem o sandbox.
+
+### A identidade não pode mudar
+
+Sem certificado da Apple, a assinatura é **ad hoc**: local, sem nome de desenvolvedor. A identidade de um programa assim é o resumo do que foi assinado. Se o resumo mudar, o Keychain deixa de entregar a chave que o app gravou.
+
+Por isso o Instalador assina só o executável e um `Info.plist` com o que nunca muda para aquele app, e **depois** coloca o resto nos recursos ([`lancador.rs`](../../crates/instalador/src/lancador.rs)):
+
+| Assinado | Fora da assinatura |
+|---|---|
+| Executável e `Info.plist`, com o identificador `apkruntime.app.<pacote>` | Nome, ícone, caminho do Runtime e da Instalação |
+
+Atualizar o app muda nome e ícone, e não muda a identidade. O preço: `codesign --verify` acusa os recursos a mais, e uma edição neles não é detectada.
+
+O executável é uma cópia do mesmo programa para todos os apps, e a cópia levava o mesmo UUID interno. O macOS o usa para lembrar a permissão de rede local. O Instalador grava um UUID derivado do identificador antes de assinar ([ADR 0044](../adr/0044-rede-local-e-o-uuid-de-cada-lancador.md)).
+
+O gerador também tira do Lançador a marca de **quarentena**, que o macOS põe em arquivo baixado e que faria o sistema recusar um app sem notarização (a conferência que a Apple faz antes da distribuição).
+
+### Ícone e nome
+
+O ícone é desenhado pelo próprio framework do Android, dentro do Runtime, sem carregar código do app ([`IconeDoApp.kt`](../../services/src/main/kotlin/apkruntime/servicos/IconeDoApp.kt)). Assim vale para imagem, vetor e ícone adaptável, que é o ícone em duas camadas com máscara. Escrever decodificadores próprios repetiria, com menos fidelidade, o que o framework já faz.
+
+O nome é o rótulo do APK. Se um app do Mac já o usa, o Lançador se chama "Nome (Android)", para o usuário distinguir, por exemplo, o app de desktop do app de celular do mesmo produto. A comparação olha as pastas de apps do usuário e do sistema, pelo nome do arquivo e pelo exibido, sem contar maiúsculas, acentos nem caracteres invisíveis. Um Lançador que o usuário renomeou ou moveu fica como ele deixou.
+
+## O Runtime tem um lugar próprio, com uma pasta por versão
+
+No começo, o Lançador abria o Runtime da pasta de build. Um build novo, ou a pasta do projeto apagada, derrubava os apps instalados. Hoje `apk-runtime runtime instalar` copia o Runtime para o `Application Support` do usuário, numa pasta por versão ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md), [`runtimes.rs`](../../crates/instalador/src/runtimes.rs)).
+
+- O nome da versão é o commit do pacote e um resumo do conteúdo. O resumo separa dois builds do mesmo commit e mostra se a pasta foi mexida depois de instalada.
+- Um link chamado `atual` diz qual versão vale. Os Lançadores apontam para o link. Renomear um link novo por cima do velho troca todos de uma vez.
+- O app aberto resolve o link para o caminho real e segura uma trava na pasta da versão. Só se apaga uma versão que ninguém segura e que não é a atual nem a anterior.
+- `runtime voltar` põe a anterior em vigor.
+
+Trocar o conteúdo de uma pasta única foi recusado: o app aberto acha classes e bibliotecas pelo caminho, e passaria a misturar duas versões.
+
+Um Runtime novo pode trazer outro programa de Lançador. Refazer o Lançador mudaria a identidade. Por isso um app que já tem chaves no cofre mantém o executável e a assinatura que tem, mesmo quando o resto do Lançador é refeito.
+
+## Um processo por app, e fechar pelo ciclo de vida
+
+Cada app aberto trava o arquivo `em-uso` da Instalação, e a trava vale enquanto o processo viver. Com o app aberto, ele não abre outra vez, não é atualizado nem removido ([`teste_instalador.py`](../../scripts/teste_instalador.py)).
+
+No Android, o app é avisado antes de terminar e grava o que precisa. O **ciclo de vida** da `Activity` (uma tela do app) passa por `onPause`, `onStop` e `onDestroy`. No Runtime, fechar a janela, Cmd+Q, encerrar a sessão do macOS, `SIGTERM` e Ctrl+C no terminal viram o mesmo pedido ([`fechamento.rs`](../../crates/host/src/hospedeiro/fechamento.rs)). Se o app não termina em 3 s, o Runtime encerra o processo e diz por quê: a thread de interface não leu o pedido, ou o ciclo de vida não acabou. O teste confere que o que o app grava no `onStop` está no disco ([`teste_fechamento.py`](../../scripts/teste_fechamento.py)).
+
+## Se o Runtime some
+
+**Ao abrir**, o Lançador diz que o Runtime não está lá, ou o que falta nele. Aberto pelo Finder ou pelo Dock, ele mostra um aviso, porque ali não há saída de erro que o usuário veja.
+
+**Com o app aberto**, ele não pode continuar: a próxima classe ou biblioteca não é achada. A primeira tentativa foi o app avisar na própria janela. Ele quebrava poucos milissegundos depois de a pasta sumir, antes de o aviso aparecer. Hoje um processo pequeno do Runtime, o `acompanhante`, vigia a pasta da versão, pede ao app que feche com `SIGTERM` e diz ao usuário o motivo e que os dados continuam guardados ([`acompanhante.rs`](../../crates/host/src/acompanhante.rs), [`teste_runtime.py`](../../scripts/teste_runtime.py)). O app ainda pode quebrar antes de atender e perder o que não gravou.
+
+## Remover
+
+`remover` apaga o Lançador, os itens do app no Keychain e a Instalação, nessa ordem. Se parar no meio, a Instalação ainda existe para remover de novo. O Runtime fica.
+
+## O que falta para distribuir
+
+O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e notarizar está adiada ([Degrau 6](../roadmap/degrau-6-primeira-entrega.md#metas)). Falta:
+
+1. **Developer ID**, o certificado que a Apple dá a desenvolvedores, e a **notarização** do Runtime. O Lançador criado na máquina do usuário continuaria ad hoc, porque a chave não está lá. Um Lançador notarizado teria de ser montado antes, por app, por quem o distribui.
+2. **Fechar o carregamento da `libhost`.** Hoje outro programa que roda como o usuário, fora do sandbox, pode trocar os arquivos do Runtime ou apontar um Lançador para outra pasta, e chegar às senhas do app. Com Developer ID, o Lançador conferiria quem assinou a `libhost` antes de carregá-la ([ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md#o-que-protege-e-o-que-não)).
+3. **Estabilidade do Lançador.** Recompilar o programa com outras ferramentas muda a identidade ad hoc. Até haver Developer ID, uma distribuição precisa levar sempre o mesmo binário, ou uma migração das chaves.
+4. **A licença do motor de páginas**, que exige que o usuário possa trocar a biblioteca ([licenças](licencas.md)).
+
+## Armadilhas
+
+| Sintoma | Causa | Solução |
+|---|---|---|
+| Build novo derrubava os apps instalados | O Lançador abria o Runtime da pasta de build | Pasta por versão e link ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)) |
+| O Keychain do usuário não seria achado | O `HOME` já estava trocado pelo do Android na hora da busca | Ler a chave antes de trocar o ambiente ([relatório](../../evidencias/degrau-6/relatorio-produto.md#o-que-deu-errado), [`teste_lancador.py`](../../scripts/teste_lancador.py)) |
+| `instalar` preso no desenho do ícone | A VM não terminava quando o `SIGQUIT` chegava ignorado, como em programa iniciado com `&` num script | [Patch 0055](../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
+| O aviso de Runtime apagado não aparecia | O app quebrava antes de desenhá-lo | Aviso por outro processo ([`acompanhante.rs`](../../crates/host/src/acompanhante.rs)) |
+
+## Números medidos
+
+| O que | Valor | Onde foi medido |
+|---|---|---|
+| Instalar um Runtime de 482 MB | 1,7 s (no APFS a cópia é um clone) | [ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#o-que-foi-medido), MacBook do projeto, 2026-12-23 |
+| Ler a chave mestra no Keychain | 1 a 3 ms | [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), chaveiro de teste |
+| Criar a chave, uma vez por Instalação | cerca de 170 ms | [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), chaveiro de teste |
+| Ler a confiança do Mac a cada abertura | 0,12 a 0,14 s | [Degrau 6](../medicoes/degrau-6.md), MacBook de 10 núcleos, arm64 |
+| Prazo para o app fechar | 3 s | [`fechamento.rs`](../../crates/host/src/hospedeiro/fechamento.rs) |
+
+Tempos de abertura de um app estão em [desempenho](desempenho.md).
+
+## Sem resposta ainda
+
+- Abrir o Lançador pelo Finder, pelo Dock ou por `open` não tem teste automático, porque tomaria o foco do usuário.
+- Os avisos na tela (Runtime apagado, Keychain que recusa) só são lidos no log pelos testes.
+- O que o macOS faz com um Runtime baixado da internet, sem notarização, não foi provado.
+- A troca de chave de assinatura com prova de rotação, que o esquema 3 permite, é recusada até um app precisar.
+- Levar a pasta da Instalação para outro Mac não leva as credenciais, que ficam no Keychain.
+- Os testes passaram no macOS 26. Outra versão principal não foi testada.
+- Uma atualização interrompida só é concluída por quem passa pelo Instalador ou pela abertura do app. O script de teste que roda o Runtime direto não a conclui.
+
+## Onde ler mais
+
+- [ADR 0027](../adr/0027-lancador-fino-por-app-com-o-processo-no-runtime.md): o Lançador.
+- [ADR 0028](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md): assinatura e troca.
+- [ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md): o lugar do Runtime.
+- [Degrau 6](../roadmap/degrau-6-primeira-entrega.md): as metas.
+- [`crates/instalador`](../../crates/instalador/src/lib.rs) e [`lancamento.rs`](../../crates/host/src/lancamento.rs): o código.
+- [`teste_lancador.py`](../../scripts/teste_lancador.py) e [`teste_runtime.py`](../../scripts/teste_runtime.py): o que é conferido.

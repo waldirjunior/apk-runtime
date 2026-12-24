@@ -1,0 +1,67 @@
+Assunto: System.nanoTime no relógio que para com o Mac dormindo
+
+Motivo: no Linux, o CLOCK_MONOTONIC não conta o tempo do sistema suspenso, e as esperas com prazo do
+kernel contam nele. No macOS, o CLOCK_MONOTONIC anda no sono, e as esperas contam em
+mach_absolute_time, que para: um prazo calculado com System.nanoTime terminava cedo ou tarde demais
+quando o Mac dormia no meio, e o Linux_poll, interrompido por um sinal, descontava o sono do prazo. O
+CLOCK_UPTIME_RAW é o mach_absolute_time, e é também o do SystemClock.uptimeMillis
+(patches/system/core/0001) e o do ART (patches/art/0032). Linux e Android não mudam.
+
+Origem: própria (Degrau 2).
+
+Aviso de mudança: System.c, do ojluni, foi modificado por este projeto em 2026-12-23.
+É arquivo do OpenJDK, sob a GPLv2 com Classpath Exception, e a mudança segue a mesma licença.
+
+diff --git a/luni/src/main/native/libcore_io_Linux.cpp b/luni/src/main/native/libcore_io_Linux.cpp
+index 8137a16..5238d80 100644
+--- a/luni/src/main/native/libcore_io_Linux.cpp
++++ b/luni/src/main/native/libcore_io_Linux.cpp
+@@ -2407,6 +2407,13 @@ static jobjectArray Linux_pipe2(JNIEnv* env, jobject, jint flags __unused) {
+     return result;
+ }
+ 
++#if defined(__APPLE__)
++// Stops while the system sleeps, as poll's timeout and the CLOCK_MONOTONIC of Linux do.
++static constexpr clockid_t kMonotonicClock = CLOCK_UPTIME_RAW;
++#else
++static constexpr clockid_t kMonotonicClock = CLOCK_MONOTONIC;
++#endif
++
+ static jint Linux_poll(JNIEnv* env, jobject, jobjectArray javaStructs, jint timeoutMs) {
+     static jfieldID fdFid = env->GetFieldID(JniConstants::GetStructPollfdClass(env), "fd", "Ljava/io/FileDescriptor;");
+     static jfieldID eventsFid = env->GetFieldID(JniConstants::GetStructPollfdClass(env), "events", "S");
+@@ -2442,7 +2449,7 @@ static jint Linux_poll(JNIEnv* env, jobject, jobjectArray javaStructs, jint time
+     int rc;
+     while (true) {
+         timespec before;
+-        clock_gettime(CLOCK_MONOTONIC, &before);
++        clock_gettime(kMonotonicClock, &before);
+ 
+         rc = poll(fds.get(), count, timeoutMs);
+         if (rc >= 0 || errno != EINTR) {
+@@ -2452,7 +2459,7 @@ static jint Linux_poll(JNIEnv* env, jobject, jobjectArray javaStructs, jint time
+         // We got EINTR. Work out how much of the original timeout is still left.
+         if (timeoutMs > 0) {
+             timespec now;
+-            clock_gettime(CLOCK_MONOTONIC, &now);
++            clock_gettime(kMonotonicClock, &now);
+ 
+             timespec diff;
+             diff.tv_sec = now.tv_sec - before.tv_sec;
+diff --git a/ojluni/src/main/native/System.c b/ojluni/src/main/native/System.c
+index 39332ce..e8f6bcc 100644
+--- a/ojluni/src/main/native/System.c
++++ b/ojluni/src/main/native/System.c
+@@ -253,7 +253,12 @@ static void System_log(JNIEnv* env, jclass ignored, jchar type, jstring javaMess
+ 
+ static jlong System_nanoTime() {
+   struct timespec now;
++#if defined(__APPLE__)
++  // Stops while the system sleeps, as the CLOCK_MONOTONIC of Linux does.
++  clock_gettime(CLOCK_UPTIME_RAW, &now);
++#else
+   clock_gettime(CLOCK_MONOTONIC, &now);
++#endif
+   return now.tv_sec * 1000000000LL + now.tv_nsec;
+ }
+ 

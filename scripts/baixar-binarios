@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Baixa para fontes/ os binários registrados em fontes.json e confere o SHA-256 de cada um.
+# Arquivo já presente com o SHA-256 certo não é baixado de novo. Divergência apaga o arquivo e falha.
+#
+#   scripts/baixar-binarios                    baixa o que o build usa
+#   scripts/baixar-binarios --com-opcionais    baixa também o que só alguns testes usam
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/fontes.sh
+source "$RAIZ/scripts/lib/fontes.sh"
+
+opcionais=0
+case "${1:-}" in
+  '') ;;
+  --com-opcionais) opcionais=1 ;;
+  *) falha "opção desconhecida: $1" ;;
+esac
+
+sha256() {
+  shasum -a 256 "$1" | cut -d' ' -f1
+}
+
+lista="$(mktemp "${TMPDIR:-/tmp}/binarios.XXXXXX")"
+trap 'rm -f "$lista"' EXIT
+ler_binarios >"$lista"
+
+falhas=0
+while IFS=$'\t' read -r caminho origem esperado opcional; do
+  destino="$FONTES/$caminho"
+  if [[ -f $destino && $(sha256 "$destino") == "$esperado" ]]; then
+    printf 'ok    %s (já presente)\n' "$caminho"
+    continue
+  fi
+  if [[ $opcional == opcional ]] && ((! opcionais)); then
+    printf 'ok    %s (opcional, não baixado: use --com-opcionais)\n' "$caminho"
+    continue
+  fi
+  mkdir -p "$(dirname "$destino")"
+  curl --fail --silent --show-error --location --proto '=https' --output "$destino.parcial" "$origem"
+  obtido="$(sha256 "$destino.parcial")"
+  if [[ $obtido != "$esperado" ]]; then
+    rm -f "$destino.parcial"
+    printf 'FALHA %s: SHA-256 %s, registrado %s\n' "$caminho" "$obtido" "$esperado"
+    falhas=$((falhas + 1))
+    continue
+  fi
+  mv "$destino.parcial" "$destino"
+  printf 'ok    %s (baixado, SHA-256 conferido)\n' "$caminho"
+done <"$lista"
+
+((falhas == 0)) || falha "$falhas binário(s) com SHA-256 divergente"

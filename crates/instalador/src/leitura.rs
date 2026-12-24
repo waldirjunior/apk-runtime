@@ -1,0 +1,34 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Leitura de inteiros little-endian de um arquivo, com erro no lugar de pânico no fim dele.
+
+pub type Resultado<T> = Result<T, String>;
+
+pub fn bytes(dados: &[u8], posicao: usize, tamanho: usize) -> Resultado<&[u8]> {
+    posicao
+        .checked_add(tamanho)
+        .and_then(|fim| dados.get(posicao..fim))
+        .ok_or_else(|| format!("arquivo truncado na posição {posicao}"))
+}
+
+pub fn u8_em(dados: &[u8], posicao: usize) -> Resultado<u8> {
+    Ok(bytes(dados, posicao, 1)?[0])
+}
+
+pub fn u16_em(dados: &[u8], posicao: usize) -> Resultado<u16> {
+    let b = bytes(dados, posicao, 2)?;
+    Ok(u16::from_le_bytes([b[0], b[1]]))
+}
+
+pub fn u32_em(dados: &[u8], posicao: usize) -> Resultado<u32> {
+    let b = bytes(dados, posicao, 4)?;
+    Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+pub fn u64_em(dados: &[u8], posicao: usize) -> Resultado<u64> {
+    let baixo = u64::from(u32_em(dados, posicao)?);
+    let alto = u64::from(u32_em(dados, posicao + 4)?);
+    Ok(alto << 32 | baixo)
+}

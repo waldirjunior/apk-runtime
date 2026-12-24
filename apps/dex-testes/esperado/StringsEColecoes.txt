@@ -1,0 +1,40 @@
+hashCode: -496348889 vazio=0
+substring e indexOf: runtime 3 7 true
+replace e maiusculas: APK_RUNTIME
+split: [a, b, , c]
+split com limite: [a, b, , c, , ]
+join e repeat: x|y|z ababab
+trim e strip: [meio] [meio]
+compareTo: -1 1 true
+intern: true
+UTF-8: 4 caracteres, 6 bytes, ida e volta=true
+ISO-8859-1: 4 bytes
+pontos de codigo: length=4 codePoints=3 U+1F600
+maiusculas especiais: STRASSE
+Character: true true 2
+StringBuilder: [X87643210]
+format: 00042|ab    |ff|3.142|1,234,567|1.234568e+04
+inteiros: -123 ffffffff 1010 -2147483648 -9223372036854775808
+divisao e resto: -3 -1 2 -4
+deslocamentos: -4 15 2 8589934592
+double: 0.30000000000000004 100.0 1.0E10 1.0E-5 0.1
+conversoes: 3 -3 0 2147483647 9223372036854775807 -56 A
+especiais: NaN -Infinity 1 true NaN
+Math: -2147483648 3 -2 9 1024.0 -2.0
+BigInteger: 265252859812191058636308480000000 16
+BigDecimal: 3.305 2.5
+ArrayList ordenada: [abacaxi, banana, kiwi, pera, uva]
+ordenada por tamanho: [uva, pera, kiwi, banana, abacaxi]
+remocao pelo iterador: [uva, banana, abacaxi] binarySearch=3
+HashMap ordenado: {cinco=1, dois=2, quatro=1, seis=1, tres=1, um=2}
+LinkedHashMap: {um=2, dois=2, tres=1, quatro=1, cinco=1, seis=1}
+TreeMap: {1=v1, 4=v4, 7=v7, 10=v10} teto(5)=7 cabeca(7)={1=v1, 4=v4}
+HashSet: tamanho=37 ordenado=[0, 1, 2, 3, 4]
+ArrayDeque: 2 3 [1]
+PriorityQueue: 12345
+lista imutavel: java.lang.UnsupportedOperationException
+List.of e Map.of: [1, 2, 3] {k=v}
+Arrays: [1, 3, 5, 7, 9] true 994
+streams: 30 <UVA,BANANA,ABACAXI> {0=7, 1=7, 2=6}
+regex: true ana exemplo a#b#c# true
+MARCADOR d0 strings-e-colecoes

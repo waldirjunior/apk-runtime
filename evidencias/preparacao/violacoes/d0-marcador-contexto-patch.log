@@ -1,0 +1,255 @@
+Verificação local (completa)
+Data: 2026-12-19 05:31:03 UTC
+Commit: c20f97ec183ab046c7f8a59fba80aa8c8ad95077
+Árvore: com mudanças sobre o commit
+  ?? patches/external/zstd/0001-caso-marcador.patch
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+cargo          cargo 1.92.0 (344c4567c 2025-10-21)
+java           openjdk version "17.0.18" 2026-01-20
+gradle         Gradle 9.9.4
+cmake          cmake version 4.5.1
+ninja          1.13.2
+clang          Apple clang version 21.0.0 (clang-2100.1.1.101)
+ktlint         ktlint version 2.0.0
+clang-format   clang-format version 23.1.7
+shellcheck     version: 0.12.0
+shfmt          3.15.0
+ruff           ruff 0.17.7
+gitleaks       8.30.1
+python3        Python 3.9.6
+d8             D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s))
+ndk            30.0.16248370 
+
+==> Formatação e lint: Rust
+
+==> Formatação e lint: Kotlin
+
+==> Formatação: C++
+
+==> Formatação: Java
+
+==> Formatação e lint: shell
+
+==> Formatação e lint: Python
+
+==> Testes unitários
+
+==> Rust: cargo test
+   Compiling host v0.0.0 (<raiz>/crates/host)
+   Compiling exemplo v0.0.0 (<raiz>/crates/exemplo)
+   Compiling libc v0.2.191
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.78s
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/exemplo-ebd1f15f21885651)
+
+running 2 tests
+test testes::satura_no_maximo ... ok
+test testes::soma_sem_estouro ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/host-ef688d5f8875adb3)
+
+running 16 tests
+test constantes::testes::categorias_vem_do_numero_da_interface_em_c ... ok
+test constantes::testes::constantes_iguais_no_hospedeiro_passam_sem_traducao ... ok
+test constantes::testes::errno_do_hospedeiro_sem_equivalente_vira_eio ... ok
+test constantes::testes::mascara_combinada_vai_e_volta ... ok
+test constantes::testes::mascaras_nao_tem_constante_zero_nem_bit_desconhecido ... ok
+test constantes::testes::opcao_fixa_e_uma_opcao_sem_equivalente ... ok
+test constantes::testes::nomes_dao_o_valor_do_android ... ok
+test constantes::testes::opcoes_de_socket_vao_ao_hospedeiro ... ok
+test constantes::testes::sem_equivalente_falha_com_o_erro_da_categoria ... ok
+test constantes::testes::sinal_nulo_passa_direto ... ok
+test constantes::testes::textos_vem_do_hospedeiro_pelo_numero_do_android ... ok
+test constantes::testes::valor_de_so_error_e_de_so_type_volta_ao_android ... ok
+test exportacoes::testes::texto_e_cortado_no_tamanho_do_buffer ... ok
+test exportacoes::testes::interface_em_c_traduz_e_devolve_o_erro ... ok
+test exportacoes::testes::categorias_do_cabecalho_em_c_sao_as_do_rust ... ok
+test constantes::testes::ida_e_volta_por_categoria ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests exemplo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests host
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+==> Kotlin: gradle test
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :processResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :compileKotlin
+> Task :compileJava NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar
+> Task :compileTestKotlin
+> Task :compileTestJava NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+BUILD SUCCESSFUL in 5s
+4 actionable tasks: 4 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> C++: ctest
+[1/4] Building CXX object exemplo/CMakeFiles/exemplo.dir/exemplo.cc.o
+[2/4] Building CXX object exemplo/CMakeFiles/exemplo_teste.dir/exemplo_teste.cc.o
+[3/4] Linking CXX static library exemplo/libexemplo.a
+[4/4] Linking CXX executable exemplo/exemplo_teste
+Test project <raiz>/saida/glue
+    Start 1: exemplo_teste
+1/1 Test #1: exemplo_teste ....................   Passed    0.49 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.50 sec
+
+==> DEX de teste: javac
+
+==> DEX de teste: d8
+
+==> DEX de teste: biblioteca nativa do JNI
+DEX de teste: 37 classes, saída em <raiz>/saida/dex-testes
+
+==> ART: preparar fontes
+patch aplicado: patches/art/0001-pagina-do-sistema-no-macos.patch
+patch aplicado: patches/art/0002-nterp-fora-do-build-no-macos.patch
+patch aplicado: patches/art/0003-libart-sem-compilador-no-macos.patch
+patch aplicado: patches/art/0004-lseek64-no-macos.patch
+patch aplicado: patches/art/0005-montagem-arm64-em-mach-o.patch
+patch aplicado: patches/art/0006-visibilidade-protegida-no-mach-o.patch
+patch aplicado: patches/art/0007-endian-no-macos.patch
+patch aplicado: patches/art/0008-signal-catcher-no-macos.patch
+patch aplicado: patches/art/0009-futex-no-macos.patch
+patch aplicado: patches/art/0010-tempo-de-cpu-de-thread-no-macos.patch
+patch aplicado: patches/art/0011-processo-filho-no-macos.patch
+patch aplicado: patches/art/0012-cmc-sem-userfaultfd-no-macos.patch
+patch aplicado: patches/art/0013-tratador-de-falhas-no-macos.patch
+patch aplicado: patches/art/0014-tipos-do-contexto-arm64.patch
+patch aplicado: patches/art/0015-st-mtim-no-macos.patch
+patch aplicado: patches/art/0016-isstub-no-macos.patch
+patch aplicado: patches/art/0017-janela-de-referencias-do-heap.patch
+patch aplicado: patches/art/0018-espacos-do-heap-na-janela.patch
+patch aplicado: patches/art/0019-referencias-comprimidas-pela-janela.patch
+patch aplicado: patches/art/0020-sigchain-no-macos.patch
+patch aplicado: patches/art/0021-pontos-de-entrada-de-alocacao-no-macos.patch
+patch aplicado: patches/art/0022-nomes-das-nativas-no-macos.patch
+patch aplicado: patches/art/0023-niceness-de-thread-no-macos.patch
+patch aplicado: patches/art/0024-pilha-nativa-no-macos.patch
+patch aplicado: patches/art/0025-bitmaps-de-objetos-grandes-na-janela.patch
+patch aplicado: patches/art/0026-endereco-pedido-na-janela.patch
+patch aplicado: patches/art/0027-mem-map-test-na-janela.patch
+patch aplicado: patches/art/0028-ambiente-dos-gtests-no-macos.patch
+patch aplicado: patches/art/0029-fd-file-test-no-macos.patch
+patch aplicado: patches/external/icu/0001-dados-do-icu-no-macos.patch
+patch aplicado: patches/libcore/0001-sinal-de-interrupcao-de-es-no-macos.patch
+patch aplicado: patches/libcore/0002-filedescriptor-issocket-no-macos.patch
+patch aplicado: patches/libcore/0003-wait-h-no-macos.patch
+patch aplicado: patches/libcore/0004-portability-h-no-macos.patch
+patch aplicado: patches/libcore/0005-libcore-io-linux-no-macos.patch
+patch aplicado: patches/libcore/0006-osconstantsholder-no-macos.patch
+patch aplicado: patches/libcore/0007-constantes-traduzidas-no-luni.patch
+patch aplicado: patches/libcore/0008-constantes-traduzidas-no-ojluni.patch
+patch aplicado: patches/libcore/0009-socket-aceito-sem-o-nonblock-no-macos.patch
+patch aplicado: patches/libcore/0010-nome-de-sysconf-traduzido.patch
+patch aplicado: patches/libnativehelper/0001-jniinvocation-libart-dylib.patch
+patch aplicado: patches/system/libbase/0001-temp-failure-retry-com-typeof.patch
+fontes preparados em <raiz>/saida/art/aosp
+
+==> ART: camada de hospedeiro (libhost)
+   Compiling libc v0.2.191
+   Compiling host v0.0.0 (<raiz>/crates/host)
+    Finished `release` profile [optimized] target(s) in 1.55s
+
+==> ART: configurar (CMake)
+
+==> ART: compilar (Ninja)
+[retirados em 2026-12-24: 2078 passos do Ninja e 1 avisos do compilador]
+
+==> Boot classpath: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+
+==> Boot classpath: javac e d8
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+javac: 4625 fontes do boot classpath
+classes só de compilação, fora dos jars: 19
+core-oj: 3699 classes, 16 recursos
+core-libart: 495 classes, 0 recursos
+okhttp: 229 classes, 0 recursos
+bouncycastle: 1333 classes, 0 recursos
+apache-xml: 655 classes, 8 recursos
+core-icu4j: 1678 classes, 18 recursos
+conscrypt: 380 classes, 0 recursos
+d8: core-oj.jar
+d8: core-libart.jar
+d8: okhttp.jar
+d8: bouncycastle.jar
+d8: apache-xml.jar
+d8: core-icu4j.jar
+d8: conscrypt.jar
+
+==> Scripts: unittest
+.......................................................................................................................................Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+.
+----------------------------------------------------------------------
+Ran 136 tests in 114.449s
+
+OK
+
+==> Guardrails
+ok    G1 licenças das dependências
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+ok    G1 nenhum arquivo de licença proibida
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 1 crates de terceiros
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+info  fontes/repositorios/art-darwin registrado e ainda não baixado
+
+==> Guardrails: segredos (G5)
+ok    G5 nenhum segredo nos arquivos
+ok    G5 nenhum segredo no histórico do git
+
+==> Testes de integração dos Degraus concluídos
+Degraus concluídos com integração executada: 0
+
+==> Disco (G3)
+pasta                     tamanho
+saida                   2709.6 MB
+fontes                   194.0 MB
+evidencias                 2.3 MB
+.git                       1.8 MB
+total                     2.84 GB  (teto 40 GB)
+ok    G3 projeto abaixo do teto de disco
+
+==> Processos residuais (G3)
+ok    G3 nenhum processo da verificação ficou vivo
+
+VERIFICAÇÃO LOCAL VERDE

@@ -1,0 +1,5 @@
+Limite de núcleos (P.7), 2026-12-18 16:48:36 UTC
+Máquina: 10 núcleos; limite 6; nice 10; JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=6
+cpp: 90.0 s de parede, 495.5 s de CPU, média 5.51 núcleos; amostras de %CPU: p95 597%, pico 598%; compiladores simultâneos no máximo: 6
+d8: 84.0 s de parede, 473.9 s de CPU, média 5.64 núcleos; amostras de %CPU: p95 693%, pico 724%; compiladores simultâneos no máximo: 0
+ok    as duas cargas respeitaram o limite

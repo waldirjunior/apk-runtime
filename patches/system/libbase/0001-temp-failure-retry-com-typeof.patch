@@ -1,0 +1,24 @@
+Assunto: TEMP_FAILURE_RETRY do libbase com __typeof__
+
+Motivo: android-base/macros.h define TEMP_FAILURE_RETRY quando a libc não o define, o que só
+acontece no macOS (glibc e bionic o declaram em <unistd.h>). A definição do libbase usa
+decltype(exp), que para uma atribuição como argumento (TEMP_FAILURE_RETRY(n = read(...)), em
+common_art_test.cc) dá uma referência sem inicializador e não compila; a do bionic usa
+__typeof__(exp), que dá o tipo sem referência. O libbase passa a usar __typeof__, como o bionic.
+Linux segue igual: lá a definição do libbase não é usada.
+
+Origem: própria; a definição é a do <unistd.h> do bionic.
+
+diff --git a/include/android-base/macros.h b/include/android-base/macros.h
+index fda94eb..8e8930b 100644
+--- a/include/android-base/macros.h
++++ b/include/android-base/macros.h
+@@ -25,7 +25,7 @@
+ #ifndef TEMP_FAILURE_RETRY
+ #define TEMP_FAILURE_RETRY(exp)            \
+   ({                                       \
+-    decltype(exp) _rc;                     \
++    __typeof__(exp) _rc;                   \
+     do {                                   \
+       _rc = (exp);                         \
+     } while (_rc == -1 && errno == EINTR); \

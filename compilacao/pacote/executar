@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Lançador do pacote do Runtime (montado por scripts/empacotar): roda a VM do pacote, sem compilador,
+# no espaço de nomes do Android (ADR 0012). Ela interpreta com o nterp; um -Xint nas opções do
+# dalvikvm volta ao interpretador em C++ (ADR 0033). A VM recebe só caminhos do Android, e a
+# fachada da camada de hospedeiro os traduz pela tabela de raízes que este lançador entrega em
+# APKRUNTIME_FACHADA, a partir da pasta onde o pacote está, que pode ser qualquer uma.
+#
+#   executar [opções do lançador] [opções do dalvikvm] -cp ARQUIVO Classe [argumentos]
+#
+# Opções do lançador, antes das do dalvikvm:
+#   --raiz PREFIXO=PASTA           raiz a mais, para leitura e escrita (PASTA do hospedeiro)
+#   --raiz-leitura PREFIXO=PASTA   raiz a mais, só para leitura
+#   --instalacao PASTA             a Instalação de um app: as raízes e o uid dele (instalacao.json)
+#   --uid N                        o uid do Android do processo sem Instalação (padrão 2000, o do
+#                                  shell do Android)
+#   --rede-de-teste                uma rede que o teste derruba e levanta, e que só leva a este
+#                                  computador (ADR 0042). Sem opção de rede, não há nenhuma
+#   --rede-do-mac                  a rede do Mac, como a do app aberto pelo Lançador
+#   --certificados PASTA           as autoridades certificadoras, no formato da pasta da Instalação
+#                                  (ADR 0043). Sem ela, nenhuma é reconhecida
+#   --framework                    o boot classpath termina no framework do Android 16, em
+#                                  /system/framework/framework.jar
+#   --janela                       o processo do app com a janela nativa (system/bin/processo-do-app,
+#                                  ADR 0014) no lugar do dalvikvm, no fuso horário do Mac; sem ela, GMT
+#   --janela-de-teste              idem, com a janela atrás das outras, sem tomar o foco
+#   --sem-janela                   o processo do app com o hospedeiro sem janela, para os testes
+#
+# Sem nenhuma das três, a VM é o dalvikvm, sem hospedeiro de janela: a janela do app fica sem
+# superfície, como no Degrau B.
+#
+# Raízes do pacote, só para leitura: /system e /apex, no layout do Android, e /dev/zero, /dev/random
+# e /dev/urandom; para leitura e escrita, /dev/null e, numa pasta temporária apagada no fim,
+# /data/local/tmp e /data/dalvik-cache; vazia, a pasta em que o ART procura o código compilado dos
+# jars (/data/misc/apexdata/com.android.art/dalvik-cache). O ambiente da VM é só o do Android
+# (ANDROID_*, TMPDIR, HOME, PATH e LD_LIBRARY_PATH, e ANDROID_LOG_TAGS, se definido), mais a
+# configuração da fachada.
+set -euo pipefail
+
+aqui="${BASH_SOURCE[0]%/*}"
+[[ $aqui == "${BASH_SOURCE[0]}" ]] && aqui=.
+PACOTE="$(cd "$aqui" && pwd -P)"
+TAB=$'\t'
+BOOT_CLASSPATH=(
+  /apex/com.android.art/javalib/core-oj.jar /apex/com.android.art/javalib/core-libart.jar
+  /apex/com.android.art/javalib/okhttp.jar /apex/com.android.art/javalib/bouncycastle.jar
+  /apex/com.android.art/javalib/apache-xml.jar /apex/com.android.i18n/javalib/core-icu4j.jar
+  /apex/com.android.conscrypt/javalib/conscrypt.jar
+)
+
+falha() {
+  printf 'executar: %s\n' "$*" >&2
+  exit 2
+}
+
+# raiz leitura|escrita PREFIXO PASTA: acrescenta a raiz à tabela.
+tabela=""
+raiz() {
+  tabela+="raiz${TAB}$1${TAB}$2${TAB}$3"$'\n'
+}
+
+dados="$(mktemp -d "${TMPDIR:-/tmp}/apk-runtime.XXXXXX")"
+trap 'rm -rf "$dados"' EXIT
+mkdir "$dados/local-tmp" "$dados/dalvik-cache" "$dados/dalvik-cache-do-art"
+raiz leitura /system "$PACOTE/system"
+raiz leitura /apex "$PACOTE/apex"
+raiz escrita /dev/null /dev/null
+raiz leitura /dev/zero /dev/zero
+raiz leitura /dev/random /dev/random
+raiz leitura /dev/urandom /dev/urandom
+raiz escrita /data/local/tmp "$dados/local-tmp"
+raiz escrita /data/dalvik-cache "$dados/dalvik-cache"
+raiz leitura /data/misc/apexdata/com.android.art/dalvik-cache "$dados/dalvik-cache-do-art"
+identidade="uid${TAB}2000"
+rede=nenhuma
+fuso=teste
+caminhos=("${BOOT_CLASSPATH[@]}")
+vm=("$PACOTE/system/bin/dalvikvm")
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --raiz | --raiz-leitura)
+      [[ $# -ge 2 && $2 == /*=* ]] || falha "$1 pede PREFIXO=PASTA"
+      acesso=escrita
+      [[ $1 == --raiz-leitura ]] && acesso=leitura
+      raiz "$acesso" "${2%%=*}" "${2#*=}"
+      shift 2
+      ;;
+    --instalacao)
+      [[ $# -ge 2 ]] || falha "--instalacao pede a pasta"
+      identidade="instalacao${TAB}$2"
+      shift 2
+      ;;
+    --uid)
+      [[ $# -ge 2 ]] || falha "--uid pede o número"
+      identidade="uid${TAB}$2"
+      shift 2
+      ;;
+    --rede-de-teste | --rede-do-mac)
+      rede="${1#--rede-*-}"
+      shift
+      ;;
+    --certificados)
+      [[ $# -ge 2 ]] || falha "--certificados pede a pasta"
+      raiz leitura /apex/com.android.conscrypt/cacerts "$2/sistema"
+      raiz leitura /data/misc/user/0/cacerts-added "$2/usuario"
+      raiz leitura /data/misc/keychain "$2/recusados"
+      shift 2
+      ;;
+    --framework)
+      caminhos+=(/system/framework/framework.jar)
+      shift
+      ;;
+    --janela | --janela-de-teste | --sem-janela)
+      [[ $1 == --janela ]] && fuso=mac
+      vm=("$PACOTE/system/bin/processo-do-app" "$1")
+      shift
+      ;;
+    *) break ;;
+  esac
+done
+printf -v boot_classpath '%s:' "${caminhos[@]}"
+boot_classpath="${boot_classpath%:}"
+ambiente=(
+  "APKRUNTIME_FACHADA=${tabela}rede${TAB}$rede"$'\n'"fuso${TAB}$fuso"$'\n'"$identidade"
+  "ANDROID_ROOT=/system"
+  "ANDROID_ART_ROOT=/apex/com.android.art"
+  "ANDROID_I18N_ROOT=/apex/com.android.i18n"
+  "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata"
+  "ANDROID_DATA=/data"
+  "LD_LIBRARY_PATH=/system/lib64"
+  "PATH=/system/bin"
+  "TMPDIR=/data/local/tmp"
+  "HOME=/data/local/tmp"
+)
+if [[ -n ${ANDROID_LOG_TAGS:-} ]]; then
+  ambiente+=("ANDROID_LOG_TAGS=$ANDROID_LOG_TAGS")
+fi
+
+# As bibliotecas nativas do app, compiladas para o Android, entram pelo loader da libhost, que o ART
+# acha pela interface NativeBridge (ADR 0017).
+ponte=(-XX:NativeBridge=libhost.dylib -Xforce-nb-testing)
+
+status=0
+env -i "${ambiente[@]}" "${vm[@]}" -Xbootclasspath:"$boot_classpath" \
+  -Xbootclasspath-locations:"$boot_classpath" -Xusejit:false -Xverify:app "${ponte[@]}" "$@" || status=$?
+exit "$status"

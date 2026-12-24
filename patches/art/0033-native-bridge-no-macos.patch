@@ -1,0 +1,69 @@
+Assunto: NativeBridge do ART no macOS
+
+Motivo: as bibliotecas nativas do APK são compiladas para a ABI do Android, e as do Runtime, para a
+da Apple. O loader do Runtime (crates/loader) atende as do APK pela interface NativeBridge do ART
+(ADR 0017), que o build de hospedeiro já consulta quando o dlopen recusa uma biblioteca. Dois passos
+dela não rodavam no macOS, e um terceiro dizia o contrário do que o ART faz. A preparação
+(PreInitializeNativeBridge) era pulada junto com o espaço de montagem do Linux, e sem ela a
+inicialização recusa a ponte: agora só o espaço de montagem fica de fora, sem pasta de cache de
+código, que esta ponte não usa. E o trampolim dos ponteiros registrados com RegisterNatives só
+existia no ART do aparelho: agora existe também no macOS, para os ponteiros que a ponte diz serem
+dela. As demais plataformas não mudam.
+
+No modo restrito, que é o do Runtime, IsCriticalNative() responde sempre não, mas o trampolim genérico
+monta a chamada de um método @CriticalNative sem a JNIEnv e a classe. A ponte recebia o tipo comum e
+trocava o primeiro argumento do método pela JNIEnv do app. O tipo agora vem da marca do método.
+
+Origem: própria (Degrau 2, D2.5).
+
+diff --git a/runtime/jni/java_vm_ext.cc b/runtime/jni/java_vm_ext.cc
+index 3854a24..a3d4c79 100644
+--- a/runtime/jni/java_vm_ext.cc
++++ b/runtime/jni/java_vm_ext.cc
+@@ -286,8 +286,11 @@ class Libraries {
+     // TODO: Avoid calling GetShorty here to prevent dirtying dex pages?
+     const char* shorty = m->GetShorty();
+     void* native_code = nullptr;
+-    android::JNICallType jni_call_type =
+-        m->IsCriticalNative() ? android::kJNICallTypeCriticalNative : android::kJNICallTypeRegular;
++    // Not IsCriticalNative(): in restricted mode it is always false, and the frame is still built
++    // without JNIEnv and jclass.
++    android::JNICallType jni_call_type = (m->GetAccessFlags() & kAccCriticalNative) != 0u
++        ? android::kJNICallTypeCriticalNative
++        : android::kJNICallTypeRegular;
+     if (can_suspend) {
+       // Go to suspended since dlsym may block for a long time if other threads are using dlopen.
+       ScopedThreadSuspension sts(self, ThreadState::kNative);
+diff --git a/runtime/jni/jni_internal.cc b/runtime/jni/jni_internal.cc
+index e386e6d..e986863 100644
+--- a/runtime/jni/jni_internal.cc
++++ b/runtime/jni/jni_internal.cc
+@@ -3025,10 +3025,12 @@ class JNI {
+ 
+   static const void* GenerateNativeBridgeTrampoline(const void* fn_ptr, ArtMethod* method)
+       REQUIRES_SHARED(Locks::mutator_lock_) {
+-#if defined(ART_TARGET_ANDROID)
++#if defined(ART_TARGET_ANDROID) || defined(__APPLE__)
+     uint32_t shorty_length;
+     const char* shorty = method->GetShorty(&shorty_length);
+-    android::JNICallType jni_call_type = method->IsCriticalNative() ?
++    // Not IsCriticalNative(): in restricted mode it is always false, and the frame is still built
++    // without JNIEnv and jclass.
++    android::JNICallType jni_call_type = (method->GetAccessFlags() & kAccCriticalNative) != 0u ?
+                                              android::JNICallType::kJNICallTypeCriticalNative :
+                                              android::JNICallType::kJNICallTypeRegular;
+     return NativeBridgeGetTrampolineForFunctionPointer(
+diff --git a/runtime/native_bridge_art_interface.cc b/runtime/native_bridge_art_interface.cc
+index 404d1f1..9eff540 100644
+--- a/runtime/native_bridge_art_interface.cc
++++ b/runtime/native_bridge_art_interface.cc
+@@ -106,7 +106,9 @@ void PreInitializeNativeBridge(const std::string& dir) {
+   }
+   android::PreInitializeNativeBridge(dir.c_str(), GetInstructionSetString(kRuntimeISA));
+ #else
++  // No mount namespace to create, and no code cache: the bridge does not translate instructions.
+   UNUSED(dir);
++  android::PreInitializeNativeBridge(nullptr, GetInstructionSetString(kRuntimeISA));
+ #endif
+ }
+ 

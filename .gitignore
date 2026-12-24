@@ -1,0 +1,5 @@
+# Baixados e gerados: ficam fora do versionamento
+/fontes/
+/saida/
+.DS_Store
+__pycache__/

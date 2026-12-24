@@ -1,0 +1,286 @@
+Medições do estudo do Windows, 2026-12-24, MacBook M4, macOS 26. NDK 30.0.16248370 (clang 21),
+llvm-mingw 20261215 (sha256 b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c), Rust 1.92.0
+com as bibliotecas padrão oficiais de x86_64-pc-windows-gnullvm e x86_64-unknown-linux-gnu, tudo em
+saida/windows. APK: orca-mobile-android-v0.0.78. Nada aqui rodou no Windows.
+
+== Bibliotecas do APK (31 por ABI: arm64-v8a, armeabi-v7a, x86, x86_64)
+leituras de fs: pelo desmontador, por forma:
+51463 mov rax, qword ptr fs:[0x28]
+3597 mov rcx, qword ptr fs:[0x28]
+ 143 mov rsi, qword ptr fs:[0x28]
+ 102 mov rdx, qword ptr fs:[0x28]
+  38 mov rdi, qword ptr fs:[0x28]
+  12 mov r8, qword ptr fs:[0x28]
+   5 mov r9, qword ptr fs:[0x28]
+   3 mov r10, qword ptr fs:[0x28]
+   1 mov r13, qword ptr fs:[0x28]
+   1 mov r11, qword ptr fs:[0x28]
+o mesmo padrão de 9 bytes procurado no arquivo inteiro: 55365
+simbolos 23571 acessos abaixo de rsp 19528 quadros>=4096 82 maior (19736, 'libbarhopper_v3.txt')
+Counter({'int3': 342449, 'ymm': 14511, 'zmm': 1032, 'cpuid': 57, 'ud2': 54, 'xgetbv': 7, 'rdtsc': 6, 'alloca': 6, 'syscall': 1})
+instrução syscall: 1, em libbarhopper_v3.so (arch_prctl 0x9e, pedido de AMX)
+segmento TLS: nenhum; alinhamento: 0x4000 nas 31; relocações: 64, GLOB_DAT, JUMP_SLOT, RELATIVE
+símbolos de sistema: x86_64      358, arm64      358
+relocações compactas (APS2, DT_ANDROID_RELA): libexpo-modules-v2.so, 2274 bytes
+só em x86_64: _ZN6tflite16UseGemmlowpOnX86Ev llround lround 
+só em arm64: feof getauxval mremap 
+
+== O ART e o libcore em ELF x86_64, objetos, sem patch, lista dos Android.bp (art_em_elf.py)
+elf libart-runtime: 273 de 273
+elf libart-compiler: 95 de 95
+elf libartbase: 33 de 33
+elf libdexfile: 21 de 21
+elf libdexfile_support: 1 de 1
+elf libprofile: 2 de 2
+elf libelffile: 5 de 5
+elf libartpalette: 1 de 1
+elf libnativebridge: 1 de 1
+elf libnativeloader: 1 de 1
+elf libsigchain: 1 de 1
+elf libodrstatslog: 1 de 1
+elf libunwindstack: 31 de 32
+elf libbase: 17 de 17
+elf liblog: 8 de 8
+elf libziparchive: 5 de 5
+elf libz: 19 de 19
+elf liblz4: 4 de 4
+elf liblzma: 38 de 38
+elf libzstd: 40 de 40
+elf libtinyxml2: 1 de 1
+elf fmtlib: 1 de 1
+elf libcpu_features: 1 de 1
+elf libcpu_features-utils: 3 de 3
+elf libcpu_features-hwcaps: 1 de 1
+elf libnativehelper: 3 de 3
+elf libjavacore: 17 de 17
+elf libopenjdk: 59 de 59
+elf libopenjdkjvm: 1 de 1
+elf dalvikvm: 1 de 1
+elf aconfig: 3 de 3
+elf libart: 607 de 608
+elf libcore nativo: 81 de 81
+libunwindstack: Demangle.cpp: 2 erros; Demangle.cpp:22:10: fatal error: 'rustc_demangle.h' file not found
+
+== Ligação do libart.so, tudo numa biblioteca
+objetos: 607; ligação completa: não
+símbolos que faltam: 3
+  async_safe_format_log_va_list
+  create_disassembler
+  unwindstack::DemangleNameIfNeeded(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&)
+outros erros do ligador: 1
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+aceitando os que faltam, a biblioteca sai: sim
+tamanho sem símbolos de depuração: 24.1 MB
+LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x311b58 0x311b58 R   0x10000
+LOAD           0x311b80 0x0000000000321b80 0x0000000000321b80 0xabee90 0xabee90 R E 0x10000
+LOAD           0xdd0a10 0x0000000000df0a10 0x0000000000df0a10 0x0301a0 0x0305f0 RW  0x10000
+LOAD           0xe00bb0 0x0000000000e30bb0 0x0000000000e30bb0 0x0036a0 0x01a4d0 RW  0x10000
+TLS            0xdd0a10 0x0000000000de0a10 0x0000000000de0a10 0x000000 0x000008 R   0x8
+pede de fora 334 símbolos, e aceita sem 6 deles (fracos):
+  __hwasan_tag_pointer
+  android_fdsan_close_with_tag@LIBC_Q
+  android_fdsan_create_owner_tag@LIBC_Q
+  android_fdsan_exchange_owner_tag@LIBC_Q
+  android_handle_signal
+  qsort_r
+
+== O que o ART e o libcore pedem da libc
+da libc, libm e libdl: 352; os shims têm 172
+faltam 180: __cmsg_nxthdr __libc_current_sigrtmin __system_property_area_serial __system_property_find __system_property_read_callback __system_property_serial __system_property_set __system_property_wait __tls_get_addr accept android_fdsan_close_with_tag android_fdsan_create_owner_tag android_fdsan_exchange_owner_tag android_fdsan_get_owner_tag android_fdsan_get_tag_type android_fdsan_get_tag_value android_get_device_api_level arc4random arc4random_buf basename bind capget capset chmod chown clock connect creat dup2 endmntent environ epoll_create1 epoll_ctl epoll_wait execv execve execvp fallocate fchown fdatasync ferror fgetc fork fpathconf fputs freeaddrinfo freeifaddrs fstat64 fstatfs fstatvfs ftruncate64 gai_strerror getegid geteuid getgid getgrgid_r getgrnam_r gethostname getifaddrs getline getmntent_r getnameinfo getpeername getpgid getppid getpriority getprogname getpwnam_r getpwuid_r getrlimit getsockname getsockopt getxattr if_indextoname if_nametoindex inet_pton inotify_add_watch inotify_init inotify_rm_watch kill lchown listen listxattr lstat64 mallinfo mincore mkdtemp mkfifo mknod mkstemp mmap64 msync nftw open64 pidfd_open pipe pipe2 posix_fallocate64 pread64 process_vm_readv pthread_attr_setdetachstate pthread_getcpuclockid pthread_getname_np pthread_sigmask64 ptrace putchar puts pwrite pwrite64 rand readdir64 readv recv recvfrom recvmsg removexattr rewind rmdir sched_getparam sched_getscheduler send sendfile64 sendmsg sendto setegid setenv seteuid setgid setmntent setpgid setpriority setregid setreuid setsid setsockopt setuid setvbuf setxattr shutdown sigaddset sigaddset64 sigaltstack sigdelset sigemptyset64 sigfillset64 sigismember sigwaitinfo64 sleep socket socketpair splice srand stat64 statvfs64 stdin stdout strcat strcpy strcspn strftime strlcpy strncasecmp strsignal strtok_r tcdrain tcgetattr tcsendbreak tcsetattr tgkill tzname umask unsetenv unshare usleep utimes vfork vprintf waitid waitpid writev
+
+== %fs e %gs no código compilado
+objetos: 688
+  22828 %fs canário
+   1615 %fs espaços da thread
+   1545 %gs
+      2 relocação TLSLD
+      2 relocação DTPOFF32
+%gs por arquivo:
+   1361 libart-runtime/quick_entrypoints_x86_64.S.1.o
+    168 libart-runtime/mterp_x86_64ng.S.1.o
+     13 libart-runtime/jni_entrypoints_x86_64.S.1.o
+      2 libart-runtime/thread_x86_64.cc.1.o
+      1 libart-runtime/native_entrypoints_x86_64.S.1.o
+
+== O mesmo sem o %fs: tls/bionic/tls.h, -femulated-tls e sem canário
+elf libart: 607 de 608
+elf libcore nativo: 81 de 81
+libunwindstack: Demangle.cpp: 2 erros; Demangle.cpp:22:10: fatal error: 'rustc_demangle.h' file not found
+objetos: 607; ligação completa: não
+símbolos que faltam: 3
+  async_safe_format_log_va_list
+  create_disassembler
+  unwindstack::DemangleNameIfNeeded(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&)
+outros erros do ligador: 1
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+aceitando os que faltam, a biblioteca sai: sim
+tamanho sem símbolos de depuração: 23.6 MB
+LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x30e788 0x30e788 R   0x10000
+LOAD           0x30e800 0x000000000031e800 0x000000000031e800 0xa4c150 0xa4c150 R E 0x10000
+LOAD           0xd5a950 0x0000000000d7a950 0x0000000000d7a950 0x030188 0x0306b0 RW  0x10000
+LOAD           0xd8aae0 0x0000000000dbaae0 0x0000000000dbaae0 0x0036c0 0x01a4e0 RW  0x10000
+pede de fora 333 símbolos, e aceita sem 6 deles (fracos):
+  __hwasan_tag_pointer
+  android_fdsan_close_with_tag@LIBC_Q
+  android_fdsan_create_owner_tag@LIBC_Q
+  android_fdsan_exchange_owner_tag@LIBC_Q
+  android_handle_signal
+  qsort_r
+objetos: 688
+   3160 %gs
+      2 __emutls_get_address
+%gs por arquivo:
+   1361 libart-runtime/quick_entrypoints_x86_64.S.1.o
+    168 libart-runtime/mterp_x86_64ng.S.1.o
+     96 libart-runtime/class_linker.cc.1.o
+     83 libart-runtime/jni_internal.cc.1.o
+     79 libart-runtime/quick_alloc_entrypoints.cc.1.o
+     73 libart-runtime/heap.cc.1.o
+     58 libart-runtime/trace.cc.1.o
+     56 libart-runtime/runtime.cc.1.o
+
+== O mesmo em PE do Windows, com o MinGW
+pe libart-runtime: 49 de 273
+pe libart-compiler: 11 de 95
+pe libartbase: 30 de 33
+pe libdexfile: 20 de 21
+pe libdexfile_support: 0 de 1
+pe libprofile: 2 de 2
+pe libelffile: 5 de 5
+pe libartpalette: 1 de 1
+pe libnativebridge: 0 de 1
+pe libnativeloader: 0 de 1
+pe libsigchain: 0 de 1
+pe libodrstatslog: 1 de 1
+pe libunwindstack: 4 de 32
+pe libbase: 15 de 17
+pe liblog: 7 de 8
+pe libziparchive: 2 de 5
+pe libz: 19 de 19
+pe liblz4: 4 de 4
+pe liblzma: 38 de 38
+pe libzstd: 40 de 40
+pe libtinyxml2: 1 de 1
+pe fmtlib: 0 de 1
+pe libcpu_features: 1 de 1
+pe libcpu_features-utils: 3 de 3
+pe libcpu_features-hwcaps: 0 de 1
+pe libnativehelper: 3 de 3
+pe libjavacore: 12 de 17
+pe libopenjdk: 22 de 59
+pe libopenjdkjvm: 0 de 1
+pe dalvikvm: 0 de 1
+pe aconfig: 3 de 3
+pe libart: 256 de 608
+pe libcore nativo: 37 de 81
+-- primeiro erro de cada arquivo:
+ 200 atomic_pair.h:43:18: error: unknown type name 'uint'
+  66 class.h:1563:17: error: static assertion failed due to requirement 'sizeof(long long) == sizeof(int)': java.lang.Class.clinitThreadId size check
+  13 Elf.h:19:10: error: 'elf.h' file not found with <angled> include; use "quotes" instead
+   5 <instantiation>:1:7: error: expected absolute expression
+   4 monitor.h:179:17: error: use of undeclared identifier 'posix_memalign'
+   4 nio_util.h:31:10: fatal error: 'sys/socket.h' file not found
+   4 net_util_md.h:29:10: fatal error: 'sys/socket.h' file not found
+   3 rosalloc.h:22:10: fatal error: 'sys/mman.h' file not found
+
+== Em PE, com o tipo uint
+pe libart-runtime: 63 de 273
+pe libart-compiler: 19 de 95
+pe libartbase: 30 de 33
+pe libdexfile: 20 de 21
+pe libdexfile_support: 0 de 1
+pe libprofile: 2 de 2
+pe libelffile: 5 de 5
+pe libartpalette: 1 de 1
+pe libnativebridge: 0 de 1
+pe libnativeloader: 0 de 1
+pe libsigchain: 0 de 1
+pe libodrstatslog: 1 de 1
+pe libunwindstack: 4 de 32
+pe libbase: 15 de 17
+pe liblog: 7 de 8
+pe libziparchive: 2 de 5
+pe libz: 19 de 19
+pe liblz4: 4 de 4
+pe liblzma: 38 de 38
+pe libzstd: 40 de 40
+pe libtinyxml2: 1 de 1
+pe fmtlib: 0 de 1
+pe libcpu_features: 1 de 1
+pe libcpu_features-utils: 3 de 3
+pe libcpu_features-hwcaps: 0 de 1
+pe libnativehelper: 3 de 3
+pe libjavacore: 12 de 17
+pe libopenjdk: 22 de 59
+pe libopenjdkjvm: 0 de 1
+pe dalvikvm: 0 de 1
+pe aconfig: 3 de 3
+pe libart: 278 de 608
+pe libcore nativo: 37 de 81
+-- primeiro erro de cada arquivo:
+ 124 class.h:1563:17: error: static assertion failed due to requirement 'sizeof(long long) == sizeof(int)': java.lang.Class.clinitThreadId size check
+  77 read_barrier_table.h:20:10: fatal error: 'sys/mman.h' file not found
+  16 atomic_stack.h:20:10: fatal error: 'sys/mman.h' file not found
+  13 mutex-inl.h:46:15: error: static assertion failed due to requirement 'sizeof(long long) <= sizeof(int)': pid_t should fit in 32 bits
+  13 Elf.h:19:10: error: 'elf.h' file not found with <angled> include; use "quotes" instead
+   5 agent.h:20:10: fatal error: 'dlfcn.h' file not found
+   5 <instantiation>:1:7: error: expected absolute expression
+   4 monitor.h:179:17: error: use of undeclared identifier 'posix_memalign'
+
+== Bibliotecas gráficas, só a sintaxe, pela lista do macOS (compilar.py)
+-- gráfico, na variante de computador do AOSP
+elf libicu_jni: 15 de 15
+elf libft2: 26 de 26
+elf libui_types: 4 de 4
+elf libharfbuzz_ng: 53 de 53
+elf libandroid_runtime: 39 de 50
+elf total: 137 de 148
+elf libandroidfw: 35 de 35
+elf libhostgraphics: 5 de 5
+elf libminikin: 32 de 32
+elf libhwui: 143 de 148
+elf total: 215 de 220
+
+== A marca da pilha protegida no pacote oficial do CEF 158.0.7 windows64 (sha1 2b5634cb982bdac9463a161e009240fcb2601726)
+bootstrap.exe: CETCOMPAT
+bootstrapc.exe: CETCOMPAT
+chrome_elf.dll: CETCOMPAT
+d3dcompiler_47.dll: CETCOMPAT
+dxcompiler.dll: CETCOMPAT
+libcef.dll: CETCOMPAT
+vk_swiftshader.dll: CETCOMPAT
+vulkan-1.dll: CETCOMPAT
+d3dcompiler_47.dll no CREDITS.html: 0 menções
+
+== crates com cargo check
+x86_64-pc-windows-gnullvm: error: could not compile `host` (lib) due to 463 previous errors; 1 warning emitted
+x86_64-unknown-linux-gnu: error: could not compile `host` (lib) due to 160 previous errors; 1 warning emitted
+instalador e instalacao em x86_64-pc-windows-gnullvm: sem erro
+
+== canario.c, libsodium.so x86_64 do APK num processo x86_64 do macOS (Rosetta)
+canarios trocados: 224
+sha256(abc) = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+retorno pela Win64: 2; assinatura ed25519 confere: 1, alterada recusada: 1
+PASSOU
+saída 0
+-- sem a troca
+canarios trocados: 0
+caiu: SIGSEGV na leitura de fs:[0x28]
+saída 11
+
+== baixos.c, com -pagezero_size 0x1000
+abaixo de 4 GiB: 4016 MiB livres, maior trecho 4016 MiB; pagina 4096
+
+== travessia.rs para x86_64-pc-windows-gnullvm: a entrada pelo Windows salva
+	pushq	%rsi
+	pushq	%rdi
+	movaps	%xmm15, 144(%rsp)
+	movaps	%xmm14, 128(%rsp)
+	movaps	%xmm13, 112(%rsp)
+	movaps	%xmm12, 96(%rsp)
+	movaps	%xmm11, 80(%rsp)
+	movaps	%xmm10, 64(%rsp)
+	movaps	%xmm9, 48(%rsp)
+	movaps	%xmm8, 32(%rsp)
+	movaps	%xmm7, 16(%rsp)
+	movaps	%xmm6, (%rsp)

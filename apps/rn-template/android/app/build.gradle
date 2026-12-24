@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+// Adapted from the React Native template (react-native-community/template)
+// and modified by the APK Runtime project; see third_party/react-native-template/LICENSE.
+
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+react {
+    autolinkLibrariesWithApp()
+}
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace "apkruntime.rntemplate"
+    defaultConfig {
+        applicationId "apkruntime.rntemplate"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        externalNativeBuild {
+            cmake {
+                arguments "-DCMAKE_JOB_POOLS=dois=2", "-DCMAKE_JOB_POOL_COMPILE=dois"
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            version "3.22.1+"
+        }
+    }
+    sourceSets.main.java.srcDirs = ["src/main/kotlin"]
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+    implementation("com.facebook.react:hermes-android")
+}

@@ -1,0 +1,16 @@
+{
+  "pacote_dex": "dex-testes.jar",
+  "biblioteca_jni": "libdextestes_jni.dylib",
+  "programas": [
+    {"classe": "dextestes.ClassesEHeranca", "capacidade": "classes-e-heranca"},
+    {"classe": "dextestes.Excecoes", "capacidade": "excecoes"},
+    {"classe": "dextestes.Reflexao", "capacidade": "reflexao"},
+    {"classe": "dextestes.ThreadsESincronizacao", "capacidade": "threads-e-sincronizacao"},
+    {"classe": "dextestes.ColetaDeLixo", "capacidade": "coleta-de-lixo", "opcoes_da_vm": ["-Xmx256m"]},
+    {"classe": "dextestes.StringsEColecoes", "capacidade": "strings-e-colecoes"},
+    {"classe": "dextestes.Arquivos", "capacidade": "arquivos", "argumentos": ["{pasta_vazia}"]},
+    {"classe": "dextestes.SocketsLocais", "capacidade": "sockets-locais"},
+    {"classe": "dextestes.Jni", "capacidade": "jni", "argumentos": ["{biblioteca_jni}"]},
+    {"classe": "dextestes.AbiJni", "capacidade": "abi-jni", "argumentos": ["{biblioteca_jni}"]}
+  ]
+}

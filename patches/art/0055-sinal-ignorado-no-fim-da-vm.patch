@@ -1,0 +1,32 @@
+Assunto: o fim da VM com o SIGQUIT ignorado no macOS
+
+Motivo: a thread SignalCatcher espera o SIGQUIT e o SIGUSR1 com sigwait, bloqueados em todas as
+threads, e o fim da VM manda um SIGQUIT para ela sair e espera por ela. O Linux guarda um sinal
+bloqueado mesmo que a disposição dele seja ignorar; o macOS o descarta, e a VM não terminava
+nunca. Um programa posto em segundo plano por um shell sem controle de tarefas (`programa &` num
+script) herda o SIGQUIT ignorado. A disposição dos dois volta ao padrão antes de a thread
+existir; bloqueados como estão, a ação padrão não acontece. No Android o zygote já entrega o
+processo com a disposição padrão. O teste é o de scripts/teste_vm_art.py com o sinal ignorado.
+
+Origem: própria (Degrau 6, D6.9: o Instalador rodado em segundo plano não terminava ao desenhar o
+ícone do Lançador).
+
+diff --git a/runtime/signal_catcher.cc b/runtime/signal_catcher.cc
+--- a/runtime/signal_catcher.cc
++++ b/runtime/signal_catcher.cc
+@@ -89,6 +89,15 @@
+       thread_(nullptr) {
+   SetHaltFlag(false);
+ 
++#if defined(__APPLE__)
++  // The macOS kernel drops a signal whose disposition is "ignore" even when it is blocked, so
++  // sigwait() would never see it. A process started in the background by a shell inherits SIGQUIT
++  // ignored.
++  for (int signal_number : {SIGQUIT, SIGUSR1}) {
++    signal(signal_number, SIG_DFL);
++  }
++#endif
++
+   // Create a raw pthread; its start routine will attach to the runtime.
+   CHECK_PTHREAD_CALL(pthread_create, (&pthread_, nullptr, &Run, this), "signal catcher thread");
+ 

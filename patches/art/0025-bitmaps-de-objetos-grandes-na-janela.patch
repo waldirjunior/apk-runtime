@@ -1,0 +1,43 @@
+Assunto: bitmaps de objetos grandes na janela de referências no macOS
+
+Motivo: os espaços descontínuos (o de objetos grandes) criam os bitmaps de marcação e de objetos
+vivos sobre [0, 4 GiB), supondo que todo objeto gerenciado está nos 4 GiB baixos. No macOS os
+objetos ficam na janela de referências (patch 0017), e a primeira coleta que encontrava um objeto
+grande abortava em heap_bitmap-inl.h com "Invalid object". No macOS, os dois bitmaps cobrem a
+janela, a partir da sua base, com a mesma capacidade de 4 GiB. Linux segue igual.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/highheap/0002-probe-v2.patch, trecho de art/runtime/gc/space/space.cc (item H25 do
+inventário, docs/pesquisa/inventario-art-darwin.md); lá a base era a da faixa alta escolhida em
+tempo de execução, aqui é a base da janela.
+
+diff --git a/runtime/gc/space/space.cc b/runtime/gc/space/space.cc
+index 5fc09b8..2709e0a 100644
+--- a/runtime/gc/space/space.cc
++++ b/runtime/gc/space/space.cc
+@@ -18,6 +18,7 @@
+ 
+ #include <android-base/logging.h>
+ 
++#include "base/heap_reference.h"
+ #include "base/macros.h"
+ #include "gc/accounting/heap_bitmap.h"
+ #include "gc/accounting/space_bitmap-inl.h"
+@@ -81,9 +82,15 @@ DiscontinuousSpace::DiscontinuousSpace(const std::string& name,
+     Space(name, gc_retention_policy) {
+   // TODO: Fix this if we ever support objects not in the low 32 bit.
+   const size_t capacity = static_cast<size_t>(std::numeric_limits<uint32_t>::max());
+-  live_bitmap_ = accounting::LargeObjectBitmap::Create("large live objects", nullptr, capacity);
++#if ART_HEAP_REFERENCE_WINDOW
++  // On macOS the objects live in the heap reference window (base/heap_reference.h).
++  uint8_t* const begin = reinterpret_cast<uint8_t*>(gHeapReferenceWindowBase);
++#else
++  uint8_t* const begin = nullptr;
++#endif
++  live_bitmap_ = accounting::LargeObjectBitmap::Create("large live objects", begin, capacity);
+   CHECK(live_bitmap_.IsValid());
+-  mark_bitmap_ = accounting::LargeObjectBitmap::Create("large marked objects", nullptr, capacity);
++  mark_bitmap_ = accounting::LargeObjectBitmap::Create("large marked objects", begin, capacity);
+   CHECK(mark_bitmap_.IsValid());
+ }
+ 

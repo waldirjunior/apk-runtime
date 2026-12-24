@@ -1,0 +1,8 @@
+bytes alocados em blocos: 536870912
+nos alocados em arvores descartadas: 5242840
+arvore mantida viva: 2047
+vetor grande: 16777216 ultimo=7
+heap esgotado e recuperado: true true
+referencia suave limpa antes do OutOfMemoryError: true
+alocacao depois do esgotamento: 16384
+MARCADOR d0 coleta-de-lixo

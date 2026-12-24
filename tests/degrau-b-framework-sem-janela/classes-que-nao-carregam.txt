@@ -1,0 +1,31 @@
+# Classes do framework convertido (saida/art/framework/classes.jar) que o ART do macOS não carrega
+# pelo carregador de boot, ou cujas assinaturas não resolvem, com o framework no boot classpath
+# (programa b1/CarregarClasses.java). scripts/teste_framework_art.py exige esta lista exata.
+#
+# Diferença de versão entre o framework e o ICU do r4 (referencias-sem-definicao.txt): a superclasse
+# ou um campo cita com.android.i18n.timezone.TelephonyNetwork, que o r4 não tem.
+android/timezone/TelephonyNetwork
+# Anotações do Error Prone embutidas no armazenamento de flags do aconfig, que citam anotações do
+# próprio Error Prone que o android-all não traz.
+android/provider/internal/aconfig/storage/com/google/errorprone/annotations/IncompatibleModifiers
+android/provider/internal/aconfig/storage/com/google/errorprone/annotations/RequiredModifiers
+# Classes do services.jar que citam classes de módulos fora do android-all (serviço do ART,
+# CrashRecovery, permissões, provisionamento remoto de chaves).
+com/android/server/am/ActivityManagerService
+com/android/server/am/AppErrors
+com/android/server/crashrecovery/CrashRecoveryAdaptor
+com/android/server/pm/DexOptHelper
+com/android/server/pm/DexOptHelper$1
+com/android/server/pm/DexOptHelper$DexoptDoneHandler
+com/android/server/pm/DexOptHelper$StagedApexObserver
+com/android/server/pm/InstallRequest
+com/android/server/pm/PackageManagerService$PackageManagerInternalImpl
+com/android/server/pm/Settings
+com/android/server/pm/Settings$RuntimePermissionPersistence
+com/android/server/pm/dex/DexoptOptions
+com/android/server/profcollect/ProfcollectForwardingService
+com/android/server/rollback/RollbackManagerServiceImpl
+com/android/server/security/rkp/RemoteProvisioningRegistration
+com/android/server/security/rkp/RemoteProvisioningRegistration$GetKeyReceiver
+com/android/server/security/rkp/RemoteProvisioningService$RegistrationReceiver
+com/android/server/security/rkp/RemoteProvisioningShellCommand$Injector

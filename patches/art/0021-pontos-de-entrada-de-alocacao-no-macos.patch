@@ -1,0 +1,35 @@
+Assunto: pontos de entrada de alocação no macOS arm64
+
+Motivo: quick_alloc_entrypoints.cc deixa de gerar os pontos de entrada de alocação e de
+preenchê-los (ResetQuickAllocEntryPoints) em qualquer Apple de 64 bits, uma exclusão do tempo do
+macOS x86_64; no macOS arm64, a montagem que eles chamam existe, e o runtime aborta ao iniciar com
+"ResetQuickAllocEntryPoints unimplemented". A condição passa a deixar de fora só o Apple de 64 bits
+que não é arm64. Linux segue igual.
+
+Origem: tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, trecho de
+art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc (item D14 do inventário,
+docs/pesquisa/inventario-art-darwin.md).
+
+diff --git a/runtime/entrypoints/quick/quick_alloc_entrypoints.cc b/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
+index 5b5527c..94c9ffb 100644
+--- a/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
++++ b/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
+@@ -194,7 +194,7 @@ void SetQuickAllocEntryPoints##suffix(QuickEntryPoints* qpoints, bool instrument
+ }
+ 
+ // Generate the entrypoint functions.
+-#if !defined(__APPLE__) || !defined(__LP64__)
++#if !defined(__APPLE__) || !defined(__LP64__) || defined(__aarch64__)
+ GENERATE_ENTRYPOINTS(_dlmalloc)
+ GENERATE_ENTRYPOINTS(_rosalloc)
+ GENERATE_ENTRYPOINTS(_bump_pointer)
+@@ -215,7 +215,7 @@ void SetQuickAllocEntryPointsInstrumented(bool instrumented) {
+ }
+ 
+ void ResetQuickAllocEntryPoints(QuickEntryPoints* qpoints) {
+-#if !defined(__APPLE__) || !defined(__LP64__)
++#if !defined(__APPLE__) || !defined(__LP64__) || defined(__aarch64__)
+   switch (entry_points_allocator) {
+     case gc::kAllocatorTypeDlMalloc: {
+       SetQuickAllocEntryPoints_dlmalloc(qpoints, entry_points_instrumented);

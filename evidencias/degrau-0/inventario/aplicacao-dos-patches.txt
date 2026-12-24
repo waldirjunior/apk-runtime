@@ -1,0 +1,91 @@
+art-darwin 763fab2da2e8609485bc877d2f5c88183a5e1b79; base android-13.0.0_r84; alvo: fontes/aosp (Android 16)
+
+highheap/0001-initial-v1.patch: 23 arquivos, 60 trechos
+  arquivo novo                             1 trechos  art/libartbase/base/heap_reference.h
+  não aplica                              17 trechos  art/libartbase/base/mem_map.cc
+  aplica                                   1 trechos  art/libartbase/base/mem_map.h
+  aplica                                   1 trechos  art/runtime/class_table-inl.h
+  não aplica                               2 trechos  art/runtime/dex/dex_file_annotations.cc
+  não aplica                               3 trechos  art/runtime/gc/heap.cc
+  aplica                                   4 trechos  art/runtime/hprof/hprof.cc
+  aplica                                   1 trechos  art/runtime/interpreter/interpreter.cc
+  aplica                                   2 trechos  art/runtime/interpreter/interpreter_common.cc
+  não aplica                              10 trechos  art/runtime/interpreter/unstarted_runtime.cc
+  aplica                                   1 trechos  art/runtime/lock_word-inl.h
+  aplica                                   2 trechos  art/runtime/lock_word.h
+  não aplica                               1 trechos  art/runtime/method_handles.cc
+  não aplica                               1 trechos  art/runtime/mirror/method_handles_lookup.cc
+  não aplica                               2 trechos  art/runtime/mirror/object_reference.h
+  não aplica                               1 trechos  art/runtime/monitor.cc
+  aplica                                   1 trechos  art/runtime/native/java_lang_Class.cc
+  não aplica                               1 trechos  art/runtime/native/java_lang_reflect_Executable.cc
+  aplica                                   1 trechos  art/runtime/obj_ptr-inl.h
+  aplica                                   2 trechos  art/runtime/obj_ptr.h
+  aplica                                   1 trechos  art/runtime/quick_exception_handler.cc
+  aplica                                   3 trechos  art/runtime/stack.cc
+  aplica                                   1 trechos  art/runtime/string_builder_append.cc
+
+highheap/0002-probe-v2.patch: 4 arquivos, 6 trechos
+  aplica                                   1 trechos  art/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
+  aplica                                   2 trechos  art/runtime/gc/space/space.cc
+  não aplica                               2 trechos  art/runtime/native_stack_dump.cc
+  aplica só com 1 linha de contexto        1 trechos  art/runtime/runtime.cc
+
+darwin/0001-platform-and-abi.patch: 34 arquivos, 102 trechos
+  não aplica                               1 trechos  art/libartbase/base/globals.h
+  não aplica                               1 trechos  art/libartbase/base/stl_util.h
+  aplica                                   1 trechos  art/libartbase/base/endian_utils.h
+  aplica                                   2 trechos  art/libprofile/profile/profile_compilation_info.cc
+  aplica só com 1 linha de contexto        1 trechos  art/runtime/signal_set.h
+  aplica                                   1 trechos  art/runtime/base/mutex.h
+  não aplica                               2 trechos  art/runtime/base/mutex-inl.h
+  não aplica                               3 trechos  art/runtime/thread.cc
+  não aplica                               1 trechos  art/runtime/thread_list.cc
+  aplica                                   1 trechos  art/runtime/arch/arm64/context_arm64.h
+  aplica só com 1 linha de contexto        2 trechos  art/runtime/arch/arm64/context_arm64.cc
+  não aplica                               8 trechos  art/runtime/jit/jit.cc
+  não aplica                               1 trechos  art/runtime/monitor_pool.h
+  aplica                                   2 trechos  art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
+  não aplica                               7 trechos  art/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
+  aplica                                   2 trechos  art/runtime/arch/arm64/instruction_set_features_arm64.cc
+  não aplica                               3 trechos  art/runtime/interpreter/mterp/nterp.cc
+  aplica                                   1 trechos  art/runtime/nterp_helpers.cc
+  não aplica                               2 trechos  art/runtime/native_stack_dump.cc
+  não aplica                               4 trechos  art/sigchainlib/sigchain.cc
+  projeto system/core não baixado          1 trechos  system/core/libutils/include/utils/RWLock.h
+  arquivo ausente no Android 16            2 trechos  system/unwinding/libbacktrace/BacktraceMap.cpp
+  não aplica                               1 trechos  external/zlib/zutil.h
+  não aplica                               1 trechos  art/openjdkjvm/OpenjdkJvm.cc
+  aplica                                   1 trechos  libcore/luni/src/main/native/Portability.h
+  aplica só com 1 linha de contexto        1 trechos  libcore/luni/src/main/native/AsynchronousCloseMonitor.cpp
+  não aplica                               1 trechos  libcore/ojluni/src/main/native/linux_close.cpp
+  aplica                                   3 trechos  libcore/ojluni/src/main/native/UNIXProcess_md.c
+  aplica só com 1 linha de contexto        1 trechos  libcore/ojluni/src/main/native/FileDescriptor_md.c
+  não aplica                              34 trechos  libcore/luni/src/main/native/libcore_io_Linux.cpp
+  arquivo ausente no Android 16            2 trechos  libcore/luni/src/main/native/android_system_OsConstants.cpp
+  aplica só com 1 linha de contexto        6 trechos  art/libartbase/base/time_utils.cc
+  aplica                                   1 trechos  system/libbase/cmsg.cpp
+  não aplica                               1 trechos  art/libnativeloader/native_loader.cpp
+
+Arquivos novos do repositório (fora dos patches):
+  src/harness/art_vm_probe.cc
+  src/harness/dex_check.cc
+  src/include/art_apple/futex.h
+  src/include/art_apple/libcore_darwin.h
+  src/include/art_apple/native_call_frame.h
+  src/include/art_apple/os_constants_darwin.h
+  src/include/byteswap.h
+  src/platform/darwin/exec_utils_darwin.cc
+  src/platform/darwin/fault_handler_arm64_darwin.cc
+  src/platform/darwin/futex_darwin.cc
+  src/platform/darwin/odr_statslog_darwin.cc
+  src/platform/darwin/ojluni_linux_unavailable.c
+  src/platform/darwin/palette_darwin.cc
+
+Total por resultado:
+   25  aplica
+    6  aplica só com 1 linha de contexto
+    2  arquivo ausente no Android 16
+    1  arquivo novo
+   26  não aplica
+    1  projeto system/core não baixado

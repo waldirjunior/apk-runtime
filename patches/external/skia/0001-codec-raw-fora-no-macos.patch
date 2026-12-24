@@ -1,0 +1,25 @@
+Assunto: codec de fotos RAW fora da configuração do Skia para macOS
+
+Motivo: o SkUserConfig.h de macOS, gerado pelo gn do Skia, liga SK_CODEC_DECODES_RAW, e o
+SkCodec.cpp registra então o decodificador de RAW, que está em src/codec/SkRawCodec.cpp e pede o
+dng_sdk e o piex. Os dois ficam fora do Runtime de vez, por decisão do dono do projeto de 2026-12-19 (G1),
+e o SkRawCodec.cpp sai do build com eles. Sem a definição, o Skia é o mesmo, sem o formato RAW
+entre os decodificadores: um arquivo RAW é recusado como formato desconhecido, como num Skia
+compilado sem o codec.
+
+Origem: própria (Degrau B, B.2, parte gráfica).
+
+diff --git a/mac/include/config/SkUserConfig.h b/mac/include/config/SkUserConfig.h
+index 9389b92..cf501fd 100644
+--- a/mac/include/config/SkUserConfig.h
++++ b/mac/include/config/SkUserConfig.h
+@@ -31,9 +31,6 @@
+ #define SK_CODEC_DECODES_PNG_WITH_LIBPNG
+ #endif
+ 
+-#ifndef SK_CODEC_DECODES_RAW
+-#define SK_CODEC_DECODES_RAW
+-#endif
+ 
+ #ifndef SK_CODEC_DECODES_WBMP
+ #define SK_CODEC_DECODES_WBMP

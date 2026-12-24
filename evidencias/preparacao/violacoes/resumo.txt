@@ -1,0 +1,41 @@
+g1-licenca-rust          verificacao barrado      G1 licença de dependência (crate GPL)
+g1-licenca-gradle        verificacao barrado      G1 licença de dependência (JUnit, EPL)
+g1-third-party           verificacao barrado      G1 third_party/ sem entrada
+g1-dados                 verificacao barrado      G1 dado embarcado sem registro
+g1-arquivo-de-licenca    verificacao barrado      G1 arquivo de licença proibida
+g1-fontes-sem-registro   verificacao barrado      G1 binário em fontes/ sem registro
+g1-fontes-sha            verificacao barrado      G1 binário em fontes/ com SHA-256 diferente do registrado
+g2-download-sha          download    barrado      G2 download com SHA-256 diferente do registrado
+g2-aosp-commit           verificacao barrado      G2 projeto do AOSP fora do commit registrado
+g1-aosp-sem-registro     verificacao barrado      G1 projeto em fontes/aosp/ sem registro
+g2-aosp-download         aosp        barrado      G2 download do AOSP sem chegar ao commit registrado
+g2-repositorio-commit    verificacao barrado      G2 repositório em fontes/ fora do commit registrado
+g2-repositorio-download  repositorios barrado      G2 download de repositório sem chegar ao commit registrado
+g2-remoto                verificacao barrado      G2 remoto no git
+g3-sem-limitado          verificacao barrado      G3 build fora de limitado
+g3-daemon-gradle         verificacao barrado      G3 processo residual (daemon do Gradle)
+g3-processo-solto        verificacao barrado      G3 processo residual (processo solto)
+g3-disco                 verificacao barrado      G3 projeto acima de 40 GB
+g4-apk                   verificacao barrado      G4 APK versionado (disfarçado de zip)
+g4-binario-em-apps       verificacao barrado      G4 binário em apps/
+g5-segredo               verificacao barrado      G5 segredo no repositório
+g6-crate-sem-forbid      verificacao barrado      G6 crate comum sem proibir unsafe
+g6-unsafe                verificacao barrado      G6 unsafe em crate comum
+g7-api-do-sistema        verificacao barrado      G7 API do sistema fora do host
+g9-marcador              verificacao barrado      G9 marcador de trabalho inacabado
+g9-gancho-desativado     verificacao barrado      G9 gancho de commit desativado
+d0-marcador-contexto-patch aceito      aceito       G9 marcador em linha de contexto e removida de patch
+d0-marcador-acrescentado-patch verificacao barrado      G9 marcador em linha acrescentada por patch
+d0-marcador-fora-de-patch verificacao barrado      G9 o mesmo texto fora de arquivo de patch
+d0-unicode-rust          aceito      aceito       G1 licença Unicode-3.0 aceita (crate com AND Unicode-3.0)
+d0-patch-ojluni          aceito      aceito       G1 GPLv2 com Classpath Exception em patch de patches/libcore/ sobre o ojluni
+d0-ojluni-fora-de-patch  verificacao barrado      G1 cabeçalho do ojluni fora de patches/libcore/
+d0-patch-libcore-fora-do-ojluni verificacao barrado      G1 cabeçalho do ojluni em patch de patches/libcore/ sobre arquivo fora do ojluni
+d0-patch-ojluni-em-outro-projeto verificacao barrado      G1 patch do ojluni fora de patches/libcore/
+d0-patch-ojluni-sem-classpath verificacao barrado      G1 patch do ojluni com GPLv2 sem a Classpath Exception
+p4-commit-lint           commit      barrado      P.4 commit com erro de formatação
+p4-commit-segredo        commit      barrado      P.4 commit com segredo
+p4-commit-licenca        commit      barrado      P.4 commit com arquivo de licença proibida
+p4-commit-so-no-indice   commit      barrado      P.4 licença proibida só no índice, ausente da árvore
+g1-licenca-de-projeto    verificacao barrado      G1 licença aceita só para um projeto em outra dependência (FTL no HarfBuzz)
+g1-freetype-gpl          verificacao barrado      G1 FreeType registrado com a alternativa GPLv2

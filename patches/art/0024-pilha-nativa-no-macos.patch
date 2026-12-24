@@ -1,0 +1,138 @@
+Assunto: pilha nativa no macOS
+
+Motivo: DumpNativeStack é vazio no macOS (o libunwindstack não existe ali), e as quedas da VM
+saem sem pilha nativa, o que tira o único diagnóstico disponível sem depurador. No macOS, a pilha
+sai da cadeia de frame pointers, que a ABI arm64 da Apple mantém em toda função: a partir do
+contexto interrompido quando há um (tratador de sinal), limitada à pilha da thread, ou de
+backtrace() na thread corrente. Cada endereço é nomeado por dladdr, com o nome C++ demanglado. Os
+códigos de autenticação de ponteiro que o código arm64e do sistema põe nos endereços de retorno
+são tirados. Pilhas de outras threads não são percorridas. Linux segue com o libunwindstack.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, trecho de art/runtime/native_stack_dump.cc, que usava
+backtrace() (item D19 do inventário, docs/pesquisa/inventario-art-darwin.md); o percurso a partir
+do contexto do sinal é próprio.
+
+diff --git a/runtime/native_stack_dump.cc b/runtime/native_stack_dump.cc
+index 6d3cc73..de20d5f 100644
+--- a/runtime/native_stack_dump.cc
++++ b/runtime/native_stack_dump.cc
+@@ -56,6 +56,18 @@
+ #include "runtime.h"
+ #include "thread-current-inl.h"
+ 
++#elif defined(__APPLE__)
++
++#include <cxxabi.h>
++#include <dlfcn.h>
++#include <execinfo.h>
++#include <pthread.h>
++#include <stdlib.h>
++#include <sys/ucontext.h>
++
++#include "android-base/stringprintf.h"
++#include "base/utils.h"
++
+ #endif
+ 
+ namespace art HIDDEN {
+@@ -431,20 +443,88 @@ void DumpNativeStack(std::ostream& os,
+ 
+ #elif defined(__APPLE__)
+ 
+-void DumpNativeStack([[maybe_unused]] std::ostream& os,
+-                     [[maybe_unused]] pid_t tid,
+-                     [[maybe_unused]] const char* prefix,
++// macOS has no libunwindstack. Frames come from the frame-pointer chain, which the macOS arm64 ABI
++// keeps in every function: from the interrupted context when there is one (a signal handler), or
++// from backtrace() on the current thread. Other threads are not walked.
++
++// Return addresses saved by arm64e system code carry a pointer authentication code in the high
++// bits; user addresses on macOS fit in 47 bits.
++static uintptr_t StripPointerAuthentication(uintptr_t address) {
++  return address & ((uintptr_t{1} << 47) - 1);
++}
++
++static void DumpNativeFrame(std::ostream& os, const char* prefix, size_t index, uintptr_t pc) {
++  os << prefix << android::base::StringPrintf("#%02zu pc %016" PRIxPTR "  ", index, pc);
++  Dl_info info;
++  if (dladdr(reinterpret_cast<void*>(pc), &info) == 0 || info.dli_fname == nullptr) {
++    os << "<unknown>\n";
++    return;
++  }
++  os << info.dli_fname;
++  if (info.dli_sname != nullptr) {
++    int status;
++    char* demangled = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &status);
++    os << " (" << (status == 0 ? demangled : info.dli_sname) << "+"
++       << pc - reinterpret_cast<uintptr_t>(info.dli_saddr) << ")";
++    free(demangled);
++  }
++  os << "\n";
++}
++
++void DumpNativeStack(std::ostream& os,
++                     pid_t tid,
++                     const char* prefix,
+                      [[maybe_unused]] ArtMethod* current_method,
+-                     [[maybe_unused]] void* ucontext_ptr,
+-                     [[maybe_unused]] bool skip_frames) {}
++                     void* ucontext_ptr,
++                     bool skip_frames) {
++  if (tid != static_cast<pid_t>(GetTid())) {
++    return;
++  }
++  static constexpr size_t kMaxFrames = 128;
++  if (ucontext_ptr != nullptr) {
++    const auto& state = reinterpret_cast<ucontext_t*>(ucontext_ptr)->uc_mcontext->__ss;
++    pthread_t self = pthread_self();
++    const uintptr_t stack_top = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(self));
++    const uintptr_t stack_bottom = stack_top - pthread_get_stacksize_np(self);
++    size_t index = 0;
++    DumpNativeFrame(os, prefix, index++, StripPointerAuthentication(state.__pc));
++    uintptr_t fp = state.__fp;
++    while (index < kMaxFrames && fp >= stack_bottom && fp + 2 * sizeof(uintptr_t) <= stack_top &&
++           IsAligned<sizeof(uintptr_t)>(fp)) {
++      const uintptr_t* record = reinterpret_cast<const uintptr_t*>(fp);
++      const uintptr_t return_address = StripPointerAuthentication(record[1]);
++      if (return_address == 0u) {
++        break;
++      }
++      DumpNativeFrame(os, prefix, index++, return_address);
++      if (record[0] <= fp) {
++        break;
++      }
++      fp = record[0];
++    }
++    return;
++  }
++  void* frames[kMaxFrames];
++  const int count = backtrace(frames, kMaxFrames);
++  // Without the interrupted context, the first frame is this function.
++  const int first = skip_frames ? 1 : 0;
++  for (int i = first; i < count; ++i) {
++    DumpNativeFrame(os,
++                    prefix,
++                    static_cast<size_t>(i - first),
++                    StripPointerAuthentication(reinterpret_cast<uintptr_t>(frames[i])));
++  }
++}
+ 
+-void DumpNativeStack([[maybe_unused]] std::ostream& os,
++void DumpNativeStack(std::ostream& os,
+                      [[maybe_unused]] unwindstack::AndroidLocalUnwinder& existing_map,
+-                     [[maybe_unused]] pid_t tid,
+-                     [[maybe_unused]] const char* prefix,
+-                     [[maybe_unused]] ArtMethod* current_method,
+-                     [[maybe_unused]] void* ucontext_ptr,
+-                     [[maybe_unused]] bool skip_frames) {}
++                     pid_t tid,
++                     const char* prefix,
++                     ArtMethod* current_method,
++                     void* ucontext_ptr,
++                     bool skip_frames) {
++  DumpNativeStack(os, tid, prefix, current_method, ucontext_ptr, skip_frames);
++}
+ 
+ #else
+ #error "Unsupported architecture for native stack dumps."

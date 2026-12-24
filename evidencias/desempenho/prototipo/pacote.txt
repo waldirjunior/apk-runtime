@@ -1,0 +1,5 @@
+# pacote do protótipo: o de main com o libart trocado
+cd <raiz>/saida
+[[ -d prototipo/pacote ]] || cp -c -R pacote prototipo/pacote
+d=prototipo/pacote/system/lib64/libart.dylib; rm -f $d; strip -S -o $d prototipo/build/libart.dylib && codesign --force --sign - $d 2>/dev/null
+for b in libhost libandroid_runtime; do rm -f prototipo/pacote/system/lib64/$b.dylib; cp -c pacote/system/lib64/$b.dylib prototipo/pacote/system/lib64/$b.dylib; done

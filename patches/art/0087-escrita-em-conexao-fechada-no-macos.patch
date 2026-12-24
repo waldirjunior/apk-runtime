@@ -1,0 +1,29 @@
+Assunto: escrever numa conexão que o outro lado fechou, no macOS
+
+Motivo: quem escreve num socket ou num pipe sem leitor recebe EPIPE e, junto, um SIGPIPE, cuja ação
+padrão encerra o processo. O ART o bloqueia nas threads dele, e isso basta no Linux, que manda o
+sinal à thread que escreveu. O macOS o manda ao processo, e qualquer thread que não o bloqueie, como
+a da janela ou as do sistema, o recebe: o app morria quando a rede ou o servidor encerrava uma
+conexão em uso. Fora do Android, o ART ainda põe nele o tratador dos sinais fatais. Aqui ele passa a
+ser ignorado, e quem escreve recebe só o EPIPE, como no Android. O teste é o de scripts/teste_rede.py
+em que a rede cai com um WebSocket aberto.
+
+Origem: própria (Degrau 6, revisão da rede).
+
+diff --git a/runtime/runtime_common.cc b/runtime/runtime_common.cc
+--- a/runtime/runtime_common.cc
++++ b/runtime/runtime_common.cc
+@@ -535,7 +535,13 @@
+   rc += sigaction(SIGBUS, &action, oldact);
+   rc += sigaction(SIGFPE, &action, oldact);
+   rc += sigaction(SIGILL, &action, oldact);
++#if defined(__APPLE__)
++  // The macOS kernel sends SIGPIPE to the process, not to the thread that wrote, so blocking it in the
++  // runtime's threads is not enough: any other thread would get it. Writers still see EPIPE.
++  signal(SIGPIPE, SIG_IGN);
++#else
+   rc += sigaction(SIGPIPE, &action, oldact);
++#endif
+   rc += sigaction(SIGSEGV, &action, oldact);
+ #if defined(SIGSTKFLT)
+   rc += sigaction(SIGSTKFLT, &action, oldact);

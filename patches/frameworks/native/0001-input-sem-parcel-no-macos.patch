@@ -1,0 +1,284 @@
+Assunto: MotionEvent e KeyEvent nativos do libinput sem o libbinder, no macOS
+
+Motivo: do libinput, o Runtime compila só o Input.cpp, com o MotionEvent e o KeyEvent nativos do
+Android (histórico de amostras, eixos e transformações de coordenadas), que o MotionEvent e o
+KeyEvent do framework chamam (Degrau 1, D1.6). Saem dele as partes que dependem do libbinder, que o
+Runtime não tem (ADR 0010): a leitura e a gravação de PointerCoords e de MotionEvent num Parcel, que
+no Android levam o evento de um processo a outro e aqui não têm quem chame (a declaração fica no
+cabeçalho, e um uso falha na ligação pelo nome), e o PointerCaptureRequest, do despachante de
+entrada, que guarda um IBinder. O Input.h passa a incluir as constantes dos .aidl em qualquer
+sistema, porque as usa em todos. O id do evento, no macOS, sai do arc4random_buf: no Linux ele vem
+do getrandom ou do /dev/urandom, e nos outros sistemas ficava sempre com a parte aleatória em zero.
+Android e Linux não mudam no sorteio.
+
+Origem: própria (Degrau 1, D1.6).
+
+diff --git a/include/input/Input.h b/include/input/Input.h
+index 938d059..86576ae 100644
+--- a/include/input/Input.h
++++ b/include/input/Input.h
+@@ -23,10 +23,8 @@
+  */
+ 
+ #include <android/input.h>
+-#ifdef __linux__
+ #include <android/os/IInputConstants.h>
+ #include <android/os/MotionEventFlag.h>
+-#endif
+ #include <android-base/result.h>
+ #include <android/os/PointerCaptureMode.h>
+ #include <android/os/PointerIconType.h>
+@@ -1306,34 +1304,6 @@ enum class PointerCaptureMode : int32_t {
+     ftl_last = RELATIVE,
+ };
+ 
+-/*
+- * Describes a unique request to enable or disable Pointer Capture.
+- */
+-struct PointerCaptureRequest {
+-public:
+-    inline PointerCaptureRequest() : window(), mode(PointerCaptureMode::UNCAPTURED), seq(0) {}
+-    inline PointerCaptureRequest(PointerCaptureMode mode, sp<IBinder> window, uint32_t seq)
+-          : window(window), mode(mode), seq(seq) {
+-        LOG_ALWAYS_FATAL_IF(mode != PointerCaptureMode::UNCAPTURED && window == nullptr);
+-    }
+-    inline bool operator==(const PointerCaptureRequest& other) const {
+-        return window == other.window && mode == other.mode && seq == other.seq;
+-    }
+-    inline bool isEnable() const {
+-        return mode != PointerCaptureMode::UNCAPTURED && window != nullptr;
+-    }
+-
+-    // The requesting window.
+-    // If the request is for a mode other than UNCAPTURED, this is the input token of the window
+-    // that requested pointer capture. Otherwise, this is nullptr.
+-    sp<IBinder> window;
+-
+-    PointerCaptureMode mode;
+-
+-    // The sequence number for the request.
+-    uint32_t seq;
+-};
+-
+ /* Pointer icon styles.
+  * Must match the definition in android.view.PointerIcon.
+  *
+diff --git a/libs/input/Input.cpp b/libs/input/Input.cpp
+index 91700c7..90afe33 100644
+--- a/libs/input/Input.cpp
++++ b/libs/input/Input.cpp
+@@ -32,7 +32,6 @@
+ #include <input/InputDevice.h>
+ #include <input/InputEventLabels.h>
+ 
+-#include <binder/Parcel.h>
+ #if defined(__ANDROID__)
+ #include <sys/random.h>
+ #endif
+@@ -130,7 +129,7 @@ const char* motionClassificationToString(MotionClassification classification) {
+ }
+ 
+ // --- IdGenerator ---
+-#if defined(__ANDROID__)
++#if defined(__ANDROID__) || defined(__APPLE__)
+ [[maybe_unused]]
+ #endif
+ static status_t
+@@ -166,6 +165,8 @@ int32_t IdGenerator::nextId() const {
+         }
+         totalBytes += bytes;
+     }
++#elif defined(__APPLE__)
++    arc4random_buf(&id, sizeof(id));
+ #else
+ #if defined(__linux__)
+     // On host, <sys/random.h> / GRND_NONBLOCK is not available
+@@ -530,34 +531,6 @@ void PointerCoords::scale(float globalScaleFactor, float windowXScale, float win
+     scaleAxisValue(*this, AMOTION_EVENT_AXIS_RELATIVE_Y, windowYScale);
+ }
+ 
+-status_t PointerCoords::readFromParcel(Parcel* parcel) {
+-    bits = parcel->readInt64();
+-
+-    uint32_t count = BitSet64::count(bits);
+-    if (count > MAX_AXES) {
+-        return BAD_VALUE;
+-    }
+-
+-    for (uint32_t i = 0; i < count; i++) {
+-        values[i] = parcel->readFloat();
+-    }
+-
+-    isResampled = parcel->readBool();
+-    return OK;
+-}
+-
+-status_t PointerCoords::writeToParcel(Parcel* parcel) const {
+-    parcel->writeInt64(bits);
+-
+-    uint32_t count = BitSet64::count(bits);
+-    for (uint32_t i = 0; i < count; i++) {
+-        parcel->writeFloat(values[i]);
+-    }
+-
+-    parcel->writeBool(isResampled);
+-    return OK;
+-}
+-
+ void PointerCoords::tooManyAxes(int axis) {
+     ALOGW("Could not set value for axis %d because the PointerCoords structure is full and "
+             "cannot contain more than %d axis values.", axis, int(MAX_AXES));
+@@ -849,153 +822,6 @@ void MotionEvent::applyTransform(const std::array<float, 9>& matrix) {
+     }
+ }
+ 
+-static status_t readFromParcel(ui::Transform& transform, const Parcel& parcel) {
+-    float dsdx, dtdx, tx, dtdy, dsdy, ty;
+-    status_t status = parcel.readFloat(&dsdx);
+-    status |= parcel.readFloat(&dtdx);
+-    status |= parcel.readFloat(&tx);
+-    status |= parcel.readFloat(&dtdy);
+-    status |= parcel.readFloat(&dsdy);
+-    status |= parcel.readFloat(&ty);
+-
+-    transform.set({dsdx, dtdx, tx, dtdy, dsdy, ty, 0, 0, 1});
+-    return status;
+-}
+-
+-static status_t writeToParcel(const ui::Transform& transform, Parcel& parcel) {
+-    status_t status = parcel.writeFloat(transform.dsdx());
+-    status |= parcel.writeFloat(transform.dtdx());
+-    status |= parcel.writeFloat(transform.tx());
+-    status |= parcel.writeFloat(transform.dtdy());
+-    status |= parcel.writeFloat(transform.dsdy());
+-    status |= parcel.writeFloat(transform.ty());
+-    return status;
+-}
+-
+-status_t MotionEvent::readFromParcel(Parcel* parcel) {
+-    size_t pointerCount = parcel->readInt32();
+-    size_t sampleCount = parcel->readInt32();
+-    if (pointerCount == 0 || pointerCount > MAX_POINTERS ||
+-            sampleCount == 0 || sampleCount > MAX_SAMPLES) {
+-        return BAD_VALUE;
+-    }
+-
+-    mId = parcel->readInt32();
+-    mDeviceId = parcel->readInt32();
+-    mSource = parcel->readUint32();
+-    mDisplayId = ui::LogicalDisplayId{parcel->readInt32()};
+-    std::vector<uint8_t> hmac;
+-    status_t result = parcel->readByteVector(&hmac);
+-    if (result != OK || hmac.size() != 32) {
+-        return BAD_VALUE;
+-    }
+-    std::move(hmac.begin(), hmac.begin() + hmac.size(), mHmac.begin());
+-    mAction = parcel->readInt32();
+-    mActionButton = parcel->readInt32();
+-    mFlags = ftl::Flags<MotionFlag>(parcel->readUint32());
+-    mEdgeFlags = parcel->readInt32();
+-    mMetaState = parcel->readInt32();
+-    mButtonState = parcel->readInt32();
+-    mClassification = static_cast<MotionClassification>(parcel->readByte());
+-
+-    result = android::readFromParcel(mTransform, *parcel);
+-    if (result != OK) {
+-        return result;
+-    }
+-    mXPrecision = parcel->readFloat();
+-    mYPrecision = parcel->readFloat();
+-    mRawXCursorPosition = parcel->readFloat();
+-    mRawYCursorPosition = parcel->readFloat();
+-
+-    result = android::readFromParcel(mRawTransform, *parcel);
+-    if (result != OK) {
+-        return result;
+-    }
+-    mDownTime = parcel->readInt64();
+-
+-    mPointerProperties.clear();
+-    mPointerProperties.reserve(pointerCount);
+-    mSampleEventTimes.clear();
+-    mSampleEventTimes.reserve(sampleCount);
+-    mSamplePointerCoords.clear();
+-    mSamplePointerCoords.reserve(sampleCount * pointerCount);
+-
+-    for (size_t i = 0; i < pointerCount; i++) {
+-        mPointerProperties.push_back({});
+-        PointerProperties& properties = mPointerProperties.back();
+-        properties.id = parcel->readInt32();
+-        properties.toolType = static_cast<ToolType>(parcel->readInt32());
+-    }
+-
+-    while (sampleCount > 0) {
+-        sampleCount--;
+-        mSampleEventTimes.push_back(parcel->readInt64());
+-        for (size_t i = 0; i < pointerCount; i++) {
+-            mSamplePointerCoords.push_back({});
+-            status_t status = mSamplePointerCoords.back().readFromParcel(parcel);
+-            if (status) {
+-                return status;
+-            }
+-        }
+-    }
+-    return OK;
+-}
+-
+-status_t MotionEvent::writeToParcel(Parcel* parcel) const {
+-    size_t pointerCount = mPointerProperties.size();
+-    size_t sampleCount = mSampleEventTimes.size();
+-
+-    parcel->writeInt32(pointerCount);
+-    parcel->writeInt32(sampleCount);
+-
+-    parcel->writeInt32(mId);
+-    parcel->writeInt32(mDeviceId);
+-    parcel->writeUint32(mSource);
+-    parcel->writeInt32(mDisplayId.val());
+-    std::vector<uint8_t> hmac(mHmac.begin(), mHmac.end());
+-    parcel->writeByteVector(hmac);
+-    parcel->writeInt32(mAction);
+-    parcel->writeInt32(mActionButton);
+-    parcel->writeUint32(mFlags.get());
+-    parcel->writeInt32(mEdgeFlags);
+-    parcel->writeInt32(mMetaState);
+-    parcel->writeInt32(mButtonState);
+-    parcel->writeByte(static_cast<int8_t>(mClassification));
+-
+-    status_t result = android::writeToParcel(mTransform, *parcel);
+-    if (result != OK) {
+-        return result;
+-    }
+-    parcel->writeFloat(mXPrecision);
+-    parcel->writeFloat(mYPrecision);
+-    parcel->writeFloat(mRawXCursorPosition);
+-    parcel->writeFloat(mRawYCursorPosition);
+-
+-    result = android::writeToParcel(mRawTransform, *parcel);
+-    if (result != OK) {
+-        return result;
+-    }
+-    parcel->writeInt64(mDownTime);
+-
+-    for (size_t i = 0; i < pointerCount; i++) {
+-        const PointerProperties& properties = mPointerProperties[i];
+-        parcel->writeInt32(properties.id);
+-        parcel->writeInt32(static_cast<int32_t>(properties.toolType));
+-    }
+-
+-    const PointerCoords* pc = mSamplePointerCoords.data();
+-    for (size_t h = 0; h < sampleCount; h++) {
+-        parcel->writeInt64(mSampleEventTimes[h]);
+-        for (size_t i = 0; i < pointerCount; i++) {
+-            status_t status = (pc++)->writeToParcel(parcel);
+-            if (status) {
+-                return status;
+-            }
+-        }
+-    }
+-    return OK;
+-}
+-
+ bool MotionEvent::isTouchEvent(uint32_t source, int32_t action) {
+     if (isFromSource(source, AINPUT_SOURCE_CLASS_POINTER)) {
+         // Specifically excludes HOVER_MOVE and SCROLL.

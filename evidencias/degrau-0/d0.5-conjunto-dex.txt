@@ -1,0 +1,17 @@
+Conjunto DEX de D0.1 no ART para macOS, 2026-12-19 02:54:47 UTC
+Commit 37d13b0; prazo de 120 s por programa; -Xmx64m, salvo opção do programa
+passa     ClassesEHeranca
+passa     Excecoes
+passa     Reflexao
+não passa ThreadsESincronizacao (código de saída 1)
+          12-18 23:54:48.950 89372 6672329 F dalvikvm: heap_bitmap-inl.h:78 Invalid object 0xb0c004000
+não passa ColetaDeLixo (código de saída 1)
+          12-18 23:54:49.302 89387 6672368 F dalvikvm: heap_bitmap-inl.h:78 Invalid object 0x524004000
+não passa StringsEColecoes (código de saída 1)
+          12-18 23:54:49.621 89401 6672412 F dalvikvm: heap_bitmap-inl.h:78 Invalid object 0x30c004000
+não passa Arquivos (código de saída 1)
+          Exception in thread "main" java.nio.file.NoSuchFileException: <temporário>/vazia-Arquivos/arquivos-d0/canal.bin
+não passa SocketsLocais (código de saída 1)
+          Exception in thread "main" java.net.SocketException: socket failed: errno 47 (Address family not supported by protocol family)
+passa     Jni
+4 de 9 programas com a saída esperada

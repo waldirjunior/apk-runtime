@@ -1,0 +1,17 @@
+monitor: 400000
+bloco synchronized: 1000000
+wait e notify: 500500
+ReentrantLock e Condition: 012012012012
+executor: soma=338350 tarefas=100
+CountDownLatch: true
+ConcurrentHashMap: {a=12, b=8, c=4}
+executor encerrado: true
+estado antes de iniciar: NEW
+nome dentro da thread: trabalhador-d0
+estado depois de terminar: TERMINATED viva=false
+interrupt em sleep: interrompida, flag=false
+interrupt em wait: wait interrompido
+ThreadLocal: 10,20,30,40 principal=0
+excecao nao capturada: com-falha: falha na thread
+daemon: true principal daemon=false
+MARCADOR d0 threads-e-sincronizacao

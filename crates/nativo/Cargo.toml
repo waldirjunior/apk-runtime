@@ -1,0 +1,17 @@
+[package]
+name = "nativo"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+host = { path = "../host" }
+loader = { path = "../loader" }
+
+[lints]
+workspace = true

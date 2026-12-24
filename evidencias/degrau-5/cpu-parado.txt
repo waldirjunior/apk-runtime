@@ -1,0 +1,15 @@
+Orca Mobile parado, à vista, sem programa de medição (Degrau 5), 2026-12-23, das 22:37 às 22:47
+
+CPU em 40 s, 20 s depois de abrir, por pacote do Runtime, na ordem em que rodaram:
+pacote-999bb95 pegada 180 MB, CPU 3.96% ['dev.orca.app 1542', 'mqt_v_js 22', 'AsyncTask #1 17']
+pacote-783da29 pegada 181 MB, CPU 2.88% ['dev.orca.app 1125', 'AsyncTask #1 13', 'mqt_v_js 12']
+pacote-999bb95 pegada 178 MB, CPU 2.81% ['dev.orca.app 1090', 'mqt_v_js 22', 'AsyncTask #1 10']
+pacote-783da29 pegada 180 MB, CPU 3.97% ['dev.orca.app 1551', 'mqt_v_js 21', 'AsyncTask #1 15']
+pacote-5089e9f pegada 179 MB, CPU 3.21% ['dev.orca.app 1239', 'AsyncTask #2 19', 'mqt_v_js 19']
+pacote-783da29 pegada 181 MB, CPU 4.02% ['dev.orca.app 1570', 'AsyncTask #1 20', 'mqt_v_js 16']
+pacote-5089e9f pegada 180 MB, CPU 3.47% ['dev.orca.app 1358', 'mqt_v_js 15', 'AsyncTask #2 13']
+
+O mesmo processo do pacote-783da29, em três trechos de 15 s; na ocupada, quatro laços de CPU:
+quieta: CPU 3.13%, 41.7 milhões de instruções/s, 47.3 milhões de ciclos/s, 1.51 GHz
+ocupada: CPU 1.99%, 41.8 milhões de instruções/s, 55.7 milhões de ciclos/s, 2.80 GHz
+quieta: CPU 0.76%, 43.0 milhões de instruções/s, 28.0 milhões de ciclos/s, 3.71 GHz

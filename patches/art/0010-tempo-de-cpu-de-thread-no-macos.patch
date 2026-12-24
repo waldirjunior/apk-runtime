@@ -1,0 +1,84 @@
+Assunto: tempo de CPU e política de escalonamento de thread no macOS
+
+Motivo: Thread::GetCpuNanoTime e GetCpuMicroTime devolvem -1 fora de Linux, o que não compila
+com -Wsign-conversion (o retorno é uint64_t), e Thread::DumpState chama sched_getscheduler(tid),
+que o macOS não tem. No macOS, o tempo de CPU vem de thread_info(THREAD_BASIC_INFO), em
+microssegundos, e a política de escalonamento vem de pthread_getschedparam quando a thread está
+ligada ao runtime (para as outras fica -1, valor que DumpState já trata como "nenhuma política
+de tempo real"). Linux segue igual.
+
+Origem: tempo de CPU adaptado de tiann/art-darwin, commit
+763fab2da2e8609485bc877d2f5c88183a5e1b79, patches/darwin/0001-platform-and-abi.patch, trecho de
+art/runtime/thread.cc (item D8 do inventário, docs/pesquisa/inventario-art-darwin.md); a
+política de escalonamento é própria.
+
+diff --git a/runtime/thread.cc b/runtime/thread.cc
+index 5081451..5373b85 100644
+--- a/runtime/thread.cc
++++ b/runtime/thread.cc
+@@ -23,6 +23,10 @@
+ #include <sys/resource.h>
+ #include <sys/time.h>
+ 
++#if defined(__APPLE__)
++#include <mach/mach.h>
++#endif
++
+ #include <algorithm>
+ #include <atomic>
+ #include <bitset>
+@@ -1544,12 +1548,7 @@ void Thread::GetThreadName(std::string& name) const {
+ }
+ 
+ uint64_t Thread::GetCpuMicroTime() const {
+-#if defined(__linux__)
+   return Thread::GetCpuNanoTime() / 1000;
+-#else  // __APPLE__
+-  UNIMPLEMENTED(WARNING);
+-  return -1;
+-#endif
+ }
+ 
+ uint64_t Thread::GetCpuNanoTime() const {
+@@ -1561,8 +1560,20 @@ uint64_t Thread::GetCpuNanoTime() const {
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) +
+          static_cast<uint64_t>(now.tv_nsec);
+ #else  // __APPLE__
+-  UNIMPLEMENTED(WARNING);
+-  return -1;
++  // Mach reports thread CPU time in microseconds.
++  thread_basic_info_data_t info;
++  mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
++  kern_return_t result = thread_info(pthread_mach_thread_np(tlsPtr_.pthread_self),
++                                     THREAD_BASIC_INFO,
++                                     reinterpret_cast<thread_info_t>(&info),
++                                     &count);
++  CHECK_EQ(result, KERN_SUCCESS) << mach_error_string(result);
++  const uint64_t user_us = static_cast<uint64_t>(info.user_time.seconds) * UINT64_C(1000000) +
++                           static_cast<uint64_t>(info.user_time.microseconds);
++  const uint64_t system_us =
++      static_cast<uint64_t>(info.system_time.seconds) * UINT64_C(1000000) +
++      static_cast<uint64_t>(info.system_time.microseconds);
++  return (user_us + system_us) * UINT64_C(1000);
+ #endif
+ }
+ 
+@@ -2147,7 +2158,18 @@ void Thread::DumpState(std::ostream& os, const Thread* thread, pid_t tid) {
+     }
+   }
+ 
++#if defined(__APPLE__)
++  // macOS has no sched_getscheduler() by tid; the policy is only known for attached threads.
++  int scheduler = -1;
++  if (thread != nullptr) {
++    sched_param param;
++    if (pthread_getschedparam(thread->tlsPtr_.pthread_self, &scheduler, &param) != 0) {
++      scheduler = -1;
++    }
++  }
++#else
+   int scheduler = sched_getscheduler(tid);
++#endif
+   const char* sched_name = nullptr;
+   if (scheduler == SCHED_FIFO) {
+     sched_name = " SCHED_FIFO!";

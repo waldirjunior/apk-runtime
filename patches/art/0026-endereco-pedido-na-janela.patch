@@ -1,0 +1,106 @@
+Assunto: endereço pedido na janela de referências no macOS
+
+Motivo: no macOS, os mapeamentos low_4gb ficam na janela de referências (patch 0017), e um
+endereço pedido fora dela era tratado como dica que não se pode atender: o mapeamento ia para o
+primeiro espaço livre da janela, e o MemMap recusava depois por não ter recebido o endereço
+pedido. Passa a valer a mesma regra do Linux com os 4 GiB baixos: endereço pedido dentro da janela
+é atendido nesse endereço, se livre; fora dela, a chamada falha na hora, sem tradução implícita.
+Quem tem um endereço dos 4 GiB baixos decodifica antes de pedir: o heap decodifica os endereços
+preferidos do espaço principal (kPreferredAllocSpaceBegin e o do dex2oat determinístico), que
+antes chegavam ao MemMap como endereço baixo e caíam no espaço livre seguinte por acaso. É a
+capacidade que o ADR 0009 do apk-runtime supõe para mapear uma imagem de boot na janela. Linux
+segue igual: no Linux a decodificação devolve o próprio endereço.
+
+Origem: o endereço preferido do espaço principal na janela é o restante do item H6 do inventário
+(docs/pesquisa/inventario-art-darwin.md), adaptado de tiann/art-darwin, commit
+763fab2da2e8609485bc877d2f5c88183a5e1b79, patches/highheap/0001-initial-v1.patch, trecho de
+art/runtime/gc/heap.cc, onde o endereço preferido era trocado por nenhum (nullptr) e aqui é
+decodificado para a janela; a recusa de endereço fora da janela é própria, pedida pelo teste
+MemMapTest.MapAnonymousExactAddr32bitHighAddr da meta D0.7.
+
+diff --git a/libartbase/base/mem_map.cc b/libartbase/base/mem_map.cc
+index 0ec1706..6fb7844 100644
+--- a/libartbase/base/mem_map.cc
++++ b/libartbase/base/mem_map.cc
+@@ -192,23 +192,28 @@ bool MemMap::InHeapReferenceWindow(const void* addr, size_t length) {
+ // Maps `length` bytes inside the heap reference window, over the PROT_NONE reservation. Every
+ // mapping inside the window is a MemMap in gMaps, so the gaps between them are free. A MAP_FIXED
+ // request maps where it is told (it replaces part of an existing MemMap); an address hint is
+-// honored when the range is inside the window and free, and otherwise the first free range is used,
+-// as mmap would do with a hint it cannot honor.
++// honored when the range is free, and otherwise the first free range is used, as mmap would do
++// with a hint it cannot honor. An address outside the window fails, as a low_4gb address above
++// 4 GiB does elsewhere: an address in the low 4 GiB is not translated to the window.
+ void* MemMap::MapInternalInHeapWindow(
+     void* addr, size_t length, int prot, int flags, int fd, off_t offset) {
++  const uintptr_t window_begin = gHeapReferenceWindowBase + GetPageSize();
++  const uintptr_t window_end = gHeapReferenceWindowBase + kHeapReferenceWindowSize;
++  const uintptr_t hint = reinterpret_cast<uintptr_t>(addr);
++  if ((addr != nullptr || (flags & MAP_FIXED) != 0) &&
++      (hint < window_begin || !InHeapReferenceWindow(addr, length))) {
++    LOG(ERROR) << "The requested address space (" << addr << ", "
++               << reinterpret_cast<void*>(hint + length)
++               << ") is not in the heap reference window";
++    errno = ENOMEM;
++    return MAP_FAILED;
++  }
+   if ((flags & MAP_FIXED) != 0) {
+-    if (!InHeapReferenceWindow(addr, length)) {
+-      errno = ENOMEM;
+-      return MAP_FAILED;
+-    }
+     return TargetMMap(addr, length, prot, flags, fd, offset);
+   }
+   std::lock_guard<std::mutex> mu(*mem_maps_lock_);
+-  const uintptr_t window_begin = gHeapReferenceWindowBase + GetPageSize();
+-  const uintptr_t window_end = gHeapReferenceWindowBase + kHeapReferenceWindowSize;
+   uintptr_t found = 0u;
+-  const uintptr_t hint = reinterpret_cast<uintptr_t>(addr);
+-  if (addr != nullptr && hint >= window_begin && InHeapReferenceWindow(addr, length)) {
++  if (addr != nullptr) {
+     found = hint;
+     for (const auto& entry : *gMaps) {
+       const uintptr_t map_begin = reinterpret_cast<uintptr_t>(entry.second->BaseBegin());
+diff --git a/runtime/gc/heap.cc b/runtime/gc/heap.cc
+index 6a17787..9974e30 100644
+--- a/runtime/gc/heap.cc
++++ b/runtime/gc/heap.cc
+@@ -501,6 +501,10 @@ Heap::Heap(size_t initial_size,
+ 
+   // Requested begin for the alloc space, to follow the mapped image and oat files
+   uint8_t* request_begin = nullptr;
++  // The preferred addresses are addresses in the low 4 GiB; on macOS they are offsets in the heap
++  // reference window (base/heap_reference.h) and are decoded before being requested.
++  uint8_t* const preferred_alloc_space_begin =
++      DecodeHeapReference<uint8_t>(reinterpret_cast32<uint32_t>(kPreferredAllocSpaceBegin));
+   // Calculate the extra space required after the boot image, see allocations below.
+   size_t heap_reservation_size = 0u;
+   if (separate_non_moving_space) {
+@@ -548,13 +552,13 @@ Heap::Heap(size_t initial_size,
+     if (foreground_collector_type_ == kCollectorTypeCC) {
+       // Need to use a low address so that we can allocate a contiguous 2 * Xmx space
+       // when there's no image (dex2oat for target).
+-      request_begin = kPreferredAllocSpaceBegin;
++      request_begin = preferred_alloc_space_begin;
+     }
+     // Gross hack to make dex2oat deterministic.
+     if (foreground_collector_type_ == kCollectorTypeMS && Runtime::Current()->IsAotCompiler()) {
+       // Currently only enabled for MS collector since that is what the deterministic dex2oat uses.
+       // b/26849108
+-      request_begin = reinterpret_cast<uint8_t*>(kAllocSpaceBeginForDeterministicAoT);
++      request_begin = DecodeHeapReference<uint8_t>(kAllocSpaceBeginForDeterministicAoT);
+     }
+   }
+ 
+@@ -596,9 +600,9 @@ Heap::Heap(size_t initial_size,
+     CHECK(non_moving_space_mem_map.IsValid()) << error_str;
+     DCHECK(!heap_reservation.IsValid());
+     // Try to reserve virtual memory at a lower address if we have a separate non moving space.
+-    request_begin = non_moving_space_mem_map.Begin() == kPreferredAllocSpaceBegin
++    request_begin = non_moving_space_mem_map.Begin() == preferred_alloc_space_begin
+                         ? non_moving_space_mem_map.End()
+-                        : kPreferredAllocSpaceBegin;
++                        : preferred_alloc_space_begin;
+   }
+   // Attempt to create 2 mem maps at or after the requested begin.
+   if (foreground_collector_type_ != kCollectorTypeCC) {

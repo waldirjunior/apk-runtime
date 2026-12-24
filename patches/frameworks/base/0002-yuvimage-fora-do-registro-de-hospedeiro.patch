@@ -1,0 +1,25 @@
+Assunto: YuvImage fora do registro dos nativos gráficos de hospedeiro
+
+Motivo: os nativos de android.graphics.YuvImage (compressToJpeg e compressToJpegR) estão em
+jni/YuvToJpegEncoder.cpp, que pede o libultrahdr. O Android.bp do libultrahdr aplica a todo alvo
+do projeto a licença adobe_hdr_gain_map_license (tipo legacy_by_exception_only, "Gain Map
+technology under license by Adobe"), fora da lista do G1; por decisão do coordenador de
+2026-12-19, o libultrahdr, o image_io e o YuvToJpegEncoder.cpp ficam fora do build. Sem a fonte,
+o mapa do registro citaria uma função que não existe. A linha sai do mapa: os nativos de YuvImage
+não são registrados e falham pelo nome, com UnsatisfiedLinkError. É caminho de câmera, fora da
+Primeira entrega.
+
+Origem: própria (Degrau B, B.2, parte gráfica).
+
+diff --git a/libs/hwui/apex/LayoutlibLoader.cpp b/libs/hwui/apex/LayoutlibLoader.cpp
+index 87a43fc..aabf171 100644
+--- a/libs/hwui/apex/LayoutlibLoader.cpp
++++ b/libs/hwui/apex/LayoutlibLoader.cpp
+@@ -134,7 +134,6 @@ static const std::unordered_map<std::string, RegJNIRec> gRegJNIMap = {
+         {"android.graphics.RenderEffect", REG_JNI(register_android_graphics_RenderEffect)},
+         {"android.graphics.RuntimeXfermode", REG_JNI(register_android_graphics_RuntimeXfermode)},
+         {"android.graphics.Typeface", REG_JNI(register_android_graphics_Typeface)},
+-        {"android.graphics.YuvImage", REG_JNI(register_android_graphics_YuvImage)},
+         {"android.graphics.animation.NativeInterpolatorFactory",
+          REG_JNI(register_android_graphics_animation_NativeInterpolatorFactory)},
+         {"android.graphics.animation.RenderNodeAnimator",

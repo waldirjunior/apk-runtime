@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila do fonte o boot classpath do ART (Degrau 0, D0.3b; ADR 0007) em
+# saida/art/boot-classpath/: prepara a árvore de fontes (scripts/lib/arvore-aosp.sh), compila os
+# fontes Java com o javac do JDK 21 e converte cada jar para DEX com o d8 do SDK, por `limitado`.
+# Os fontes Java gerados do Conscrypt vêm do build nativo (scripts/compilar-art, antes deste).
+# O resultado fica em saida/art/boot-classpath/dex/<jar>.jar.
+#
+#   scripts/compilar-boot-classpath            prepara e compila, se algum fonte mudou
+#   scripts/compilar-boot-classpath --medir    o mesmo, e imprime tempo e uso de disco
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/arvore-aosp.sh
+source "$RAIZ/scripts/lib/arvore-aosp.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+JAVAC_21="$JAVA21_HOME/bin/javac"
+CARIMBO_DO_BUILD="$CONSTRUCAO_BOOT_CLASSPATH/.carimbo"
+
+medir=0
+if [[ ${1:-} == --medir ]]; then
+  medir=1
+elif [[ $# -gt 0 ]]; then
+  falha "opção desconhecida: $1"
+fi
+[[ -x $JAVAC_21 ]] || falha "javac do JDK 21 ausente em $JAVAC_21 (o libcore do Android 16 usa Java 21)"
+
+inicio="$(date +%s)"
+etapa "Boot classpath: preparar fontes"
+preparar_arvore_aosp
+
+GERADO_JAVA="$CONSTRUCAO_NATIVA/gerado/conscrypt"
+[[ -d $GERADO_JAVA ]] || falha "fontes gerados do Conscrypt ausentes em $GERADO_JAVA: rode scripts/compilar-art"
+esperado="$( (cat "$CARIMBO_DA_ARVORE" "$RAIZ/compilacao/ferramentas/boot_classpath.py" \
+  "$RAIZ/compilacao/ferramentas/blueprint.py" "$RAIZ/compilacao/ferramentas/aconfig.py" &&
+  find "$GERADO_JAVA" -name '*.java' -print0 | sort -z | xargs -0 cat) |
+  shasum -a 256 | cut -d' ' -f1)"
+if [[ -f $CARIMBO_DO_BUILD && "$(cat "$CARIMBO_DO_BUILD")" == "$esperado" ]]; then
+  printf 'boot classpath em %s (sem mudança)\n' "${CONSTRUCAO_BOOT_CLASSPATH/#$RAIZ/<raiz>}"
+  exit 0
+fi
+
+etapa "Boot classpath: javac e d8"
+limitado /usr/bin/python3 -I "$RAIZ/compilacao/ferramentas/boot_classpath.py" \
+  --raiz "$ARVORE_AOSP" --saida "$CONSTRUCAO_BOOT_CLASSPATH" \
+  --gerado "$GERADO_JAVA" \
+  --javac "$JAVAC_21" --d8 "$ANDROID_BUILD_TOOLS/d8" --threads "$THREADS_JVM" \
+  --release ap3a --release ap4a --release bp1a --release bp2a --release bp3a --release bp4a
+printf '%s\n' "$esperado" >"$CARIMBO_DO_BUILD"
+fim="$(date +%s)"
+
+if ((medir)); then
+  etapa "Boot classpath: medições"
+  printf 'tempo total: %s s\n' "$((fim - inicio))"
+  printf 'disco: %s\n' "$(du -sh "$CONSTRUCAO_BOOT_CLASSPATH" | cut -f1)"
+  find "$CONSTRUCAO_BOOT_CLASSPATH/dex" -name '*.jar' -exec stat -f '%N %z bytes' {} + |
+    sed "s|$CONSTRUCAO_BOOT_CLASSPATH/dex/||" | sort
+fi

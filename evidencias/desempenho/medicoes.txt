@@ -1,0 +1,413 @@
+2026-12-24 01:47:25
+ 1:47  up 1 day,  8:41, 1 user, load averages: 7.92 7.47 5.99
+orca, abertura, hoje:
+      1.34 segundos (1.47 1.41 1.34 1.34 1.33)
+     21.25 bilhões de instruções (21.28 21.26 21.24 21.25 21.24)
+orca, abertura, nterp:
+      0.99 segundos (9.85 0.98 0.99 0.97 0.99)
+     13.15 bilhões de instruções (13.26 13.15 13.16 13.15 13.15)
+orca, abertura, jit:
+      0.88 segundos (0.91 0.88 0.88 0.88 0.89)
+     11.24 bilhões de instruções (11.25 11.24 11.23 11.23 11.24)
+rn, abertura, hoje:
+      0.83 segundos (0.82 0.82 0.83 0.83 0.83)
+     11.77 bilhões de instruções (11.77 11.77 11.77 11.78 11.77)
+rn, abertura, nterp:
+      0.69 segundos (0.69 0.69 0.68 0.69 0.69)
+      8.07 bilhões de instruções (8.07 8.06 8.07 8.07 8.04)
+rn, abertura, jit:
+      0.66 segundos (0.66 0.64 0.66 0.65 0.66)
+      7.37 bilhões de instruções (7.38 7.37 7.37 7.30 7.38)
+orca, parado, hoje:
+     42.22 milhões de instruções/s (42.62 41.82)
+      2.64 mW (2.63 2.65)
+      3.84 % de um núcleo (3.77 3.92)
+    179.35 pegada em MB (180.24 178.47)
+orca, parado, nterp:
+     19.17 milhões de instruções/s (19.18 19.16)
+      1.71 mW (1.69 1.72)
+      3.10 % de um núcleo (3.13 3.08)
+    166.84 pegada em MB (177.52 156.16)
+orca, parado, jit:
+     12.78 milhões de instruções/s (12.77 12.78)
+      1.31 mW (1.18 1.45)
+      2.67 % de um núcleo (2.61 2.73)
+    177.95 pegada em MB (177.66 178.24)
+orca, parado, hoje20:
+     15.55 milhões de instruções/s (15.51 15.59)
+      0.99 mW (0.99 0.98)
+      1.63 % de um núcleo (1.63 1.62)
+    179.34 pegada em MB (180.95 177.72)
+orca, parado, jit20:
+      6.96 milhões de instruções/s (6.97 6.94)
+      0.70 mW (0.74 0.67)
+      1.45 % de um núcleo (1.45 1.46)
+    177.87 pegada em MB (178.06 177.67)
+rn, parado, hoje:
+     33.66 milhões de instruções/s (33.66)
+      1.98 mW (1.98)
+      3.00 % de um núcleo (3.00)
+    120.50 pegada em MB (120.50)
+rn, parado, nterp:
+     13.51 milhões de instruções/s (13.51)
+      1.20 mW (1.20)
+      2.36 % de um núcleo (2.36)
+    135.30 pegada em MB (135.30)
+rn, parado, jit:
+      9.15 milhões de instruções/s (9.15)
+      0.98 mW (0.98)
+      2.03 % de um núcleo (2.03)
+    136.13 pegada em MB (136.13)
+rn, parado, hoje20:
+     11.22 milhões de instruções/s (11.22)
+      0.74 mW (0.74)
+      1.15 % de um núcleo (1.15)
+    133.75 pegada em MB (133.75)
+rn, parado, jit20:
+      3.84 milhões de instruções/s (3.84)
+      0.41 mW (0.41)
+      0.95 % de um núcleo (0.95)
+    134.85 pegada em MB (134.85)
+orca, rolagem, hoje:
+     60.00 quadros por segundo (60.00 60.00)
+      0.00 intervalos longos (0.00 0.00)
+      2.08 ms na interface, mediana (2.03 2.12)
+      2.44 ms na interface, p95 (2.47 2.41)
+      1.38 ms na RenderThread, mediana (1.37 1.38)
+      1.58 ms na RenderThread, p95 (1.65 1.52)
+orca, rolagem, nterp:
+     59.65 quadros por segundo (59.80 59.50)
+      2.50 intervalos longos (1.00 4.00)
+      1.45 ms na interface, mediana (1.46 1.45)
+      1.79 ms na interface, p95 (1.81 1.76)
+      1.40 ms na RenderThread, mediana (1.41 1.38)
+      1.55 ms na RenderThread, p95 (1.56 1.54)
+orca, rolagem, jit:
+     59.95 quadros por segundo (59.90 60.00)
+      0.50 intervalos longos (1.00 0.00)
+      1.12 ms na interface, mediana (1.14 1.11)
+      1.42 ms na interface, p95 (1.45 1.40)
+      1.38 ms na RenderThread, mediana (1.38 1.39)
+      1.54 ms na RenderThread, p95 (1.54 1.55)
+rn, rolagem, hoje:
+     58.95 quadros por segundo (59.00 58.90)
+     61.50 intervalos longos (62.00 61.00)
+      2.40 ms na interface, mediana (2.37 2.42)
+     13.20 ms na interface, p95 (13.43 12.97)
+      0.56 ms na RenderThread, mediana (0.56 0.55)
+      0.81 ms na RenderThread, p95 (0.81 0.80)
+rn, rolagem, nterp:
+     59.30 quadros por segundo (59.30 59.30)
+     29.00 intervalos longos (29.00 29.00)
+      2.07 ms na interface, mediana (2.08 2.06)
+      9.89 ms na interface, p95 (10.14 9.63)
+      0.68 ms na RenderThread, mediana (0.68 0.68)
+      0.87 ms na RenderThread, p95 (0.86 0.88)
+rn, rolagem, jit:
+     58.95 quadros por segundo (59.30 58.60)
+      9.50 intervalos longos (9.00 10.00)
+      1.46 ms na interface, mediana (1.46 1.46)
+      7.51 ms na interface, p95 (7.47 7.56)
+      0.74 ms na RenderThread, mediana (0.74 0.75)
+      0.89 ms na RenderThread, p95 (0.87 0.90)
+ 2:00  up 1 day,  8:54, 1 user, load averages: 3.34 3.53 4.33
+
+2026-12-24 02:00:49
+ 2:00  up 1 day,  8:54, 1 user, load averages: 2.89 3.40 4.25
+orca, trocas, hoje:
+     57.42 quadros por segundo (57.25 57.58)
+     30.00 intervalos longos (31.00 29.00)
+      3.48 ms na interface, mediana (3.52 3.44)
+      7.21 ms na interface, p95 (7.22 7.20)
+      1.48 ms na RenderThread, mediana (1.51 1.46)
+      2.16 ms na RenderThread, p95 (2.14 2.18)
+orca, trocas, nterp:
+     58.65 quadros por segundo (58.57 58.72)
+     20.50 intervalos longos (20.00 21.00)
+      2.56 ms na interface, mediana (2.60 2.52)
+      4.62 ms na interface, p95 (4.62 4.63)
+      1.68 ms na RenderThread, mediana (1.71 1.65)
+      3.15 ms na RenderThread, p95 (3.16 3.14)
+orca, trocas, jit:
+     59.00 quadros por segundo (59.28 58.73)
+     19.50 intervalos longos (19.00 20.00)
+      1.56 ms na interface, mediana (1.50 1.63)
+      3.38 ms na interface, p95 (3.24 3.51)
+      1.67 ms na RenderThread, mediana (1.66 1.69)
+      3.83 ms na RenderThread, p95 (3.94 3.73)
+custo por operação, switch
+operação         vezes  instruções   ciclos       ns  por vez
+conta          2000000         266       43    -57.6
+campos         1000000        1191      221     99.7
+vetor          1000000         304       61     39.6
+virtual         500000        1095      214    114.8
+interface       500000        1110      221    125.6
+objetos         300000        1271      276    155.9
+jni-critica     300000        1364      299    178.6
+jni-rapida      300000        2039      424    239.3
+jni-comum       100000        2079      551    365.2
+mensagem         20000      154850    36333  10761.8
+parado               5       43905    85124 1000886291.6
+quadro             301      391761   384402 16643895.2
+custo por operação, nterp
+operação         vezes  instruções   ciclos       ns  por vez
+conta          2000000          60        8    -72.5
+campos         1000000         215       59     38.9
+vetor          1000000          78       23     22.0
+virtual         500000         216       75     60.9
+interface       500000         219       76     60.2
+objetos         300000         274       97     78.2
+jni-critica     300000         675      191    129.7
+jni-rapida      300000         380      119     49.3
+jni-comum       100000         784      264    106.8
+mensagem         20000       61791    15710   5760.3
+parado               5       19645    75373 1000806375.0
+quadro             301      169508   282792 16649232.1
+custo por operação, jit
+operação         vezes  instruções   ciclos       ns  por vez
+conta          2000000           8        3    -76.6
+campos         1000000          12        7      7.9
+vetor          1000000          12        4      5.1
+virtual         500000          47       16     17.4
+interface       500000          56       19     20.1
+objetos         300000         180       61     57.0
+jni-critica     300000         473      157     99.3
+jni-rapida      300000         105       36     35.9
+jni-comum       100000         785      257    232.0
+mensagem         20000       32299     7397   3626.6
+parado               5       26765    89660 1000866358.4
+quadro             301      120898   241574 16647142.4
+ 2:08  up 1 day,  9:02, 1 user, load averages: 2.68 3.04 3.73
+
+2026-12-24 02:09:43
+ 2:09  up 1 day,  9:03, 1 user, load averages: 4.02 3.66 3.92
+sem verificar classe nenhuma (-Xverify:none), o limite do que o dex2oat na instalação pode tirar:
+orca, abertura, hoje:
+      1.09 segundos (1.41 1.08 1.09 1.09 1.07)
+     17.94 bilhões de instruções (18.22 17.93 17.93 17.94 17.95)
+orca, abertura, jit:
+      0.64 segundos (0.90 0.63 0.63 0.64 0.64)
+      7.96 bilhões de instruções (8.16 7.95 7.95 7.96 7.96)
+em escala 2, 720 x 1280, sem janela:
+orca, rolagem, hoje:
+     59.60 quadros por segundo (59.60)
+      3.00 intervalos longos (3.00)
+      2.08 ms na interface, mediana (2.08)
+      2.43 ms na interface, p95 (2.43)
+      2.72 ms na RenderThread, mediana (2.72)
+      3.23 ms na RenderThread, p95 (3.23)
+orca, rolagem, jit:
+     59.60 quadros por segundo (59.60)
+      4.00 intervalos longos (4.00)
+      1.12 ms na interface, mediana (1.12)
+      1.45 ms na interface, p95 (1.45)
+      2.76 ms na RenderThread, mediana (2.76)
+      3.19 ms na RenderThread, p95 (3.19)
+rn, rolagem, hoje:
+     59.30 quadros por segundo (59.30)
+     64.00 intervalos longos (64.00)
+      2.41 ms na interface, mediana (2.41)
+     13.42 ms na interface, p95 (13.42)
+      1.11 ms na RenderThread, mediana (1.11)
+      1.70 ms na RenderThread, p95 (1.70)
+rn, rolagem, jit:
+     59.40 quadros por segundo (59.40)
+      8.00 intervalos longos (8.00)
+      1.46 ms na interface, mediana (1.46)
+      7.66 ms na interface, p95 (7.66)
+      1.58 ms na RenderThread, mediana (1.58)
+      1.92 ms na RenderThread, p95 (1.92)
+ 2:10  up 1 day,  9:04, 1 user, load averages: 3.20 3.53 3.85
+
+2026-12-24 02:11:41
+ 2:11  up 1 day,  9:05, 1 user, load averages: 4.01 3.69 3.89
+rn-template em escala 2, janela de 360x640 pontos, sem janela:
+rn, rolagem, hoje:
+     58.80 quadros por segundo (58.80)
+     69.00 intervalos longos (69.00)
+      2.44 ms na interface, mediana (2.44)
+     12.73 ms na interface, p95 (12.73)
+      1.15 ms na RenderThread, mediana (1.15)
+      1.67 ms na RenderThread, p95 (1.67)
+rn, rolagem, jit:
+     59.30 quadros por segundo (59.30)
+      7.00 intervalos longos (7.00)
+      1.46 ms na interface, mediana (1.46)
+      7.50 ms na interface, p95 (7.50)
+      1.62 ms na RenderThread, mediana (1.62)
+      1.95 ms na RenderThread, p95 (1.95)
+rn-template em escala 2, janela de 1440x850 pontos, sem janela:
+rn, rolagem, hoje:
+     59.50 quadros por segundo (59.50)
+     38.00 intervalos longos (38.00)
+      2.16 ms na interface, mediana (2.16)
+     10.29 ms na interface, p95 (10.29)
+      2.94 ms na RenderThread, mediana (2.94)
+      5.11 ms na RenderThread, p95 (5.11)
+rn, rolagem, jit:
+     59.50 quadros por segundo (59.50)
+      4.00 intervalos longos (4.00)
+      1.19 ms na interface, mediana (1.19)
+      5.07 ms na interface, p95 (5.07)
+      4.92 ms na RenderThread, mediana (4.92)
+      6.16 ms na RenderThread, p95 (6.16)
+ 2:12  up 1 day,  9:06, 1 user, load averages: 4.04 3.75 3.90
+
+As correções, medidas antes, no mesmo dia, uma mudança por vez.
+
+O relógio de quadros e a fila de mensagens (antes: 783da29):
+orca, rolagem, antes:     55.80 quadros por segundo (55.00 56.60), 43.50 intervalos longos (51.00 36.00)
+orca, rolagem, agora:     59.85 quadros por segundo (59.90 59.80),  1.50 intervalos longos (1.00 2.00)
+rn, rolagem, antes:       53.20 quadros por segundo (53.00 53.40), 94.50 intervalos longos (98.00 91.00)
+rn, rolagem, agora:       59.05 quadros por segundo (59.20 58.90), 70.50 intervalos longos (68.00 73.00)
+kevent, prazo zero:       10001 instruções por chamada
+kevent64, imediato:        1716 instruções por chamada
+
+As classes do sistema por verificadas (-Xverify:app):
+orca, abertura, antes:     1.42 segundos (1.85 1.42 1.40 1.39 1.42), 22.38 bilhões de instruções
+orca, abertura, agora:     1.32 segundos (11.51 1.35 1.32 1.31 1.32), 21.24 bilhões de instruções
+rn, abertura, antes:       0.89 segundos (0.89 0.89 0.88 0.91 0.87), 12.76 bilhões de instruções
+rn, abertura, agora:       0.81 segundos (0.81 0.82 0.82 0.81 0.81), 11.74 bilhões de instruções
+
+O Orca Mobile parado, medido de novo: cinco rodadas alternadas de 60 s, todos os processos do app
+(antes de cada rodada, a carga da máquina):
+rodada 1:  2:39  up 1 day,  9:34, 1 user, load averages: 1.93 4.43 4.92
+orca, parado, hoje:
+     41.68 milhões de instruções/s (41.68)
+      2.28 mW (2.28)
+     60.21 despertares/s (60.21)
+      2.05 % de um núcleo (2.05)
+    171.39 pegada em MB (171.39)
+orca, parado, nterp:
+     18.52 milhões de instruções/s (18.52)
+      1.15 mW (1.15)
+     60.17 despertares/s (60.17)
+      1.32 % de um núcleo (1.32)
+    180.77 pegada em MB (180.77)
+orca, parado, hoje, sem rastreamento:
+     37.77 milhões de instruções/s (37.77)
+      1.76 mW (1.76)
+     60.17 despertares/s (60.17)
+      1.84 % de um núcleo (1.84)
+    183.08 pegada em MB (183.08)
+orca, parado, nterp, sem rastreamento:
+     16.93 milhões de instruções/s (16.93)
+      1.02 mW (1.02)
+     60.24 despertares/s (60.24)
+      1.21 % de um núcleo (1.21)
+    180.28 pegada em MB (180.28)
+rodada 2:  2:45  up 1 day,  9:39, 1 user, load averages: 1.43 2.32 3.72
+orca, parado, hoje:
+     41.90 milhões de instruções/s (41.90)
+      2.20 mW (2.20)
+     60.22 despertares/s (60.22)
+      1.98 % de um núcleo (1.98)
+    182.66 pegada em MB (182.66)
+orca, parado, nterp:
+     18.53 milhões de instruções/s (18.53)
+      1.05 mW (1.05)
+     60.19 despertares/s (60.19)
+      1.24 % de um núcleo (1.24)
+    180.75 pegada em MB (180.75)
+orca, parado, hoje, sem rastreamento:
+     37.98 milhões de instruções/s (37.98)
+      1.71 mW (1.71)
+     60.21 despertares/s (60.21)
+      1.79 % de um núcleo (1.79)
+    183.52 pegada em MB (183.52)
+orca, parado, nterp, sem rastreamento:
+     16.93 milhões de instruções/s (16.93)
+      0.99 mW (0.99)
+     60.24 despertares/s (60.24)
+      1.18 % de um núcleo (1.18)
+    180.50 pegada em MB (180.50)
+rodada 3:  2:51  up 1 day,  9:45, 1 user, load averages: 1.26 1.71 2.98
+orca, parado, hoje:
+     41.88 milhões de instruções/s (41.88)
+      1.86 mW (1.86)
+     60.17 despertares/s (60.17)
+      1.92 % de um núcleo (1.92)
+    182.50 pegada em MB (182.50)
+orca, parado, nterp:
+     18.48 milhões de instruções/s (18.48)
+      1.05 mW (1.05)
+     60.19 despertares/s (60.19)
+      1.26 % de um núcleo (1.26)
+    179.35 pegada em MB (179.35)
+orca, parado, hoje, sem rastreamento:
+     37.84 milhões de instruções/s (37.84)
+      1.97 mW (1.97)
+     60.11 despertares/s (60.11)
+      1.88 % de um núcleo (1.88)
+    182.30 pegada em MB (182.30)
+orca, parado, nterp, sem rastreamento:
+     16.86 milhões de instruções/s (16.86)
+      2.26 mW (2.26)
+     60.24 despertares/s (60.24)
+      1.66 % de um núcleo (1.66)
+    180.31 pegada em MB (180.31)
+rodada 4:  3:09  up 1 day, 10:03, 1 user, load averages: 1.94 2.42 2.57
+orca, parado, hoje:
+     41.61 milhões de instruções/s (41.61)
+      2.08 mW (2.08)
+     60.19 despertares/s (60.19)
+      2.33 % de um núcleo (2.33)
+    180.92 pegada em MB (180.92)
+orca, parado, nterp:
+     18.45 milhões de instruções/s (18.45)
+      1.29 mW (1.29)
+     60.24 despertares/s (60.24)
+      1.72 % de um núcleo (1.72)
+    179.80 pegada em MB (179.80)
+orca, parado, hoje, sem rastreamento:
+     37.84 milhões de instruções/s (37.84)
+      1.86 mW (1.86)
+     60.22 despertares/s (60.22)
+      2.20 % de um núcleo (2.20)
+    182.27 pegada em MB (182.27)
+orca, parado, nterp, sem rastreamento:
+     16.82 milhões de instruções/s (16.82)
+      1.63 mW (1.63)
+     60.17 despertares/s (60.17)
+      1.82 % de um núcleo (1.82)
+    181.08 pegada em MB (181.08)
+rodada 5:  3:16  up 1 day, 10:10, 1 user, load averages: 1.94 2.24 2.40
+orca, parado, hoje:
+     41.87 milhões de instruções/s (41.87)
+      2.13 mW (2.13)
+     60.21 despertares/s (60.21)
+      2.40 % de um núcleo (2.40)
+    182.10 pegada em MB (182.10)
+orca, parado, nterp:
+     18.55 milhões de instruções/s (18.55)
+      1.29 mW (1.29)
+     60.17 despertares/s (60.17)
+      1.84 % de um núcleo (1.84)
+    180.63 pegada em MB (180.63)
+orca, parado, hoje, sem rastreamento:
+     37.86 milhões de instruções/s (37.86)
+      1.88 mW (1.88)
+     60.16 despertares/s (60.16)
+      2.16 % de um núcleo (2.16)
+    182.11 pegada em MB (182.11)
+orca, parado, nterp, sem rastreamento:
+     16.86 milhões de instruções/s (16.86)
+      1.59 mW (1.59)
+     60.17 despertares/s (60.17)
+      1.96 % de um núcleo (1.96)
+    181.11 pegada em MB (181.11)
+ 3:22  up 1 day, 10:16, 1 user, load averages: 2.22 2.11 2.28
+
+A animação de toque do botão do hello-kotlin, só na RenderThread, em quadros por segundo
+(scripts/teste_entrada.py, sem janela e com a janela nativa; duas execuções de 5 cliques antes e depois do patch frameworks/base/0066):
+antes: 30.0 43.5
+depois: 60.0 60.0
+
+A espera de um quadro fora do Runtime, 200 vezes cada:
+condition_variable: mediana 8.18 ms, p95 8.31 ms, maior 8.33 ms
+kevent64 NOTE_CRITICAL: mediana 0.02 ms, p95 0.04 ms, maior 0.06 ms
+
+A fila de mensagens sem o rastreamento, na montagem do framework (uma rodada; antes: o pacote de 527a1b4):
+mensagem: 94351 instruções (antes, 154850); quadro com um callback vazio: 318625 (antes, 391761)
+orca, parado, antes:  41.89 milhões de instruções/s, 2.08 mW, 60.19 despertares/s, 2.27 % de um núcleo
+orca, parado, agora:  37.77 milhões de instruções/s, 1.84 mW, 60.19 despertares/s, 2.03 % de um núcleo

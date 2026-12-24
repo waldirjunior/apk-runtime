@@ -1,0 +1,75 @@
+Assunto: Os.mmap, Os.msync e Os.madvise com os números do Android no macOS
+
+Motivo: os três passavam ao macOS os números do Android. MAP_ANONYMOUS (0x20) não é nada lá, e o mapa
+anônimo falhava com EBADF; MS_SYNC (4) é MS_KILLPAGES, que descarta as páginas em vez de as gravar no
+arquivo; MADV_FREE é 8 no Android e 5 no macOS; e o MADV_DONTNEED do macOS não zera a memória anônima,
+com que o programa do Android conta. O madvise chama a camada de hospedeiro, que os shims também usam.
+Linux segue igual.
+
+Origem: própria (Degrau 6, auditoria do patch art/0086).
+
+diff --git a/luni/src/main/native/libcore_io_Linux.cpp b/luni/src/main/native/libcore_io_Linux.cpp
+index 5238d80..86cc6e0 100644
+--- a/luni/src/main/native/libcore_io_Linux.cpp
++++ b/luni/src/main/native/libcore_io_Linux.cpp
+@@ -93,6 +93,7 @@
+ #include <utility>
+ 
+ #include <host/constantes.h>
++#include <host/libc.h>
+ 
+ // macOS versions of Linux calls used below. The xattr calls follow symbolic links on both systems;
+ // macOS takes an extra position and options argument. The flags of setxattr arrive with Android's
+@@ -2289,7 +2290,12 @@ static jobject Linux_lstat(JNIEnv* env, jobject, jstring javaPath) {
+ 
+ static void Linux_madvise(JNIEnv* env, jobject, jlong address, jlong byteCount, jint advice) {
+     void* ptr = reinterpret_cast<void*>(static_cast<uintptr_t>(address));
++#if defined(__APPLE__)
++    // The macOS MADV_DONTNEED does not zero anonymous memory, and MADV_FREE has another number.
++    throwIfMinusOne(env, "madvise", TEMP_FAILURE_RETRY(host_libc_madvise(ptr, byteCount, advice)));
++#else
+     throwIfMinusOne(env, "madvise", TEMP_FAILURE_RETRY(madvise(ptr, byteCount, advice)));
++#endif
+ }
+ 
+ static jobject Linux_memfd_create(JNIEnv* env, jobject, jstring javaName, jint flags) {
+@@ -2343,9 +2349,29 @@ static void Linux_mlock(JNIEnv* env, jobject, jlong address, jlong byteCount) {
+     throwIfMinusOne(env, "mlock", TEMP_FAILURE_RETRY(mlock(ptr, byteCount)));
+ }
+ 
++#if defined(__APPLE__)
++// The flags of mmap and msync whose Android numbers mean something else, or nothing, on macOS.
++static int hostMmapFlags(int flags) {
++    constexpr int kAnonymous = 0x20;
++    constexpr int kNoReserve = 0x4000;
++    int host = flags & ~(kAnonymous | kNoReserve);
++    if ((flags & kAnonymous) != 0) host |= MAP_ANON;
++    if ((flags & kNoReserve) != 0) host |= MAP_NORESERVE;
++    return host;
++}
++
++static int hostMsyncFlags(int flags) {
++    constexpr int kSync = 4;
++    return (flags & kSync) != 0 ? (flags & ~kSync) | MS_SYNC : flags;
++}
++#endif
++
+ static jlong Linux_mmap(JNIEnv* env, jobject, jlong address, jlong byteCount, jint prot, jint flags, jobject javaFd, jlong offset) {
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+     void* suggestedPtr = reinterpret_cast<void*>(static_cast<uintptr_t>(address));
++#if defined(__APPLE__)
++    flags = hostMmapFlags(flags);
++#endif
+     void* ptr = mmap64(suggestedPtr, byteCount, prot, flags, fd, offset);
+     if (ptr == MAP_FAILED) {
+         throwErrnoException(env, "mmap");
+@@ -2355,6 +2381,9 @@ static jlong Linux_mmap(JNIEnv* env, jobject, jlong address, jlong byteCount, ji
+ 
+ static void Linux_msync(JNIEnv* env, jobject, jlong address, jlong byteCount, jint flags) {
+     void* ptr = reinterpret_cast<void*>(static_cast<uintptr_t>(address));
++#if defined(__APPLE__)
++    flags = hostMsyncFlags(flags);
++#endif
+     throwIfMinusOne(env, "msync", TEMP_FAILURE_RETRY(msync(ptr, byteCount, flags)));
+ }
+ 

@@ -1,0 +1,40 @@
+"""Variante do framework.jar com as chamadas de rastreamento de MessageQueue e Looper apagadas (nop)."""
+import shutil, struct, subprocess, sys, zipfile, os
+from pathlib import Path
+R = Path("<raiz>"); S = R / "saida/semrastro"
+sys.path.insert(0, str(R / "compilacao/ferramentas"))
+import arquivo_de_classe as ac, framework as fw
+J = "/opt/homebrew/opt/openjdk@21/bin/javap"
+P = S / "patched"; shutil.rmtree(P, ignore_errors=True); (P / "android/os").mkdir(parents=True)
+for nome in ("MessageQueue", "Looper"):
+    bruto = (S / f"c/android/os/{nome}.class").read_bytes(); apagados = 0
+    texto = subprocess.run([J, "-c", "-p", "-cp", str(S / "c"), f"android.os.{nome}"], check=True, capture_output=True, text=True).stdout
+    ops = []; metodo = None
+    for l in texto.splitlines():
+        if l.startswith("  ") and not l.startswith("   ") and "(" in l: metodo = l
+        a, _, b = l.strip().partition(": ")
+        if a.isdigit(): ops.append((metodo, int(a), b))
+    for m in ac.ler(bruto).membros:
+        if m.campo or m.codigo is None: continue
+        meus = [(o, t) for me, o, t in ops if f" {m.nome}(" in me and m.nome in ("incAndTraceMessageCount", "traceMessageCount", "loopOnce")]
+        if not meus: continue
+        ini = [o for o, t in meus if "MQ_CATEGORY" in t]; fim = [o + 3 for o, t in meus if "Builder.emit:" in t]
+        assert len(ini) == len(fim) and all(a < b for a, b in zip(ini, fim)), (m.nome, ini, fim)
+        novo = bytearray(m.codigo)
+        for a, b in zip(ini, fim): novo[a:b] = bytes(b - a); apagados += 1
+        assert bruto.count(m.codigo) == 1
+        bruto = bruto.replace(m.codigo, bytes(novo))
+    (P / f"android/os/{nome}.class").write_bytes(bruto); print(nome, apagados, "comandos apagados")
+for c in (S / "c/android/os").glob("*.class"):
+    if c.name.startswith(("MessageQueue$", "Looper$")): shutil.copy(c, P / "android/os")
+AJ = os.environ["ANDROID_HOME"] + "/platforms/android-36/android.jar"
+d = S / "dex"; shutil.rmtree(d, ignore_errors=True); d.mkdir()
+subprocess.run([os.environ["ANDROID_BUILD_TOOLS"] + "/d8", "--release", "--min-api", "36", "--thread-count", "1", "--lib", AJ, "--classpath", str(R / "saida/art/framework/classes.jar"), "--output", str(d), *map(str, sorted((P / "android/os").glob("*.class")))], check=True)
+orig = R / "saida/pacote/system/framework/framework.jar"; tmp = S / "tmp.jar"
+with zipfile.ZipFile(orig) as z, zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as n:
+    n.writestr("classes.dex", (d / "classes.dex").read_bytes())
+    dexes = sorted((x for x in z.namelist() if x.startswith("classes") and x.endswith(".dex")), key=lambda x: int(x[7:-4] or 1))
+    for i, x in enumerate(dexes, 2): n.writestr(f"classes{i}.dex", z.read(x))
+    for x in z.namelist():
+        if x not in dexes: n.writestr(x, z.read(x))
+fw.gravar_alinhado(tmp, S / "framework.jar"); tmp.unlink(); print(len(dexes), "dex antigos;", (S / "framework.jar").stat().st_size)

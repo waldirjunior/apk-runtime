@@ -1,0 +1,6 @@
+Início da VM (D0.5), 2026-12-19 02:55:58 UTC; programa tests/degrau-0-art-macos/vm/Ola.java; dalvikvm direto, sem o script, com /usr/bin/time -l, -Xmx64m, nice 10; cinco execuções
+saída "ola do ART no macOS";  0.16 real 0.07 user 0.03 sys; 72155136 maximum resident set size; 69206496 peak memory footprint;
+saída "ola do ART no macOS";  0.14 real 0.06 user 0.01 sys; 72122368 maximum resident set size; 69190136 peak memory footprint;
+saída "ola do ART no macOS";  0.12 real 0.07 user 0.01 sys; 72155136 maximum resident set size; 69206496 peak memory footprint;
+saída "ola do ART no macOS";  0.14 real 0.06 user 0.01 sys; 72171520 maximum resident set size; 69222880 peak memory footprint;
+saída "ola do ART no macOS";  0.15 real 0.06 user 0.01 sys; 72187904 maximum resident set size; 69239264 peak memory footprint;

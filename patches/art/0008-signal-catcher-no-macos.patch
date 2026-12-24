@@ -1,0 +1,90 @@
+Assunto: signal catcher no macOS
+
+Motivo: o macOS não tem sigset64_t nem as funções com sufixo 64 do bionic, não tem
+sigwaitinfo(), e o pthread_t dele é ponteiro. No macOS, signal_set.h usa os nomes comuns, como
+já faz para glibc e musl, e SignalSet::Wait espera com sigwait(), que só devolve o número do
+sinal; o siginfo_t volta zerado com si_signo preenchido (o único campo que o ART lê fora do
+Android, onde SIGUSR1 multiplexado não se aplica). Em signal_catcher.cc, o formato do pthread_t
+na mensagem de erro passa a %p no macOS. Linux segue igual.
+
+Origem: signal_set.h adaptado de tiann/art-darwin, commit
+763fab2da2e8609485bc877d2f5c88183a5e1b79, patches/darwin/0001-platform-and-abi.patch (item D5 do
+inventário, docs/pesquisa/inventario-art-darwin.md), que só trocava os nomes; a espera por
+sigwait() e o formato do pthread_t são próprios.
+
+diff --git a/runtime/signal_catcher.cc b/runtime/signal_catcher.cc
+index 82eec3f..aad4c69 100644
+--- a/runtime/signal_catcher.cc
++++ b/runtime/signal_catcher.cc
+@@ -54,6 +54,13 @@
+ 
+ namespace art HIDDEN {
+ 
++#if defined(__APPLE__)
++// pthread_t is a pointer on macOS.
++#define PTHREAD_T_FORMAT "%p"
++#else
++#define PTHREAD_T_FORMAT "%lu"
++#endif
++
+ static void DumpCmdLine(std::ostream& os) {
+ #if defined(__linux__)
+   // Show the original command line, and the current command line too if it's changed.
+@@ -98,10 +105,12 @@ SignalCatcher::~SignalCatcher() {
+   SetHaltFlag(true);
+   CHECK_PTHREAD_CALL(pthread_kill,
+                      (pthread_, SIGQUIT),
+-                     android::base::StringPrintf("signal catcher shutdown: %lu", pthread_));
++                     android::base::StringPrintf("signal catcher shutdown: " PTHREAD_T_FORMAT,
++                                                 pthread_));
+   CHECK_PTHREAD_CALL(pthread_join,
+                      (pthread_, nullptr),
+-                     android::base::StringPrintf("signal catcher shutdown: %lu", pthread_));
++                     android::base::StringPrintf("signal catcher shutdown: " PTHREAD_T_FORMAT,
++                                                 pthread_));
+ }
+ 
+ void SignalCatcher::SetHaltFlag(bool new_value) {
+diff --git a/runtime/signal_set.h b/runtime/signal_set.h
+index ceda92d..36883a7 100644
+--- a/runtime/signal_set.h
++++ b/runtime/signal_set.h
+@@ -23,7 +23,7 @@
+ 
+ #include "base/macros.h"
+ 
+-#if defined(__GLIBC__) || defined(ANDROID_HOST_MUSL)
++#if defined(__GLIBC__) || defined(ANDROID_HOST_MUSL) || defined(__APPLE__)
+ #define sigset64_t sigset_t
+ #define sigemptyset64 sigemptyset
+ #define sigaddset64 sigaddset
+@@ -54,6 +54,21 @@ class SignalSet {
+     }
+   }
+ 
++#if defined(__APPLE__)
++  // macOS has no sigwaitinfo(). sigwait() only reports the signal number, so that is all the
++  // caller gets in |info|.
++  int Wait(siginfo_t* info) {
++    int signal_number;
++    int error = sigwait(&set_, &signal_number);
++    if (error != 0) {
++      errno = error;
++      PLOG(FATAL) << "sigwait failed";
++    }
++    *info = {};
++    info->si_signo = signal_number;
++    return signal_number;
++  }
++#else
+   int Wait(siginfo_t* info) {
+     // Sleep in sigwait() until a signal arrives. gdb causes EINTR failures.
+     while (true) {
+@@ -64,6 +79,7 @@ class SignalSet {
+       PLOG(FATAL) << "sigwaitinfo failed";
+     }
+   }
++#endif
+ 
+  private:
+   sigset64_t set_;

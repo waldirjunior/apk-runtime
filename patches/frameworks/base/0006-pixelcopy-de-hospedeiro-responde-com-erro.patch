@@ -1,0 +1,21 @@
+Assunto: o PixelCopy de hospedeiro responde com erro
+
+Motivo: o Readback de hospedeiro do libhwui ignora o pedido de copiar os pixels de uma superfície
+(android.view.PixelCopy), sem chamar o retorno dele: quem pede espera para sempre. O pedido passa a
+terminar com UnknownError, como o de copiar um HardwareBuffer no mesmo arquivo, e o framework segue o
+caminho dele para a cópia que falha. A lupa de texto (android.widget.Magnifier), que aparece quando a
+alça do cursor é arrastada, é descartada por esse caminho.
+
+Origem: própria (Degrau 1, janelas do app).
+
+diff --git a/libs/hwui/platform/host/Readback.cpp b/libs/hwui/platform/host/Readback.cpp
+--- a/libs/hwui/platform/host/Readback.cpp
++++ b/libs/hwui/platform/host/Readback.cpp
+@@ -22,6 +22,7 @@
+ namespace uirenderer {
+ 
+ void Readback::copySurfaceInto(ANativeWindow* window, const std::shared_ptr<CopyRequest>& request) {
++    request->onCopyFinished(CopyResult::UnknownError);
+ }
+ 
+ CopyResult Readback::copyHWBitmapInto(Bitmap* hwBitmap, SkBitmap* bitmap) {

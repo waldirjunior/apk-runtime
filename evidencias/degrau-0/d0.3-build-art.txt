@@ -1,0 +1,18 @@
+# Build do ART (D0.3) do zero, 2026-12-18 21:27 UTC
+
+==> ART: preparar fontes
+patch aplicado: patches/art/0001-pagina-do-sistema-no-macos.patch
+fontes preparados em <raiz>/saida/art/aosp
+
+==> ART: configurar (CMake)
+
+==> ART: compilar (Ninja)
+
+==> ART: medições
+preparar fontes: 10 s
+configurar: 5 s
+compilar: 18 s
+disco: árvore preparada 366M, build  20M (du, clones APFS contados inteiros)
+real 33.19
+user 54.96
+sys 17.52

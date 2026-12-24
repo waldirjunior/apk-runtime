@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O manifesto do apps/hello-kotlin sem o filtro MAIN/LAUNCHER: um APK sem Activity de entrada,
+     para o teste de leitura de APK da B.4. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="apkruntime.hello">
+
+    <!-- Uma permissão de cada tipo que o gerente de permissões decide (Degrau 5): normal, perigosa, do
+         próprio app, de assinatura do sistema e de quem não está instalado. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" />
+    <uses-permission android:name="apkruntime.hello.PROPRIA" />
+    <uses-permission android:name="com.exemplo.ausente.PERMISSAO" />
+    <permission
+        android:name="apkruntime.hello.PROPRIA"
+        android:protectionLevel="signature" />
+
+    <application
+        android:name=".HelloApplication"
+        android:label="@string/nome_do_app">
+        <activity
+            android:name=".MainActivity"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="hello" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".SemCategoriaPadrao"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="apkruntime.hello.ABRIR" />
+            </intent-filter>
+        </activity>
+
+        <!-- Os componentes e as propriedades que o gerente de pacotes responde (Degrau 3). -->
+        <activity android:name=".Desligada" android:enabled="false" />
+        <receiver android:name=".Receptor" android:exported="false">
+            <intent-filter android:priority="-1">
+                <action android:name="apkruntime.hello.AVISO" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ReceptorPrimeiro" android:exported="false">
+            <intent-filter android:priority="5">
+                <action android:name="apkruntime.hello.AVISO" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".Servico" />
+        <service android:name=".ServicoDesligado" android:enabled="false">
+            <meta-data android:name="guardado" android:value="sim" />
+        </service>
+        <provider
+            android:name=".Provedor"
+            android:authorities="apkruntime.hello.provedor"
+            android:exported="false">
+            <meta-data android:name="caminhos" android:value="files" />
+        </provider>
+        <meta-data android:name="do.app" android:value="sim" />
+        <property android:name="texto" android:value="a b" />
+        <property android:name="sim" android:value="true" />
+        <property android:name="inteiro" android:value="7" />
+        <property android:name="fracao" android:value="1.5" />
+        <property android:name="recurso" android:resource="@string/saudacao" />
+    </application>
+</manifest>

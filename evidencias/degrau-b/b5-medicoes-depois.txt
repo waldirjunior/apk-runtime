@@ -1,0 +1,52 @@
+Início do processo (B.5, depois), 2026-12-19 16:30:21 UTC
+Máquina: 10 núcleos; nice 10; commit 43e873d; pacote de 195M
+Início da VM (programa da D0.5, -Xmx64m)
+  0.28 s; 34275328 bytes de memória residente no pico
+  0.22 s; 34258944 bytes de memória residente no pico
+  0.22 s; 34308096 bytes de memória residente no pico
+  0.21 s; 34144256 bytes de memória residente no pico
+  0.21 s; 34209792 bytes de memória residente no pico
+  mediana: 0.22 s; 32.7 MB
+Início com o framework (programa da B.1, -Xmx64m)
+  0.57 s; 129007616 bytes de memória residente no pico
+  0.37 s; 128860160 bytes de memória residente no pico
+  0.34 s; 128860160 bytes de memória residente no pico
+  0.38 s; 128876544 bytes de memória residente no pico
+  0.38 s; 128909312 bytes de memória residente no pico
+  mediana: 0.38 s; 122.9 MB
+Processo do app até o fim do teste da B.5 (TestesDoProcessoDoApp, -Xmx128m)
+  0.79 s; 160841728 bytes de memória residente no pico
+  0.76 s; 160727040 bytes de memória residente no pico
+  0.66 s; 160907264 bytes de memória residente no pico
+  0.64 s; 160907264 bytes de memória residente no pico
+  0.63 s; 160743424 bytes de memória residente no pico
+  mediana: 0.66 s; 153.4 MB
+Custo da pilha gráfica: só o libandroid_runtime (programa da B.5, -Xmx128m)
+  0.36 s; 131612672 bytes de memória residente no pico
+  0.36 s; 131678208 bytes de memória residente no pico
+  0.41 s; 131661824 bytes de memória residente no pico
+  0.40 s; 131661824 bytes de memória residente no pico
+  0.37 s; 131727360 bytes de memória residente no pico
+  mediana: 0.37 s; 125.6 MB
+  biblioteca: 10.1 ms
+  biblioteca: 9.7 ms
+  biblioteca: 10.2 ms
+  biblioteca: 9.8 ms
+  biblioteca: 9.8 ms
+Custo da pilha gráfica: o libandroid_runtime e o mapa de fontes (programa da B.5, -Xmx128m)
+  0.47 s; 137166848 bytes de memória residente no pico
+  0.45 s; 137183232 bytes de memória residente no pico
+  0.45 s; 137216000 bytes de memória residente no pico
+  0.45 s; 137150464 bytes de memória residente no pico
+  0.44 s; 137183232 bytes de memória residente no pico
+  mediana: 0.45 s; 130.8 MB
+  biblioteca: 9.7 ms
+  mapa de fontes: 68.4 ms
+  biblioteca: 10.1 ms
+  mapa de fontes: 69.5 ms
+  biblioteca: 9.7 ms
+  mapa de fontes: 69.0 ms
+  biblioteca: 10.1 ms
+  mapa de fontes: 71.5 ms
+  biblioteca: 9.8 ms
+  mapa de fontes: 70.9 ms

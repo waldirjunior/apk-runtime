@@ -1,0 +1,11 @@
+# Boot classpath do fonte no ART de outra versão (D0.3b), 2026-12-18 21:42 UTC
+
+Os jars do boot classpath, compilados do libcore do Android 16, foram dados ao ART de uma ferramenta
+fechada, por tests/degrau-0-art-macos/carregar-no-apksim.sh. Só o resultado fica aqui.
+
+código de saída: 1
+InitWithoutImage: Class mismatch for Ljava/lang/String;. This is most likely the result of a broken build.
+Make sure that libcore and art projects match.
+
+O tamanho do objeto de classe esperado era outro (816 contra 792): aquele ART é do Android 17, e o layout
+das classes do libcore muda entre as versões.

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Converte o framework do Android 16 para DEX e o deixa pronto para o boot classpath do ART (Degrau B,
+# B.1; ADR 0006): as classes do android-all do Robolectric, menos as dos pacotes que o boot classpath
+# compilado do fonte define, pelo d8 do SDK, por `limitado`. Requer scripts/compilar-boot-classpath.
+# O resultado fica em saida/art/framework/:
+#   dex/framework.jar               o framework em DEX, sem compressão e alinhado
+#   framework-res.apk               os recursos do sistema, também em
+#                                   saida/art/build/raiz/sistema/framework/ (o /system da fachada)
+#   fora-do-framework.txt           classes do android-all que ficaram de fora, com o jar que vale
+#   referencias-sem-definicao.txt   referências do framework ao boot classpath que não resolvem
+#
+#   scripts/compilar-framework            converte, se o android-all, o boot classpath ou as ferramentas mudaram
+#   scripts/compilar-framework --medir    o mesmo, e imprime tempo e uso de disco
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/arvore-aosp.sh
+source "$RAIZ/scripts/lib/arvore-aosp.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+ANDROID_ALL="$FONTES/maven/org.robolectric/android-all-16-robolectric-13921718-2.jar"
+CARIMBO_DO_FRAMEWORK="$CONSTRUCAO_FRAMEWORK/.carimbo"
+
+medir=0
+if [[ ${1:-} == --medir ]]; then
+  medir=1
+elif [[ $# -gt 0 ]]; then
+  falha "opção desconhecida: $1"
+fi
+[[ -f $ANDROID_ALL ]] || falha "android-all ausente em $ANDROID_ALL: rode scripts/baixar-binarios"
+[[ -f $CONSTRUCAO_BOOT_CLASSPATH/.carimbo ]] || falha "boot classpath ausente: rode scripts/compilar-boot-classpath"
+
+# Os recursos do sistema na raiz do sistema do Runtime, por clone do APFS: a fachada de sistema de
+# arquivos (B.7) recusa link que sai da raiz do sistema.
+instalar_recursos_do_sistema() {
+  mkdir -p "$CONSTRUCAO_NATIVA/raiz/sistema/framework"
+  rm -f "$CONSTRUCAO_NATIVA/raiz/sistema/framework/framework-res.apk"
+  cp -c "$CONSTRUCAO_FRAMEWORK/framework-res.apk" "$CONSTRUCAO_NATIVA/raiz/sistema/framework/framework-res.apk"
+}
+
+inicio="$(date +%s)"
+esperado="$( (shasum -a 256 "$ANDROID_ALL" | cut -d' ' -f1 && cat "$CONSTRUCAO_BOOT_CLASSPATH/.carimbo" \
+  "$RAIZ/compilacao/ferramentas/framework.py" "$RAIZ/compilacao/ferramentas/arquivo_de_classe.py" \
+  "$RAIZ/compilacao/ferramentas/rastreamento.py" &&
+  printf '%s\n' "$ANDROID_BUILD_TOOLS") | shasum -a 256 | cut -d' ' -f1)"
+if [[ -f $CARIMBO_DO_FRAMEWORK && "$(cat "$CARIMBO_DO_FRAMEWORK")" == "$esperado" ]]; then
+  instalar_recursos_do_sistema
+  printf 'framework em %s (sem mudança)\n' "${CONSTRUCAO_FRAMEWORK/#$RAIZ/<raiz>}"
+  exit 0
+fi
+
+etapa "Framework: separação do android-all e d8"
+# Uma thread de trabalho do d8 a menos que THREADS_JVM: com 4, a conversão do framework chegou a p95
+# de 697% e pico de 714% de CPU; com 3, a p95 de 606% e pico de 653%, no mesmo tempo de parede (B.1).
+limitado /usr/bin/python3 -I "$RAIZ/compilacao/ferramentas/framework.py" \
+  --android-all "$ANDROID_ALL" --boot-classpath "$CONSTRUCAO_BOOT_CLASSPATH/jar" \
+  --saida "$CONSTRUCAO_FRAMEWORK" --d8 "$ANDROID_BUILD_TOOLS/d8" --threads "$((THREADS_JVM - 1))"
+instalar_recursos_do_sistema
+printf '%s\n' "$esperado" >"$CARIMBO_DO_FRAMEWORK"
+fim="$(date +%s)"
+
+if ((medir)); then
+  etapa "Framework: medições"
+  printf 'tempo total: %s s\n' "$((fim - inicio))"
+  printf 'disco: %s\n' "$(du -sh "$CONSTRUCAO_FRAMEWORK" | cut -f1)"
+  stat -f '%N %z bytes' "$CONSTRUCAO_FRAMEWORK/dex/framework.jar" | sed "s|$CONSTRUCAO_FRAMEWORK/||"
+fi

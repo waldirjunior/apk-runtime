@@ -1,0 +1,48 @@
+Verificação local (completa)
+Data: 2026-12-18 22:42:59 UTC
+Commit: 5645d246f2c50f928aeb55f69a6e82359579c4e7
+Árvore: com mudanças sobre o commit
+   M crates/exemplo/src/lib.rs
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+cargo          cargo 1.92.0 (344c4567c 2025-10-21)
+java           openjdk version "17.0.18" 2026-01-20
+gradle         Gradle 9.9.4
+cmake          cmake version 4.5.1
+ninja          1.13.2
+clang          Apple clang version 21.0.0 (clang-2100.1.1.101)
+ktlint         ktlint version 2.0.0
+clang-format   clang-format version 23.1.7
+shellcheck     version: 0.12.0
+shfmt          3.15.0
+ruff           ruff 0.17.7
+gitleaks       8.30.1
+python3        Python 3.9.6
+d8             D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s))
+ndk            30.0.16248370 
+
+==> Formatação e lint: Rust
+error: usage of an `unsafe` block
+ --> crates/exemplo/src/lib.rs:4:5
+  |
+4 |     unsafe { *p }
+  |     ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `-F unsafe-code`
+
+error: this public function might dereference a raw pointer but is not marked `unsafe`
+ --> crates/exemplo/src/lib.rs:4:15
+  |
+4 |     unsafe { *p }
+  |               ^
+  |
+  = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.92.0/index.html#not_unsafe_ptr_arg_deref
+  = note: `-D clippy::not-unsafe-ptr-arg-deref` implied by `-D clippy::all`
+  = help: to override `-D clippy::all` add `#[allow(clippy::not_unsafe_ptr_arg_deref)]`
+
+error: could not compile `exemplo` (lib) due to 2 previous errors
+error: could not compile `exemplo` (lib test) due to 2 previous errors
+
+VERIFICAÇÃO LOCAL VERMELHA

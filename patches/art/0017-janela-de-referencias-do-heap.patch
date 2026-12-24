@@ -1,0 +1,264 @@
+Assunto: janela de referências do heap no macOS
+
+Motivo: o ART guarda referências a objetos gerenciados em 32 bits e, no Linux e no Android, põe
+esses objetos nos 4 GiB baixos do espaço de endereços, onde a referência comprimida é o próprio
+endereço. No macOS arm64 nada se mapeia abaixo de 4 GiB (o __PAGEZERO do executável cobre a faixa),
+e o alocador do "low 4 GiB" (MapInternalArtLow4GBAllocator) varre a faixa página a página com msync
+sem achar lugar: a VM para em Heap::Heap. No macOS, MemMap::Init reserva uma janela de 4 GiB
+alinhada a 4 GiB, PROT_NONE, que fica reservada a vida toda do processo; todo mapeamento pedido
+com low_4gb vai para dentro dela (MapInternalInHeapWindow, primeiro espaço livre entre os MemMap,
+respeitando o endereço sugerido quando ele cabe e está livre), e desmapear dentro dela devolve a
+reserva (TargetMUnmap), para que nenhum outro mapeamento do processo caia ali.
+base/heap_reference.h, novo, define a codificação: com a janela alinhada, a referência comprimida
+é o deslocamento na janela, igual aos 32 bits baixos do endereço, e decodificar soma a base
+(gHeapReferenceWindowBase); o deslocamento 0 é nulo, porque a primeira página da janela nunca é
+mapeada. No Linux, EncodeHeapReference e DecodeHeapReference são o reinterpret_cast32 de antes.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/highheap/0001-initial-v1.patch, trechos de art/libartbase/base/heap_reference.h,
+mem_map.cc e mem_map.h (itens H1, H2 e H3 do inventário, docs/pesquisa/inventario-art-darwin.md).
+Lá a janela tem base qualquer e uma lista própria de intervalos livres; aqui ela é alinhada a
+4 GiB, o que faz a compressão por truncamento continuar certa, e os intervalos livres saem do
+registro de MemMap que o ART já mantém.
+
+diff --git a/libartbase/base/heap_reference.h b/libartbase/base/heap_reference.h
+new file mode 100644
+index 0000000..9085bdc
+--- /dev/null
++++ b/libartbase/base/heap_reference.h
+@@ -0,0 +1,56 @@
++#ifndef ART_LIBARTBASE_BASE_HEAP_REFERENCE_H_
++#define ART_LIBARTBASE_BASE_HEAP_REFERENCE_H_
++
++#include <cstdint>
++
++#include <android-base/logging.h>
++
++#include "casts.h"
++#include "macros.h"
++
++// Compressed (32-bit) references to managed objects.
++//
++// On Linux and Android, managed objects live in the low 4 GiB of the address space and a
++// compressed reference is the address itself. macOS arm64 maps nothing below 4 GiB (the
++// executable's __PAGEZERO covers it), so there managed objects live in a 4 GiB window that
++// MemMap::Init reserves at an address aligned to 4 GiB. A compressed reference is the offset in the
++// window, which is the low 32 bits of the address, and decoding adds the window base. Offset 0 is
++// null: the first page of the window is never mapped.
++#if defined(__APPLE__) && defined(__LP64__)
++#define ART_HEAP_REFERENCE_WINDOW 1
++#else
++#define ART_HEAP_REFERENCE_WINDOW 0
++#endif
++
++namespace art {
++
++#if ART_HEAP_REFERENCE_WINDOW
++inline constexpr uint64_t kHeapReferenceWindowSize = UINT64_C(1) << 32;
++
++// Base of the window, set once by MemMap::Init before any managed object exists.
++EXPORT extern uintptr_t gHeapReferenceWindowBase;
++#endif
++
++inline uint32_t EncodeHeapReference(const void* ptr) {
++#if ART_HEAP_REFERENCE_WINDOW
++  DCHECK(ptr == nullptr ||
++         (reinterpret_cast<uintptr_t>(ptr) & ~uintptr_t{UINT32_MAX}) == gHeapReferenceWindowBase)
++      << ptr;
++  return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(ptr));
++#else
++  return reinterpret_cast32<uint32_t>(ptr);
++#endif
++}
++
++template <typename T>
++inline T* DecodeHeapReference(uint32_t ref) {
++#if ART_HEAP_REFERENCE_WINDOW
++  return ref == 0u ? nullptr : reinterpret_cast<T*>(gHeapReferenceWindowBase | ref);
++#else
++  return reinterpret_cast32<T*>(ref);
++#endif
++}
++
++}  // namespace art
++
++#endif  // ART_LIBARTBASE_BASE_HEAP_REFERENCE_H_
+diff --git a/libartbase/base/mem_map.cc b/libartbase/base/mem_map.cc
+index bdc3c3d..0ec1706 100644
+--- a/libartbase/base/mem_map.cc
++++ b/libartbase/base/mem_map.cc
+@@ -35,6 +35,7 @@
+ #include "android-base/unique_fd.h"
+ #include "bit_utils.h"
+ #include "globals.h"
++#include "heap_reference.h"
+ #include "logging.h"  // For VLOG_IS_ON.
+ #include "memory_tool.h"
+ #include "mman.h"  // For the PROT_* and MAP_* constants.
+@@ -150,6 +151,100 @@ static uintptr_t GenerateNextMemPos(size_t page_size) {
+ uintptr_t MemMap::next_mem_pos_;
+ #endif
+ 
++#if ART_HEAP_REFERENCE_WINDOW
++uintptr_t gHeapReferenceWindowBase = 0u;
++
++// Reserves the heap reference window (see heap_reference.h): 4 GiB of PROT_NONE address space,
++// aligned to 4 GiB, that stays reserved for the life of the process. Mappings that ART asks for in
++// the low 4 GiB are placed inside it, and unmapping inside it puts the reservation back
++// (TargetMUnmap), so no other mapping of the process can land there.
++static void ReserveHeapReferenceWindow() {
++  if (gHeapReferenceWindowBase != 0u) {
++    return;
++  }
++  const size_t reservation_size = 2 * kHeapReferenceWindowSize;
++  void* reservation =
++      mmap(nullptr, reservation_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++  CHECK(reservation != MAP_FAILED) << "Could not reserve the heap reference window: "
++                                   << strerror(errno);
++  const uintptr_t begin = reinterpret_cast<uintptr_t>(reservation);
++  const uintptr_t base = RoundUp(begin, kHeapReferenceWindowSize);
++  const uintptr_t end = begin + reservation_size;
++  if (base != begin) {
++    CHECK_EQ(munmap(reservation, base - begin), 0);
++  }
++  if (end != base + kHeapReferenceWindowSize) {
++    CHECK_EQ(munmap(reinterpret_cast<void*>(base + kHeapReferenceWindowSize),
++                    end - (base + kHeapReferenceWindowSize)),
++             0);
++  }
++  gHeapReferenceWindowBase = base;
++  VLOG(heap) << "Heap reference window at " << reinterpret_cast<void*>(base);
++}
++
++bool MemMap::InHeapReferenceWindow(const void* addr, size_t length) {
++  const uintptr_t begin = reinterpret_cast<uintptr_t>(addr);
++  return gHeapReferenceWindowBase != 0u && begin >= gHeapReferenceWindowBase &&
++         begin - gHeapReferenceWindowBase < kHeapReferenceWindowSize &&
++         length <= kHeapReferenceWindowSize - (begin - gHeapReferenceWindowBase);
++}
++
++// Maps `length` bytes inside the heap reference window, over the PROT_NONE reservation. Every
++// mapping inside the window is a MemMap in gMaps, so the gaps between them are free. A MAP_FIXED
++// request maps where it is told (it replaces part of an existing MemMap); an address hint is
++// honored when the range is inside the window and free, and otherwise the first free range is used,
++// as mmap would do with a hint it cannot honor.
++void* MemMap::MapInternalInHeapWindow(
++    void* addr, size_t length, int prot, int flags, int fd, off_t offset) {
++  if ((flags & MAP_FIXED) != 0) {
++    if (!InHeapReferenceWindow(addr, length)) {
++      errno = ENOMEM;
++      return MAP_FAILED;
++    }
++    return TargetMMap(addr, length, prot, flags, fd, offset);
++  }
++  std::lock_guard<std::mutex> mu(*mem_maps_lock_);
++  const uintptr_t window_begin = gHeapReferenceWindowBase + GetPageSize();
++  const uintptr_t window_end = gHeapReferenceWindowBase + kHeapReferenceWindowSize;
++  uintptr_t found = 0u;
++  const uintptr_t hint = reinterpret_cast<uintptr_t>(addr);
++  if (addr != nullptr && hint >= window_begin && InHeapReferenceWindow(addr, length)) {
++    found = hint;
++    for (const auto& entry : *gMaps) {
++      const uintptr_t map_begin = reinterpret_cast<uintptr_t>(entry.second->BaseBegin());
++      const uintptr_t map_end = reinterpret_cast<uintptr_t>(entry.second->BaseEnd());
++      if (map_begin < hint + length && hint < map_end) {
++        found = 0u;
++        break;
++      }
++    }
++  }
++  if (found == 0u) {
++    uintptr_t cursor = window_begin;
++    for (const auto& entry : *gMaps) {
++      const uintptr_t map_begin = reinterpret_cast<uintptr_t>(entry.second->BaseBegin());
++      const uintptr_t map_end = reinterpret_cast<uintptr_t>(entry.second->BaseEnd());
++      if (map_end <= cursor || map_begin >= window_end) {
++        continue;
++      }
++      if (map_begin >= cursor && map_begin - cursor >= length) {
++        break;
++      }
++      cursor = std::max(cursor, map_end);
++    }
++    if (cursor <= window_end && window_end - cursor >= length) {
++      found = cursor;
++    }
++  }
++  if (found == 0u) {
++    LOG(ERROR) << "No free range of " << length << " bytes in the heap reference window";
++    errno = ENOMEM;
++    return MAP_FAILED;
++  }
++  return TargetMMap(reinterpret_cast<void*>(found), length, prot, flags | MAP_FIXED, fd, offset);
++}
++#endif
++
+ // Return true if the address range is contained in a single memory map by either reading
+ // the gMaps variable or the /proc/self/map entry.
+ bool MemMap::ContainedWithinExistingMap(uint8_t* ptr, size_t size, std::string* error_msg) {
+@@ -1032,6 +1127,9 @@ void MemMap::Init() {
+   // Initialize linear scan to random position.
+   CHECK_EQ(next_mem_pos_, 0u);
+   next_mem_pos_ = GenerateNextMemPos(GetPageSize());
++#endif
++#if ART_HEAP_REFERENCE_WINDOW
++  ReserveHeapReferenceWindow();
+ #endif
+   DCHECK(gMaps == nullptr);
+   gMaps = new Maps;
+@@ -1181,6 +1279,11 @@ void* MemMap::MapInternal(void* addr,
+                           int fd,
+                           off_t offset,
+                           bool low_4gb) {
++#if ART_HEAP_REFERENCE_WINDOW
++  if (low_4gb) {
++    return MapInternalInHeapWindow(addr, length, prot, flags, fd, offset);
++  }
++#endif
+ #ifdef __LP64__
+   // When requesting low_4g memory and having an expectation, the requested range should fit into
+   // 4GB.
+diff --git a/libartbase/base/mem_map.h b/libartbase/base/mem_map.h
+index db60c94..e20458f 100644
+--- a/libartbase/base/mem_map.h
++++ b/libartbase/base/mem_map.h
+@@ -27,6 +27,7 @@
+ #include "android-base/thread_annotations.h"
+ #include "bit_utils.h"
+ #include "globals.h"
++#include "heap_reference.h"
+ #include "macros.h"
+ 
+ #ifndef __BIONIC__
+@@ -419,6 +420,12 @@ class MemMap {
+                                              int fd,
+                                              off_t offset)
+       REQUIRES(!MemMap::mem_maps_lock_);
++#if ART_HEAP_REFERENCE_WINDOW
++  static bool InHeapReferenceWindow(const void* addr, size_t length);
++  static void* MapInternalInHeapWindow(
++      void* addr, size_t length, int prot, int flags, int fd, off_t offset)
++      REQUIRES(!MemMap::mem_maps_lock_);
++#endif
+ 
+   // Release memory owned by a reservation mapping.
+   void ReleaseReservedMemory(size_t byte_count);
+diff --git a/libartbase/base/mem_map_unix.cc b/libartbase/base/mem_map_unix.cc
+index ac854df..867ab5f 100644
+--- a/libartbase/base/mem_map_unix.cc
++++ b/libartbase/base/mem_map_unix.cc
+@@ -29,6 +29,14 @@ void* MemMap::TargetMMap(void* start, size_t len, int prot, int flags, int fd, o
+ }
+ 
+ int MemMap::TargetMUnmap(void* start, size_t len) {
++#if ART_HEAP_REFERENCE_WINDOW
++  if (InHeapReferenceWindow(start, len)) {
++    // Put the reservation back instead of opening a hole in the heap reference window.
++    void* reserved =
++        mmap(start, len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
++    return reserved == MAP_FAILED ? -1 : 0;
++  }
++#endif
+   return munmap(start, len);
+ }
+ 

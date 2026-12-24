@@ -1,0 +1,43 @@
+Assunto: o RenderThread de hospedeiro no ritmo da janela
+
+Motivo: com a janela toda coberta ou minimizada, o Runtime afasta as batidas do vsync (ADR 0032), e o
+Choreographer do app as recebe da camada de hospedeiro. O vsync do RenderThread de hospedeiro é um
+temporizador próprio (patch 0005), e uma animação sem fim que anda só nele (um indicador de progresso,
+um AnimatedVectorDrawable) continuava a 60 quadros por segundo com a janela coberta. O instante da
+batida seguinte passa a vir da mesma função da camada de hospedeiro.
+
+Origem: própria (Degrau 3), sobre o patch 0005.
+
+diff --git a/libs/hwui/platform/host/renderthread/RenderThread.cpp b/libs/hwui/platform/host/renderthread/RenderThread.cpp
+--- a/libs/hwui/platform/host/renderthread/RenderThread.cpp
++++ b/libs/hwui/platform/host/renderthread/RenderThread.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include "renderthread/RenderThread.h"
+ 
++#include <host/quadros.h>
++
+ #include "DeviceInfo.h"
+ #include "Readback.h"
+ #include "renderstate/RenderState.h"
+@@ -37,8 +39,10 @@
+ 
+     virtual void requestNextVsync() override {
+         const nsecs_t period = DeviceInfo::getVsyncPeriod();
+-        const int64_t vsyncId = systemTime(SYSTEM_TIME_MONOTONIC) / period + 1;
+-        const nsecs_t vsync = vsyncId * period;
++        const nsecs_t vsync = host_quadros_proxima_batida_ns(systemTime(SYSTEM_TIME_MONOTONIC),
++                                                             mLastVsync, period);
++        const int64_t vsyncId = vsync / period;
++        mLastVsync = vsync;
+         mRenderThread->queue().postAt(vsync, [=, this]() {
+             mRenderThread->frameCallback(vsyncId, vsync + period, vsync, period);
+         });
+@@ -48,6 +52,7 @@
+ 
+ private:
+     RenderThread* mRenderThread;
++    nsecs_t mLastVsync = 0;
+ };
+ 
+ bool RenderThread::hasInstance() {

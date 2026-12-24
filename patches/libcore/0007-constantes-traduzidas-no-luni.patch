@@ -1,0 +1,703 @@
+Assunto: constantes do sistema traduzidas na fronteira com o hospedeiro nas nativas do luni
+
+Motivo: o Java do Runtime usa os valores do Android para as constantes do sistema
+(android.system.OsConstants, com os números do Linux), e o macOS usa outros (AF_INET6 é 30, não
+10; O_CREAT é 0x200, não 0x40; SOL_SOCKET é 0xffff, não 1). Pelo ADR 0008 do apk-runtime, o
+código nativo converte na fronteira, com a tabela única da camada de hospedeiro (crates/host,
+cabeçalho host/constantes.h). No macOS, libcore_io_Linux.cpp, a implementação nativa de
+android.system.Os:
+- converte para o hospedeiro os sinalizadores de open, pipe2 e fcntl(F_SETFL), os comandos de
+  fcntl, família e tipo de socket, nível e opção de getsockopt e setsockopt, os sinalizadores de
+  envio e recepção, os eventos de poll, o sinal de kill e as opções e dicas de getaddrinfo e
+  getnameinfo; valor sem equivalente faz a chamada falhar com o erro do hospedeiro (EINVAL,
+  EAFNOSUPPORT, ENOPROTOOPT, EOPNOTSUPP, ou EAI_* em getaddrinfo e getnameinfo), como num kernel
+  sem o recurso, e inet_pton devolve null;
+- devolve ao Java com os valores do Android o errno de ErrnoException, o erro de GaiException,
+  o resultado de fcntl(F_GETFL), os eventos de poll e o valor de SO_ERROR e de SO_TYPE;
+- responde SO_DOMAIN, que o macOS não tem e que o libcore consulta a cada accept
+  (BlockGuardOs.isUnixSocket), com a família do endereço do próprio socket, e aceita
+  IP_MULTICAST_ALL desligada, que o libcore pede em todo socket de datagrama e que é o
+  comportamento fixo do macOS (a tabela registra a opção e o valor);
+- tira os textos de strerror, strsignal e gai_strerror do hospedeiro, pelo número do Android.
+NetworkUtilities.cpp converte para o hospedeiro a família guardada em java.net.InetAddress, que
+o Java preenche com OsConstants.AF_INET e AF_INET6. Os sinalizadores de setxattr seguem sem
+tradução: a categoria não está na tabela, e o comentário
+do patch 0005 que dizia o contrário é corrigido aqui. Linux segue igual: as funções de conversão
+são a identidade fora do macOS.
+
+Origem: própria (ADR 0008 do apk-runtime). O tiann/art-darwin preenchia OsConstants com os
+valores do macOS (item D31 do inventário, docs/pesquisa/inventario-art-darwin.md), caminho que o
+ADR 0008 rejeita.
+
+diff --git a/luni/src/main/native/NetworkUtilities.cpp b/luni/src/main/native/NetworkUtilities.cpp
+index be03d93..5bacb61 100644
+--- a/luni/src/main/native/NetworkUtilities.cpp
++++ b/luni/src/main/native/NetworkUtilities.cpp
+@@ -32,6 +32,10 @@
+ 
+ #include "JniConstants.h"
+ 
++#if defined(__APPLE__)
++#include <host/constantes.h>
++#endif
++
+ #include <log/log.h>
+ 
+ 
+@@ -122,7 +126,18 @@ static bool inetAddressToSockaddr(JNIEnv* env, jobject inetAddress, int port, so
+     if (familyFid == NULL) {
+         return false;
+     }
+-    ss.ss_family = env->GetIntField(holder.get(), familyFid);
++    jint family = env->GetIntField(holder.get(), familyFid);
++#if defined(__APPLE__)
++    // The family in java.net.InetAddress has Android's values (ADR 0008 of apk-runtime).
++    int hostFamily;
++    if (host_constante_para_hospedeiro(HOST_FAMILIA, family, &hostFamily) != 0) {
++        jniThrowExceptionFmt(env, "java/lang/IllegalArgumentException",
++                "inetAddressToSockaddr bad family: %i", family);
++        return false;
++    }
++    family = hostFamily;
++#endif
++    ss.ss_family = family;
+     if (ss.ss_family == AF_UNSPEC) {
+         sa_len = sizeof(ss.ss_family);
+         return true; // Job done!
+diff --git a/luni/src/main/native/libcore_io_Linux.cpp b/luni/src/main/native/libcore_io_Linux.cpp
+index 41fdf48..ff39c91 100644
+--- a/luni/src/main/native/libcore_io_Linux.cpp
++++ b/luni/src/main/native/libcore_io_Linux.cpp
+@@ -90,10 +90,13 @@
+ 
+ #if defined(__APPLE__)
+ #include <algorithm>
++#include <utility>
++
++#include <host/constantes.h>
+ 
+ // macOS versions of Linux calls used below. The xattr calls follow symbolic links on both systems;
+-// macOS takes an extra position and options argument. The flags of setxattr come from OsConstants,
+-// which has the macOS values.
++// macOS takes an extra position and options argument. The flags of setxattr arrive with Android's
++// values, untranslated: the xattr flags are not in the constant table (ADR 0008 of apk-runtime).
+ static ssize_t getxattr(const char* path, const char* name, void* value, size_t size) {
+     return ::getxattr(path, name, value, size, 0, 0);
+ }
+@@ -365,6 +368,10 @@ static void throwException(JNIEnv* env, jclass exceptionClass, jmethodID ctor3,
+ 
+ static void throwErrnoException(JNIEnv* env, const char* functionName) {
+     int error = errno;
++#if defined(__APPLE__)
++    // Java compares errno with OsConstants, which has Android's values (ADR 0008 of apk-runtime).
++    error = host_errno_para_android(error);
++#endif
+     jniThrowErrnoException(env, functionName, error);
+ }
+ 
+@@ -384,6 +391,9 @@ static void throwGaiException(JNIEnv* env, const char* functionName, int error)
+         throwErrnoException(env, functionName);
+         // Deliberately fall through to throw another exception...
+     }
++#if defined(__APPLE__)
++    host_constante_para_android(HOST_ERRO_DE_ENDERECO, error, &error);
++#endif
+     throwException(env, gaiExceptionClass, ctor3, ctor2, functionName, error);
+ }
+ 
+@@ -395,6 +405,66 @@ static rc_t throwIfMinusOne(JNIEnv* env, const char* name, rc_t rc) {
+     return rc;
+ }
+ 
++// Java passes system constants with Android's values, and the constants the host returns go back
++// with Android's values: on macOS the native code translates them at the host boundary with the
++// table of apk-runtime's host layer (ADR 0008 of apk-runtime). On Linux they are the same values.
++#if defined(__APPLE__)
++#define HOST_CONSTANT(category) HOST_##category
++#else
++#define HOST_CONSTANT(category) 0
++#endif
++
++// Translates an Android value to the host's. With no host equivalent, returns the host error that
++// the call fails with; otherwise, 0.
++static int constantToHost(uint32_t category, jint android, int* host) {
++#if defined(__APPLE__)
++    return host_constante_para_hospedeiro(category, android, host);
++#else
++    UNUSED(category);
++    *host = android;
++    return 0;
++#endif
++}
++
++// As constantToHost, throwing ErrnoException for `name` when there is no host equivalent.
++static bool constantToHostOrThrow(JNIEnv* env, const char* name, uint32_t category, jint android,
++        int* host) {
++    int error = constantToHost(category, android, host);
++    if (error != 0) {
++        errno = error;
++        throwErrnoException(env, name);
++        return false;
++    }
++    return true;
++}
++
++static jint constantToAndroid(uint32_t category, int host) {
++#if defined(__APPLE__)
++    int32_t android;
++    return host_constante_para_android(category, host, &android) ? android : host;
++#else
++    UNUSED(category);
++    return host;
++#endif
++}
++
++static bool socketOptionToHostOrThrow(JNIEnv* env, const char* name, jint level, jint option,
++        int* hostLevel, int* hostOption) {
++#if defined(__APPLE__)
++    int error = host_opcao_de_socket_para_hospedeiro(level, option, hostLevel, hostOption);
++    if (error != 0) {
++        errno = error;
++        throwErrnoException(env, name);
++        return false;
++    }
++#else
++    UNUSED(env, name);
++    *hostLevel = level;
++    *hostOption = option;
++#endif
++    return true;
++}
++
+ template <typename ScopedT>
+ class IoVec {
+ public:
+@@ -1481,12 +1551,24 @@ static void Linux_fchown(JNIEnv* env, jobject, jobject javaFd, jint uid, jint gi
+ 
+ static jint Linux_fcntlInt(JNIEnv* env, jobject, jobject javaFd, jint cmd, jint arg) {
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+-    return throwIfMinusOne(env, "fcntl", TEMP_FAILURE_RETRY(fcntl(fd, cmd, arg)));
++    int hostCmd;
++    if (!constantToHostOrThrow(env, "fcntl", HOST_CONSTANT(COMANDO_FCNTL), cmd, &hostCmd) ||
++            (hostCmd == F_SETFL &&
++             !constantToHostOrThrow(env, "fcntl", HOST_CONSTANT(ABERTURA), arg, &arg))) {
++        return -1;
++    }
++    int rc = throwIfMinusOne(env, "fcntl", TEMP_FAILURE_RETRY(fcntl(fd, hostCmd, arg)));
++    return (hostCmd == F_GETFL && rc != -1) ? constantToAndroid(HOST_CONSTANT(ABERTURA), rc) : rc;
+ }
+ 
+ static jint Linux_fcntlVoid(JNIEnv* env, jobject, jobject javaFd, jint cmd) {
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+-    return throwIfMinusOne(env, "fcntl", TEMP_FAILURE_RETRY(fcntl(fd, cmd)));
++    int hostCmd;
++    if (!constantToHostOrThrow(env, "fcntl", HOST_CONSTANT(COMANDO_FCNTL), cmd, &hostCmd)) {
++        return -1;
++    }
++    int rc = throwIfMinusOne(env, "fcntl", TEMP_FAILURE_RETRY(fcntl(fd, hostCmd)));
++    return (hostCmd == F_GETFL && rc != -1) ? constantToAndroid(HOST_CONSTANT(ABERTURA), rc) : rc;
+ }
+ 
+ static void Linux_fdatasync(JNIEnv* env, jobject, jobject javaFd) {
+@@ -1527,7 +1609,13 @@ static void Linux_ftruncate(JNIEnv* env, jobject, jobject javaFd, jlong length)
+ }
+ 
+ static jstring Linux_gai_strerror(JNIEnv* env, jobject, jint error) {
++#if defined(__APPLE__)
++    char buffer[BUFSIZ];
++    host_gai_strerror(error, buffer, sizeof(buffer));
++    return env->NewStringUTF(buffer);
++#else
+     return env->NewStringUTF(gai_strerror(error));
++#endif
+ }
+ 
+ static jobjectArray Linux_android_getaddrinfo(JNIEnv* env, jobject, jstring javaNode,
+@@ -1543,13 +1631,27 @@ static jobjectArray Linux_android_getaddrinfo(JNIEnv* env, jobject, jstring java
+     static jfieldID protocolFid = env->GetFieldID(JniConstants::GetStructAddrinfoClass(env), "ai_protocol", "I");
+ 
+     addrinfo hints= {};
+-    hints.ai_flags = env->GetIntField(javaHints, flagsFid);
+-    hints.ai_family = env->GetIntField(javaHints, familyFid);
+-    hints.ai_socktype = env->GetIntField(javaHints, socktypeFid);
+     hints.ai_protocol = env->GetIntField(javaHints, protocolFid);
++    errno = 0;
++    jint socktype = env->GetIntField(javaHints, socktypeFid);
++    if (constantToHost(HOST_CONSTANT(OPCAO_DE_GETADDRINFO), env->GetIntField(javaHints, flagsFid),
++                &hints.ai_flags) != 0) {
++        throwGaiException(env, "android_getaddrinfo", EAI_BADFLAGS);
++        return NULL;
++    }
++    if (constantToHost(HOST_CONSTANT(FAMILIA), env->GetIntField(javaHints, familyFid),
++                &hints.ai_family) != 0) {
++        throwGaiException(env, "android_getaddrinfo", EAI_FAMILY);
++        return NULL;
++    }
++    // Zero, any socket type, is not a socket type of its own.
++    if (socktype != 0 &&
++            constantToHost(HOST_CONSTANT(TIPO_DE_SOCKET), socktype, &hints.ai_socktype) != 0) {
++        throwGaiException(env, "android_getaddrinfo", EAI_SOCKTYPE);
++        return NULL;
++    }
+ 
+     addrinfo* addressList = NULL;
+-    errno = 0;
+     int rc = android_getaddrinfofornet(node.c_str(), NULL, &hints, netId, 0, &addressList);
+     std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> addressListDeleter(addressList, freeaddrinfo);
+     if (rc != 0) {
+@@ -1624,7 +1726,13 @@ static jstring Linux_getnameinfo(JNIEnv* env, jobject, jobject javaAddress, jint
+     }
+     char buf[NI_MAXHOST]; // NI_MAXHOST is longer than INET6_ADDRSTRLEN.
+     errno = 0;
+-    int rc = getnameinfo(reinterpret_cast<sockaddr*>(&ss), sa_len, buf, sizeof(buf), NULL, 0, flags);
++    int hostFlags;
++    if (constantToHost(HOST_CONSTANT(OPCAO_DE_GETNAMEINFO), flags, &hostFlags) != 0) {
++        throwGaiException(env, "getnameinfo", EAI_BADFLAGS);
++        return NULL;
++    }
++    int rc = getnameinfo(reinterpret_cast<sockaddr*>(&ss), sa_len, buf, sizeof(buf), NULL, 0,
++            hostFlags);
+     if (rc != 0) {
+         throwGaiException(env, "getnameinfo", rc);
+         return NULL;
+@@ -1684,7 +1792,11 @@ static jint Linux_getsockoptByte(JNIEnv* env, jobject, jobject javaFd, jint leve
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+     u_char result = 0;
+     socklen_t size = sizeof(result);
+-    throwIfMinusOne(env, "getsockopt", TEMP_FAILURE_RETRY(getsockopt(fd, level, option, &result, &size)));
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "getsockopt", level, option, &hostLevel, &hostOption)) {
++        return 0;
++    }
++    throwIfMinusOne(env, "getsockopt", TEMP_FAILURE_RETRY(getsockopt(fd, hostLevel, hostOption, &result, &size)));
+     return result;
+ }
+ 
+@@ -1694,7 +1806,11 @@ static jobject Linux_getsockoptInAddr(JNIEnv* env, jobject, jobject javaFd, jint
+     ss.ss_family = AF_INET; // This is only for the IPv4-only IP_MULTICAST_IF.
+     sockaddr_in* sa = reinterpret_cast<sockaddr_in*>(&ss);
+     socklen_t size = sizeof(sa->sin_addr);
+-    int rc = TEMP_FAILURE_RETRY(getsockopt(fd, level, option, &sa->sin_addr, &size));
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "getsockopt", level, option, &hostLevel, &hostOption)) {
++        return NULL;
++    }
++    int rc = TEMP_FAILURE_RETRY(getsockopt(fd, hostLevel, hostOption, &sa->sin_addr, &size));
+     if (rc == -1) {
+         throwErrnoException(env, "getsockopt");
+         return NULL;
+@@ -1702,11 +1818,49 @@ static jobject Linux_getsockoptInAddr(JNIEnv* env, jobject, jobject javaFd, jint
+     return sockaddrToInetAddress(env, reinterpret_cast<sockaddr*>(&ss), NULL);
+ }
+ 
++#if defined(__APPLE__)
++// macOS has no SO_DOMAIN, which libcore asks on every accept (BlockGuardOs.isUnixSocket): the
++// domain is the family of the socket's own address.
++static bool isSoDomain(jint level, jint option) {
++    static const std::pair<int32_t, int32_t> soDomain = [] {
++        std::pair<int32_t, int32_t> constants;
++        host_constante_android("SOL_SOCKET", &constants.first);
++        host_constante_android("SO_DOMAIN", &constants.second);
++        return constants;
++    }();
++    return level == soDomain.first && option == soDomain.second;
++}
++#endif
++
+ static jint Linux_getsockoptInt(JNIEnv* env, jobject, jobject javaFd, jint level, jint option) {
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
++#if defined(__APPLE__)
++    if (isSoDomain(level, option)) {
++        sockaddr_storage ss = {};
++        socklen_t sl = sizeof(ss);
++        int rc = TEMP_FAILURE_RETRY(getsockname(fd, reinterpret_cast<sockaddr*>(&ss), &sl));
++        if (rc == -1) {
++            throwErrnoException(env, "getsockopt");
++            return 0;
++        }
++        return constantToAndroid(HOST_CONSTANT(FAMILIA), ss.ss_family);
++    }
++    int32_t fixedValue;
++    if (host_valor_fixo_de_opcao(level, option, &fixedValue)) {
++        return fixedValue;
++    }
++#endif
+     jint result = 0;
+     socklen_t size = sizeof(result);
+-    throwIfMinusOne(env, "getsockopt", TEMP_FAILURE_RETRY(getsockopt(fd, level, option, &result, &size)));
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "getsockopt", level, option, &hostLevel, &hostOption)) {
++        return 0;
++    }
++    throwIfMinusOne(env, "getsockopt", TEMP_FAILURE_RETRY(getsockopt(fd, hostLevel, hostOption, &result, &size)));
++#if defined(__APPLE__)
++    // SO_ERROR returns an errno and SO_TYPE a socket type.
++    result = host_valor_de_opcao_para_android(level, option, result);
++#endif
+     return result;
+ }
+ 
+@@ -1714,7 +1868,11 @@ static jobject Linux_getsockoptLinger(JNIEnv* env, jobject, jobject javaFd, jint
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+     struct linger l = {};
+     socklen_t size = sizeof(l);
+-    int rc = TEMP_FAILURE_RETRY(getsockopt(fd, level, option, &l, &size));
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "getsockopt", level, option, &hostLevel, &hostOption)) {
++        return NULL;
++    }
++    int rc = TEMP_FAILURE_RETRY(getsockopt(fd, hostLevel, hostOption, &l, &size));
+     if (rc == -1) {
+         throwErrnoException(env, "getsockopt");
+         return NULL;
+@@ -1726,7 +1884,11 @@ static jobject Linux_getsockoptTimeval(JNIEnv* env, jobject, jobject javaFd, jin
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+     struct timeval tv = {};
+     socklen_t size = sizeof(tv);
+-    int rc = TEMP_FAILURE_RETRY(getsockopt(fd, level, option, &tv, &size));
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "getsockopt", level, option, &hostLevel, &hostOption)) {
++        return NULL;
++    }
++    int rc = TEMP_FAILURE_RETRY(getsockopt(fd, hostLevel, hostOption, &tv, &size));
+     if (rc == -1) {
+         throwErrnoException(env, "getsockopt");
+         return NULL;
+@@ -1971,17 +2133,21 @@ static jobject Linux_inet_pton(JNIEnv* env, jobject, jint family, jstring javaNa
+     }
+     sockaddr_storage ss = {};
+     void* dst;
+-    if (family == AF_INET) {
++    int hostFamily;
++    if (constantToHost(HOST_CONSTANT(FAMILIA), family, &hostFamily) != 0) {
++      return NULL;
++    }
++    if (hostFamily == AF_INET) {
+       dst = &reinterpret_cast<sockaddr_in*>(&ss)->sin_addr;
+-    } else if (family == AF_INET6) {
++    } else if (hostFamily == AF_INET6) {
+       dst = &reinterpret_cast<sockaddr_in6*>(&ss)->sin6_addr;
+     } else {
+       return NULL;
+     }
+-    if (inet_pton(family, name.c_str(), dst) != 1) {
++    if (inet_pton(hostFamily, name.c_str(), dst) != 1) {
+         return NULL;
+     }
+-    ss.ss_family = family;
++    ss.ss_family = hostFamily;
+     return sockaddrToInetAddress(env, reinterpret_cast<sockaddr*>(&ss), NULL);
+ }
+ 
+@@ -2032,7 +2198,11 @@ static jboolean Linux_isatty(JNIEnv* env, jobject, jobject javaFd) {
+ }
+ 
+ static void Linux_kill(JNIEnv* env, jobject, jint pid, jint sig) {
+-    throwIfMinusOne(env, "kill", TEMP_FAILURE_RETRY(kill(pid, sig)));
++    int hostSig;
++    if (!constantToHostOrThrow(env, "kill", HOST_CONSTANT(SINAL), sig, &hostSig)) {
++        return;
++    }
++    throwIfMinusOne(env, "kill", TEMP_FAILURE_RETRY(kill(pid, hostSig)));
+ }
+ 
+ static void Linux_lchown(JNIEnv* env, jobject, jstring javaPath, jint uid, jint gid) {
+@@ -2190,13 +2360,21 @@ static jobject Linux_open(JNIEnv* env, jobject, jstring javaPath, jint flags, ji
+     if (path.c_str() == NULL) {
+         return NULL;
+     }
+-    int fd = throwIfMinusOne(env, "open", TEMP_FAILURE_RETRY(open(path.c_str(), flags, mode)));
++    int hostFlags;
++    if (!constantToHostOrThrow(env, "open", HOST_CONSTANT(ABERTURA), flags, &hostFlags)) {
++        return NULL;
++    }
++    int fd = throwIfMinusOne(env, "open", TEMP_FAILURE_RETRY(open(path.c_str(), hostFlags, mode)));
+     return createFileDescriptorIfOpen(env, fd);
+ }
+ 
+ static jobjectArray Linux_pipe2(JNIEnv* env, jobject, jint flags __unused) {
+     int fds[2];
+-    int pipe2_result = throwIfMinusOne(env, "pipe2", TEMP_FAILURE_RETRY(pipe2(&fds[0], flags)));
++    int hostFlags;
++    if (!constantToHostOrThrow(env, "pipe2", HOST_CONSTANT(ABERTURA), flags, &hostFlags)) {
++        return NULL;
++    }
++    int pipe2_result = throwIfMinusOne(env, "pipe2", TEMP_FAILURE_RETRY(pipe2(&fds[0], hostFlags)));
+     if (pipe2_result == -1) {
+         return NULL;
+     }
+@@ -2236,7 +2414,10 @@ static jint Linux_poll(JNIEnv* env, jobject, jobjectArray javaStructs, jint time
+             break; // We also allow callers to just clear the fd field (this is what Selector does).
+         }
+         fds[count].fd = jniGetFDFromFileDescriptor(env, javaFd.get());
+-        fds[count].events = env->GetShortField(javaStruct.get(), eventsFid);
++        int events;
++        constantToHost(HOST_CONSTANT(EVENTO_DE_POLL), env->GetShortField(javaStruct.get(), eventsFid),
++                &events);
++        fds[count].events = events;
+         ++count;
+     }
+ 
+@@ -2292,7 +2473,8 @@ static jint Linux_poll(JNIEnv* env, jobject, jobjectArray javaStructs, jint time
+         if (javaStruct.get() == NULL) {
+             return -1;
+         }
+-        env->SetShortField(javaStruct.get(), reventsFid, fds[i].revents);
++        env->SetShortField(javaStruct.get(), reventsFid,
++                constantToAndroid(HOST_CONSTANT(EVENTO_DE_POLL), fds[i].revents));
+     }
+     return rc;
+ }
+@@ -2393,7 +2575,11 @@ static jint Linux_recvfromBytes(JNIEnv* env, jobject, jobject javaFd, jobject ja
+     socklen_t sl = sizeof(ss);
+     sockaddr* from = (javaInetSocketAddress != NULL) ? reinterpret_cast<sockaddr*>(&ss) : NULL;
+     socklen_t* fromLength = (javaInetSocketAddress != NULL) ? &sl : 0;
+-    jint recvCount = NET_FAILURE_RETRY(env, ssize_t, recvfrom, javaFd, bytes.get() + byteOffset, byteCount, flags, from, fromLength);
++    int hostFlags;
++    if (!constantToHostOrThrow(env, "recvfrom", HOST_CONSTANT(MENSAGEM), flags, &hostFlags)) {
++        return -1;
++    }
++    jint recvCount = NET_FAILURE_RETRY(env, ssize_t, recvfrom, javaFd, bytes.get() + byteOffset, byteCount, hostFlags, from, fromLength);
+     if (recvCount >= 0) {
+         // The socket may have performed orderly shutdown and recvCount would return 0 (see man 2
+         // recvfrom), in which case ss.ss_family == AF_UNIX and fillInetSocketAddress would fail.
+@@ -2430,8 +2616,12 @@ static jint Linux_recvmsg(JNIEnv* env, jobject, jobject javaFd, jobject structMs
+                                               sizeof(sockaddr_in6));
+     }
+ 
++    int hostFlags;
++    if (!constantToHostOrThrow(env, "recvmsg", HOST_CONSTANT(MENSAGEM), flags, &hostFlags)) {
++        return -1;
++    }
+     rc = NET_FAILURE_RETRY(env, ssize_t, recvmsg, javaFd, \
+-                               &scopedMsghdrValue.getObject(), flags);
++                               &scopedMsghdrValue.getObject(), hostFlags);
+ 
+     if (rc < 0) {
+         return rc;
+@@ -2548,10 +2738,14 @@ static jint Linux_sendmsg(JNIEnv* env, jobject, jobject javaFd, jobject structMs
+     const bool isInetSocketAddressClass =
+             env->IsInstanceOf(sockAddrObj, JniConstants::GetInetSocketAddressClass(env));
+ 
++    int hostFlags;
++    if (!constantToHostOrThrow(env, "sendmsg", HOST_CONSTANT(MENSAGEM), flags, &hostFlags)) {
++        return -1;
++    }
+     sockaddr* _sa = sa_len ? reinterpret_cast<sockaddr*>(&ss) : NULL;
+     scopedMsghdrValue.setMsgNameAndLen(_sa, sa_len);
+     rc  = NET_FAILURE_RETRY(env, ssize_t, sendmsg, javaFd, \
+-                                 &(scopedMsghdrValue.getObject()), flags);
++                                 &(scopedMsghdrValue.getObject()), hostFlags);
+ 
+     if (sockAddrObj && !isInetSocketAddressClass) {
+         // non InetSockAddress case, return now;
+@@ -2575,7 +2769,7 @@ static jint Linux_sendmsg(JNIEnv* env, jobject, jobject javaFd, jobject structMs
+         _sa = sa_len ? reinterpret_cast<sockaddr*>(&ss) : NULL;
+         scopedMsghdrValue.setMsgNameAndLen(_sa, sa_len);
+         rc = NET_FAILURE_RETRY(env, ssize_t, sendmsg, javaFd, \
+-                                    &(scopedMsghdrValue.getObject()), flags);
++                                    &(scopedMsghdrValue.getObject()), hostFlags);
+     }
+ 
+     return rc;
+@@ -2587,8 +2781,12 @@ static jint Linux_sendtoBytes(JNIEnv* env, jobject, jobject javaFd, jobject java
+         return -1;
+     }
+ 
++    int hostFlags;
++    if (!constantToHostOrThrow(env, "sendto", HOST_CONSTANT(MENSAGEM), flags, &hostFlags)) {
++        return -1;
++    }
+     return NET_IPV4_FALLBACK(env, ssize_t, sendto, javaFd, javaInetAddress, port,
+-                             NULL_ADDR_OK, bytes.get() + byteOffset, byteCount, flags);
++                             NULL_ADDR_OK, bytes.get() + byteOffset, byteCount, hostFlags);
+ }
+ 
+ static jint Linux_sendtoBytesSocketAddress(JNIEnv* env, jobject, jobject javaFd, jobject javaBytes, jint byteOffset, jint byteCount, jint flags, jobject javaSocketAddress) {
+@@ -2622,8 +2820,12 @@ static jint Linux_sendtoBytesSocketAddress(JNIEnv* env, jobject, jobject javaFd,
+         sa_len = 0;
+     }
+ 
++    int hostFlags;
++    if (!constantToHostOrThrow(env, "sendto", HOST_CONSTANT(MENSAGEM), flags, &hostFlags)) {
++        return -1;
++    }
+     // We don't need the return value because we'll already have thrown.
+-    return NET_FAILURE_RETRY(env, ssize_t, sendto, javaFd, bytes.get() + byteOffset, byteCount, flags, sa, sa_len);
++    return NET_FAILURE_RETRY(env, ssize_t, sendto, javaFd, bytes.get() + byteOffset, byteCount, hostFlags, sa, sa_len);
+ }
+ 
+ static void Linux_setegid(JNIEnv* env, jobject, jint egid) {
+@@ -2667,9 +2869,13 @@ static jint Linux_setsid(JNIEnv* env, jobject) {
+ }
+ 
+ static void Linux_setsockoptByte(JNIEnv* env, jobject, jobject javaFd, jint level, jint option, jint value) {
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "setsockopt", level, option, &hostLevel, &hostOption)) {
++        return;
++    }
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+     u_char byte = value;
+-    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &byte, sizeof(byte))));
++    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &byte, sizeof(byte))));
+ }
+ 
+ static void Linux_setsockoptIfreq(JNIEnv* env, jobject, jobject javaFd, jint level, jint option, jstring javaInterfaceName) {
+@@ -2677,19 +2883,39 @@ static void Linux_setsockoptIfreq(JNIEnv* env, jobject, jobject javaFd, jint lev
+     if (!fillIfreq(env, javaInterfaceName, req)) {
+         return;
+     }
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "setsockopt", level, option, &hostLevel, &hostOption)) {
++        return;
++    }
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+-    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &req, sizeof(req))));
++    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &req, sizeof(req))));
+ }
+ 
+ static void Linux_setsockoptInt(JNIEnv* env, jobject, jobject javaFd, jint level, jint option, jint value) {
++#if defined(__APPLE__)
++    // An option that macOS lacks but whose behavior is fixed at one value (IP_MULTICAST_ALL off,
++    // which libcore sets on every datagram socket): setting that value changes nothing.
++    int32_t fixedValue;
++    if (host_valor_fixo_de_opcao(level, option, &fixedValue) && value == fixedValue) {
++        return;
++    }
++#endif
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "setsockopt", level, option, &hostLevel, &hostOption)) {
++        return;
++    }
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+-    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &value, sizeof(value))));
++    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &value, sizeof(value))));
+ }
+ 
+ static void Linux_setsockoptIpMreqn(JNIEnv* env, jobject, jobject javaFd, jint level, jint option, jint value) {
+     ip_mreqn req = { .imr_ifindex = value };
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "setsockopt", level, option, &hostLevel, &hostOption)) {
++        return;
++    }
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+-    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &req, sizeof(req))));
++    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &req, sizeof(req))));
+ }
+ 
+ static void Linux_setsockoptGroupReq(JNIEnv* env, jobject, jobject javaFd, jint level, jint option, jobject javaGroupReq) {
+@@ -2704,8 +2930,12 @@ static void Linux_setsockoptGroupReq(JNIEnv* env, jobject, jobject javaFd, jint
+         return;
+     }
+ 
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "setsockopt", level, option, &hostLevel, &hostOption)) {
++        return;
++    }
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+-    int rc = TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &req, sizeof(req)));
++    int rc = TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &req, sizeof(req)));
+     if (rc == -1 && errno == EINVAL) {
+         // Maybe we're a 32-bit binary talking to a 64-bit kernel?
+         // glibc doesn't automatically handle this.
+@@ -2718,7 +2948,7 @@ static void Linux_setsockoptGroupReq(JNIEnv* env, jobject, jobject javaFd, jint
+         group_req64 req64;
+         req64.gr_interface = req.gr_interface;
+         memcpy(&req64.gr_group, &req.gr_group, sizeof(req.gr_group));
+-        rc = TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &req64, sizeof(req64)));
++        rc = TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &req64, sizeof(req64)));
+     }
+     throwIfMinusOne(env, "setsockopt", rc);
+ }
+@@ -2726,11 +2956,15 @@ static void Linux_setsockoptGroupReq(JNIEnv* env, jobject, jobject javaFd, jint
+ static void Linux_setsockoptLinger(JNIEnv* env, jobject, jobject javaFd, jint level, jint option, jobject javaLinger) {
+     static jfieldID lOnoffFid = env->GetFieldID(JniConstants::GetStructLingerClass(env), "l_onoff", "I");
+     static jfieldID lLingerFid = env->GetFieldID(JniConstants::GetStructLingerClass(env), "l_linger", "I");
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "setsockopt", level, option, &hostLevel, &hostOption)) {
++        return;
++    }
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+     struct linger value;
+     value.l_onoff = env->GetIntField(javaLinger, lOnoffFid);
+     value.l_linger = env->GetIntField(javaLinger, lLingerFid);
+-    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &value, sizeof(value))));
++    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &value, sizeof(value))));
+ }
+ 
+ static void Linux_setsockoptTimeval(JNIEnv* env, jobject, jobject javaFd, jint level, jint option, jobject javaTimeval) {
+@@ -2741,11 +2975,15 @@ static void Linux_setsockoptTimeval(JNIEnv* env, jobject, jobject javaFd, jint l
+ 
+     static jfieldID tvSecFid = env->GetFieldID(JniConstants::GetStructTimevalClass(env), "tv_sec", "J");
+     static jfieldID tvUsecFid = env->GetFieldID(JniConstants::GetStructTimevalClass(env), "tv_usec", "J");
++    int hostLevel, hostOption;
++    if (!socketOptionToHostOrThrow(env, "setsockopt", level, option, &hostLevel, &hostOption)) {
++        return;
++    }
+     int fd = jniGetFDFromFileDescriptor(env, javaFd);
+     struct timeval value;
+     value.tv_sec = env->GetLongField(javaTimeval, tvSecFid);
+     value.tv_usec = env->GetLongField(javaTimeval, tvUsecFid);
+-    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, level, option, &value, sizeof(value))));
++    throwIfMinusOne(env, "setsockopt", TEMP_FAILURE_RETRY(setsockopt(fd, hostLevel, hostOption, &value, sizeof(value))));
+ }
+ 
+ static void Linux_setuid(JNIEnv* env, jobject, jint uid) {
+@@ -2784,7 +3022,12 @@ static jobject Linux_socket(JNIEnv* env, jobject, jint domain, jint type, jint p
+         protocol = htons(protocol);  // Packet sockets specify the protocol in host byte order.
+     }
+ #endif
+-    int fd = throwIfMinusOne(env, "socket", TEMP_FAILURE_RETRY(socket(domain, type, protocol)));
++    int hostDomain, hostType;
++    if (!constantToHostOrThrow(env, "socket", HOST_CONSTANT(FAMILIA), domain, &hostDomain) ||
++            !constantToHostOrThrow(env, "socket", HOST_CONSTANT(TIPO_DE_SOCKET), type, &hostType)) {
++        return NULL;
++    }
++    int fd = throwIfMinusOne(env, "socket", TEMP_FAILURE_RETRY(socket(hostDomain, hostType, protocol)));
+     return createFileDescriptorIfOpen(env, fd);
+ }
+ 
+@@ -2796,8 +3039,14 @@ static void Linux_socketpair(JNIEnv* env, jobject, jint domain, jint type, jint
+     } else if (javaFd2 == nullptr) {
+         jniThrowNullPointerException(env, "null fd2");
+     } else {
++        int hostDomain, hostType;
++        if (!constantToHostOrThrow(env, "socketpair", HOST_CONSTANT(FAMILIA), domain, &hostDomain) ||
++                !constantToHostOrThrow(env, "socketpair", HOST_CONSTANT(TIPO_DE_SOCKET), type,
++                        &hostType)) {
++            return;
++        }
+         int rc = throwIfMinusOne(env, "socketpair",
+-                TEMP_FAILURE_RETRY(socketpair(domain, type, protocol, fds)));
++                TEMP_FAILURE_RETRY(socketpair(hostDomain, hostType, protocol, fds)));
+         if (rc != -1) {
+             jniSetFileDescriptorOfFD(env, javaFd1, fds[0]);
+             jniSetFileDescriptorOfFD(env, javaFd2, fds[1]);
+@@ -2877,8 +3126,11 @@ static jobject Linux_statvfs(JNIEnv* env, jobject, jstring javaPath) {
+ 
+ static jstring Linux_strerror(JNIEnv* env, jobject, jint errnum) {
+     char buffer[BUFSIZ];
+-#if defined(ANDROID_HOST_MUSL) || defined(__APPLE__)
+-    /* musl and macOS only provide the posix version of strerror_r that returns int */
++#if defined(__APPLE__)
++    host_strerror(errnum, buffer, sizeof(buffer));
++    return env->NewStringUTF(buffer);
++#elif defined(ANDROID_HOST_MUSL)
++    /* musl only provides the posix version of strerror_r that returns int */
+     int ret = strerror_r(errnum, buffer, sizeof(buffer));
+     if (ret != 0) {
+       return env->NewStringUTF(android::base::StringPrintf("Unknown error %d", errnum).c_str());
+@@ -2891,7 +3143,13 @@ static jstring Linux_strerror(JNIEnv* env, jobject, jint errnum) {
+ }
+ 
+ static jstring Linux_strsignal(JNIEnv* env, jobject, jint signal) {
++#if defined(__APPLE__)
++    char buffer[BUFSIZ];
++    host_strsignal(signal, buffer, sizeof(buffer));
++    return env->NewStringUTF(buffer);
++#else
+     return env->NewStringUTF(strsignal(signal));
++#endif
+ }
+ 
+ static void Linux_symlink(JNIEnv* env, jobject, jstring javaOldPath, jstring javaNewPath) {

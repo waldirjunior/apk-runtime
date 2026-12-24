@@ -1,0 +1,91 @@
+Assunto: zerar e devolver memória no macOS sem escrever em cada página
+
+Motivo: no macOS o madvise(MADV_DONTNEED) não zera nem devolve memória anônima, e
+kMadviseZeroes é falso fora do Linux. ZeroMemory e o RosAlloc zeravam com memset tudo o que
+iam devolver; o construtor do RosAlloc zera a capacidade máxima do espaço principal, e com isso
+toda página do heap ficava residente e suja: a memória residente do processo acompanhava o -Xmx
+(72 MB com -Xmx64m, 542 MB com -Xmx512m, 1,08 GB com -Xmx1g, medido no programa de uma linha da
+D0.5). No macOS, mapear páginas anônimas novas sobre o trecho (mmap com MAP_FIXED) zera e devolve
+como o MADV_DONTNEED do Linux; as bordas que não ocupam página inteira continuam zeradas por
+escrita. Muda ZeroMemory (usado pelos bitmaps, tabelas de cartões e espaços do heap) e os três
+pontos do RosAlloc que zeravam e devolviam por conta própria. Linux e Android não mudam.
+BumpPointerSpace::Clear tem o mesmo padrão e fica como está: só os coletores com cópia o usam, e o
+Degrau usa marcação e varredura.
+
+Origem: própria (Degrau B, conferência pedida na rodada da B.2).
+
+diff --git a/libartbase/base/mem_map.cc b/libartbase/base/mem_map.cc
+index 6fb7844..69cbdb5 100644
+--- a/libartbase/base/mem_map.cc
++++ b/libartbase/base/mem_map.cc
+@@ -1406,6 +1406,20 @@ void ZeroMemory(void* address, size_t length, bool release_eagerly) {
+   uint8_t* const mem_end = mem_begin + length;
+   uint8_t* const page_begin = AlignUp(mem_begin, MemMap::GetPageSize());
+   uint8_t* const page_end = AlignDown(mem_end, MemMap::GetPageSize());
++#if defined(__APPLE__)
++  // The macOS madvise(MADV_DONTNEED) neither zeroes nor releases anonymous memory. Mapping fresh
++  // anonymous pages over the range does both, as MADV_DONTNEED does on Linux, instead of writing
++  // zeros to every page, which would make all of them resident.
++  if (page_begin < page_end) {
++    RawClearMemory(mem_begin, page_begin);
++    RawClearMemory(page_end, mem_end);
++    void* remapped = mmap(page_begin, page_end - page_begin, PROT_READ | PROT_WRITE,
++                          MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
++    CHECK_EQ(remapped, page_begin) << "mmap failed: " << strerror(errno);
++    UNUSED(release_eagerly);
++    return;
++  }
++#endif
+   if (!kMadviseZeroes || page_begin >= page_end) {
+     // No possible area to madvise.
+     RawClearMemory(mem_begin, mem_end);
+diff --git a/runtime/gc/allocator/rosalloc.cc b/runtime/gc/allocator/rosalloc.cc
+index 5445e78..87412d8 100644
+--- a/runtime/gc/allocator/rosalloc.cc
++++ b/runtime/gc/allocator/rosalloc.cc
+@@ -69,10 +69,14 @@ RosAlloc::RosAlloc(void* base, size_t capacity, size_t max_capacity,
+   CHECK_LE(capacity, max_capacity);
+   CHECK_ALIGNED_PARAM(page_release_size_threshold_, gPageSize);
+   // Zero the memory explicitly (don't rely on that the mem map is zero-initialized).
++#if defined(__APPLE__)
++  ZeroAndReleaseMemory(base_, max_capacity);
++#else
+   if (!kMadviseZeroes) {
+     memset(base_, 0, max_capacity);
+   }
+   CHECK_EQ(madvise(base_, max_capacity, MADV_DONTNEED), 0);
++#endif
+   if (!initialized_) {
+     Initialize();
+   }
+@@ -1367,10 +1371,14 @@ bool RosAlloc::Trim() {
+     if (madvise_size > 0) {
+       DCHECK_ALIGNED_PARAM(madvise_begin, gPageSize);
+       DCHECK_EQ(RoundUp(madvise_size, gPageSize), madvise_size);
++#if defined(__APPLE__)
++      ZeroAndReleaseMemory(madvise_begin, madvise_size);
++#else
+       if (!kMadviseZeroes) {
+         memset(madvise_begin, 0, madvise_size);
+       }
+       CHECK_EQ(madvise(madvise_begin, madvise_size, MADV_DONTNEED), 0);
++#endif
+     }
+     if (madvise_begin - zero_begin) {
+       memset(zero_begin, 0, madvise_begin - zero_begin);
+@@ -2042,11 +2050,15 @@ size_t RosAlloc::ReleasePageRange(uint8_t* start, uint8_t* end) {
+       return 0;
+     }
+   }
++#if defined(__APPLE__)
++  ZeroAndReleaseMemory(start, end - start);
++#else
+   if (!kMadviseZeroes) {
+     // TODO: Do this when we resurrect the page instead.
+     memset(start, 0, end - start);
+   }
+   CHECK_EQ(madvise(start, end - start, MADV_DONTNEED), 0);
++#endif
+   size_t pm_idx = ToPageMapIndex(start);
+   size_t reclaimed_bytes = 0;
+   // Calculate reclaimed bytes and upate page map.

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Meta D2.0: baixa o APK oficial do Orca Mobile (conferido pelo SHA-256 de fontes.json), extrai as
+# bibliotecas arm64 para saida/orca-mobile/ e lista os símbolos que elas importam do Android. Meta
+# D2.7: lista também os valores que elas passam a syscall, getauxval, sysconf e semelhantes.
+#
+#   scripts/listar-simbolos-do-orca            confere as listas guardadas em tests/
+#   scripts/listar-simbolos-do-orca --gravar   grava as listas
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+APK="aplicativos/orca-mobile-android-v0.0.78.apk"
+BIBLIOTECAS="$SAIDA/orca-mobile/lib/arm64-v8a"
+LISTA="$RAIZ/tests/degrau-2-biblioteca-nativa/simbolos-do-orca-mobile.txt"
+VALORES="$RAIZ/tests/degrau-2-biblioteca-nativa/pontos-de-chamada-do-orca-mobile.txt"
+
+[[ -d $ANDROID_NDK ]] || falha "NDK ausente em $ANDROID_NDK"
+
+superficie() {
+  /usr/bin/python3 -I "$RAIZ/scripts/superficie_do_orca.py" "$@"
+}
+
+pontos_de_chamada() {
+  /usr/bin/python3 "$RAIZ/scripts/pontos_de_chamada.py" "$BIBLIOTECAS"
+}
+
+"$RAIZ/scripts/baixar-binarios" --com-opcionais
+superficie extrair "$FONTES/$APK" "$BIBLIOTECAS"
+case "${1:-}" in
+  "")
+    superficie conferir "$BIBLIOTECAS" "$ANDROID_NDK" "$LISTA"
+    pontos_de_chamada | diff "$VALORES" - || falha "os pontos de chamada diferem de $VALORES"
+    ;;
+  --gravar)
+    superficie listar "$BIBLIOTECAS" "$ANDROID_NDK" >"$LISTA.novo"
+    mv "$LISTA.novo" "$LISTA"
+    pontos_de_chamada >"$VALORES.novo"
+    mv "$VALORES.novo" "$VALORES"
+    grep '^# Exigidos' "$LISTA"
+    ;;
+  *) falha "opção desconhecida: $1" ;;
+esac

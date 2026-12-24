@@ -1,0 +1,147 @@
+Assunto: pipeline de CPU do libhwui de hospedeiro entregando quadros a uma janela viva
+
+Motivo: o SkiaCpuPipeline de hospedeiro foi feito para gerar imagem (o layoutlib lê o buffer depois
+do desenho): tira um buffer da ANativeWindow uma vez, em setSurface, embrulha a memória dele com a
+linha de largura x 4 bytes e o tipo de cor do pipeline, devolve a idade 0 a cada quadro e não
+entrega o quadro (swapBuffers devolve falso sem pedir troca, e o CanvasContext nunca chama
+queueBuffer). Para a janela do Runtime (Degrau 1, ADR 0014), o pipeline passa a tirar o buffer da
+janela a cada quadro, com a idade do conteúdo (NATIVE_WINDOW_BUFFER_AGE), a linha (stride) e o
+formato (RGBA, o nativo do Skia no Runtime) do próprio buffer, e a entregá-lo em swapBuffers, pedindo a
+troca ao CanvasContext; com a idade certa, o CanvasContext redesenha só a área alterada nos quadros
+desde o último uso daquele buffer, como no Android com EGL_EXT_buffer_age, sem copiar o buffer
+anterior. Se o buffer não sai, o quadro é descartado e o seguinte, com tamanho diferente do
+último, é redesenhado inteiro. Nenhuma linha de desenho muda.
+
+Origem: própria (Degrau 1, D1.4).
+
+diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+index 5bbbc10..9899859 100644
+--- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+@@ -17,6 +17,7 @@
+ #include "pipeline/skia/SkiaCpuPipeline.h"
+ 
+ #include <system/window.h>
++#include <unistd.h>
+ 
+ #include "DeviceInfo.h"
+ #include "LightingInfo.h"
+@@ -93,7 +94,28 @@ MakeCurrentResult SkiaCpuPipeline::makeCurrent() {
+ }
+ 
+ Frame SkiaCpuPipeline::getFrame() {
+-    return Frame(mSurface->width(), mSurface->height(), 0);
++    ANativeWindowBuffer* buffer = nullptr;
++    int fence = -1;
++    if (mNativeWindow->dequeueBuffer(mNativeWindow, &buffer, &fence) != OK) {
++        ALOGE("SkiaCpuPipeline: dequeueBuffer falhou; o quadro é descartado");
++        return Frame(-1, -1, 0);
++    }
++    if (fence >= 0) {
++        close(fence);
++    }
++    int age = 0;
++    if (mNativeWindow->query(mNativeWindow, NATIVE_WINDOW_BUFFER_AGE, &age) != OK) {
++        age = 0;
++    }
++    SkColorType colorType = buffer->format == HAL_PIXEL_FORMAT_RGBA_8888
++                                    ? SkColorType::kRGBA_8888_SkColorType
++                                    : mSurfaceColorType;
++    SkImageInfo imageInfo = SkImageInfo::Make(buffer->width, buffer->height, colorType,
++                                              SkAlphaType::kPremul_SkAlphaType, mSurfaceColorSpace);
++    mSurface = SkSurfaces::WrapPixels(imageInfo, buffer->reserved[0],
++                                      buffer->stride * imageInfo.bytesPerPixel());
++    mBuffer = buffer;
++    return Frame(buffer->width, buffer->height, age);
+ }
+ 
+ IRenderPipeline::DrawResult SkiaCpuPipeline::draw(
+@@ -102,28 +124,42 @@ IRenderPipeline::DrawResult SkiaCpuPipeline::draw(
+         const Rect& contentDrawBounds, bool opaque, const LightInfo& lightInfo,
+         const std::vector<sp<RenderNode>>& renderNodes, FrameInfoVisualizer* profiler,
+         const HardwareBufferRenderParams& bufferParams, std::mutex& profilerLock) {
++    if (!mSurface) {
++        return {false, IRenderPipeline::DrawResult::kUnknownTime, android::base::unique_fd{}};
++    }
+     LightingInfo::updateLighting(lightGeometry, lightInfo);
+     renderFrame(*layerUpdateQueue, dirty, renderNodes, opaque, contentDrawBounds, mSurface,
+                 SkMatrix::I());
+     return {true, IRenderPipeline::DrawResult::kUnknownTime, android::base::unique_fd{}};
+ }
+ 
++bool SkiaCpuPipeline::swapBuffers(const Frame& frame, IRenderPipeline::DrawResult& drawResult,
++                                  const SkRect& screenDirty, FrameInfo* currentFrameInfo,
++                                  bool* requireSwap) {
++    mSurface.reset();
++    ANativeWindowBuffer* buffer = mBuffer;
++    mBuffer = nullptr;
++    if (buffer == nullptr) {
++        *requireSwap = false;
++        return false;
++    }
++    if (!drawResult.success) {
++        mNativeWindow->cancelBuffer(mNativeWindow, buffer, -1);
++        *requireSwap = false;
++        return false;
++    }
++    currentFrameInfo->markSwapBuffers();
++    *requireSwap = true;
++    return mNativeWindow->queueBuffer(mNativeWindow, buffer, -1) == OK;
++}
++
+ bool SkiaCpuPipeline::setSurface(ANativeWindow* surface, SwapBehavior swapBehavior) {
+-    if (surface) {
+-        ANativeWindowBuffer* buffer;
+-        surface->dequeueBuffer(surface, &buffer, nullptr);
+-        int width, height;
+-        surface->query(surface, NATIVE_WINDOW_WIDTH, &width);
+-        surface->query(surface, NATIVE_WINDOW_HEIGHT, &height);
+-        SkImageInfo imageInfo =
+-                SkImageInfo::Make(width, height, mSurfaceColorType,
+-                                  SkAlphaType::kPremul_SkAlphaType, mSurfaceColorSpace);
+-        size_t widthBytes = width * imageInfo.bytesPerPixel();
+-        void* pixels = buffer->reserved[0];
+-        mSurface = SkSurfaces::WrapPixels(imageInfo, pixels, widthBytes);
+-    } else {
+-        mSurface = sk_sp<SkSurface>();
++    if (mBuffer != nullptr) {
++        mNativeWindow->cancelBuffer(mNativeWindow, mBuffer, -1);
++        mBuffer = nullptr;
+     }
++    mSurface.reset();
++    mNativeWindow = surface;
+     return true;
+ }
+ 
+diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.h b/libs/hwui/pipeline/skia/SkiaCpuPipeline.h
+index 5a1014c..54d6a69 100644
+--- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.h
++++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.h
+@@ -51,16 +51,14 @@ public:
+             std::mutex& profilerLock) override;
+     bool swapBuffers(const renderthread::Frame& frame, IRenderPipeline::DrawResult& drawResult,
+                      const SkRect& screenDirty, FrameInfo* currentFrameInfo,
+-                     bool* requireSwap) override {
+-        return false;
+-    }
++                     bool* requireSwap) override;
+     DeferredLayerUpdater* createTextureLayer() override { return nullptr; }
+     bool setSurface(ANativeWindow* surface, renderthread::SwapBehavior swapBehavior) override;
+     [[nodiscard]] android::base::unique_fd flush() override {
+         return android::base::unique_fd(-1);
+     };
+     void onStop() override {}
+-    bool isSurfaceReady() override { return mSurface.get() != nullptr; }
++    bool isSurfaceReady() override { return mNativeWindow != nullptr; }
+     bool isContextReady() override { return true; }
+ 
+     const SkM44& getPixelSnapMatrix() const override {
+@@ -70,6 +68,8 @@ public:
+ 
+ private:
+     sk_sp<SkSurface> mSurface;
++    ANativeWindow* mNativeWindow = nullptr;
++    ANativeWindowBuffer* mBuffer = nullptr;
+ };
+ 
+ } /* namespace skiapipeline */

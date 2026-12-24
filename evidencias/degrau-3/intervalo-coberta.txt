@@ -1,0 +1,16 @@
+Intervalo das batidas com a janela coberta: CPU e atraso do temporizador (ADR 0032), commit dfbb026 com INTERVALO_COBERTA_NS trocado em cada rodada; medir_degrau_3.py uso, sob a trava, 2026-12-23
+== 500 ms; trocadas: 32; carga: 23.49 23.91 24.93
+  rolagem: 56.8 quadros por segundo em 10 s, maior intervalo de 102 ms, 39 de mais de um período e meio
+  animacao: 59.4 quadros por segundo em 10 s, maior intervalo de 41 ms, 7 de mais de um período e meio
+  temporizador de 1000 ms com a janela coberta, 12 vezes: atraso mediano de 33 ms, de 30 a 36 ms
+  CPU parado com a janela coberta: 0.05% de um núcleo
+== 125 ms; trocadas: 32; carga: 22.97 23.20 24.38
+  rolagem: 57.5 quadros por segundo em 10 s, maior intervalo de 39 ms, 45 de mais de um período e meio
+  animacao: 59.5 quadros por segundo em 10 s, maior intervalo de 34 ms, 5 de mais de um período e meio
+  temporizador de 1000 ms com a janela coberta, 12 vezes: atraso mediano de 66 ms, de 44 a 70 ms
+  CPU parado com a janela coberta: 0.20% de um núcleo
+== 250 ms; trocadas: 32; carga: 29.86 25.31 24.86
+  rolagem: 58.3 quadros por segundo em 10 s, maior intervalo de 39 ms, 24 de mais de um período e meio
+  animacao: 59.4 quadros por segundo em 10 s, maior intervalo de 38 ms, 10 de mais de um período e meio
+  temporizador de 1000 ms com a janela coberta, 12 vezes: atraso mediano de 66 ms, de 61 a 69 ms
+  CPU parado com a janela coberta: 0.10% de um núcleo

@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Deixa uma árvore do git pronta para o build completo. Num clone, baixa tudo o que fontes.json registra
+# e aplica os patches; o gancho de commit só é ativado no repositório de trabalho. Numa árvore ligada a outras do projeto (git worktree),
+# não baixa de novo nem ocupa disco duas vezes: clona pela cópia do APFS, com as datas, o que esta
+# árvore registra em fontes.json e outra já tem, a começar pelo checkout principal.
+#
+#   fontes/   cada projeto do AOSP, repositório e binário, um a um. Só entra a cópia que está no
+#             commit e no checkout esparso (ou no SHA-256) do fontes.json desta árvore e sem
+#             arquivo alterado; o que nenhuma árvore tem assim é baixado pelos scripts/baixar-*.
+#   saida/    o que o Gradle, o npm e o Cargo baixam, o que cada versão do Gradle transforma disso e
+#             o Gradle do apps/rn-template. O resto de saida/ guarda caminho absoluto (CMake, Cargo)
+#             e compila do zero.
+#   patches   aplicados na árvore do AOSP de saida/art/, a partir de patches/ desta árvore.
+#
+# Pode rodar de novo a qualquer momento, por exemplo depois de um rebase que mude o fontes.json: o
+# que já confere fica como está. Uma árvore que encheu as próprias caches do Gradle e do npm passa a
+# dividir o disco com as outras se apagar saida/gradle, saida/npm e saida/ferramentas e rodar isto.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/fontes.sh
+source "$RAIZ/scripts/lib/fontes.sh"
+# shellcheck source=scripts/lib/arvore-aosp.sh
+source "$RAIZ/scripts/lib/arvore-aosp.sh"
+
+[[ $# -eq 0 ]] || falha "opção desconhecida: $1"
+
+inicio="$(date +%s)"
+mkdir -p "$SAIDA" "$FONTES"
+PREPARO="$(mktemp -d "$SAIDA/preparar-arvore.XXXXXX")"
+trap 'rm -rf "$PREPARO"' EXIT
+
+# As outras árvores do projeto; o git lista a principal primeiro.
+ORIGENS=()
+while IFS= read -r arvore; do
+  if [[ $arvore != "$RAIZ" && -d $arvore ]]; then
+    ORIGENS+=("$arvore")
+  fi
+done < <(git -C "$RAIZ" worktree list --porcelain | sed -n 's/^worktree //p')
+
+mover_para_o_lugar() {
+  rm -rf "$2"
+  mkdir -p "$(dirname "$2")"
+  mv "$1" "$2"
+}
+
+# clonar RELATIVO CONFERENCIA [ARGUMENTOS...]: traz RELATIVO da primeira árvore em que ele confere.
+# A cópia é conferida de novo antes de ir para o lugar, porque a origem pode mudar no meio.
+clonar() {
+  local relativo="$1" conferencia="$2" origem
+  shift 2
+  if "$conferencia" "$RAIZ/$relativo" "$@"; then
+    printf 'ok    %s (já presente)\n' "$relativo"
+    return
+  fi
+  for origem in "${ORIGENS[@]}"; do
+    "$conferencia" "$origem/$relativo" "$@" || continue
+    rm -rf "$PREPARO/copia"
+    if cp -cRp "$origem/$relativo" "$PREPARO/copia" 2>/dev/null &&
+      "$conferencia" "$PREPARO/copia" "$@" && sem_alteracao "$PREPARO/copia"; then
+      mover_para_o_lugar "$PREPARO/copia" "$RAIZ/$relativo"
+      printf 'ok    %s (clonado de %s)\n' "$relativo" "${origem/#$HOME/~}"
+      return
+    fi
+  done
+  printf 'falta %s: nenhuma árvore tem uma cópia que confere\n' "$relativo"
+}
+
+sem_alteracao() {
+  [[ ! -d $1/.git ]] || [[ -z "$(git -C "$1" status --porcelain 2>&1)" ]]
+}
+
+binario_confere() {
+  [[ -f $1 && $(shasum -a 256 "$1" | cut -d' ' -f1) == "$2" ]]
+}
+
+pasta_existe() {
+  [[ -d $1 ]]
+}
+
+# clonar_cache RELATIVO: traz a pasta da árvore em que ela tem mais arquivos. Uma cache de árvore que
+# não compila todos os apps não tem o que os outros baixam.
+clonar_cache() {
+  local relativo="$1" todas=(${ORIGENS[@]+"${ORIGENS[@]}"}) origem arquivos maior=-1
+  local ORIGENS=("${todas[0]}")
+  for origem in "${todas[@]}"; do
+    [[ -d $origem/$relativo && ! -d $RAIZ/$relativo ]] || continue
+    arquivos="$(find "$origem/$relativo" -type f | wc -l)"
+    if ((arquivos > maior)); then
+      maior=$arquivos ORIGENS=("$origem")
+    fi
+  done
+  clonar "$relativo" pasta_existe
+}
+
+# As pastas que alguma árvore tem para cada versão do Gradle.
+por_versao_do_gradle() {
+  local origem pasta
+  for origem in "${ORIGENS[@]}"; do
+    for pasta in "$origem"/saida/gradle/caches/*/{transforms,generated-gradle-jars} \
+      "$origem"/saida/ferramentas/gradle-*; do
+      if [[ -d $pasta ]]; then
+        printf '%s\n' "${pasta#"$origem"/}"
+      fi
+    done
+  done | sort -u
+}
+
+# Mostra só o que foi baixado ou falhou, e quantos já estavam no lugar.
+resumir_conferidos() {
+  awk '/^ok .*já presente/ { n++; next } { print; fflush() } END { print "já no lugar: " n + 0 }'
+}
+
+if repositorio_de_trabalho && [[ -z "$(git -C "$RAIZ" config --get core.hooksPath)" ]]; then
+  git -C "$RAIZ" config core.hooksPath .githooks
+fi
+
+clonar_das_outras_arvores() {
+  local pasta_aosp caminho commit esparso sha256 relativo
+  etapa "Fontes: clonar das outras árvores"
+  ler_projetos_do_aosp >"$PREPARO/projetos"
+  IFS=$'\t' read -r pasta_aosp _ <"$PREPARO/projetos"
+  while IFS=$'\t' read -r caminho _ commit esparso; do
+    clonar "fontes/$pasta_aosp/$caminho" projeto_do_aosp_confere "$commit" "$esparso"
+  done < <(tail -n +2 "$PREPARO/projetos")
+  while IFS=$'\t' read -r caminho _ commit; do
+    clonar "fontes/$caminho" repositorio_confere "$commit"
+  done < <(ler_repositorios)
+  while IFS=$'\t' read -r caminho _ sha256 _; do
+    clonar "fontes/$caminho" binario_confere "$sha256"
+  done < <(ler_binarios)
+
+  etapa "Saída: clonar o que não guarda caminho absoluto"
+  clonar_cache saida/gradle/caches/modules-2
+  clonar_cache saida/cargo/registry
+  clonar_cache saida/npm/_cacache
+  while IFS= read -r relativo; do
+    clonar_cache "$relativo"
+  done < <(por_versao_do_gradle)
+}
+
+if ((${#ORIGENS[@]} > 0)); then
+  clonar_das_outras_arvores
+fi
+
+etapa "Fontes: baixar o que faltar e conferir"
+"$RAIZ/scripts/baixar-aosp" | resumir_conferidos
+"$RAIZ/scripts/baixar-repositorios" | resumir_conferidos
+"$RAIZ/scripts/baixar-binarios" | resumir_conferidos
+
+etapa "Patches: árvore do AOSP"
+preparar_arvore_aosp | awk '/^patch aplicado/ { n++; next } { print } END { if (n) print "patches aplicados: " n }'
+
+printf '\nÁrvore pronta em %s s: %s em fontes/, %s em saida/ (du; os clones do APFS contam inteiros)\n' \
+  "$(($(date +%s) - inicio))" "$(du -sh "$FONTES" | cut -f1)" "$(du -sh "$SAIDA" | cut -f1)"

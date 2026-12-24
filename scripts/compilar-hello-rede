@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila o apps/hello-rede, o app de rede do Degrau 6, em APK (scripts/lib/app.sh), assinado em
+# saida/apps/hello-rede/hello-rede.apk, e o mesmo sem a permissão INTERNET no manifesto, em
+# sem-internet.apk.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/app.sh
+source "$RAIZ/scripts/lib/app.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+compilar_app hello-rede
+sed '/android.permission.INTERNET/d' "$APP/AndroidManifest.xml" >"$TRABALHO/AndroidManifest.xml"
+limitado "$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$TRABALHO/AndroidManifest.xml" \
+  "${VERSAO[@]}" -o "$TRABALHO/recursos-sem-internet.apk" "$TRABALHO/recursos.zip"
+montar_apk "$TRABALHO/recursos-sem-internet.apk" "$TRABALHO/sem-internet.apk" "$TRABALHO/dex"
+assinar_apk "$TRABALHO/sem-internet.apk" "$DESTINO/sem-internet.apk"
+rm -rf "$TRABALHO"
+printf 'APK em %s\n' "${DESTINO/#$RAIZ/<raiz>}/hello-rede.apk"

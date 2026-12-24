@@ -1,0 +1,294 @@
+Assunto: referências comprimidas decodificadas pela janela de referências no macOS
+
+Motivo: com a janela de referências do macOS (patch 0017), a referência de 32 bits deixa de ser o
+endereço do objeto; codificar continua sendo pegar os 32 bits baixos, mas decodificar precisa
+somar a base da janela. Sem isso, a primeira leitura de campo de objeto acessa um endereço abaixo
+de 4 GiB e cai no __PAGEZERO. Este patch troca a conversão direta pela de base/heap_reference.h
+nos pontos em que uma referência de 32 bits vira ponteiro, ou o contrário, fora dos tipos de
+referência: PtrCompression (HeapReference, StackReference, GcRoot), a entrada da tabela de classes
+(ClassTable::TableSlot), os argumentos e registradores do interpretador (interpreter.cc,
+interpreter_common.cc, unstarted_runtime.cc, string_builder_append.cc), os auxiliares do nterp que
+o interpretador switch usa para resolver campos (nterp.cc), a leitura de registradores na pilha
+(stack.cc), a varredura de travas (monitor.cc) e a cópia dos argumentos de uma chamada por
+MethodHandle (method_handles.cc), que comparava o registrador com o endereço inteiro, nunca achava
+referência, e passava nulo ao método interpretado. No Linux as funções da codificação são o
+reinterpret_cast32 de antes.
+Fica de fora a desotimização de código compilado (quick_exception_handler.cc), que o
+interpretador puro do macOS não usa, e o endereço de encaminhamento no lock word, que só os
+coletores com cópia usam.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/highheap/0001-initial-v1.patch, trechos de art/runtime/mirror/object_reference.h,
+class_table-inl.h, interpreter/interpreter.cc, interpreter/interpreter_common.cc,
+interpreter/unstarted_runtime.cc, string_builder_append.cc, stack.cc e monitor.cc (itens H4, H8,
+H9, H10, H15, H16, H22 e H23 do inventário, docs/pesquisa/inventario-art-darwin.md); o trecho do
+nterp.cc é próprio (no Android 13 ele não era chamado pelo interpretador switch), e o do
+method_handles.cc também.
+
+diff --git a/runtime/class_table-inl.h b/runtime/class_table-inl.h
+index 2ea49db..2f8e8f4 100644
+--- a/runtime/class_table-inl.h
++++ b/runtime/class_table-inl.h
+@@ -214,12 +214,12 @@ inline void ClassTable::TableSlot::VisitRoot(const Visitor& visitor) const {
+ }
+ 
+ inline ObjPtr<mirror::Class> ClassTable::TableSlot::ExtractPtr(uint32_t data) {
+-  return reinterpret_cast<mirror::Class*>(data & ~kHashMask);
++  return DecodeHeapReference<mirror::Class>(data & ~kHashMask);
+ }
+ 
+ inline uint32_t ClassTable::TableSlot::Encode(ObjPtr<mirror::Class> klass, uint32_t hash_bits) {
+   DCHECK_LE(hash_bits, kHashMask);
+-  return reinterpret_cast<uintptr_t>(klass.Ptr()) | hash_bits;
++  return EncodeHeapReference(klass.Ptr()) | hash_bits;
+ }
+ 
+ inline ClassTable::TableSlot::TableSlot(ObjPtr<mirror::Class> klass, uint32_t descriptor_hash)
+diff --git a/runtime/interpreter/interpreter.cc b/runtime/interpreter/interpreter.cc
+index f96998f..70b22f0 100644
+--- a/runtime/interpreter/interpreter.cc
++++ b/runtime/interpreter/interpreter.cc
+@@ -42,7 +42,7 @@ namespace interpreter {
+ 
+ ALWAYS_INLINE static ObjPtr<mirror::Object> ObjArg(uint32_t arg)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+-  return reinterpret_cast<mirror::Object*>(arg);
++  return DecodeHeapReference<mirror::Object>(arg);
+ }
+ 
+ static void InterpreterJni(Thread* self,
+diff --git a/runtime/interpreter/interpreter_common.cc b/runtime/interpreter/interpreter_common.cc
+index 01ec347..fc227f9 100644
+--- a/runtime/interpreter/interpreter_common.cc
++++ b/runtime/interpreter/interpreter_common.cc
+@@ -288,10 +288,10 @@ void SetStringInitValueToAllAliases(ShadowFrame* shadow_frame,
+   for (uint32_t i = 0, e = shadow_frame->NumberOfVRegs(); i < e; ++i) {
+     if (shadow_frame->GetVRegReference(i) == existing) {
+       DCHECK_EQ(shadow_frame->GetVRegReference(i),
+-                reinterpret_cast32<mirror::Object*>(shadow_frame->GetVReg(i)));
++                DecodeHeapReference<mirror::Object>(shadow_frame->GetVReg(i)));
+       shadow_frame->SetVRegReference(i, result.GetL());
+       DCHECK_EQ(shadow_frame->GetVRegReference(i),
+-                reinterpret_cast32<mirror::Object*>(shadow_frame->GetVReg(i)));
++                DecodeHeapReference<mirror::Object>(shadow_frame->GetVReg(i)));
+     }
+   }
+ }
+diff --git a/runtime/interpreter/mterp/nterp.cc b/runtime/interpreter/mterp/nterp.cc
+index dc1286f..cbd759d 100644
+--- a/runtime/interpreter/mterp/nterp.cc
++++ b/runtime/interpreter/mterp/nterp.cc
+@@ -442,7 +442,7 @@ static ArtMethod* FindMethodFast(ArtMethod* caller,
+   if (registers != nullptr && type != kStatic) {
+     uint16_t this_reg =
+         (opcode >= Instruction::INVOKE_VIRTUAL_RANGE) ? inst->VRegC_3rc() : inst->VRegC_35c();
+-    mirror::Object* obj = reinterpret_cast32<mirror::Object*>(registers[this_reg]);
++    mirror::Object* obj = DecodeHeapReference<mirror::Object>(registers[this_reg]);
+     if (obj != nullptr) {
+       mirror::Class* obj_cls = obj->GetClass();
+       if (obj_cls->GetDexTypeIndex() == method_id.class_idx_ &&
+@@ -596,7 +596,7 @@ static ArtField* FindFieldFast(ArtMethod* caller,
+   }
+ 
+   if (!kStatic) {
+-    mirror::Object* obj = reinterpret_cast32<mirror::Object*>(registers[inst->VRegB_22c()]);
++    mirror::Object* obj = DecodeHeapReference<mirror::Object>(registers[inst->VRegB_22c()]);
+     if (obj != nullptr) {
+       mirror::Class* obj_cls = obj->GetClass();
+       if (obj_cls->GetDexTypeIndex() == field_id.class_idx_ &&
+diff --git a/runtime/interpreter/unstarted_runtime.cc b/runtime/interpreter/unstarted_runtime.cc
+index 47eabca..4efa294 100644
+--- a/runtime/interpreter/unstarted_runtime.cc
++++ b/runtime/interpreter/unstarted_runtime.cc
+@@ -1955,7 +1955,7 @@ void UnstartedRuntime::UnstartedJNIVMRuntimeNewUnpaddedArray(
+     JValue* result) {
+   int32_t length = args[1];
+   DCHECK_GE(length, 0);
+-  ObjPtr<mirror::Object> element_class = reinterpret_cast32<mirror::Object*>(args[0])->AsClass();
++  ObjPtr<mirror::Object> element_class = DecodeHeapReference<mirror::Object>(args[0])->AsClass();
+   if (element_class == nullptr) {
+     AbortTransactionOrFail(self, "VMRuntime.newUnpaddedArray with null element_class.");
+     return;
+@@ -2078,7 +2078,7 @@ void UnstartedRuntime::UnstartedJNIStringCompareTo(Thread* self,
+                                                    mirror::Object* receiver,
+                                                    uint32_t* args,
+                                                    JValue* result) {
+-  ObjPtr<mirror::Object> rhs = reinterpret_cast32<mirror::Object*>(args[0]);
++  ObjPtr<mirror::Object> rhs = DecodeHeapReference<mirror::Object>(args[0]);
+   if (rhs == nullptr) {
+     AbortTransactionOrFail(self, "String.compareTo with null object.");
+     return;
+@@ -2128,8 +2128,8 @@ void UnstartedRuntime::UnstartedJNIArrayCreateMultiArray(Thread* self,
+                                                          uint32_t* args,
+                                                          JValue* result) {
+   StackHandleScope<2> hs(self);
+-  auto h_class(hs.NewHandle(reinterpret_cast<mirror::Class*>(args[0])->AsClass()));
+-  auto h_dimensions(hs.NewHandle(reinterpret_cast<mirror::IntArray*>(args[1])->AsIntArray()));
++  auto h_class(hs.NewHandle(DecodeHeapReference<mirror::Class>(args[0])->AsClass()));
++  auto h_dimensions(hs.NewHandle(DecodeHeapReference<mirror::IntArray>(args[1])->AsIntArray()));
+   result->SetL(mirror::Array::CreateMultiArray(self, h_class, h_dimensions));
+ }
+ 
+@@ -2143,7 +2143,7 @@ void UnstartedRuntime::UnstartedJNIArrayCreateObjectArray(Thread* self,
+     ThrowNegativeArraySizeException(length);
+     return;
+   }
+-  ObjPtr<mirror::Class> element_class = reinterpret_cast<mirror::Class*>(args[0])->AsClass();
++  ObjPtr<mirror::Class> element_class = DecodeHeapReference<mirror::Class>(args[0])->AsClass();
+   Runtime* runtime = Runtime::Current();
+   ClassLinker* class_linker = runtime->GetClassLinker();
+   ObjPtr<mirror::Class> array_class = class_linker->FindArrayClass(self, element_class);
+@@ -2224,7 +2224,7 @@ void UnstartedRuntime::UnstartedJNIJdkUnsafeCompareAndSwapInt(
+     [[maybe_unused]] mirror::Object* receiver,
+     uint32_t* args,
+     JValue* result) {
+-  ObjPtr<mirror::Object> obj = reinterpret_cast32<mirror::Object*>(args[0]);
++  ObjPtr<mirror::Object> obj = DecodeHeapReference<mirror::Object>(args[0]);
+   if (obj == nullptr) {
+     AbortTransactionOrFail(self, "Cannot access null object, retry at runtime.");
+     return;
+@@ -2269,7 +2269,7 @@ void UnstartedRuntime::UnstartedJNIJdkUnsafeGetIntVolatile(
+     [[maybe_unused]] mirror::Object* receiver,
+     uint32_t* args,
+     JValue* result) {
+-  ObjPtr<mirror::Object> obj = reinterpret_cast32<mirror::Object*>(args[0]);
++  ObjPtr<mirror::Object> obj = DecodeHeapReference<mirror::Object>(args[0]);
+   if (obj == nullptr) {
+     AbortTransactionOrFail(self, "Unsafe.compareAndSwapIntVolatile with null object.");
+     return;
+@@ -2284,13 +2284,13 @@ void UnstartedRuntime::UnstartedJNIJdkUnsafePutReference(Thread* self,
+                                                          [[maybe_unused]] mirror::Object* receiver,
+                                                          uint32_t* args,
+                                                          [[maybe_unused]] JValue* result) {
+-  ObjPtr<mirror::Object> obj = reinterpret_cast32<mirror::Object*>(args[0]);
++  ObjPtr<mirror::Object> obj = DecodeHeapReference<mirror::Object>(args[0]);
+   if (obj == nullptr) {
+     AbortTransactionOrFail(self, "Unsafe.putObject with null object.");
+     return;
+   }
+   jlong offset = (static_cast<uint64_t>(args[2]) << 32) | args[1];
+-  ObjPtr<mirror::Object> new_value = reinterpret_cast32<mirror::Object*>(args[3]);
++  ObjPtr<mirror::Object> new_value = DecodeHeapReference<mirror::Object>(args[3]);
+   Runtime* runtime = Runtime::Current();
+   if (runtime->IsActiveTransaction()) {
+     if (runtime->GetClassLinker()->TransactionWriteConstraint(self, obj) ||
+@@ -2318,7 +2318,7 @@ void UnstartedRuntime::UnstartedJNIJdkUnsafeGetArrayBaseOffsetForComponentType(
+     [[maybe_unused]] mirror::Object* receiver,
+     uint32_t* args,
+     JValue* result) {
+-  ObjPtr<mirror::Object> component = reinterpret_cast32<mirror::Object*>(args[0]);
++  ObjPtr<mirror::Object> component = DecodeHeapReference<mirror::Object>(args[0]);
+   if (component == nullptr) {
+     AbortTransactionOrFail(self, "Unsafe.getArrayBaseOffsetForComponentType with null component.");
+     return;
+@@ -2333,7 +2333,7 @@ void UnstartedRuntime::UnstartedJNIJdkUnsafeGetArrayIndexScaleForComponentType(
+     [[maybe_unused]] mirror::Object* receiver,
+     uint32_t* args,
+     JValue* result) {
+-  ObjPtr<mirror::Object> component = reinterpret_cast32<mirror::Object*>(args[0]);
++  ObjPtr<mirror::Object> component = DecodeHeapReference<mirror::Object>(args[0]);
+   if (component == nullptr) {
+     AbortTransactionOrFail(self, "Unsafe.getArrayIndexScaleForComponentType with null component.");
+     return;
+diff --git a/runtime/method_handles.cc b/runtime/method_handles.cc
+index edc41c8..a292970 100644
+--- a/runtime/method_handles.cc
++++ b/runtime/method_handles.cc
+@@ -335,7 +335,7 @@ inline void CopyArgumentsFromCallerFrame(const ShadowFrame& caller_frame,
+     // If both register locations contains the same value, the register probably holds a reference.
+     // Note: As an optimization, non-moving collectors leave a stale reference value
+     // in the references array even after the original vreg was overwritten to a non-reference.
+-    if (src_value == reinterpret_cast<uintptr_t>(o.Ptr())) {
++    if (src_value == EncodeHeapReference(o.Ptr())) {
+       callee_frame->SetVRegReference(dst_reg, o);
+     } else {
+       callee_frame->SetVReg(dst_reg, src_value);
+diff --git a/runtime/mirror/object_reference.h b/runtime/mirror/object_reference.h
+index eff591d..af2aa27 100644
+--- a/runtime/mirror/object_reference.h
++++ b/runtime/mirror/object_reference.h
+@@ -22,6 +22,7 @@
+ 
+ #include "base/atomic.h"
+ #include "base/casts.h"
++#include "base/heap_reference.h"
+ #include "base/locks.h"  // For Locks::mutator_lock_.
+ #include "base/macros.h"
+ #include "heap_poisoning.h"
+@@ -98,14 +99,14 @@ class PtrCompression {
+  public:
+   // Compress reference to its bit representation.
+   static uint32_t Compress(MirrorType* mirror_ptr) {
+-    uint32_t as_bits = reinterpret_cast32<uint32_t>(mirror_ptr);
++    uint32_t as_bits = EncodeHeapReference(mirror_ptr);
+     return kPoisonReferences ? -as_bits : as_bits;
+   }
+ 
+   // Uncompress an encoded reference from its bit representation.
+   static MirrorType* Decompress(uint32_t ref) {
+     uint32_t as_bits = kPoisonReferences ? -ref : ref;
+-    return reinterpret_cast32<MirrorType*>(as_bits);
++    return DecodeHeapReference<MirrorType>(as_bits);
+   }
+ 
+   // Convert an ObjPtr to a compressed reference.
+diff --git a/runtime/monitor.cc b/runtime/monitor.cc
+index cd9beef..4a2e1d9 100644
+--- a/runtime/monitor.cc
++++ b/runtime/monitor.cc
+@@ -1538,7 +1538,7 @@ void Monitor::VisitLocks(StackVisitor* stack_visitor,
+       // not be optimized out.
+       success = stack_visitor->GetVReg(m, dex_reg, kReferenceVReg, &value);
+       if (success) {
+-        mirror::Object* mp = reinterpret_cast<mirror::Object*>(value);
++        mirror::Object* mp = DecodeHeapReference<mirror::Object>(value);
+         // TODO(b/299577730) Remove the extra checks here once the underlying bug is fixed.
+         const gc::Verification* v = Runtime::Current()->GetHeap()->GetVerification();
+         if (v->IsValidObject(mp)) {
+diff --git a/runtime/stack.cc b/runtime/stack.cc
+index c3130b3..8a4a83f 100644
+--- a/runtime/stack.cc
++++ b/runtime/stack.cc
+@@ -213,7 +213,7 @@ ObjPtr<mirror::Object> StackVisitor::GetThisObject() const {
+       if (!GetVReg(m, reg, kReferenceVReg, &value)) {
+         return nullptr;
+       }
+-      return reinterpret_cast<mirror::Object*>(value);
++      return DecodeHeapReference<mirror::Object>(value);
+     }
+   }
+ }
+@@ -281,17 +281,14 @@ bool StackVisitor::GetVReg(ArtMethod* m,
+     }
+     if (kind == kReferenceVReg) {
+       // Perform a read barrier in case we are in a different thread and GC is ongoing.
+-      mirror::Object* out = reinterpret_cast<mirror::Object*>(static_cast<uintptr_t>(*val));
+-      uintptr_t ptr_out = reinterpret_cast<uintptr_t>(GcRoot<mirror::Object>(out).Read());
+-      DCHECK_LT(ptr_out, std::numeric_limits<uint32_t>::max());
+-      *val = static_cast<uint32_t>(ptr_out);
++      mirror::Object* out = DecodeHeapReference<mirror::Object>(*val);
++      *val = EncodeHeapReference(GcRoot<mirror::Object>(out).Read());
+     }
+     return result;
+   } else {
+     DCHECK(cur_shadow_frame_ != nullptr);
+     if (kind == kReferenceVReg) {
+-      *val = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
+-          cur_shadow_frame_->GetVRegReference(vreg)));
++      *val = EncodeHeapReference(cur_shadow_frame_->GetVRegReference(vreg));
+     } else {
+       *val = cur_shadow_frame_->GetVReg(vreg);
+     }
+diff --git a/runtime/string_builder_append.cc b/runtime/string_builder_append.cc
+index 3db2256..b29af7a 100644
+--- a/runtime/string_builder_append.cc
++++ b/runtime/string_builder_append.cc
+@@ -345,7 +345,7 @@ inline int32_t StringBuilderAppend::Builder::CalculateLengthWithFlag() {
+     switch (static_cast<Argument>(f & kArgMask)) {
+       case Argument::kString: {
+         Handle<mirror::String> str =
+-            hs_.NewHandle(reinterpret_cast32<mirror::String*>(*current_arg));
++            hs_.NewHandle(DecodeHeapReference<mirror::String>(*current_arg));
+         if (str != nullptr) {
+           length += str->GetLength();
+           compressible = compressible && str->IsCompressed();

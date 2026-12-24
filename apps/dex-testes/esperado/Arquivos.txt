@@ -1,0 +1,16 @@
+mkdir: true de novo=false isDirectory=true
+escrita: true 16 bytes
+acrescimo: 31 bytes, conteudo=linha 1/linha 2/linha 3 com ç
+RandomAccessFile: lido=1 ponteiro=1 tamanho=7
+depois do acesso aleatorio: Linha 1
+renameTo: true origem existe=false destino existe=true
+listagem: [a.bin, b.bin, c.bin, renomeado.txt]
+FileChannel: tamanho=4096 posicao=4096
+mmap: valor[1000]=1000000 escrita visivel=7f7f7f7f
+arquivo inexistente: java.io.FileNotFoundException
+java.nio.file: [primeira, segunda] tamanho=17 regular=true
+apagar inexistente: java.nio.file.NoSuchFileException
+lastModified: true 1000000000000
+apagar pasta cheia: false
+apagar arquivos: true pasta=true existe=false
+MARCADOR d0 arquivos

@@ -1,0 +1,39 @@
+Assunto: fd_file_test compila no macOS
+
+Motivo: fd_file_test.cc declara o arquivo esparso de teste (kNumChunks, kChunkSize,
+CreateSparseSourceFile) só no Linux, mas o define e o usa no teste Rename para todo sistema; fora
+do Linux o arquivo não compila. O arquivo esparso só usa lseek e ftruncate, e no macOS a
+declaração passa a valer também. PipeFlush cria o par com pipe2, que o macOS não tem; no macOS,
+pipe e FD_CLOEXEC por fcntl, o mesmo par. Linux segue igual.
+
+Origem: própria.
+
+diff --git a/libartbase/base/unix_file/fd_file_test.cc b/libartbase/base/unix_file/fd_file_test.cc
+index 3de3bd9..a804551 100644
+--- a/libartbase/base/unix_file/fd_file_test.cc
++++ b/libartbase/base/unix_file/fd_file_test.cc
+@@ -39,7 +39,8 @@ class FdFileTest : public RandomAccessFileTest {
+                        size_t input_offset,
+                        size_t output_offset,
+                        size_t copy_length);
+-#ifdef __linux__
++// The sparse source file only needs lseek and ftruncate; macOS builds this test too.
++#if defined(__linux__) || defined(__APPLE__)
+   static constexpr int kNumChunks = 8;
+   static constexpr size_t kChunkSize = 64 * art::KB;
+   static constexpr size_t kStatBlockSize = 512;
+@@ -654,7 +655,14 @@ TEST_F(FdFileTest, Compare) {
+ 
+ TEST_F(FdFileTest, PipeFlush) {
+   int pipefd[2];
++#if defined(__APPLE__)
++  // macOS has no pipe2.
++  ASSERT_EQ(0, pipe(pipefd));
++  ASSERT_EQ(0, fcntl(pipefd[0], F_SETFD, FD_CLOEXEC));
++  ASSERT_EQ(0, fcntl(pipefd[1], F_SETFD, FD_CLOEXEC));
++#else
+   ASSERT_EQ(0, pipe2(pipefd, O_CLOEXEC));
++#endif
+ 
+   FdFile file(pipefd[1], true);
+   ASSERT_TRUE(file.WriteFully("foo", 3));

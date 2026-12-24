@@ -1,0 +1,112 @@
+Assunto: nativos do MotionEvent sem Parcel, sobre o Input.h da tag r4
+
+Motivo: o android_view_MotionEvent.cpp é o do frameworks/base na tag android-16.0.0_r1, par das
+classes Java do framework (ADR 0011), e o Input.h é o do frameworks/native na tag r4, em que os
+sinais do MotionEvent são ftl::Flags<MotionFlag> no lugar de int32_t: as conversões entre os sinais
+do Java e os do nativo ficam explícitas, com os mesmos bits. Saem os dois nativos que passam o
+evento por um Parcel do libbinder, que o Runtime não tem (ADR 0010, patches/frameworks/native/0001):
+sem registro, uma chamada a eles falha pelo nome.
+
+Origem: própria (Degrau 1, D1.6).
+
+diff --git a/core/jni/android_view_MotionEvent.cpp b/core/jni/android_view_MotionEvent.cpp
+index c105a60..91694c2 100644
+--- a/core/jni/android_view_MotionEvent.cpp
++++ b/core/jni/android_view_MotionEvent.cpp
+@@ -29,8 +29,6 @@
+ 
+ #include <sstream>
+ 
+-#include "android_os_Parcel.h"
+-#include "android_util_Binder.h"
+ #include "core_jni_helpers.h"
+ 
+ namespace android {
+@@ -367,13 +365,16 @@ static jlong android_view_MotionEvent_nativeInitialize(
+             flags |= AMOTION_EVENT_PRIVATE_FLAG_SUPPORTS_ORIENTATION |
+                     AMOTION_EVENT_PRIVATE_FLAG_SUPPORTS_DIRECTIONAL_ORIENTATION;
+         }
+-        MotionEvent::calculateTransformedCoordsInPlace(coords, source, flags, inverseTransform);
++        MotionEvent::calculateTransformedCoordsInPlace(coords, source,
++                                                       ftl::Flags<MotionFlag>(flags),
++                                                       inverseTransform);
+         env->DeleteLocalRef(pointerCoordsObj);
+     }
+ 
+     static const ui::Transform kIdentityTransform;
+     event->initialize(InputEvent::nextId(), deviceId, source, ui::LogicalDisplayId{displayId},
+-                      INVALID_HMAC, action, 0, flags, edgeFlags, metaState, buttonState,
++                      INVALID_HMAC, action, 0, ftl::Flags<MotionFlag>(flags), edgeFlags, metaState,
++                      buttonState,
+                       static_cast<MotionClassification>(classification), transform, xPrecision,
+                       yPrecision, AMOTION_EVENT_INVALID_CURSOR_POSITION,
+                       AMOTION_EVENT_INVALID_CURSOR_POSITION, kIdentityTransform, downTimeNanos,
+@@ -480,37 +481,6 @@ static void android_view_MotionEvent_nativeGetPointerProperties(JNIEnv* env, jcl
+     pointerPropertiesFromNative(env, pointerProperties, outPointerPropertiesObj);
+ }
+ 
+-static jlong android_view_MotionEvent_nativeReadFromParcel(JNIEnv* env, jclass clazz,
+-        jlong nativePtr, jobject parcelObj) {
+-    MotionEvent* event = reinterpret_cast<MotionEvent*>(nativePtr);
+-    if (!event) {
+-        event = new MotionEvent();
+-    }
+-
+-    Parcel* parcel = parcelForJavaObject(env, parcelObj);
+-
+-    status_t status = event->readFromParcel(parcel);
+-    if (status) {
+-        if (!nativePtr) {
+-            delete event;
+-        }
+-        jniThrowRuntimeException(env, "Failed to read MotionEvent parcel.");
+-        return 0;
+-    }
+-    return reinterpret_cast<jlong>(event);
+-}
+-
+-static void android_view_MotionEvent_nativeWriteToParcel(JNIEnv* env, jclass clazz,
+-        jlong nativePtr, jobject parcelObj) {
+-    MotionEvent* event = reinterpret_cast<MotionEvent*>(nativePtr);
+-    Parcel* parcel = parcelForJavaObject(env, parcelObj);
+-
+-    status_t status = event->writeToParcel(parcel);
+-    if (status) {
+-        jniThrowRuntimeException(env, "Failed to write MotionEvent parcel.");
+-    }
+-}
+-
+ static jstring android_view_MotionEvent_nativeAxisToString(JNIEnv* env, jclass clazz,
+         jint axis) {
+     return env->NewStringUTF(MotionEvent::getLabel(static_cast<int32_t>(axis)));
+@@ -697,15 +667,16 @@ static jboolean android_view_MotionEvent_nativeIsTouchEvent(
+ static jint android_view_MotionEvent_nativeGetFlags(CRITICAL_JNI_PARAMS_COMMA jlong nativePtr) {
+     MotionEvent* event = reinterpret_cast<MotionEvent*>(nativePtr);
+     // Prevent private flags from being used in Java.
+-    return event->getFlags() & ~AMOTION_EVENT_PRIVATE_FLAG_MASK;
++    return event->getFlags().get() & ~AMOTION_EVENT_PRIVATE_FLAG_MASK;
+ }
+ 
+ static void android_view_MotionEvent_nativeSetFlags(CRITICAL_JNI_PARAMS_COMMA jlong nativePtr,
+                                                     jint flags) {
+     MotionEvent* event = reinterpret_cast<MotionEvent*>(nativePtr);
+     // Prevent private flags from being used from Java.
+-    const int32_t privateFlags = event->getFlags() & AMOTION_EVENT_PRIVATE_FLAG_MASK;
+-    event->setFlags((flags & ~AMOTION_EVENT_PRIVATE_FLAG_MASK) | privateFlags);
++    const int32_t privateFlags = event->getFlags().get() & AMOTION_EVENT_PRIVATE_FLAG_MASK;
++    event->setFlags(ftl::Flags<MotionFlag>((flags & ~AMOTION_EVENT_PRIVATE_FLAG_MASK) |
++                                          privateFlags));
+ }
+ 
+ static jint android_view_MotionEvent_nativeGetEdgeFlags(CRITICAL_JNI_PARAMS_COMMA jlong nativePtr) {
+@@ -847,10 +818,6 @@ static const JNINativeMethod gMotionEventMethods[] = {
+         {"nativeDispose", "(J)V", (void*)android_view_MotionEvent_nativeDispose},
+         {"nativeAddBatch", "(JJ[Landroid/view/MotionEvent$PointerCoords;I)V",
+          (void*)android_view_MotionEvent_nativeAddBatch},
+-        {"nativeReadFromParcel", "(JLandroid/os/Parcel;)J",
+-         (void*)android_view_MotionEvent_nativeReadFromParcel},
+-        {"nativeWriteToParcel", "(JLandroid/os/Parcel;)V",
+-         (void*)android_view_MotionEvent_nativeWriteToParcel},
+         {"nativeAxisToString", "(I)Ljava/lang/String;",
+          (void*)android_view_MotionEvent_nativeAxisToString},
+         {"nativeAxisFromString", "(Ljava/lang/String;)I",

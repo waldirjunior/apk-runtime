@@ -1,0 +1,40 @@
+Verificação local (rapida, índice do git)
+Data: 2026-12-18 22:56:19 UTC
+Commit: 5645d246f2c50f928aeb55f69a6e82359579c4e7
+Árvore: com mudanças sobre o commit
+  A  COPYING
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Formatação e lint: Rust
+
+==> Formatação e lint: Kotlin
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+
+==> Formatação: C++
+
+==> Formatação: Java
+
+==> Formatação e lint: shell
+
+==> Formatação e lint: Python
+
+==> Guardrails
+ok    G1 licenças das dependências
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+FALHA G1 nenhum arquivo de licença proibida
+      COPYING: texto ou marcador de licença GPL, LGPL ou AGPL
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 0 crates de terceiros
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+info  fontes/repositorios/art-darwin registrado e ainda não baixado
+
+VERIFICAÇÃO LOCAL VERMELHA

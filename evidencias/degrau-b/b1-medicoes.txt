@@ -1,0 +1,50 @@
+Framework no boot classpath (B.1), 2026-12-19 06:28:16 UTC
+Máquina: 10 núcleos; limite 6; nice 10; commit b8a8213
+conversao: 68.0 s de parede, 276.3 s de CPU, média 4.06 núcleos; amostras de %CPU: p95 604%, pico 631%; compiladores simultâneos no máximo: 0
+  framework: 54863 classes, 4313 recursos
+  fora do framework: 2801 classes do android-all em pacotes do boot classpath
+    conscrypt: 374 com o nome de uma compilada, 9 só no pacote
+    core-icu4j: 1677 com o nome de uma compilada, 6 só no pacote
+    core-libart: 486 com o nome de uma compilada, 8 só no pacote
+    okhttp: 229 com o nome de uma compilada, 12 só no pacote
+  referências do framework ao boot classpath sem definição: 6
+  tempo total: 67 s
+  disco: 191M
+  dex/framework.jar 98184991 bytes
+Disco do boot classpath em DEX (os jars do libcore saem comprimidos do d8):
+  boot-classpath/dex/core-oj.jar 2290055 bytes
+  boot-classpath/dex/core-libart.jar 233992 bytes
+  boot-classpath/dex/okhttp.jar 167410 bytes
+  boot-classpath/dex/bouncycastle.jar 612244 bytes
+  boot-classpath/dex/apache-xml.jar 483083 bytes
+  boot-classpath/dex/core-icu4j.jar 1280148 bytes
+  boot-classpath/dex/conscrypt.jar 202466 bytes
+  framework/dex/framework.jar 98184991 bytes
+  cópia comprimida do framework.jar: 37337973 bytes
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=6
+Início da VM: dalvikvm direto, /usr/bin/time -l, -Xmx64m, nice 10, 5 execuções
+Programa da D0.5, sem o framework
+  saída "ola do ART no macOS"; 0.23 real 0.07 user 0.02 sys; 72204288  maximum resident set size; 69272056  peak memory footprint
+  saída "ola do ART no macOS"; 0.14 real 0.08 user 0.02 sys; 72187904  maximum resident set size; 69255672  peak memory footprint
+  saída "ola do ART no macOS"; 0.13 real 0.08 user 0.01 sys; 72155136  maximum resident set size; 69206496  peak memory footprint
+  saída "ola do ART no macOS"; 0.13 real 0.07 user 0.01 sys; 72171520  maximum resident set size; 69222880  peak memory footprint
+  saída "ola do ART no macOS"; 0.13 real 0.07 user 0.01 sys; 72187904  maximum resident set size; 69239264  peak memory footprint
+Programa da D0.5, com o framework
+  saída "ola do ART no macOS"; 0.26 real 0.20 user 0.02 sys; 144588800  maximum resident set size; 69255648  peak memory footprint
+  saída "ola do ART no macOS"; 0.27 real 0.20 user 0.02 sys; 144637952  maximum resident set size; 69321208  peak memory footprint
+  saída "ola do ART no macOS"; 0.27 real 0.20 user 0.02 sys; 144556032  maximum resident set size; 69288416  peak memory footprint
+  saída "ola do ART no macOS"; 0.27 real 0.20 user 0.02 sys; 144621568  maximum resident set size; 69304800  peak memory footprint
+  saída "ola do ART no macOS"; 0.27 real 0.21 user 0.03 sys; 144621568  maximum resident set size; 69255648  peak memory footprint
+Programa da D0.5, com a cópia comprimida do framework
+  saída "ola do ART no macOS"; 0.47 real 0.40 user 0.03 sys; 144506880  maximum resident set size; 130482920  peak memory footprint
+  saída "ola do ART no macOS"; 0.46 real 0.40 user 0.03 sys; 144572416  maximum resident set size; 130532048  peak memory footprint
+  saída "ola do ART no macOS"; 0.46 real 0.39 user 0.03 sys; 144506880  maximum resident set size; 130482920  peak memory footprint
+  saída "ola do ART no macOS"; 0.47 real 0.40 user 0.03 sys; 144572416  maximum resident set size; 130548456  peak memory footprint
+  saída "ola do ART no macOS"; 0.47 real 0.40 user 0.03 sys; 144605184  maximum resident set size; 130581224  peak memory footprint
+Programa da B.1, com o framework
+  saída "android.app.ActivityThread resolvida no boot classpath"; 0.27 real 0.21 user 0.02 sys; 145539072  maximum resident set size; 69272056  peak memory footprint
+  saída "android.app.ActivityThread resolvida no boot classpath"; 0.28 real 0.21 user 0.03 sys; 145555456  maximum resident set size; 69255672  peak memory footprint
+  saída "android.app.ActivityThread resolvida no boot classpath"; 0.27 real 0.21 user 0.02 sys; 145637376  maximum resident set size; 69288440  peak memory footprint
+  saída "android.app.ActivityThread resolvida no boot classpath"; 0.27 real 0.21 user 0.02 sys; 145555456  maximum resident set size; 69272032  peak memory footprint
+  saída "android.app.ActivityThread resolvida no boot classpath"; 0.27 real 0.21 user 0.02 sys; 145588224  maximum resident set size; 69255672  peak memory footprint

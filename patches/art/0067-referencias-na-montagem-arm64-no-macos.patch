@@ -1,0 +1,218 @@
+Assunto: a montagem arm64 completa as referências pela janela do heap
+
+Motivo: no macOS os objetos gerenciados ficam numa janela alta de 4 GiB, e a referência de 32 bits é
+a metade baixa do endereço (ADR 0009). O código gerenciado do ART em arm64 usa os 32 bits como se
+fossem o endereço inteiro. A regra passa a ser: num registrador, a metade baixa é sempre a referência,
+e quem lê o objeto ou marca o cartão dele completa a metade alta antes (ADR 0033).
+
+- x20, o registrador da marcação, que a compilação sem read barrier não usa, guarda a base da janela.
+  A metade baixa dela é zero, e quem testa w20 lê "sem marcação". REFRESH_MARKING_REGISTER, que já roda
+  em toda entrada no código gerenciado e na volta do C++, o carrega.
+- DECODE_HEAP_REF completa uma referência recém-lida, e NORMALIZE_HEAP_REF, uma que veio de outro
+  código. As duas dão erro de montagem com um registrador que não guarda referência.
+- UNPOISON_HEAP_REF, que o AOSP já põe em toda leitura de referência de um objeto, a completa.
+- As entradas rápidas que recebem objeto (travas, instanceof e escrita em Object[]) a completam.
+- art_quick_invoke_stub, art_quick_invoke_static_stub e art_quick_osr_stub a completam no JValue de um
+  método que devolve objeto: o C++ o lê como ponteiro.
+
+Origem: própria (Degrau J, ADR 0033).
+
+diff --git a/runtime/arch/arm64/asm_support_arm64.S b/runtime/arch/arm64/asm_support_arm64.S
+--- a/runtime/arch/arm64/asm_support_arm64.S
++++ b/runtime/arch/arm64/asm_support_arm64.S
+@@ -39,6 +39,18 @@
+ #define wMR w20
+ #endif
+ 
++#if defined(__APPLE__)
++// Base of the 4 GiB window that holds the managed heap (libartbase/base/heap_reference.h), in the
++// register of the marking register, which a build without read barriers leaves free. Its low half is
++// zero, so the code that tests wMR reads "not marking".
++//
++// The low half of a register with a reference is always the reference. The high half is only the
++// address of the window after DECODE_HEAP_REF or NORMALIZE_HEAP_REF: whoever reads the object, or
++// marks its card, does that first.
++#define xHEAP x20
++#define wMR w20
++#endif
++
+ // Implicit suspend check register.
+ #define xSUSPEND x21
+ 
+@@ -153,11 +165,60 @@
+ #endif  // USE_HEAP_POISONING
+ .endm
+ 
+-// Macro to unpoison (negate) the reference for heap poisoning.
++// Turn the reference in the low half of a register into the address of the object; null stays null.
++// The high half must be zero, as after any load of a W register. \rRef is a W or an X register that
++// can hold a reference; any other is an error, and not a reference left undecoded.
++.macro DECODE_HEAP_REF rRef
++#if defined(__APPLE__)
++    .set .Lheap_ref_register, 0
++    .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,26,27
++    .ifc \rRef,w\n
++    .set .Lheap_ref_register, 1
++    cbz w\n, 7777f
++    orr x\n, x\n, xHEAP
++7777:
++    .endif
++    .ifc \rRef,x\n
++    .set .Lheap_ref_register, 1
++    cbz x\n, 7777f
++    orr x\n, x\n, xHEAP
++7777:
++    .endif
++    .endr
++    .if .Lheap_ref_register == 0
++    .error "DECODE_HEAP_REF: this register cannot hold a reference"
++    .endif
++#endif
++.endm
++
++// The same for a register whose high half may hold anything.
++.macro NORMALIZE_HEAP_REF rRef
++#if defined(__APPLE__)
++    .set .Lheap_ref_register, 0
++    .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,26,27
++    .ifc \rRef,w\n
++    .set .Lheap_ref_register, 1
++    mov w\n, w\n
++    .endif
++    .ifc \rRef,x\n
++    .set .Lheap_ref_register, 1
++    mov w\n, w\n
++    .endif
++    .endr
++    .if .Lheap_ref_register == 0
++    .error "NORMALIZE_HEAP_REF: this register cannot hold a reference"
++    .endif
++    DECODE_HEAP_REF \rRef
++#endif
++.endm
++
++// Macro to unpoison (negate) the reference for heap poisoning. Whoever loads a reference from an
++// object uses it, so it also decodes the reference.
+ .macro UNPOISON_HEAP_REF rRef
+ #ifdef USE_HEAP_POISONING
+     neg \rRef, \rRef
+ #endif  // USE_HEAP_POISONING
++    DECODE_HEAP_REF \rRef
+ .endm
+ 
+ .macro INCREASE_FRAME frame_adjustment
+@@ -265,7 +326,11 @@
+ // entrypoints that possibly (directly or indirectly) perform a
+ // suspend check (before they return).
+ .macro REFRESH_MARKING_REGISTER
+-#ifdef RESERVE_MARKING_REGISTER
++#if defined(__APPLE__)
++    adrp xHEAP, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGE
++    ldr xHEAP, [xHEAP, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGEOFF]
++    ldr xHEAP, [xHEAP]
++#elif defined(RESERVE_MARKING_REGISTER)
+     ldr wMR, [xSELF, #THREAD_IS_GC_MARKING_OFFSET]
+ #endif
+ .endm
+diff --git a/runtime/arch/arm64/quick_entrypoints_arm64.S b/runtime/arch/arm64/quick_entrypoints_arm64.S
+--- a/runtime/arch/arm64/quick_entrypoints_arm64.S
++++ b/runtime/arch/arm64/quick_entrypoints_arm64.S
+@@ -491,6 +491,19 @@
+     cmp w10, #'F'
+     beq 3f
+ 
++#if defined(__APPLE__)
++    // The runtime reads the JValue as an address, and managed code returns only the low half of a
++    // reference. The registers of the caller are back, so the base of the window comes from memory.
++    cmp w10, #'L'
++    b.ne 4f
++    adrp x9, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGE
++    ldr x9, [x9, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGEOFF]
++    ldr x9, [x9]
++    mov w0, w0
++    cbz x0, 4f
++    orr x0, x0, x9
++4:
++#endif
+     // Just store x0. Doesn't matter if it is 64 or 32 bits.
+     str x0, [x4]
+ 
+@@ -751,6 +764,20 @@
+     RESTORE_TWO_REGS xFP, xLR, 96
+     RESTORE_TWO_REGS_DECREASE_FRAME x3, x4, SAVE_SIZE
+ 
++#if defined(__APPLE__)
++    // The runtime reads the JValue as an address, and managed code returns only the low half of a
++    // reference. The registers of the caller are back, so the base of the window comes from memory.
++    ldrb w10, [x4]
++    cmp w10, #'L'
++    b.ne 4f
++    adrp x9, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGE
++    ldr x9, [x9, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGEOFF]
++    ldr x9, [x9]
++    mov w0, w0
++    cbz x0, 4f
++    orr x0, x0, x9
++4:
++#endif
+     // The compiler put the result in x0. Doesn't matter if it is 64 or 32 bits.
+     str x0, [x3]
+     ret
+@@ -864,6 +891,7 @@
+      * x0 holds the possibly null object to lock.
+      */
+ ENTRY art_quick_lock_object
++    NORMALIZE_HEAP_REF x0
+     LOCK_OBJECT_FAST_PATH x0, art_quick_lock_object_no_inline, /*can_be_null*/ 1
+ END art_quick_lock_object
+ 
+@@ -874,6 +902,7 @@
+     .extern artLockObjectFromCode
+ ENTRY art_quick_lock_object_no_inline
+     // This is also the slow path for art_quick_lock_object.
++    NORMALIZE_HEAP_REF x0
+     SETUP_SAVE_REFS_ONLY_FRAME         // save callee saves in case we block
+     mov    x1, xSELF                   // pass Thread::Current
+     CALL_SYMBOL artLockObjectFromCode  // (Object* obj, Thread*)
+@@ -888,6 +917,7 @@
+      * x0 holds the possibly null object to unlock.
+      */
+ ENTRY art_quick_unlock_object
++    NORMALIZE_HEAP_REF x0
+     UNLOCK_OBJECT_FAST_PATH x0, art_quick_unlock_object_no_inline, /*can_be_null*/ 1
+ END art_quick_unlock_object
+ 
+@@ -899,6 +929,7 @@
+     .extern artUnlockObjectFromCode
+ ENTRY art_quick_unlock_object_no_inline
+     // This is also the slow path for art_quick_unlock_object.
++    NORMALIZE_HEAP_REF x0
+     SETUP_SAVE_REFS_ONLY_FRAME           // save callee saves in case exception allocation
+                                          // triggers GC
+     mov    x1, xSELF                     // pass Thread::Current
+@@ -915,6 +946,8 @@
+     .extern artInstanceOfFromCode
+     .extern artThrowClassCastExceptionForObject
+ ENTRY art_quick_check_instance_of
++    NORMALIZE_HEAP_REF x0
++    NORMALIZE_HEAP_REF x1
+     // Type check using the bit string passes null as the target class. In that case just throw.
+     cbz x1, .Lthrow_class_cast_exception_for_bitstring_check
+ 
+@@ -1029,6 +1062,8 @@
+ #endif  // USE_READ_BARRIER
+ 
+ ENTRY art_quick_aput_obj
++    NORMALIZE_HEAP_REF x0
++    NORMALIZE_HEAP_REF x2
+     cbz x2, .Laput_obj_null
+ #if defined(USE_READ_BARRIER) && !defined(USE_BAKER_READ_BARRIER)
+     READ_BARRIER_SLOW x3, w3, x0, MIRROR_OBJECT_CLASS_OFFSET
+@@ -1645,6 +1680,7 @@
+      .extern artQuickProxyInvokeHandler
+ ENTRY art_quick_proxy_invoke_handler
+     SETUP_SAVE_REFS_AND_ARGS_FRAME_WITH_METHOD_IN_X0
++    NORMALIZE_HEAP_REF x1                        // the runtime reads it as an address
+     mov     x2, xSELF                            // pass Thread::Current
+     mov     x3, sp                               // pass SP
+     CALL_SYMBOL artQuickProxyInvokeHandler       // (Method* proxy method, receiver, Thread*, SP)

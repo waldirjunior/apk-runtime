@@ -1,0 +1,85 @@
+Assunto: ambiente dos gtests do ART no macOS
+
+Motivo: o CommonArtTest e os auxiliares de teste do libartbase supõem o hospedeiro Linux.
+common_art_test.cc inclui <sys/capability.h> (libcap) para ScopedUnroot, que tira as
+capacidades de root durante um teste; o macOS não tem capacidades, e no macOS ScopedUnroot não
+tem o que tirar e recusa rodar como root. testing.cc acha a raiz da árvore do AOSP pelo caminho
+do executável, lido em /proc/self/cmdline, que o macOS não tem; no macOS a raiz vem de
+ANDROID_BUILD_TOP, que o executor dos testes define (o Linux já confere a variável contra o
+caminho achado). Linux segue igual.
+
+Origem: própria.
+
+diff --git a/libartbase/base/common_art_test.cc b/libartbase/base/common_art_test.cc
+index 41ed98d..0b99fa4 100644
+--- a/libartbase/base/common_art_test.cc
++++ b/libartbase/base/common_art_test.cc
+@@ -22,7 +22,9 @@
+ #include <ftw.h>
+ #include <libgen.h>
+ #include <stdlib.h>
++#if !defined(__APPLE__)
+ #include <sys/capability.h>
++#endif
+ #include <unistd.h>
+ 
+ #include <cstdio>
+@@ -43,7 +45,9 @@
+ #include "base/mutex.h"
+ #include "base/os.h"
+ #include "base/runtime_debug.h"
++#if !defined(__APPLE__)
+ #include "base/scoped_cap.h"
++#endif
+ #include "base/stl_util.h"
+ #include "base/testing.h"
+ #include "base/unix_file/fd_file.h"
+@@ -140,6 +144,14 @@ void ScratchFile::Unlink() {
+ }
+ 
+ // Temporarily drops all root capabilities when the test is run as root. This is a noop otherwise.
++#if defined(__APPLE__)
++// macOS has no capabilities: root privilege is the effective user id, which a test process cannot
++// drop and take back while it keeps other threads.
++android::base::ScopeGuard<std::function<void()>> ScopedUnroot() {
++  CHECK_NE(geteuid(), 0u) << "Running ART tests as root is not supported on macOS";
++  return android::base::make_scope_guard(std::function<void()>([]() {}));
++}
++#else
+ android::base::ScopeGuard<std::function<void()>> ScopedUnroot() {
+   ScopedCap old_cap(cap_get_proc());
+   CHECK_NE(old_cap.Get(), nullptr);
+@@ -154,6 +166,7 @@ android::base::ScopeGuard<std::function<void()>> ScopedUnroot() {
+         CHECK_EQ(cap_set_proc(old_cap->Get()), 0);
+       });
+ }
++#endif
+ 
+ // Temporarily drops write permission on a file/directory.
+ android::base::ScopeGuard<std::function<void()>> ScopedInaccessible(const std::string& path) {
+diff --git a/libartbase/base/testing.cc b/libartbase/base/testing.cc
+index 6ec207e..c50aa81 100644
+--- a/libartbase/base/testing.cc
++++ b/libartbase/base/testing.cc
+@@ -33,6 +33,13 @@ std::string GetAndroidBuildTop() {
+   CHECK(IsHost());
+   std::string android_build_top;
+ 
++#if defined(__APPLE__)
++  // macOS has no /proc to find the executable's place in the build tree; the test runner sets
++  // ANDROID_BUILD_TOP.
++  const char* android_build_top_on_macos = getenv("ANDROID_BUILD_TOP");
++  CHECK(android_build_top_on_macos != nullptr) << "ANDROID_BUILD_TOP must be set on macOS";
++  android_build_top = android_build_top_on_macos;
++#else
+   // Look at how we were invoked to find the expected directory.
+   std::string argv;
+   if (android::base::ReadFileToString("/proc/self/cmdline", &argv)) {
+@@ -55,6 +62,7 @@ std::string GetAndroidBuildTop() {
+       }
+     }
+   }
++#endif
+   CHECK(!android_build_top.empty());
+ 
+   // Check that the expected directory matches the environment variable.

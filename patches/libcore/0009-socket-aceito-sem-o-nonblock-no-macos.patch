@@ -1,0 +1,36 @@
+Assunto: socket aceito no macOS sem O_NONBLOCK herdado
+
+Motivo: o accept() do Linux devolve o socket novo sem os sinalizadores de estado do socket que
+escuta (O_NONBLOCK, O_ASYNC); o dos BSD e o do macOS os herdam. O libcore deixa o ServerSocket
+não bloqueante (PlainSocketImpl.socketCreate) e espera o socket aceito bloqueante: no macOS, a
+leitura no socket aceito falhava com EAGAIN. No macOS, Linux_accept tira O_NONBLOCK e O_ASYNC do
+socket aceito, como o Linux o entrega. Linux segue igual.
+
+Origem: própria. A diferença está na página de manual accept(2) do Linux ("does not inherit file
+status flags such as O_NONBLOCK and O_ASYNC from the listening socket. This behavior differs from
+the canonical BSD sockets implementation").
+
+diff --git a/luni/src/main/native/libcore_io_Linux.cpp b/luni/src/main/native/libcore_io_Linux.cpp
+index ff39c91..39cabae 100644
+--- a/luni/src/main/native/libcore_io_Linux.cpp
++++ b/luni/src/main/native/libcore_io_Linux.cpp
+@@ -1223,6 +1223,19 @@ static jobject Linux_accept(JNIEnv* env, jobject, jobject javaFd, jobject javaSo
+     sockaddr* peer = (javaSocketAddress != NULL) ? reinterpret_cast<sockaddr*>(&ss) : NULL;
+     socklen_t* peerLength = (javaSocketAddress != NULL) ? &sl : 0;
+     jint clientFd = NET_FAILURE_RETRY(env, int, accept, javaFd, peer, peerLength);
++#if defined(__APPLE__)
++    // BSD accept() gives the new socket the listening socket's O_NONBLOCK and O_ASYNC; Linux
++    // accept() does not, and libcore makes server sockets non-blocking but expects blocking
++    // accepted sockets.
++    if (clientFd != -1) {
++        int flags = fcntl(clientFd, F_GETFL);
++        if (flags == -1 || fcntl(clientFd, F_SETFL, flags & ~(O_NONBLOCK | O_ASYNC)) == -1) {
++            throwErrnoException(env, "accept");
++            close(clientFd);
++            return NULL;
++        }
++    }
++#endif
+     if (clientFd == -1 || !fillSocketAddress(env, javaSocketAddress, ss, *peerLength)) {
+         close(clientFd);
+         return NULL;

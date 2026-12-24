@@ -1,0 +1,1040 @@
+Protótipo do nterp e do JIT do ART no macOS arm64, contra a árvore do ART já com patches/art aplicados, menos o 0066, que vem junto.
+Só para medir (docs/pesquisa/desempenho-do-java.md): não entra no build.
+O nterp em montagem não está aqui: gerar-nterp.txt o produz a partir do AOSP e deste patch.
+
+--- a/compiler/optimizing/code_generator_arm64.cc
++++ b/compiler/optimizing/code_generator_arm64.cc
+@@ -1258,7 +1258,11 @@
+ 
+ void ParallelMoveResolverARM64::EmitMove(size_t index) {
+   MoveOperands* move = moves_[index];
+-  codegen_->MoveLocation(move->GetDestination(), move->GetSource(), DataType::Type::kVoid);
++  codegen_->MoveLocation(move->GetDestination(),
++                         move->GetSource(),
++                         move->GetType() == DataType::Type::kReference
++                             ? DataType::Type::kReference
++                             : DataType::Type::kVoid);
+ }
+ 
+ void LocationsBuilderARM64::VisitMethodExitHook(HMethodExitHook* method_hook) {
+@@ -1646,7 +1650,7 @@
+   // Load the address of the card table into `card`.
+   __ Ldr(card, MemOperand(tr, Thread::CardTableOffset<kArm64PointerSize>().Int32Value()));
+   // Calculate the offset (in the card table) of the card corresponding to `object`.
+-  __ Lsr(temp, object, gc::accounting::CardTable::kCardShift);
++  __ Lsr(temp.X(), object.X(), gc::accounting::CardTable::kCardShift);
+   // Write the `art::gc::accounting::CardTable::kCardDirty` value into the
+   // `object`'s card.
+   //
+@@ -1806,6 +1810,27 @@
+     return;
+   }
+ 
++  if (dst_type == DataType::Type::kReference && destination.IsRegister() &&
++      !source.IsConstant()) {
++    // A register with a reference holds the whole address; memory and FP registers, 32 bits.
++    if (source.IsRegister()) {
++      __ Mov(XRegisterFrom(destination), XRegisterFrom(source));
++      return;
++    }
++    if (source.IsFpuRegister()) {
++      __ Fmov(WRegisterFrom(destination), FPRegisterFrom(source, DataType::Type::kFloat32));
++    } else {
++      DCHECK(source.IsStackSlot());
++      __ Ldr(WRegisterFrom(destination), StackOperandFrom(source));
++    }
++    GetAssembler()->MaybeUnpoisonHeapReference(WRegisterFrom(destination));
++    return;
++  }
++  if (dst_type == DataType::Type::kReference &&
++      (source.IsFpuRegister() || destination.IsFpuRegister())) {
++    dst_type = DataType::Type::kVoid;
++  }
++
+   // A valid move can always be inferred from the destination and source
+   // locations. When moving from and to a register, the argument type can be
+   // used to generate 32bit instead of 64bit moves. In debug mode we also
+@@ -2759,8 +2784,8 @@
+ }
+ 
+ void InstructionCodeGeneratorARM64::VisitIntermediateAddress(HIntermediateAddress* instruction) {
+-  __ Add(OutputRegister(instruction),
+-         InputRegisterAt(instruction, 0),
++  __ Add(OutputRegister(instruction).X(),
++         InputRegisterAt(instruction, 0).X(),
+          Operand(InputOperandAt(instruction, 1)));
+ }
+ 
+@@ -2980,7 +3005,7 @@
+         }
+         temp = obj;
+       } else {
+-        __ Add(temp, obj, offset);
++        __ Add(temp.X(), obj.X(), offset);
+       }
+       if (maybe_compressed_char_at) {
+         vixl::aarch64::Label uncompressed_load, done;
+@@ -3098,7 +3123,7 @@
+         }
+         temp_dest = array;
+       } else {
+-        __ Add(temp_dest, array, offset);
++        __ Add(temp_dest.X(), array.X(), offset);
+       }
+       destination = HeapOperand(temp_dest,
+                                 XRegisterFrom(index),
+@@ -3173,6 +3198,7 @@
+ 
+         // /* HeapReference<Class> */ temp = temp->component_type_
+         __ Ldr(temp, HeapOperand(temp, component_offset));
++        GetAssembler()->MaybeUnpoisonHeapReference(temp);
+         // /* HeapReference<Class> */ temp2 = value->klass_
+         __ Ldr(temp2, HeapOperand(Register(value), class_offset));
+         // If heap poisoning is enabled, no need to unpoison `temp`
+@@ -3228,7 +3254,7 @@
+       destination = HeapOperand(array, offset);
+     } else {
+       Register temp_base = temps.AcquireSameSizeAs(array);
+-      __ Add(temp_base, array, offset);
++      __ Add(temp_base.X(), array.X(), offset);
+       destination = HeapOperand(temp_base,
+                                 XRegisterFrom(index),
+                                 LSL,
+@@ -4205,6 +4231,12 @@
+              InputFPRegisterAt(select, 1),
+              InputFPRegisterAt(select, 0),
+              csel_cond);
++  } else if (select->GetType() == DataType::Type::kReference) {
++    auto x_or_zero = [&](int input) {
++      Location location = select->GetLocations()->InAt(input);
++      return location.IsConstant() ? Operand(xzr) : Operand(XRegisterFrom(location));
++    };
++    __ Csel(OutputRegister(select).X(), x_or_zero(1), x_or_zero(0), csel_cond);
+   } else {
+     __ Csel(OutputRegister(select),
+             InputOperandAt(select, 1),
+@@ -4520,7 +4552,7 @@
+       __ Ldr(temp2, HeapOperand(temp, object_array_data_offset));
+       GetAssembler()->MaybeUnpoisonHeapReference(temp2);
+       // Go to next interface.
+-      __ Add(temp, temp, 2 * kHeapReferenceSize);
++      __ Add(temp.X(), temp.X(), 2 * kHeapReferenceSize);
+       __ Sub(out, out, 2);
+       // Compare the classes and continue the loop if they do not match.
+       __ Cmp(cls, temp2);
+@@ -4785,7 +4817,7 @@
+       __ Ldr(WRegisterFrom(maybe_temp3_loc), HeapOperand(temp.W(), object_array_data_offset));
+       GetAssembler()->MaybeUnpoisonHeapReference(WRegisterFrom(maybe_temp3_loc));
+       // Go to next interface.
+-      __ Add(temp, temp, 2 * kHeapReferenceSize);
++      __ Add(temp.X(), temp.X(), 2 * kHeapReferenceSize);
+       __ Sub(WRegisterFrom(maybe_temp2_loc), WRegisterFrom(maybe_temp2_loc), 2);
+       // Compare the classes and continue the loop if they do not match.
+       __ Cmp(cls, WRegisterFrom(maybe_temp3_loc));
+@@ -4837,8 +4869,15 @@
+   HandleInvoke(invoke);
+ }
+ 
++void InstructionCodeGeneratorARM64::DecodeReturnedReference(HInvoke* invoke) {
++  if (invoke->GetType() == DataType::Type::kReference) {
++    GetAssembler()->MaybeUnpoisonHeapReference(w0);
++  }
++}
++
+ void InstructionCodeGeneratorARM64::VisitInvokeUnresolved(HInvokeUnresolved* invoke) {
+   codegen_->GenerateInvokeUnresolvedRuntimeCall(invoke);
++  DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -4893,6 +4932,7 @@
+   // Ensure that between load and MaybeRecordImplicitNullCheck there are no pools emitted.
+   if (receiver.IsStackSlot()) {
+     __ Ldr(temp.W(), StackOperandFrom(receiver));
++    GetAssembler()->MaybeUnpoisonHeapReference(temp.W());
+     {
+       EmissionCheckScope guard(GetVIXLAssembler(), kMaxMacroInstructionSizeInBytes);
+       // /* HeapReference<Class> */ temp = temp->klass_
+@@ -4963,6 +5003,7 @@
+     codegen_->RecordPcInfo(invoke);
+   }
+ 
++  DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5274,6 +5315,7 @@
+     return;
+   }
+   codegen_->GenerateInvokePolymorphicCall(invoke);
++  DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5283,6 +5325,7 @@
+ 
+ void InstructionCodeGeneratorARM64::VisitInvokeCustom(HInvokeCustom* invoke) {
+   codegen_->GenerateInvokeCustomCall(invoke);
++  DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5681,6 +5724,7 @@
+   codegen_->GenerateStaticOrDirectCall(
+       invoke, locations->HasTemps() ? locations->GetTemp(0) : Location::NoLocation());
+ 
++  DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5693,6 +5737,7 @@
+   codegen_->GenerateVirtualCall(invoke, invoke->GetLocations()->GetTemp(0));
+   DCHECK(!codegen_->IsLeafMethod());
+ 
++  DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5861,6 +5906,7 @@
+       __ Ldr(out, codegen_->DeduplicateJitClassLiteral(cls->GetDexFile(),
+                                                        cls->GetTypeIndex(),
+                                                        cls->GetClass()));
++      GetAssembler()->MaybeUnpoisonHeapReference(out.W());
+       codegen_->GenerateGcRootFieldLoad(cls,
+                                         out_loc,
+                                         out.X(),
+@@ -5955,6 +6001,7 @@
+       __ Ldr(out, codegen_->DeduplicateJitMethodTypeLiteral(load->GetDexFile(),
+                                                             load->GetProtoIndex(),
+                                                             load->GetMethodType()));
++      GetAssembler()->MaybeUnpoisonHeapReference(out.W());
+       codegen_->GenerateGcRootFieldLoad(load,
+                                         out_loc,
+                                         out.X(),
+@@ -5981,6 +6028,7 @@
+ 
+ void InstructionCodeGeneratorARM64::VisitLoadException(HLoadException* instruction) {
+   __ Ldr(OutputRegister(instruction), GetExceptionTlsAddress());
++  GetAssembler()->MaybeUnpoisonHeapReference(OutputRegister(instruction).W());
+ }
+ 
+ void LocationsBuilderARM64::VisitClearException(HClearException* clear) {
+@@ -5988,7 +6036,7 @@
+ }
+ 
+ void InstructionCodeGeneratorARM64::VisitClearException([[maybe_unused]] HClearException* clear) {
+-  __ Str(wzr, GetExceptionTlsAddress());
++  __ Str(xzr, GetExceptionTlsAddress());
+ }
+ 
+ HLoadString::LoadKind CodeGeneratorARM64::GetSupportedLoadStringKind(
+@@ -6091,6 +6139,7 @@
+       __ Ldr(out, codegen_->DeduplicateJitStringLiteral(load->GetDexFile(),
+                                                         load->GetStringIndex(),
+                                                         load->GetString()));
++      GetAssembler()->MaybeUnpoisonHeapReference(out.W());
+       codegen_->GenerateGcRootFieldLoad(load,
+                                         out_loc,
+                                         out.X(),
+@@ -6339,9 +6388,12 @@
+   locations->SetOut(location);
+ }
+ 
+-void InstructionCodeGeneratorARM64::VisitParameterValue(
+-    [[maybe_unused]] HParameterValue* instruction) {
+-  // Nothing to do, the parameter is already at its location.
++void InstructionCodeGeneratorARM64::VisitParameterValue(HParameterValue* instruction) {
++  // The parameter is already at its location.
++  Location out = instruction->GetLocations()->Out();
++  if (instruction->GetType() == DataType::Type::kReference && out.IsRegister()) {
++    GetAssembler()->MaybeUnpoisonHeapReference(WRegisterFrom(out));
++  }
+ }
+ 
+ void LocationsBuilderARM64::VisitCurrentMethod(HCurrentMethod* instruction) {
+@@ -7089,12 +7141,11 @@
+     // Plain GC root load with no read barrier.
+     // /* GcRoot<mirror::Object> */ root = *(obj + offset)
+     if (fixup_label == nullptr) {
+-      __ Ldr(root_reg, MemOperand(obj, offset));
++      __ Ldr(root_reg, MemOperand(obj.X(), offset));
+     } else {
+       EmitLdrOffsetPlaceholder(fixup_label, root_reg, obj.X());
+     }
+-    // Note that GC roots are not affected by heap poisoning, thus we
+-    // do not have to unpoison `root_reg` here.
++    GetAssembler()->MaybeUnpoisonHeapReference(root_reg);
+   }
+   MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+@@ -7356,8 +7407,8 @@
+     // If heap poisoning is enabled, unpoisoning will be taken care of
+     // by the runtime within the slow path.
+     GenerateReadBarrierSlow(instruction, out, ref, obj, offset, index);
+-  } else if (kPoisonHeapReferences) {
+-    GetAssembler()->UnpoisonHeapReference(WRegisterFrom(out));
++  } else {
++    GetAssembler()->MaybeUnpoisonHeapReference(WRegisterFrom(out));
+   }
+ }
+ 
+--- a/compiler/optimizing/code_generator_arm64.h
++++ b/compiler/optimizing/code_generator_arm64.h
+@@ -392,6 +392,7 @@
+                       bool value_can_be_null,
+                       WriteBarrierKind write_barrier_kind);
+   void HandleFieldGet(HInstruction* instruction, const FieldInfo& field_info);
++  void DecodeReturnedReference(HInvoke* invoke);
+   void HandleCondition(HCondition* instruction);
+ 
+   // Generate a heap reference load using one register `out`:
+@@ -505,6 +506,7 @@
+   void HandleBinaryOp(HBinaryOperation* instr);
+   void HandleFieldSet(HInstruction* instruction);
+   void HandleFieldGet(HInstruction* instruction, const FieldInfo& field_info);
++  void DecodeReturnedReference(HInvoke* invoke);
+   void HandleInvoke(HInvoke* instr);
+   void HandleCondition(HCondition* instruction);
+   void HandleShift(HBinaryOperation* instr);
+--- a/compiler/optimizing/intrinsics_arm64.cc
++++ b/compiler/optimizing/intrinsics_arm64.cc
+@@ -203,7 +203,7 @@
+ #undef __
+ 
+ bool IntrinsicLocationsBuilderARM64::TryDispatch(HInvoke* invoke) {
+-#ifdef ART_USE_RESTRICTED_MODE
++#if defined(ART_USE_RESTRICTED_MODE) || defined(__APPLE__)
+   // TODO(Simulator): support intrinsics.
+   USE(invoke);
+   return false;
+--- a/compiler/optimizing/loop_optimization.cc
++++ b/compiler/optimizing/loop_optimization.cc
+@@ -2005,6 +2005,10 @@
+ }
+ 
+ bool HLoopOptimization::TrySetVectorType(DataType::Type type, uint64_t* restrictions) {
++#if defined(__APPLE__)
++  UNUSED(type, restrictions);
++  return false;
++#endif
+   const InstructionSetFeatures* features = compiler_options_->GetInstructionSetFeatures();
+   switch (compiler_options_->GetInstructionSet()) {
+     case InstructionSet::kArm:
+--- a/compiler/optimizing/optimizing_compiler.cc
++++ b/compiler/optimizing/optimizing_compiler.cc
+@@ -1357,6 +1357,12 @@
+     return method_debug_info;
+   };
+ 
++#if defined(__APPLE__)
++  // JNI stubs would need the Apple calling convention; the generic trampoline serves.
++  if (method->IsNative()) {
++    return false;
++  }
++#endif
+   if (UNLIKELY(method->IsNative())) {
+     // Use GenericJniTrampoline for critical native methods in debuggable runtimes. We don't
+     // support calling method entry / exit hooks for critical native methods yet.
+@@ -1453,6 +1459,12 @@
+       /*verified_method=*/ nullptr,
+       dex_cache,
+       compiling_class);
++#if defined(__APPLE__)
++  // The fast compiler has its own code generator, not adapted to the reference window.
++  if (compilation_kind == CompilationKind::kFast) {
++    return false;
++  }
++#endif
+   if (compilation_kind == CompilationKind::kFast) {
+     if (!compiler_options.GetDebuggable()) {
+       // Go to native so that we don't block GC during compilation.
+--- a/compiler/utils/arm64/assembler_arm64.cc
++++ b/compiler/utils/arm64/assembler_arm64.cc
+@@ -16,6 +16,7 @@
+ 
+ #include "arch/arm64/instruction_set_features_arm64.h"
+ #include "assembler_arm64.h"
++#include "base/heap_reference.h"
+ #include "entrypoints/quick/quick_entrypoints.h"
+ #include "heap_poisoning.h"
+ #include "offsets.h"
+@@ -180,6 +181,14 @@
+ }
+ 
+ void Arm64Assembler::MaybeUnpoisonHeapReference(Register reg) {
++#if ART_HEAP_REFERENCE_WINDOW
++  // The marking register holds the base of the reference window. Null stays null.
++  DCHECK(reg.IsW());
++  vixl::aarch64::Label done;
++  ___ Cbz(reg, &done);
++  ___ Orr(reg.X(), reg.X(), reg_x(MR));
++  ___ Bind(&done);
++#endif
+   if (kPoisonHeapReferences) {
+     UnpoisonHeapReference(reg);
+   }
+--- a/runtime/arch/arm64/asm_support_arm64.S
++++ b/runtime/arch/arm64/asm_support_arm64.S
+@@ -34,6 +34,12 @@
+ #define xIP1 x17
+ #define wIP1 w17
+ 
++#if defined(__APPLE__)
++// Base of the 4 GiB heap reference window. Its low half is zero, so wMR reads as "not marking".
++#define xHEAP x20
++#define wMR w20
++#endif
++
+ #ifdef RESERVE_MARKING_REGISTER
+ // Marking Register, holding Thread::Current()->GetIsGcMarking().
+ #define wMR w20
+@@ -153,8 +159,48 @@
+ #endif  // USE_HEAP_POISONING
+ .endm
+ 
++// Turn the 32-bit reference in the low half of a register into the object address, null included. The upper
++// half must be zero, as after any load of a 32-bit register.
++.macro DECODE_HEAP_REF rRef
++#if defined(__APPLE__)
++    .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,26,27
++    .ifc \rRef,w\n
++    cbz w\n, 7777f
++    orr x\n, x\n, xHEAP
++7777:
++    .endif
++    .ifc \rRef,x\n
++    cbz w\n, 7777f
++    orr x\n, x\n, xHEAP
++7777:
++    .endif
++    .endr
++#endif
++.endm
++
++// The same for a register whose upper half may hold anything.
++.macro NORMALIZE_HEAP_REF rRef
++#if defined(__APPLE__)
++    .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,26,27
++    .ifc \rRef,w\n
++    mov w\n, w\n
++    cbz w\n, 7777f
++    orr x\n, x\n, xHEAP
++7777:
++    .endif
++    .ifc \rRef,x\n
++    mov w\n, w\n
++    cbz w\n, 7777f
++    orr x\n, x\n, xHEAP
++7777:
++    .endif
++    .endr
++#endif
++.endm
++
+ // Macro to unpoison (negate) the reference for heap poisoning.
+ .macro UNPOISON_HEAP_REF rRef
++    DECODE_HEAP_REF \rRef
+ #ifdef USE_HEAP_POISONING
+     neg \rRef, \rRef
+ #endif  // USE_HEAP_POISONING
+@@ -265,7 +311,11 @@
+ // entrypoints that possibly (directly or indirectly) perform a
+ // suspend check (before they return).
+ .macro REFRESH_MARKING_REGISTER
+-#ifdef RESERVE_MARKING_REGISTER
++#if defined(__APPLE__)
++    adrp xHEAP, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGE
++    ldr xHEAP, [xHEAP, __ZN3art24gHeapReferenceWindowBaseE@GOTPAGEOFF]
++    ldr xHEAP, [xHEAP]
++#elif defined(RESERVE_MARKING_REGISTER)
+     ldr wMR, [xSELF, #THREAD_IS_GC_MARKING_OFFSET]
+ #endif
+ .endm
+--- a/runtime/arch/arm64/quick_entrypoints_arm64.S
++++ b/runtime/arch/arm64/quick_entrypoints_arm64.S
+@@ -864,6 +864,7 @@
+      * x0 holds the possibly null object to lock.
+      */
+ ENTRY art_quick_lock_object
++    NORMALIZE_HEAP_REF x0
+     LOCK_OBJECT_FAST_PATH x0, art_quick_lock_object_no_inline, /*can_be_null*/ 1
+ END art_quick_lock_object
+ 
+@@ -888,6 +889,7 @@
+      * x0 holds the possibly null object to unlock.
+      */
+ ENTRY art_quick_unlock_object
++    NORMALIZE_HEAP_REF x0
+     UNLOCK_OBJECT_FAST_PATH x0, art_quick_unlock_object_no_inline, /*can_be_null*/ 1
+ END art_quick_unlock_object
+ 
+@@ -916,7 +918,9 @@
+     .extern artThrowClassCastExceptionForObject
+ ENTRY art_quick_check_instance_of
+     // Type check using the bit string passes null as the target class. In that case just throw.
++    NORMALIZE_HEAP_REF x0
+     cbz x1, .Lthrow_class_cast_exception_for_bitstring_check
++    NORMALIZE_HEAP_REF x1
+ 
+     // Store arguments and link register
+     // Stack needs to be 16B aligned on calls.
+@@ -1029,7 +1033,9 @@
+ #endif  // USE_READ_BARRIER
+ 
+ ENTRY art_quick_aput_obj
+-    cbz x2, .Laput_obj_null
++    NORMALIZE_HEAP_REF x0
++    cbz w2, .Laput_obj_null
++    NORMALIZE_HEAP_REF x2
+ #if defined(USE_READ_BARRIER) && !defined(USE_BAKER_READ_BARRIER)
+     READ_BARRIER_SLOW x3, w3, x0, MIRROR_OBJECT_CLASS_OFFSET
+     READ_BARRIER_SLOW x3, w3, x3, MIRROR_CLASS_COMPONENT_TYPE_OFFSET
+--- a/runtime/class_linker.cc
++++ b/runtime/class_linker.cc
+@@ -5269,8 +5269,11 @@
+     DCHECK_EQ(klass->GetStatus(), ClassStatus::kResolved);
+     mirror::Class::SetStatus(klass, ClassStatus::kVerifying, self);
+ 
+-    // Skip verification if disabled.
+-    if (!Runtime::Current()->IsVerificationEnabled()) {
++    // Skip verification if disabled, or if this class came with the runtime and only the app is
++    // to be verified.
++    if (!Runtime::Current()->IsVerificationEnabled() ||
++        (klass->GetClassLoader() == nullptr &&
++         Runtime::Current()->IsBootClassPathAssumedVerified())) {
+       mirror::Class::SetStatus(klass, ClassStatus::kVerified, self);
+       UpdateClassAfterVerification(klass, image_pointer_size_, verifier::FailureKind::kNoFailure);
+       return verifier::FailureKind::kNoFailure;
+--- a/runtime/interpreter/mterp/arm64ng/array.S
++++ b/runtime/interpreter/mterp/arm64ng/array.S
+@@ -9,6 +9,7 @@
+     lsr     w9, wINST, #8               // w9<- AA
+     FETCH_B w3, 1, 1                    // w3<- CC
+     GET_VREG w0, w2                     // w0<- vBB (array object)
++    DECODE_HEAP_REF w0
+     GET_VREG w1, w3                     // w1<- vCC (requested index)
+     cbz     x0, common_errNullObject    // bail if null array object.
+     ldr     w3, [x0, #MIRROR_ARRAY_LENGTH_OFFSET]    // w3<- arrayObj->length
+@@ -66,6 +67,7 @@
+     lsr     w9, wINST, #8               // w9<- AA
+     FETCH_B w3, 1, 1                    // w3<- CC
+     GET_VREG w0, w2                     // w0<- vBB (array object)
++    DECODE_HEAP_REF w0
+     GET_VREG w1, w3                     // w1<- vCC (requested index)
+     cbz     w0, common_errNullObject    // bail if null
+     ldr     w3, [x0, #MIRROR_ARRAY_LENGTH_OFFSET]     // w3<- arrayObj->length
+@@ -118,6 +120,7 @@
+     lsr     w1, wINST, #12              // w1<- B
+     ubfx    w2, wINST, #8, #4           // w2<- A
+     GET_VREG w0, w1                     // w0<- vB (object ref)
++    DECODE_HEAP_REF w0
+     cbz     w0, common_errNullObject    // bail if null
+     FETCH_ADVANCE_INST 1                // advance rPC, load rINST
+     ldr     w3, [x0, #MIRROR_ARRAY_LENGTH_OFFSET]    // w3<- array length
+@@ -133,6 +136,7 @@
+     lsr     w3, wINST, #8               // w3<- AA
+     orr     x0, x0, x1, lsl #16         // x0<- ssssssssBBBBbbbb
+     GET_VREG w1, w3                     // w1<- vAA (array object)
++    DECODE_HEAP_REF w1
+     add     x0, xPC, x0, lsl #1         // x0<- PC + ssssssssBBBBbbbb*2 (array data off.)
+     bl      art_quick_handle_fill_data
+     FETCH_ADVANCE_INST 3                // advance rPC, load rINST
+--- a/runtime/interpreter/mterp/arm64ng/control_flow.S
++++ b/runtime/interpreter/mterp/arm64ng/control_flow.S
+@@ -183,6 +183,7 @@
+   EXPORT_PC
+   lsr      w2, wINST, #8               // r2<- AA
+   GET_VREG w0, w2                      // r0<- vAA (exception object)
++    DECODE_HEAP_REF w0
+   mov x1, xSELF
+   bl art_quick_deliver_exception
+   brk 0
+--- a/runtime/interpreter/mterp/arm64ng/invoke.S
++++ b/runtime/interpreter/mterp/arm64ng/invoke.S
+@@ -82,7 +82,8 @@
+    and w1, w1, #0xf
+    .endif
+    GET_VREG w1, w1
+-   // Note: if w1 is null, this will be handled by our SIGSEGV handler.
++   DECODE_HEAP_REF w1
++   cbz w1, common_errNullObject
+    ldr w2, [x1, #MIRROR_OBJECT_CLASS_OFFSET]
+    UNPOISON_HEAP_REF w2
+    // Test the first two bits of the fetched ArtMethod:
+@@ -107,7 +108,7 @@
+    b 1b
+ 3:
+    lsr w26, w26, #16
+-   add w2, w2, #MIRROR_CLASS_VTABLE_OFFSET_64
++   add x2, x2, #MIRROR_CLASS_VTABLE_OFFSET_64
+    ldr x0, [x2, w26, uxtw #3]
+    .if $range
+    b NterpCommonInvokeInstanceRange
+@@ -159,10 +160,11 @@
+    and w1, w1, #0xf
+    .endif
+    GET_VREG w1, w1
+-   // Note: if w1 is null, this will be handled by our SIGSEGV handler.
++   DECODE_HEAP_REF w1
++   cbz w1, common_errNullObject
+    ldr w0, [x1, #MIRROR_OBJECT_CLASS_OFFSET]
+    UNPOISON_HEAP_REF w0
+-   add w0, w0, #MIRROR_CLASS_VTABLE_OFFSET_64
++   add x0, x0, #MIRROR_CLASS_VTABLE_OFFSET_64
+    ldr x0, [x0, w2, uxtw #3]
+    b $helper
+ 2:
+--- a/runtime/interpreter/mterp/arm64ng/main.S
++++ b/runtime/interpreter/mterp/arm64ng/main.S
+@@ -1387,6 +1387,9 @@
+    cbz     \value, \label
+    ldr     ip, [xSELF, #THREAD_CARD_TABLE_OFFSET]
+    lsr     wip2, \holder, #CARD_TABLE_CARD_SHIFT
++#if defined(__APPLE__)
++   add     ip2, ip2, xHEAP, lsr #CARD_TABLE_CARD_SHIFT
++#endif
+    strb    wip, [ip, ip2]
+ \label:
+    .endif
+@@ -1578,6 +1581,7 @@
+     // on art_quick_resolution_trampoline to always have a suspend point before
+     // calling back here.
+     ldr wip, [x0, #ART_METHOD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF wip
+     ldr wip2, [ip, #MIRROR_CLASS_STATUS_OFFSET]
+     lsr wip2, wip2, #MIRROR_CLASS_STATUS_SHIFT
+     cmp wip2, #MIRROR_CLASS_STATUS_VISIBLY_INITIALIZED
+--- a/runtime/interpreter/mterp/arm64ng/object.S
++++ b/runtime/interpreter/mterp/arm64ng/object.S
+@@ -5,6 +5,7 @@
+ 1:
+    lsr     w2, wINST, #8               // w2<- A
+    GET_VREG w0, w2                     // w0<- vA (object)
++    DECODE_HEAP_REF w0
+    cbz     w0, .L${opcode}_resume
+    ldr     w2, [x0, #MIRROR_OBJECT_CLASS_OFFSET]
+    UNPOISON_HEAP_REF w2
+@@ -77,6 +78,7 @@
+ 1:
+    lsr     w2, wINST, #12              // w2<- B
+    GET_VREG w0, w2                     // w0<- vB (object)
++    DECODE_HEAP_REF w0
+    cbz     w0, .L${opcode}_resume
+    ldr     w2, [x0, #MIRROR_OBJECT_CLASS_OFFSET]
+    UNPOISON_HEAP_REF w2
+@@ -164,6 +166,7 @@
+ .L${opcode}_resume:
+    lsr     w2, wINST, #12              // w2<- B
+    GET_VREG w3, w2                     // w3<- object we're operating on
++    DECODE_HEAP_REF w3
+    ubfx    w2, wINST, #8, #4           // w2<- A
+    cbz     w3, common_errNullObject    // object was null
+    .if $wide
+@@ -195,6 +198,7 @@
+    // We don't do a read barrier for faster execution.
+    // See comment in `NterpGetLocalInstanceFieldInternal`.
+    ldr     w0, [x0, ART_METHOD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    mov     x1, xPC
+    bl      NterpGetLocalInstanceField
+    tbz     w0, #31, .L${opcode}_resume
+@@ -213,6 +217,7 @@
+    CLEAR_INSTANCE_VOLATILE_MARKER w0
+    lsr     w2, wINST, #12              // w2<- B
+    GET_VREG w3, w2                     // w3<- object we're operating on
++    DECODE_HEAP_REF w3
+    ubfx    w2, wINST, #8, #4           // w2<- A
+    cbz     w3, common_errNullObject    // object was null
+    add     x3, x3, x0
+@@ -264,6 +269,7 @@
+ .L${opcode}_resume:
+    lsr     w2, wINST, #12              // w2<- B
+    GET_VREG w2, w2                     // vB (object we're operating on)
++    DECODE_HEAP_REF w2
+    cbz w2, common_errNullObject
+    .if $wide
+    $store  x26, [x2, x0]
+@@ -283,6 +289,7 @@
+    // We don't do a read barrier for faster execution.
+    // See comment in `NterpGetLocalInstanceFieldInternal`.
+    ldr     w0, [x0, ART_METHOD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    mov     x1, xPC
+    .if $is_object
+    bl      NterpGetLocalInstanceFieldForIPutObject
+@@ -310,6 +317,7 @@
+    CLEAR_INSTANCE_VOLATILE_MARKER w0
+    lsr     w2, wINST, #12              // w2<- B
+    GET_VREG w2, w2                     // vB (object we're operating on)
++    DECODE_HEAP_REF w2
+    cbz     w2, common_errNullObject
+    add     x3, x2, x0
+    .if $wide
+@@ -349,6 +357,7 @@
+    ldr     w1, [x0, #ART_FIELD_OFFSET_OFFSET]
+    lsr     w2, wINST, #8               // w2 <- A
+    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    TEST_IF_MARKING .L${opcode}_read_barrier
+ .L${opcode}_resume_after_read_barrier:
+    .if $wide
+@@ -387,6 +396,7 @@
+    // We don't do a read barrier for faster execution.
+    // See comment in `NterpGetLocalStaticFieldInternal`.
+    ldr     w0, [x0, ART_METHOD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    mov     x1, xPC
+    bl      NterpGetLocalStaticField
+    cbnz    x0, .L${opcode}_resume
+@@ -402,6 +412,7 @@
+    ldr     w1, [x0, #ART_FIELD_OFFSET_OFFSET]
+    lsr     w2, wINST, #8               // w2 <- A
+    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    TEST_IF_MARKING .L${opcode}_slow_path_read_barrier
+ .L${opcode}_slow_path_resume_after_read_barrier:
+    add     x0, x0, x1
+@@ -456,6 +467,7 @@
+ .L${opcode}_resume:
+    ldr     w1, [x0, #ART_FIELD_OFFSET_OFFSET]
+    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    TEST_IF_MARKING .L${opcode}_read_barrier
+ .L${opcode}_resume_after_read_barrier:
+    .if $wide
+@@ -479,6 +491,7 @@
+    // We don't do a read barrier for faster execution.
+    // See comment in `NterpGetLocalStaticFieldInternal`.
+    ldr     w0, [x0, ART_METHOD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    mov     x1, xPC
+    .if $is_object
+    bl      NterpGetLocalStaticFieldForSPutObject
+@@ -506,6 +519,7 @@
+    CLEAR_STATIC_VOLATILE_MARKER x0
+    ldr     w1, [x0, #ART_FIELD_OFFSET_OFFSET]
+    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
++    DECODE_HEAP_REF w0
+    TEST_IF_MARKING .L${opcode}_slow_path_read_barrier
+ .L${opcode}_slow_path_resume_after_read_barrier:
+    add     x1, x0, x1
+--- a/runtime/interpreter/mterp/nterp.cc
++++ b/runtime/interpreter/mterp/nterp.cc
+@@ -31,7 +31,7 @@
+ #include "mirror/string-alloc-inl.h"
+ #include "nterp_helpers.h"
+ 
+-#if defined(__APPLE__) && defined(ART_USE_RESTRICTED_MODE)
++#if 0
+ // The macOS build runs only the switch interpreter (restricted mode, so IsNterpSupported() is
+ // false) and leaves the generated nterp assembly out. These definitions stand in for its
+ // symbols: the runtime takes their addresses, and running any of them is a bug.
+@@ -54,7 +54,11 @@
+     case InstructionSet::kArm:
+     case InstructionSet::kThumb2:
+     case InstructionSet::kArm64:
++#if defined(__APPLE__)
++      return true;
++#else
+       return kReserveMarkingRegister && !kUseTableLookupReadBarrier;
++#endif
+     case InstructionSet::kRiscv64:
+       return true;
+     case InstructionSet::kX86:
+--- a/runtime/jit/jit.cc
++++ b/runtime/jit/jit.cc
+@@ -97,13 +97,6 @@
+       fd_methods_size_(0) {}
+ 
+ std::unique_ptr<Jit> Jit::Create(JitCodeCache* code_cache, JitOptions* options) {
+-#if defined(__APPLE__)
+-  // The macOS build of libart has no JIT compiler (libart-compiler), and Runtime::CreateJit
+-  // stops before getting here.
+-  UNUSED(code_cache, options);
+-  LOG(FATAL) << "No JIT compiler in this build";
+-  UNREACHABLE();
+-#else
+   jit_compiler_ = jit_create();
+   std::unique_ptr<Jit> jit(new Jit(code_cache, options));
+ 
+@@ -139,7 +132,6 @@
+   jit->DumpTypeInfoForLoadedTypes(Runtime::Current()->GetClassLinker());
+ 
+   return jit;
+-#endif
+ }
+ 
+ 
+@@ -1730,6 +1722,12 @@
+   if (!UseJitCompilation()) {
+     return;
+   }
++
++#if defined(__APPLE__)
++  if (method->IsNative()) {
++    return;
++  }
++#endif
+ 
+   if (IgnoreSamplesForMethod(method)) {
+     return;
+--- a/runtime/jit/jit_memory_region.cc
++++ b/runtime/jit/jit_memory_region.cc
+@@ -28,6 +28,7 @@
+ #include "base/memfd.h"
+ #include "base/systrace.h"
+ #include "gc/allocator/art-dlmalloc.h"
++#include "base/heap_reference.h"
+ #include "jit/jit_scoped_code_cache_write.h"
+ #include "oat/oat_quick_method_header.h"
+ #include "palette/palette.h"
+@@ -42,6 +43,8 @@
+ // TODO: Make this adjustable. Currently must be 2. JitCodeCache relies on that.
+ static constexpr size_t kCodeAndDataCapacityDivider = 2;
+ 
++static constexpr bool kIsAppleHeapWindow = ART_HEAP_REFERENCE_WINDOW;
++
+ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+                                  size_t max_capacity,
+                                  bool rwx_memory_allowed,
+@@ -80,7 +83,7 @@
+     if (mem_fd.get() < 0) {
+       return false;
+     }
+-  } else {
++  } else if (!kIsAppleHeapWindow) {
+     // Bionic supports memfd_create, but the call may fail on older kernels.
+     mem_fd = unique_fd(art::memfd_create("jit-cache", /* flags= */ 0));
+     if (mem_fd.get() < 0) {
+@@ -216,7 +219,7 @@
+     base_flags = MAP_PRIVATE | MAP_ANON;
+     data_pages = MemMap::MapAnonymous(
+         data_cache_name.c_str(),
+-        data_capacity + exec_capacity,
++        kIsAppleHeapWindow ? data_capacity : data_capacity + exec_capacity,
+         kProtRW,
+         /* low_4gb= */ true,
+         &error_str);
+@@ -229,7 +232,24 @@
+     return false;
+   }
+ 
++#if defined(__APPLE__)
+   if (exec_capacity > 0) {
++    // MAP_JIT memory goes where the kernel puts it. Asked right above the reference window, it
++    // stays above the data, as OatQuickMethodHeader needs.
++    void* hint = reinterpret_cast<void*>(gHeapReferenceWindowBase + kHeapReferenceWindowSize);
++    void* code = mmap(hint, exec_capacity, PROT_READ | PROT_WRITE | PROT_EXEC,
++                      MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
++    if (code == MAP_FAILED || code < data_pages.End() ||
++        reinterpret_cast<uintptr_t>(code) + exec_capacity -
++            reinterpret_cast<uintptr_t>(data_pages.Begin()) > UINT32_MAX) {
++      *error_msg = "Failed to map the MAP_JIT code cache";
++      return false;
++    }
++    exec_pages = MemMap::MapPlaceholder(
++        exec_cache_name.c_str(), reinterpret_cast<uint8_t*>(code), exec_capacity);
++  }
++#else
++  if (exec_capacity > 0) {
+     uint8_t* const divider = data_pages.Begin() + data_capacity;
+     // Set initial permission for executable view to catch any SELinux permission problems early
+     // (for processes that cannot map WX pages). Otherwise, this region does not need to be
+@@ -250,6 +270,7 @@
+   } else {
+     // Profiling only. No memory for code required.
+   }
++#endif
+ 
+   data_pages_ = std::move(data_pages);
+   exec_pages_ = std::move(exec_pages);
+--- a/runtime/jit/jit_scoped_code_cache_write.h
++++ b/runtime/jit/jit_scoped_code_cache_write.h
+@@ -17,6 +17,7 @@
+ #ifndef ART_RUNTIME_JIT_JIT_SCOPED_CODE_CACHE_WRITE_H_
+ #define ART_RUNTIME_JIT_JIT_SCOPED_CODE_CACHE_WRITE_H_
+ 
++#include <pthread.h>
+ #include <sys/mman.h>
+ 
+ #include "base/systrace.h"
+@@ -38,6 +39,10 @@
+   explicit ScopedCodeCacheWrite(const JitMemoryRegion& region)
+       : ScopedTrace("ScopedCodeCacheWrite"),
+         region_(region) {
++#if defined(__APPLE__)
++    // The code cache is MAP_JIT memory: write access is per thread, and mprotect is refused.
++    pthread_jit_write_protect_np(0);
++#else
+     if (kIsDebugBuild || !region.HasDualCodeMapping()) {
+       ScopedTrace trace("mprotect all");
+       const MemMap* const updatable_pages = region.GetUpdatableCodeMapping();
+@@ -46,9 +51,13 @@
+         CheckedCall(mprotect, "Cache +W", updatable_pages->Begin(), updatable_pages->Size(), prot);
+       }
+     }
++#endif
+   }
+ 
+   ~ScopedCodeCacheWrite() {
++#if defined(__APPLE__)
++    pthread_jit_write_protect_np(1);
++#else
+     if (kIsDebugBuild || !region_.HasDualCodeMapping()) {
+       ScopedTrace trace("mprotect code");
+       const MemMap* const updatable_pages = region_.GetUpdatableCodeMapping();
+@@ -57,10 +66,11 @@
+         CheckedCall(mprotect, "Cache -W", updatable_pages->Begin(), updatable_pages->Size(), prot);
+       }
+     }
++#endif
+   }
+ 
+  private:
+-  const JitMemoryRegion& region_;
++  [[maybe_unused]] const JitMemoryRegion& region_;
+ 
+   DISALLOW_COPY_AND_ASSIGN(ScopedCodeCacheWrite);
+ };
+--- a/runtime/jit/small_pattern_matcher.cc
++++ b/runtime/jit/small_pattern_matcher.cc
+@@ -152,6 +152,12 @@
+   }
+ 
+ const void* SmallPatternMatcher::TryMatch(ArtMethod* method) REQUIRES_SHARED(Locks::mutator_lock_) {
++#if defined(__APPLE__)
++  // These C++ stand-ins take full pointers, and managed callers may pass 32-bit references.
++  if (method != nullptr) {
++    return nullptr;
++  }
++#endif
+   CodeItemDataAccessor accessor(*method->GetDexFile(), method->GetCodeItem());
+ 
+   ClassLinker* class_linker = Runtime::Current()->GetClassLinker();
+--- a/runtime/parsed_options.cc
++++ b/runtime/parsed_options.cc
+@@ -383,7 +383,8 @@
+           .WithValueMap({{"none",     verifier::VerifyMode::kNone},
+                          {"remote",   verifier::VerifyMode::kEnable},
+                          {"all",      verifier::VerifyMode::kEnable},
+-                         {"softfail", verifier::VerifyMode::kSoftFail}})
++                         {"softfail", verifier::VerifyMode::kSoftFail},
++                         {"app",      verifier::VerifyMode::kApp}})
+           .IntoKey(M::Verify)
+       .Define("-XX:NativeBridge=_")
+           .WithType<std::string>()
+@@ -698,7 +699,8 @@
+     use_default_bootclasspath = false;
+   }
+ 
+-  if (args.GetOrDefault(M::Interpret)) {
++  if (args.GetOrDefault(M::Interpret) &&
++      !(args.Exists(M::UseJitCompilation) && *args.Get(M::UseJitCompilation))) {
+     if (args.Exists(M::UseJitCompilation) && *args.Get(M::UseJitCompilation)) {
+       Usage("-Xusejit:true and -Xint cannot be specified together\n");
+       UNREACHABLE();
+--- a/runtime/runtime.cc
++++ b/runtime/runtime.cc
+@@ -1780,7 +1780,9 @@
+ 
+   fingerprint_ = runtime_options.ReleaseOrDefault(Opt::Fingerprint);
+ 
+-  if (runtime_options.GetOrDefault(Opt::Interpret)) {
++  // Prototype: -Xusejit:true after -Xint brings nterp and the JIT back.
++  if (runtime_options.GetOrDefault(Opt::Interpret) &&
++      !runtime_options.GetOrDefault(Opt::UseJitCompilation)) {
+     GetInstrumentation()->ForceInterpretOnly();
+   }
+ 
+@@ -1909,6 +1911,10 @@
+   callbacks_->AddThreadLifecycleCallback(Dbg::GetThreadLifecycleCallback());
+ 
+   jit_options_.reset(jit::JitOptions::CreateFromRuntimeArguments(runtime_options));
++  // Prototype: -XX:DumpJITInfoOnShutdown leaves nterp alone, without the JIT.
++  if (runtime_options.Exists(Opt::DumpJITInfoOnShutdown)) {
++    jit_options_->SetUseJitCompilation(false);
++  }
+   if (IsAotCompiler()) {
+     // If we are already the compiler at this point, we must be dex2oat. Don't create the jit in
+     // this case.
+@@ -3060,11 +3066,6 @@
+     return;
+   }
+ 
+-#if defined(__APPLE__)
+-  // The macOS build of libart has no JIT compiler (libart-compiler): everything runs in the
+-  // interpreter, and there is no JIT to keep profiling info either.
+-  LOG(INFO) << "Not creating JIT: no JIT compiler in this build.";
+-#else
+   if (IsSafeMode()) {
+     LOG(INFO) << "Not creating JIT because of SafeMode.";
+     return;
+@@ -3083,7 +3084,6 @@
+ 
+   jit_ = jit::Jit::Create(jit_code_cache_.get(), jit_options_.get());
+   jit_->CreateThreadPool();
+-#endif
+ }
+ 
+ bool Runtime::CanRelocate() const {
+@@ -3127,7 +3127,12 @@
+ 
+ bool Runtime::IsVerificationEnabled() const {
+   return verify_ == verifier::VerifyMode::kEnable ||
+-      verify_ == verifier::VerifyMode::kSoftFail;
++      verify_ == verifier::VerifyMode::kSoftFail ||
++      verify_ == verifier::VerifyMode::kApp;
++}
++
++bool Runtime::IsBootClassPathAssumedVerified() const {
++  return verify_ == verifier::VerifyMode::kNone || verify_ == verifier::VerifyMode::kApp;
+ }
+ 
+ bool Runtime::IsVerificationSoftFail() const {
+--- a/runtime/runtime.h
++++ b/runtime/runtime.h
+@@ -661,6 +661,7 @@
+ 
+   void DisableVerifier();
+   bool IsVerificationEnabled() const;
++  bool IsBootClassPathAssumedVerified() const;
+   EXPORT bool IsVerificationSoftFail() const;
+ 
+   void SetHiddenApiEnforcementPolicy(hiddenapi::EnforcementPolicy policy) {
+--- a/runtime/runtime_intrinsics.cc
++++ b/runtime/runtime_intrinsics.cc
+@@ -28,24 +28,6 @@
+ 
+ namespace art HIDDEN {
+ 
+-#if defined(__APPLE__)
+-// libart-compiler defines this in compiler/optimizing/intrinsics.cc; the macOS build of libart
+-// has no compiler, so the runtime carries its own copy.
+-std::ostream& operator<<(std::ostream& os, const Intrinsics& intrinsic) {
+-  switch (intrinsic) {
+-    case Intrinsics::kNone:
+-      os << "None";
+-      break;
+-#define OPTIMIZING_INTRINSICS(Name, IsStatic, NeedsEnvironmentOrCache, SideEffects, Exceptions, ...) \
+-    case Intrinsics::k ## Name: \
+-      os << # Name; \
+-      break;
+-      ART_INTRINSICS_LIST(OPTIMIZING_INTRINSICS)
+-#undef OPTIMIZING_INTRINSICS
+-  }
+-  return os;
+-}
+-#endif
+ 
+ namespace {
+ 
+--- a/runtime/verifier/verifier_enums.h
++++ b/runtime/verifier/verifier_enums.h
+@@ -29,6 +29,7 @@
+   kNone,      // Everything is assumed verified.
+   kEnable,    // Standard verification, try pre-verifying at compile-time.
+   kSoftFail,  // Force a soft fail, punting to the interpreter with access checks.
++  kApp,       // As kEnable, but classes of the boot class path are assumed verified.
+ };
+ 
+ // The outcome of verification.

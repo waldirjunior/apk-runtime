@@ -1,0 +1,78 @@
+tests/desempenho-do-java/comparar.py, 2026-12-24, sob a trava de trabalho pesado e com a prioridade normal
+antes: pacote de f9dd045; nterp: pacote de 0b609e9
+
+carga: { 18.69 20.33 18.46 }
+orca, abertura, antes:
+      1.38 segundos (2.45 1.39 1.38 1.37 1.37 1.37 1.45)
+     21.25 bilhões de instruções (22.86 21.24 21.27 21.25 21.25 21.26 21.23)
+orca, abertura, nterp:
+      1.00 segundos (1.45 0.97 1.00 1.00 1.01 1.04 0.97)
+     13.15 bilhões de instruções (13.41 13.16 13.14 13.15 13.15 13.15 13.15)
+carga: { 14.40 19.14 18.10 }
+orca, trocas, antes:
+     58.07 quadros por segundo (57.93 58.22 57.92 58.21)
+     29.00 intervalos longos (28.00 29.00 30.00 29.00)
+      2.83 ms na interface, mediana (2.80 2.78 2.94 2.87)
+      6.71 ms na interface, p95 (6.92 6.71 6.58 6.72)
+      1.26 ms na RenderThread, mediana (1.04 0.99 1.52 1.48)
+      2.60 ms na RenderThread, p95 (2.68 2.61 2.59 2.51)
+orca, trocas, nterp:
+     59.07 quadros por segundo (59.01 58.69 59.44 59.13)
+     19.00 intervalos longos (19.00 20.00 19.00 19.00)
+      2.38 ms na interface, mediana (2.50 2.42 2.34 2.24)
+      4.78 ms na interface, p95 (4.94 4.70 4.86 4.58)
+      1.62 ms na RenderThread, mediana (1.73 1.66 1.51 1.58)
+      3.17 ms na RenderThread, p95 (3.35 3.30 3.03 2.97)
+carga: { 4.12 8.11 12.82 }
+orca, rolagem, antes:
+     59.65 quadros por segundo (59.60 59.70 59.60 60.00)
+      3.00 intervalos longos (4.00 3.00 3.00 0.00)
+      1.79 ms na interface, mediana (1.57 1.73 1.91 1.86)
+      2.30 ms na interface, p95 (2.00 2.28 2.40 2.32)
+      1.37 ms na RenderThread, mediana (1.29 1.38 1.46 1.36)
+      1.69 ms na RenderThread, p95 (1.65 1.68 1.76 1.71)
+orca, rolagem, nterp:
+     59.90 quadros por segundo (59.90 59.90 59.70 59.90)
+      1.50 intervalos longos (1.00 2.00 2.00 1.00)
+      1.43 ms na interface, mediana (1.25 1.39 1.50 1.47)
+      1.80 ms na interface, p95 (1.61 1.79 1.87 1.81)
+      1.39 ms na RenderThread, mediana (1.20 1.37 1.43 1.41)
+      1.71 ms na RenderThread, p95 (1.55 1.71 1.72 1.71)
+carga: { 4.63 7.02 11.81 }
+rn, abertura, antes:
+      0.84 segundos (0.81 0.83 0.84 0.85 0.85 0.84 0.84)
+     11.77 bilhões de instruções (11.74 11.78 11.77 11.77 11.77 11.77 11.77)
+rn, abertura, nterp:
+      0.70 segundos (0.70 0.70 0.71 0.70 0.70 0.72 0.71)
+      8.06 bilhões de instruções (8.06 8.07 7.99 7.98 8.06 8.06 8.06)
+carga: { 4.67 6.87 11.65 }
+rn, rolagem, antes:
+     58.90 quadros por segundo (58.70 58.90 59.00)
+     52.00 intervalos longos (52.00 60.00 52.00)
+      1.99 ms na interface, mediana (1.87 2.29 1.99)
+     12.25 ms na interface, p95 (12.25 13.01 11.93)
+      0.28 ms na RenderThread, mediana (0.26 0.28 0.28)
+      0.94 ms na RenderThread, p95 (0.93 0.94 0.94)
+rn, rolagem, nterp:
+     59.40 quadros por segundo (59.40 59.40 59.10)
+     19.00 intervalos longos (28.00 16.00 19.00)
+      1.98 ms na interface, mediana (2.04 1.98 1.98)
+      9.32 ms na interface, p95 (10.26 9.32 8.85)
+      0.75 ms na RenderThread, mediana (0.75 0.71 0.76)
+      0.96 ms na RenderThread, p95 (1.00 0.96 0.95)
+carga: { 4.26 6.31 11.06 }
+
+Depois, sem a trava (as instruções não dependem da carga):
+
+orca, parado, antes:
+     38.52 milhões de instruções/s (38.28 38.75)
+     16.68 mW (20.71 12.64)
+     60.21 despertares/s (60.21 60.21)
+      1.35 % de um núcleo (0.99 1.71)
+    183.66 pegada em MB (182.69 184.63)
+orca, parado, nterp:
+     17.17 milhões de instruções/s (17.06 17.29)
+      8.37 mW (6.58 10.16)
+     60.20 despertares/s (60.20 60.20)
+      1.35 % de um núcleo (1.15 1.54)
+    181.74 pegada em MB (181.80 181.69)

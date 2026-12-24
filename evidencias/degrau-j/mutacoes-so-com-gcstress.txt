@@ -1,0 +1,41 @@
+tests/degrau-j-java-mais-rapido/nterp/mutacoes.py cartoes, 2026-12-24, com os dois programas só em
+-Xgc:gcstress -Xms2m -Xmx16m, sem o preverify e sem o heap curto
+
+cartão pela metade baixa do endereço
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: código 1
+cartão do valor, e não do dono
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: código 1
+sem marcar o cartão em op_iput_object
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: código 1; passou
+    NÃO PERCEBIDO
+sem marcar o cartão em op_iput_object_slow_path
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: 175 valores estragados; 28 valores estragados; código 1
+sem marcar o cartão em op_sput_object
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+sem marcar o cartão em op_sput_object_slow_path
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+sem marcar o cartão em aput_obj, tipo exato
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: passou
+    NÃO PERCEBIDO
+sem marcar o cartão em aput_obj, subtipo
+    CadaInstrucao: passou
+    CadaInstrucao com gcstress: passou
+    EscritasComColeta: 1 valores estragados; código 1; passou
+    NÃO PERCEBIDO
+8 defeitos, 5 não percebidos

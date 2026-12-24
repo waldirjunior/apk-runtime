@@ -1,0 +1,1634 @@
+Verificação local (completa)
+Data: 2026-12-23 22:10:05 UTC
+Commit: 5fd00f425d754594d29e7bb6e7984506b46835e7
+Árvore: limpa
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+cargo          cargo 1.92.0 (344c4567c 2025-10-21)
+java           openjdk version "17.0.18" 2026-01-20
+gradle         Gradle 9.9.4
+cmake          cmake version 4.5.1
+ninja          1.13.2
+clang          Apple clang version 21.0.0 (clang-2100.1.1.101)
+ktlint         ktlint version 2.0.0
+clang-format   clang-format version 23.1.7
+shellcheck     version: 0.12.0
+shfmt          3.15.0
+ruff           ruff 0.17.7
+gitleaks       8.30.1
+python3        Python 3.9.6
+d8             D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s))
+ndk            30.0.16248370 
+
+==> Formatação e lint: Rust
+
+==> Formatação e lint: Kotlin
+
+==> Formatação: C++
+
+==> Formatação: Java
+
+==> Formatação e lint: shell
+
+==> Formatação e lint: Python
+
+==> Testes unitários
+
+==> Rust: cargo test
+   Compiling host v0.0.0 (<raiz>/crates/host)
+   Compiling shims v0.0.0 (<raiz>/crates/shims)
+   Compiling loader v0.0.0 (<raiz>/crates/loader)
+   Compiling nativo v0.0.0 (<raiz>/crates/nativo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.98s
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/exemplo-ebd1f15f21885651)
+
+running 2 tests
+test testes::satura_no_maximo ... ok
+test testes::soma_sem_estouro ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/host-41a6f2beb0e2c988)
+
+running 192 tests
+test cofre::testes::a_chave_apagada_fica_zerada ... ok
+test certificados::testes::a_confianca_segue_a_ordem_dos_dominios ... ok
+test cofre::testes::a_chave_sai_uma_vez_e_a_falta_dela_tem_sempre_o_mesmo_motivo ... ok
+test certificados::testes::nome_e_chave_de_um_certificado ... ok
+test composicao::testes::camada_de_efeito_ou_sem_blast_e_recusada_com_o_nome ... ok
+test composicao::testes::camada_de_janela_nasce_com_a_opacidade_da_criacao ... ok
+test composicao::testes::brilho_estendido_so_na_razao_sdr ... ok
+test composicao::testes::camada_presa_existe_e_se_solta_mas_nao_vai_para_a_tela ... ok
+test composicao::testes::criar_e_liberar_pela_interface_em_c_sem_vazamento ... ok
+test certificados::testes::os_arquivos_que_o_android_procura ... ok
+test composicao::testes::flags_atendidas_sao_aplicadas_pela_mascara ... ok
+test composicao::testes::juntar_move_e_esvazia_a_origem_e_limpar_esvazia ... ok
+test composicao::testes::o_recorte_so_e_recusado_quando_a_transacao_e_aplicada ... ok
+test composicao::testes::pedido_nao_atendido_recusa_a_transacao_inteira_com_o_nome ... ok
+test composicao::testes::retornos_de_conclusao_so_na_aplicacao_aceita ... ok
+test composicao::testes::transacao_vazia_e_aplicada ... ok
+test constantes::testes::categorias_vem_do_numero_da_interface_em_c ... ok
+test constantes::testes::constantes_iguais_no_hospedeiro_passam_sem_traducao ... ok
+test constantes::testes::errno_do_hospedeiro_sem_equivalente_vira_eio ... ok
+test constantes::testes::mascaras_nao_tem_constante_zero_nem_bit_desconhecido ... ok
+test constantes::testes::mascara_combinada_vai_e_volta ... ok
+test constantes::testes::nomes_dao_o_valor_do_android ... ok
+test constantes::testes::opcao_fixa_e_uma_opcao_sem_equivalente ... ok
+test constantes::testes::opcoes_de_socket_vao_ao_hospedeiro ... ok
+test constantes::testes::sem_equivalente_falha_com_o_erro_da_categoria ... ok
+test constantes::testes::sinal_nulo_passa_direto ... ok
+test constantes::testes::textos_vem_do_hospedeiro_pelo_numero_do_android ... ok
+test constantes::testes::valor_de_so_error_e_de_so_type_volta_ao_android ... ok
+test depuracao::testes::identificadores_unicos_e_nunca_o_de_evento_pontual ... ok
+test depuracao::testes::evento_pontual_e_fim_sem_operacao ... ok
+test depuracao::testes::guarda_so_os_ultimos ... ok
+test depuracao::testes::inicio_e_fim_com_o_mesmo_identificador ... ok
+test entrada::testes::o_par_liga_os_dois_lados_e_preserva_as_mensagens ... ok
+test exportacoes::testes::interface_em_c_traduz_e_devolve_o_erro ... ok
+test exportacoes::testes::categorias_do_cabecalho_em_c_sao_as_do_rust ... ok
+test exportacoes::testes::texto_e_cortado_no_tamanho_do_buffer ... ok
+test exportacoes_da_libc::testes::modos_de_abertura ... ok
+test constantes::testes::ida_e_volta_por_categoria ... ok
+test exportacoes_da_libc::testes::texto_que_nao_cabe ... ok
+test exportacoes_da_rede::testes::conectar_e_enviar_para_fora_sem_rede ... ok
+test exportacoes_da_rede::testes::o_app_nao_escuta_e_o_programa_da_vm_so_neste_computador ... ok
+test exportacoes_da_rede::testes::este_computador_continua_acessivel ... ok
+test exportacoes_da_rede::testes::o_cliente_de_udp_recebe_a_resposta ... ok
+test exportacoes_da_rede::testes::sem_a_permissao_internet ... ok
+test exportacoes_da_libc::testes::nome_do_android_acha_a_biblioteca_do_runtime ... ok
+test exportacoes_do_binder::testes::eventos_do_cabecalho_em_c_sao_os_do_rust ... ok
+test exportacoes_do_binder::testes::tipos_de_objeto_do_cabecalho_em_c_sao_os_do_rust ... ok
+test exportacoes_do_hospedeiro::testes::os_numeros_do_cabecalho_em_c_sao_os_do_rust ... ok
+test exportacoes_da_rede::testes::com_rede_o_destino_e_do_kernel ... ok
+test certificados::testes::a_pasta_so_muda_quando_a_confianca_muda ... ok
+test fachada::testes::as_pastas_acima_das_raizes_existem_e_continuam_fechadas ... ok
+test fachada::testes::configuracao_invalida ... ok
+test fachada::testes::cada_raiz_vai_para_a_pasta_dela_e_a_mais_longa_vale ... ok
+test fachada::testes::biblioteca_so_da_instalacao_do_app ... ok
+test fachada::testes::caminho_do_hospedeiro_e_recusado ... ok
+test fachada::testes::dono_dos_arquivos_e_o_app ... ok
+test exportacoes_da_rede::testes::sem_rede_so_nome_local_e_endereco_em_numeros_sao_resolvidos ... ok
+test fachada::testes::link_simbolico_para_fora_e_recusado ... ok
+test fachada::testes::maiusculas_e_minusculas_no_prefixo_contam ... ok
+test fachada::testes::pastas_de_dados_no_grupo_do_processo ... ok
+test fachada::testes::nome_com_mais_de_255_bytes_e_recusado ... ok
+test fachada::testes::ponto_ponto_nao_sai_da_raiz ... ok
+test fachada::testes::raiz_que_e_arquivo ... ok
+test fila::testes::acordar_antes_da_espera_nao_se_perde ... ok
+test fachada::testes::raizes_tardias_esperam_so_quem_pede_um_caminho_delas ... ok
+test fachada::testes::relativo_parte_do_diretorio_de_trabalho ... ok
+test fachada::testes::so_leitura_e_pasta_da_raiz_nao_e_trocada ... ok
+test fila::testes::um_sinal_ignorado_acorda_a_espera ... ok
+test fachada::testes::volta_para_o_caminho_do_android ... ok
+test fontes::testes::as_familias_entram_no_fim_do_mapa ... ok
+test fontes::testes::a_posicao_da_fonte_no_arquivo_pelo_nome_postscript ... ok
+test hospedeiro::eventos::testes::a_fracao_de_pixel_espera_a_proxima_rolagem ... ok
+test hospedeiro::eventos::testes::a_rolagem_nao_lida_acumula_a_nova_ate_outro_evento ... ok
+test hospedeiro::eventos::testes::a_tecla_repete_e_a_soltura_so_vem_da_que_chegou_apertada ... ok
+test hospedeiro::eventos::testes::depois_de_o_comando_subir_a_soltura_de_verdade_e_ignorada_e_a_repeticao_desce_de_novo ... ok
+test hospedeiro::eventos::testes::o_clique_com_arrasto_vira_um_gesto_com_o_mesmo_comeco ... ok
+test hospedeiro::eventos::testes::o_comando_dos_atalhos_de_edicao_chega_como_ctrl ... ok
+test hospedeiro::eventos::testes::o_descritor_fica_pronto_enquanto_ha_evento ... ok
+test hospedeiro::eventos::testes::o_shift_da_roda_ja_foi_usado_pelo_sistema ... ok
+test hospedeiro::eventos::testes::o_shift_segue_apertado_quando_o_comando_sobe ... ok
+test hospedeiro::eventos::testes::o_tamanho_nao_lido_da_lugar_ao_novo_sem_trocar_a_ordem ... ok
+test hospedeiro::eventos::testes::perder_o_foco_cancela_as_teclas_apertadas ... ok
+test hospedeiro::eventos::testes::perder_o_foco_cancela_o_gesto_e_o_resto_dele_nao_e_toque ... ok
+test hospedeiro::eventos::testes::perder_o_foco_cancela_o_shift_apertado ... ok
+test hospedeiro::eventos::testes::quando_o_comando_sobe_cancela_a_tecla_que_desceu_sem_ele ... ok
+test hospedeiro::eventos::testes::quando_o_comando_sobe_solta_a_tecla_que_desceu_ou_repetiu_com_ele ... ok
+test hospedeiro::eventos::testes::shift_ctrl_e_alt_chegam_como_teclas ... ok
+test hospedeiro::eventos::testes::soltura_e_arrasto_sem_aperto_nao_sao_toque_e_foco_repetido_nao_e_evento ... ok
+test fila::testes::descritor_pronto_para_leitura_e_escrita ... ok
+test hospedeiro::janelas::testes::a_janela_escondida_no_meio_do_gesto_recebe_o_cancelamento_e_a_perda_do_foco ... ok
+test hospedeiro::janelas::testes::a_janela_modal_toma_o_toque_fora_dela ... ok
+test hospedeiro::janelas::testes::a_janela_que_sai_perde_o_resto_do_gesto ... ok
+test hospedeiro::janelas::testes::a_rolagem_e_da_janela_mais_alta_sob_o_ponteiro_mesmo_no_meio_de_um_gesto ... ok
+test hospedeiro::janelas::testes::a_tecla_vai_para_a_janela_com_o_foco_e_o_resto_para_nenhuma ... ok
+test hospedeiro::janelas::testes::o_foco_e_da_mais_alta_que_o_aceita ... ok
+test hospedeiro::janelas::testes::o_gesto_e_da_janela_mais_alta_sob_o_comeco_dele ... ok
+test hospedeiro::janelas::testes::o_toque_fora_avisa_a_de_cima_e_vai_para_a_de_baixo ... ok
+test hospedeiro::janelas::testes::so_a_area_tocavel_recebe ... ok
+test hospedeiro::paginas::testes::a_mudanca_alem_da_textura_e_cortada ... ok
+test hospedeiro::paginas::testes::a_pagina_destruida_sai_da_tela ... ok
+test hospedeiro::paginas::testes::a_pagina_fora_do_recorte_nao_aparece ... ok
+test hospedeiro::paginas::testes::a_pagina_inteira_visivel_conta_o_y_de_baixo_e_em_pontos ... ok
+test hospedeiro::paginas::testes::a_pagina_rolada_para_fora_e_recortada_e_o_conteudo_fica_no_lugar ... ok
+test hospedeiro::paginas::testes::o_identificador_de_pagina_e_impar_e_nao_se_repete ... ok
+test hospedeiro::paginas::testes::outro_tamanho_troca_a_superficie_e_copia_tudo ... ok
+test hospedeiro::paginas::testes::so_o_que_mudou_e_copiado_e_o_buffer_antigo_recebe_as_mudancas_que_perdeu ... ok
+test hospedeiro::teclas_do_macos::testes::os_codigos_do_android ... ok
+test hospedeiro::teclas_do_macos::testes::toda_tecla_das_tabelas_existe_no_ndk ... ok
+test hospedeiro::testes::a_entrada_sem_janela_chega_em_pixels_na_fila ... ok
+test hospedeiro::testes::a_foto_da_janela_tem_o_quadro_no_canto_e_o_fundo_no_resto ... ok
+test hospedeiro::testes::a_geracao_da_area_de_transferencia_muda_a_cada_conteudo ... ok
+test hospedeiro::testes::a_pagina_aparece_no_recorte_do_webview_por_baixo_do_que_o_app_desenha ... ok
+test hospedeiro::testes::a_tela_do_app_muda_quando_o_tamanho_e_lido ... ok
+test hospedeiro::testes::buffers_trocam_e_a_idade_conta_as_entregas ... ok
+test fila::testes::sem_eventos_volta_no_prazo ... ok
+test hospedeiro::testes::densidade_de_160_dpi_por_ponto ... ok
+test hospedeiro::testes::janela_sem_janela_guarda_titulo_icone_e_o_primeiro_quadro ... ok
+test hospedeiro::testes::modos_pelo_numero_da_interface_em_c ... ok
+test hospedeiro::testes::o_atalho_repetido_nao_e_repeticao_quando_o_ctrl_sobe_antes_da_letra ... ok
+test hospedeiro::testes::o_buffer_entregue_e_ainda_nao_posto_na_janela_nao_e_reescrito ... ok
+test hospedeiro::testes::o_ultimo_quadro_entregue_e_o_que_foi_desenhado ... ok
+test hospedeiro::testes::sem_o_laco_do_sistema_a_tarefa_da_thread_principal_e_recusada ... ok
+test hospedeiro::testes::tela_sem_janela_e_a_de_escala_2_a_60_hz ... ok
+test hospedeiro::testes::um_buffer_tirado_por_vez_e_so_ele_e_entregue ... ok
+test hospedeiro::testes::com_todos_em_uso_espera_o_prazo_e_nao_passa_de_tres_buffers ... ok
+test hospedeiro::testes::uma_superficie_por_janela ... ok
+test imagem::testes::aleatorio_preenche_tudo ... ok
+test imagem::testes::codigo_e_dados_na_mesma_reserva ... ok
+test imagem::testes::o_codigo_gravado_executa_em_outra_thread ... ok
+test imagem::testes::trecho_fora_da_reserva_ou_da_pagina_e_recusado ... ok
+test lancamento::testes::autoridades_certificadoras_de_um_teste ... ok
+test lancamento::testes::o_app_da_instalacao_em_janela_nativa ... ok
+test certificados::testes::as_autoridades_deste_mac ... ok
+test lancamento::testes::o_pacote_do_cef_tem_o_identificador_do_lancador ... ok
+test lancamento::testes::opcoes_dos_testes ... ok
+test lancamento::testes::so_a_janela_do_usuario_tem_a_rede_do_mac ... ok
+test mapa_de_teclas::testes::arquivo_truncado_da_erro_na_ultima_linha ... ok
+test mapa_de_teclas::testes::as_teclas_de_um_texto_com_as_modificadoras_em_volta ... ok
+test mapa_de_teclas::testes::modificadores_exatos_e_o_ultimo_comportamento_primeiro ... ok
+test mapa_de_teclas::testes::o_mapa_do_teclado_virtual_carrega_inteiro ... ok
+test mapa_de_teclas::testes::o_que_o_leitor_nao_conhece_da_erro_com_a_linha ... ok
+test parcel::testes::anexar_copia_dados_e_retem_os_objetos_do_trecho ... ok
+test parcel::testes::binder_ocupa_um_flat_binder_object_e_volta_pela_tabela ... ok
+test parcel::testes::blob_vai_no_proprio_parcel ... ok
+test parcel::testes::capacidade_cresce_como_no_libbinder ... ok
+test parcel::testes::descritor_e_duplicado_e_fechado_com_o_parcel ... ok
+test parcel::testes::descritor_proibido_falha_com_fds_not_allowed ... ok
+test parcel::testes::escrita_no_lugar_zera_o_enchimento ... ok
+test parcel::testes::inteiros_e_reais_em_little_endian_alinhados_a_4 ... ok
+test parcel::testes::objeto_forjado_nos_dados_e_recusado ... ok
+test parcel::testes::sem_token_a_fonte_de_trabalho_e_indefinida ... ok
+test parcel::testes::serializar_e_desserializar ... ok
+test parcel::testes::string16_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::string16_sem_terminador_e_recusada ... ok
+test parcel::testes::string8_com_comprimento_nul_e_enchimento ... ok
+test parcel::testes::tamanho_menor_solta_os_objetos_de_fora ... ok
+test parcel::testes::token_de_interface_no_formato_do_android ... ok
+test parcel::testes::valores_acima_de_int32_max_sao_recusados ... ok
+test fila::testes::acordar_de_outra_thread_interrompe_a_espera ... ok
+test processo::testes::nome_da_thread ... ok
+test processo::testes::prioridade_do_android_vira_classe_de_servico_da_thread ... ok
+test processo::testes::processo_inexistente_e_sinal_invalido_dao_o_errno_do_android ... ok
+test processo::testes::sinal_traduzido_chega_ao_proprio_processo ... ok
+test quadros::testes::coberta_as_batidas_se_afastam_na_mesma_grade ... ok
+test hospedeiro::testes::uma_janela_por_cima_tem_a_propria_superficie_e_sai_quando_sai_da_lista ... ok
+test processo::testes::devolver_memoria_nao_mexe_na_que_esta_em_uso ... ok
+test quadros::testes::descobrir_sem_pedido_nao_da_quadro ... ok
+test quadros::testes::o_observador_ouve_o_estado_e_cada_mudanca ... ok
+test fontes::testes::o_macos_tem_fonte_para_o_japones_e_o_emoji ... ok
+test quadros::testes::o_ultimo_vsync_e_o_multiplo_do_periodo_ate_agora ... ok
+test quadros::testes::sinalizar_acorda_sem_quadro ... ok
+test quadros::testes::o_periodo_novo_vale_no_proximo_quadro ... ok
+test rede::testes::a_mesma_rede_mantem_o_numero ... ok
+test rede::testes::o_app_nao_escolhe_porta_e_o_programa_da_vm_so_neste_computador ... ok
+test rede::testes::o_app_nao_escuta_e_o_programa_da_vm_so_neste_computador ... ok
+test rede::testes::o_mac_diz_a_rede_que_tem ... ok
+test rede::testes::para_fora_so_com_rede ... ok
+test rede::testes::quem_espera_acorda_so_quando_a_rede_muda ... ok
+test rede::testes::sem_a_permissao_nenhum_socket_de_internet ... ok
+test sistema::testes::erro_do_hospedeiro_sai_com_o_numero_do_android ... ok
+test hospedeiro::fechamento::testes::no_fim_do_prazo_diz_se_o_app_leu_o_pedido ... ok
+test sistema::testes::falhas_de_memoria_nao_ficam_bloqueadas ... ok
+test sistema::testes::funcoes_diretas_sem_repeticao ... ok
+test sistema::testes::regioes_e_leitura_segura ... ok
+test sistema::testes::relogios_pelos_numeros_do_android ... ok
+test sistema::testes::sinal_tratado_e_mascara_com_os_numeros_do_android ... ok
+test sistema::testes::thread_com_a_pilha_pedida ... ok
+test sistema::testes::espera_por_endereco ... ok
+test quadros::testes::um_quadro_por_pedido_no_multiplo_do_periodo ... ok
+test quadros::testes::descoberta_o_quadro_pedido_vem_na_proxima_batida ... ok
+test quadros::testes::coberta_o_quadro_chega_no_intervalo_lento ... ok
+test lancamento::testes::o_mesmo_ambiente_e_os_mesmos_argumentos_do_executar ... ok
+
+test result: ok. 192 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running tests/zona_de_alocacao.rs (saida/cargo/target/debug/deps/zona_de_alocacao-b77432fd3f1f6aad)
+ok a zona de alocação trocada com quatro threads alocando
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/instalacao-a5e1defe670041c3)
+
+running 6 tests
+test testes::identificador_unico_por_pacote ... ok
+test testes::o_app_do_registro_ou_o_motivo_da_recusa ... ok
+test testes::nome_de_pacote_pela_regra_do_android ... ok
+test testes::registro_que_nao_e_do_instalador_e_recusado ... ok
+test testes::uid_fora_da_faixa_de_aplicativo_e_recusado ... ok
+test testes::o_registro_escrito_e_lido_de_volta ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/instalador-b176d9f151444dbc)
+
+running 50 tests
+test apk::testes::pacote_rotulo_e_versao ... ok
+test apk::testes::sem_rotulo_vale_o_pacote_e_apk_invalido_da_o_motivo ... ok
+test assinatura::testes::assinatura_que_nao_e_da_chave_ou_do_certificado ... ok
+test assinatura::testes::cada_esquema_da_a_impressao_do_certificado ... ok
+test assinatura::testes::qualquer_byte_mudado_fora_do_bloco_e_recusado ... ok
+test bibliotecas::testes::apk_so_de_outra_arquitetura_e_recusado ... ok
+test bibliotecas::testes::so_entradas_de_biblioteca_contam ... ok
+test lancador::testes::cada_app_tem_o_seu_uuid ... ok
+test lancador::testes::nome_de_arquivo_de_qualquer_rotulo ... ok
+test lancador::testes::texto_na_lista_de_propriedades ... ok
+test recursos::testes::elementos_e_atributos_do_xml ... ok
+test recursos::testes::texto_em_utf8_modificado_comum_e_invalido ... ok
+test recursos::testes::texto_de_recurso_na_configuracao_padrao_com_referencia ... ok
+test assinatura::testes::sem_assinatura_so_com_a_do_jar_e_com_a_do_esquema_3_retirada ... ok
+test assinatura::testes::vale_o_esquema_mais_novo_que_serve_a_api_do_runtime ... ok
+test testes::a_causa_de_nao_criar_a_instalacao_chega_a_quem_pediu ... ok
+test testes::apk_invalido_nao_deixa_nada ... ok
+test testes::as_bibliotecas_nativas_vao_para_a_instalacao ... ok
+test testes::as_bibliotecas_nativas_trocam_com_o_apk ... ok
+test assinatura::testes::varios_signatarios_do_esquema_2_em_qualquer_ordem ... ok
+test testes::atualizacao_invalida_e_recusada_com_o_motivo_e_nada_muda ... ok
+test assinatura::testes::algoritmo_nao_atendido_e_bloco_corrompido_dao_erro ... ok
+test testes::cada_instalacao_tem_o_proprio_uid_e_o_de_uma_removida_volta ... ok
+test testes::atualizar_troca_o_apk_guarda_o_anterior_e_nao_toca_nos_dados ... ok
+test testes::falha_ao_gravar_a_troca_deixa_a_instalacao_como_estava ... ok
+test testes::a_copia_instalada_e_a_conferida_mesmo_com_o_arquivo_trocado_no_meio ... ok
+test testes::instalar_cria_a_pasta_com_o_apk_o_registro_e_os_dados ... ok
+test testes::instalacoes_ao_mesmo_tempo_recebem_uids_diferentes ... ok
+test testes::com_o_app_aberto_nao_abre_de_novo_nem_remove ... ok
+test testes::lancador_interrompido_no_meio_ainda_e_achado_pela_remocao ... ok
+test testes::lancador_que_nao_fica_pronto_diz_por_que_e_deixa_o_app_instalado ... ok
+test testes::link_deixado_na_instalacao_nao_leva_o_instalador_para_fora ... ok
+test testes::o_maior_nome_de_pacote_do_android_cabe ... ok
+test testes::o_proximo_comando_apaga_o_que_um_interrompido_deixou ... ok
+test testes::pacote_ja_instalado_e_recusado_sem_mexer_nos_dados ... ok
+test testes::pacote_que_so_muda_em_maiusculas_diz_o_que_aconteceu ... ok
+test testes::remover_apaga_a_instalacao_com_os_dados ... ok
+test testes::remover_apaga_as_credenciais_do_app_e_so_as_dele ... ok
+test testes::so_apaga_pasta_criada_pelo_instalador ... ok
+test testes::troca_interrompida_antes_de_valer_deixa_a_versao_antiga_inteira ... ok
+test testes::troca_interrompida_depois_de_valer_e_concluida_por_quem_usa_a_instalacao ... ok
+test testes::voltar_restaura_o_apk_anterior_e_desfaz_a_volta ... ok
+test zip::testes::arquivo_que_nao_e_zip_truncado_ou_corrompido_da_erro ... ok
+test zip::testes::crc_do_padrao ... ok
+test zip::testes::entradas_guardadas_e_comprimidas ... ok
+test testes::dois_apps_com_o_mesmo_nome_e_um_app_alheio_ficam_lado_a_lado ... ok
+test testes::instalar_cria_o_lancador_com_nome_icone_e_assinatura_do_app ... ok
+test testes::atualizar_refaz_o_lancador_com_o_nome_novo_e_voltar_tambem ... ok
+test testes::lancador_feito_com_um_runtime_baixado_sai_sem_quarentena ... ok
+test testes::a_identidade_do_lancador_e_do_app_e_nao_muda_com_a_atualizacao ... ok
+
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.04s
+
+     Running unittests src/main.rs (saida/cargo/target/debug/deps/apk_runtime-99faa1dc4cf7de80)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/loader-32d9950a831df62d)
+
+running 14 tests
+test canario::testes::o_bloco_traz_o_canario_do_processo_na_posicao_do_bionic ... ok
+test canario::testes::constante_fora_das_secoes_de_instrucao_nao_muda ... ok
+test elf::testes::cadeia_do_hash_gnu_que_passa_do_ultimo_indice_e_erro ... ok
+test canario::testes::leitura_de_outro_registrador_do_sistema_nao_muda ... ok
+test canario::testes::cada_leitura_vira_o_endereco_do_bloco_no_mesmo_registrador ... ok
+test elf::testes::grupo_vazio_ou_maior_que_o_total_e_erro ... ok
+test elf::testes::relocacao_desconhecida_tem_o_numero_no_nome ... ok
+test elf::testes::cada_combinacao_de_grupo_empacotado ... ok
+test elf::testes::deslocamento_do_hash_gnu_maior_que_o_hash_e_erro ... ok
+test fachada_elf::testes::biblioteca_sem_simbolo_nenhum ... ok
+test trampolim::testes::a_pilha_da_apple_e_compacta_e_a_do_android_tem_8_bytes_por_argumento ... ok
+test trampolim::testes::argumentos_que_cabem_em_registradores_nao_vao_para_a_pilha ... ok
+test trava::testes::a_mesma_thread_toma_de_novo_e_outra_espera_a_ultima_soltura ... ok
+test fachada_elf::testes::o_arquivo_gerado_diz_o_nome_as_dependencias_e_cada_simbolo ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/gerar-fachada-de-sistema.rs (saida/cargo/target/debug/deps/gerar_fachada_de_sistema-c4a34eb57ba7ebe8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bibliotecas/main.rs (saida/cargo/target/debug/deps/bibliotecas-d7372ce81939c2a2)
+
+running 33 tests
+test carga::biblioteca_de_sistema_vem_da_tabela ... ok
+test carga::arquivo_malformado_e_erro_e_nunca_queda ... ok
+test carga::arquivo_malformado_monta_e_reloca_dentro_da_imagem_ou_e_erro ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno7.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno8.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno9.so
+test carga::biblioteca_global_vem_antes_na_ordem_de_busca ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libbasica.so
+test carga::cada_relocacao_atendida ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno2.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno3.so
+test carga::a_biblioteca_fica_enquanto_alguem_a_usa ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libbasica.so
+test carga::canario_de_pilha_e_o_mesmo_em_todas_as_threads ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno2.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno3.so
+test carga::a_definicao_da_primeira_na_ordem_de_busca_vale_para_todas ... ok
+test carga::arquivo_malformado_liga_ou_e_erro ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+test carga::dependencia_aberta_no_destrutor_fica_e_continua_valendo ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno2.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno3.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+test carga::busca_sem_alca_ve_o_grupo_com_que_a_biblioteca_carregou ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+test carga::dependencia_fechada_no_destrutor_sai_com_a_biblioteca ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno5.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno6.so
+test carga::ciclo_de_dependencias_carrega_e_descarrega ... ok
+test carga::dependencia_ausente_ou_que_falha_nao_deixa_nada_carregado ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+test carga::mais_relocacoes_empacotadas_do_que_os_dados_do_arquivo_e_erro ... ok
+test carga::pelo_caminho_ou_pelo_nome_e_a_mesma ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno2.so
+test carga::fechar_outra_no_destrutor_nao_finaliza_o_que_quem_sai_ainda_usa ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno3.so
+test carga::nome_interno_diferente_do_nome_do_arquivo_e_a_mesma_biblioteca ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno2.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno3.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+test carga::dependencias_iniciam_antes_e_saem_depois ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno1.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libbasica.so
+test carga::relocacoes_empacotadas_do_android ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno2.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno4.so
+test carga::quem_ja_esta_saindo_nao_abre_de_novo ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libbasica.so
+test carga::tabela_de_simbolos_so_com_o_hash_antigo ... ok
+I/nativeloader: carregada: /data/user/0/br.com.teste/libbaixada.so
+test carga::so_abre_da_instalacao_e_da_fachada_de_sistema ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno7.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libjni.so
+test jni::funcoes_variadicas_e_de_lista_de_cada_tipo ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libjni.so
+test jni::inteiros_pequenos_chegam_ao_art_estendidos ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libjni.so
+test jni::maquina_e_ambientes_do_app ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libno8.so
+test carga::permanente_ou_global_fica_e_a_marca_na_dependencia_nao_segura_o_grupo ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libcaptura.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/liblanca.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libc++_shared.so
+E/shims: __system_property_get sem a cola: ro.arch
+E/shims: __system_property_get sem a cola: ro.arch
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libjni.so
+test jni::metodo_com_argumentos_de_todos_os_tipos_na_pilha ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libjni.so
+test jni::metodo_critico_sem_ambiente ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libjni.so
+test jni::retornos_e_trampolim_repetido ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libjni.so
+test jni::trampolins_criados_e_executados_ao_mesmo_tempo ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+test carga::recusas_dizem_o_nome_e_o_motivo ... ok
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+I/nativeloader: carregada: /data/app/br.com.teste/lib/arm64/libpassageira.so
+test cpp::excecoes_entre_bibliotecas_e_variavel_por_thread ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.93s
+
+     Running tests/hardened_runtime.rs (saida/cargo/target/debug/deps/hardened_runtime-275a18cd72eb8d36)
+hardened runtime: executa com as permissões do pacote, e não sem elas
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/nativo-41261bacb83c622d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/shims-6fc91fb39918696b)
+
+running 147 tests
+test arquivos::testes::caminhos_fora_da_fachada_e_nulos ... ok
+test arquivos::testes::diretorio_de_trabalho ... ok
+test arquivos::testes::datas_com_os_marcadores_do_android ... ok
+test arquivos::testes::layout_das_estruturas ... ok
+E/shims: readdir: nome com mais de 255 bytes fora da lista
+test arquivos::testes::diretorio_lido_no_layout_do_android ... ok
+test arquivos::testes::links_nomes_e_caminhos ... ok
+test arquivos::testes::copia_entre_descritores ... ok
+E/shims: ioctl: pedido 0x5413 recusado
+test arquivos::testes::travas_eventos_e_pedidos ... ok
+test chamadas::testes::bytes_aleatorios ... ok
+test arquivos::testes::volume_e_limites_do_caminho ... ok
+test chamadas::testes::futex_acorda_pela_mascara ... ok
+test chamadas::testes::futex_conta_quem_acordou ... ok
+E/shims: futex: operacao 6 recusada
+test chamadas::testes::futex_sem_espera ... ok
+test chamadas::testes::identidade_da_thread_e_da_cpu ... ok
+test chamadas::testes::leitura_segura_da_propria_memoria ... ok
+test chamadas::testes::mascara_de_sinais_e_endereco_ilegivel ... ok
+E/shims: syscall: numero 0 recusado
+E/shims: syscall: numero 172 recusado
+E/shims: syscall: numero 279 recusado
+E/shims: syscall: numero 9999 recusado
+E/shims: syscall: numero -1 recusado
+test chamadas::testes::numero_recusado ... ok
+test chamadas::testes::futex_com_prazo_relativo_e_absoluto ... ok
+test decimal::testes::digitos_iguais_aos_da_biblioteca_do_rust ... ok
+test decimal::testes::long_double_de_valores_conhecidos ... ok
+test decimal::testes::perdas_nos_limites_de_cada_formato ... ok
+test decimal::testes::raiz_do_long_double ... ok
+test errno::testes::endereco_estavel_por_thread_e_separado_entre_elas ... ok
+test errno::testes::retornos_da_libc ... ok
+test exportacao::testes::as_bibliotecas_do_contrato ... ok
+test exportacao::testes::tabelas_em_ordem_sem_repeticao_e_sem_endereco_nulo ... ok
+test finais::testes::cada_biblioteca_finaliza_so_os_seus ... ok
+test finais::testes::destrutores_da_thread_ao_contrario_e_contados_por_biblioteca ... ok
+test finais::testes::registro_feito_durante_a_passagem_tambem_roda ... ok
+test finais::testes::tratadores_de_fork_saem_com_a_biblioteca ... ok
+test fluxos::testes::caracteres_largos_em_utf8 ... ok
+E/shims: popen: o Runtime nao executa processo filho; pedido: ls
+test fluxos::testes::comando_recusado ... ok
+test fluxos::testes::entrada_variadica_do_snprintf ... ok
+test fluxos::testes::escrita_leitura_e_posicao ... ok
+test fluxos::testes::leitura_formatada_devolve_o_que_nao_usou ... ok
+test fluxos::testes::padroes_pelo_endereco_em_sf ... ok
+test fluxos::testes::sem_buffer ... ok
+test fluxos::testes::texto_formatado_em_bloco ... ok
+test formatacao::testes::argumentos_por_posicao ... ok
+test formatacao::testes::bloco_que_nao_cabe_o_texto ... ok
+test formatacao::testes::inteiros ... ok
+test formatacao::testes::largura_que_estoura ... ok
+test formatacao::testes::long_double_com_a_precisao_dele ... ok
+test formatacao::testes::mensagem_do_errno ... ok
+test formatacao::testes::reais ... ok
+test formatacao::testes::texto_sem_nul_dentro_da_precisao ... ok
+test formatacao::testes::textos_e_caracteres ... ok
+test largos::testes::caractere_partido_entre_chamadas ... ok
+test largos::testes::classes_e_caixa ... ok
+test largos::testes::de_largo_para_utf8 ... ok
+test largos::testes::texto_largo ... ok
+test largos::testes::textos_inteiros_de_utf8_para_largo ... ok
+test largos::testes::um_byte_e_um_caractere ... ok
+test largos::testes::um_caractere_por_vez ... ok
+test leitura::testes::cada_tamanho_grava_so_os_bytes_dele ... ok
+test leitura::testes::caracteres_largos ... ok
+test leitura::testes::descarte_contagem_e_alocacao ... ok
+test leitura::testes::entrada_que_acaba_no_meio ... ok
+test leitura::testes::inteiros_e_o_que_sobra_na_entrada ... ok
+test leitura::testes::reais_nas_tres_larguras ... ok
+test leitura::testes::textos_conjuntos_e_caracteres ... ok
+test libandroid::testes::a_jnienv_do_art_e_o_segundo_campo ... ok
+E/shims: AAssetManager_fromJava: a cola nao registrou as ligacoes
+E/shims: AAssetManager_open: a cola nao registrou as ligacoes
+E/shims: AAsset_getBuffer: a cola nao registrou as ligacoes
+E/shims: ANativeWindow_fromSurface: o Runtime nao tem janela nativa para o app
+E/shims: ANativeWindow_getFormat: o Runtime nao tem janela nativa para o app
+E/shims: ANativeWindow_getHeight: o Runtime nao tem janela nativa para o app
+E/shims: ANativeWindow_getWidth: o Runtime nao tem janela nativa para o app
+E/shims: ANativeWindow_lock: o Runtime nao tem janela nativa para o app
+E/shims: ANativeWindow_setBuffersGeometry: o Runtime nao tem janela nativa para o app
+E/shims: ANativeWindow_unlockAndPost: o Runtime nao tem janela nativa para o app
+E/shims: AAsset_read: a cola nao registrou as ligacoes
+test libandroid::testes::sem_a_cola_e_sem_janela_as_funcoes_falham ... ok
+D/: teste do liblog
+test liblog::testes::etiqueta_nula ... ok
+test liblog::testes::linha_formatada_e_cortada ... ok
+test localidade::testes::convencoes_no_layout_do_android ... ok
+test localidade::testes::locale_da_thread ... ok
+test localidade::testes::locale_do_processo ... ok
+test localidade::testes::nomes_que_o_android_conhece ... ok
+test matematica::testes::excecoes_do_ponto_flutuante ... ok
+test matematica::testes::expoente_com_as_constantes_do_android ... ok
+test matematica::testes::funcoes_diretas ... ok
+test matematica::testes::raiz_no_registrador_de_128_bits ... ok
+test matematica::testes::seno_e_cosseno_juntos ... ok
+test memoria::testes::alinhamento ... ok
+test memoria::testes::alocador ... ok
+test memoria::testes::descarte_de_mapeamento_privado_de_arquivo_nao_zera ... ok
+test memoria::testes::descarte_zera_a_memoria_anonima ... ok
+test memoria::testes::mapeamento_com_as_opcoes_do_android ... ok
+test memoria::testes::remapeamento ... ok
+test memoria::testes::remapeamento_do_que_o_macos_dividiu ... ok
+test memoria::testes::trava_na_memoria ... ok
+test numeros::testes::cada_largura_arredonda_uma_vez_so ... ok
+test numeros::testes::funcoes_do_c ... ok
+test numeros::testes::inteiros_com_sinal_nas_duas_larguras ... ok
+test numeros::testes::inteiros_sem_sinal ... ok
+test numeros::testes::long_double_vai_e_volta_no_registrador ... ok
+test numeros::testes::reais ... ok
+test processo::testes::ambiente_sem_as_variaveis_do_hospedeiro ... ok
+test processo::testes::consumo_no_layout_do_android ... ok
+test processo::testes::identidade_do_app ... ok
+test processo::testes::limites_pelos_numeros_do_android ... ok
+E/shims: prctl: opcao 4 recusada
+E/shims: prctl: opcao -1 recusada
+test processo::testes::nome_da_thread_pelo_prctl ... ok
+E/shims: __system_property_get sem a cola: ro.arch
+test processo::testes::propriedade_sem_a_cola_e_vazia ... ok
+test processo::testes::recursos_da_cpu_sem_o_que_faz_ler_registrador_de_sistema ... ok
+test processo::testes::sistema_visto_pelo_app ... ok
+test saltos::testes::salto_preserva_registradores_e_nao_passa_do_bloco ... ok
+test saltos::testes::so_o_setjmp_restaura_a_mascara ... ok
+test sinais::testes::conjuntos_de_64_bits ... ok
+test sinais::testes::entregue_uma_vez ... ok
+test sinais::testes::estruturas_do_android ... ok
+E/shims: sigaction: o sinal 4 e do ART
+E/shims: sigaction: o sinal 5 e do ART
+E/shims: sigaction: o sinal 6 e do ART
+E/shims: sigaction: o sinal 7 e do ART
+E/shims: sigaction: o sinal 8 e do ART
+E/shims: sigaction: o sinal 11 e do ART
+test sinais::testes::recusas ... ok
+test arquivos::testes::erro_do_hospedeiro_vira_o_do_android ... ok
+test sinais::testes::tratador_com_informacao_e_contexto ... ok
+test sinais::testes::tratador_recebe_o_numero_do_android ... ok
+test sincronia::testes::aviso_a_todas ... ok
+test sincronia::testes::cada_tipo_de_mutex ... ok
+E/shims: fcntl: comando 6 recusado
+test arquivos::testes::abrir_com_os_sinalizadores_do_android ... ok
+test sincronia::testes::condicao_com_prazo_em_cada_relogio ... ok
+test sincronia::testes::exclusao_com_disputa ... ok
+test sincronia::testes::fila_com_condicao_nao_perde_aviso ... ok
+test sincronia::testes::recursao_tem_limite ... ok
+test sincronia::testes::semaforo ... ok
+test sincronia::testes::tamanhos_do_android ... ok
+test sincronia::testes::leitura_e_escrita ... ok
+test tempo::testes::calendario_local_confere_com_os_segundos ... ok
+test tempo::testes::datas_por_extenso ... ok
+test tempo::testes::espera ... ok
+test tempo::testes::hora_com_microssegundos_de_oito_bytes ... ok
+test tempo::testes::relogios_do_android ... ok
+test tempo::testes::segundos_desde_1970_no_fuso_do_processo ... ok
+test tempo::testes::semana_da_iso_nas_viradas_do_ano ... ok
+test tempo::testes::texto_que_nao_cabe ... ok
+test textos::testes::comparacao_e_copia ... ok
+test textos::testes::erros_em_ordem_e_sem_repeticao ... ok
+test textos::testes::mensagens_de_erro_do_android ... ok
+test textos::testes::pastas ... ok
+test textos::testes::versoes_conferidas_dentro_do_limite ... ok
+test threads::testes::atributos_no_layout_do_android ... ok
+test threads::testes::erros_das_threads ... ok
+E/shims: pthread_setname_np: o hospedeiro so troca o nome da propria thread
+test threads::testes::identidade ... ok
+test threads::testes::mascara_de_sinais_com_os_numeros_do_android ... ok
+test threads::testes::pilha_pedida_e_padrao ... ok
+test threads::testes::politicas_de_um_app ... ok
+test threads::testes::valores_por_thread ... ok
+test variadicas::testes::copia_da_lista_nao_anda_com_a_original ... ok
+test variadicas::testes::inteiros_e_reais_intercalados_nas_tres_areas ... ok
+test variadicas::testes::inteiros_nos_registradores_que_sobram_dos_fixos_e_depois_na_pilha ... ok
+test variadicas::testes::long_double_ocupa_o_registrador_inteiro_e_vaga_alinhada_na_pilha ... ok
+test variadicas::testes::reais_nos_oito_registradores_e_depois_na_pilha ... ok
+test variadicas::testes::sete_fixos_deixam_um_registrador_geral ... ok
+test variadicas::testes::va_list_montada_pelo_codigo_do_android ... ok
+test sincronia::testes::uma_vez_so ... ok
+test arquivos::testes::relativo_a_um_diretorio_aberto ... ok
+test arquivos::testes::estado_no_layout_do_android ... ok
+test decimal::testes::leitura_igual_a_da_biblioteca_do_rust ... ok
+test sinais::testes::sinal_de_filho_diz_quem_e_como_acabou ... ok
+
+test result: ok. 147 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+
+     Running tests/conformidade.rs (saida/cargo/target/debug/deps/conformidade-f7826e44f97896d4)
+4/nativeloader: carregada: /data/app/br.com.conformidade/lib/arm64/libconformidade.so
+conformidade: No such file or directory
+6/shims: popen: o Runtime nao executa processo filho; pedido: true
+6/shims: syscall: numero 9999 recusado
+5/conformidade: aviso 5
+4/conformidade: direto
+5/conformidade: 5 partes
+3/conformidade: lista 2.5
+6/shims: ANativeWindow_fromSurface: o Runtime nao tem janela nativa para o app
+6/shims: ANativeWindow_release: o Runtime nao tem janela nativa para o app
+6/shims: ANativeWindow_getWidth: o Runtime nao tem janela nativa para o app
+6/shims: ANativeWindow_getHeight: o Runtime nao tem janela nativa para o app
+6/shims: ANativeWindow_getFormat: o Runtime nao tem janela nativa para o app
+6/shims: ANativeWindow_setBuffersGeometry: o Runtime nao tem janela nativa para o app
+6/shims: ANativeWindow_lock: o Runtime nao tem janela nativa para o app
+6/shims: ANativeWindow_unlockAndPost: o Runtime nao tem janela nativa para o app
+conformidade: 72 casos, 0 falhas
+   Doc-tests exemplo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests host
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests instalacao
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests instalador
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests loader
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shims
+
+running 1 test
+test crates/shims/src/variadicas.rs - variadicas::entrada_variadica (line 140) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+all doctests ran in 5.46s; merged doctests compilation took 1.03s
+
+==> C++: ctest
+ninja: no work to do.
+Test project <raiz>/saida/glue
+    Start 1: exemplo_teste
+1/1 Test #1: exemplo_teste ....................   Passed    0.03 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.03 sec
+
+==> DEX de teste: javac
+
+==> DEX de teste: d8
+
+==> DEX de teste: biblioteca nativa do JNI
+DEX de teste: 38 classes, saída em <raiz>/saida/dex-testes
+
+==> ART: preparar fontes
+patch aplicado: patches/art/0001-pagina-do-sistema-no-macos.patch
+patch aplicado: patches/art/0002-nterp-fora-do-build-no-macos.patch
+patch aplicado: patches/art/0003-libart-sem-compilador-no-macos.patch
+patch aplicado: patches/art/0004-lseek64-no-macos.patch
+patch aplicado: patches/art/0005-montagem-arm64-em-mach-o.patch
+patch aplicado: patches/art/0006-visibilidade-protegida-no-mach-o.patch
+patch aplicado: patches/art/0007-endian-no-macos.patch
+patch aplicado: patches/art/0008-signal-catcher-no-macos.patch
+patch aplicado: patches/art/0009-futex-no-macos.patch
+patch aplicado: patches/art/0010-tempo-de-cpu-de-thread-no-macos.patch
+patch aplicado: patches/art/0011-processo-filho-no-macos.patch
+patch aplicado: patches/art/0012-cmc-sem-userfaultfd-no-macos.patch
+patch aplicado: patches/art/0013-tratador-de-falhas-no-macos.patch
+patch aplicado: patches/art/0014-tipos-do-contexto-arm64.patch
+patch aplicado: patches/art/0015-st-mtim-no-macos.patch
+patch aplicado: patches/art/0016-isstub-no-macos.patch
+patch aplicado: patches/art/0017-janela-de-referencias-do-heap.patch
+patch aplicado: patches/art/0018-espacos-do-heap-na-janela.patch
+patch aplicado: patches/art/0019-referencias-comprimidas-pela-janela.patch
+patch aplicado: patches/art/0020-sigchain-no-macos.patch
+patch aplicado: patches/art/0021-pontos-de-entrada-de-alocacao-no-macos.patch
+patch aplicado: patches/art/0022-nomes-das-nativas-no-macos.patch
+patch aplicado: patches/art/0023-niceness-de-thread-no-macos.patch
+patch aplicado: patches/art/0024-pilha-nativa-no-macos.patch
+patch aplicado: patches/art/0025-bitmaps-de-objetos-grandes-na-janela.patch
+patch aplicado: patches/art/0026-endereco-pedido-na-janela.patch
+patch aplicado: patches/art/0027-mem-map-test-na-janela.patch
+patch aplicado: patches/art/0028-ambiente-dos-gtests-no-macos.patch
+patch aplicado: patches/art/0029-fd-file-test-no-macos.patch
+patch aplicado: patches/art/0030-zerar-e-devolver-memoria-no-macos.patch
+patch aplicado: patches/art/0031-argumentos-de-pilha-na-abi-da-apple.patch
+patch aplicado: patches/art/0032-relogios-do-art-no-macos.patch
+patch aplicado: patches/art/0033-native-bridge-no-macos.patch
+patch aplicado: patches/art/0055-sinal-ignorado-no-fim-da-vm.patch
+patch aplicado: patches/art/0085-texto-do-erro-de-sistema-no-macos.patch
+patch aplicado: patches/art/0086-objeto-grande-liberado-zerado-no-macos.patch
+art: 1 item(ns) mudaram
+fontes preparados em <raiz>/saida/art/aosp
+
+==> ART: camada de hospedeiro, loader e shims (libhost)
+   Compiling host v0.0.0 (<raiz>/crates/host)
+   Compiling shims v0.0.0 (<raiz>/crates/shims)
+   Compiling loader v0.0.0 (<raiz>/crates/loader)
+   Compiling nativo v0.0.0 (<raiz>/crates/nativo)
+    Finished `release` profile [optimized] target(s) in 6.07s
+
+==> ART: configurar (CMake)
+
+==> ART: compilar (Ninja)
+passos: 42; avisos do compilador: 0; saída completa em <raiz>/saida/art/build/ultima-compilacao.log
+
+==> Boot classpath: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+
+==> Boot classpath: javac e d8
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+javac: 4625 fontes do boot classpath
+classes só de compilação, fora dos jars: 19
+core-oj: 3699 classes, 16 recursos
+core-libart: 495 classes, 0 recursos
+okhttp: 229 classes, 0 recursos
+bouncycastle: 1333 classes, 0 recursos
+apache-xml: 655 classes, 8 recursos
+core-icu4j: 1678 classes, 18 recursos
+conscrypt: 380 classes, 0 recursos
+d8: core-oj.jar
+d8: core-libart.jar
+d8: okhttp.jar
+d8: bouncycastle.jar
+d8: apache-xml.jar
+d8: core-icu4j.jar
+d8: conscrypt.jar
+
+==> Framework: separação do android-all e d8
+framework: 54863 classes, 4313 recursos
+fora do framework: 2801 classes do android-all em pacotes do boot classpath
+  conscrypt: 374 com o nome de uma compilada, 9 só no pacote
+  core-icu4j: 1677 com o nome de uma compilada, 6 só no pacote
+  core-libart: 486 com o nome de uma compilada, 8 só no pacote
+  okhttp: 229 com o nome de uma compilada, 12 só no pacote
+referências do framework ao boot classpath sem definição: 6
+d8: framework.jar
+
+==> Kotlin: gradle test
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :gerarNaoAtendidos
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :gerarNaoAtendidosDoWebView
+> Task :processWebviewResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+
+> Task :compileWebviewKotlin
+w: file://<raiz>/services/src/webview/kotlin/apkruntime/webview/Ajustes.kt:115:26 'static field FORCE_DARK_AUTO: Int' is deprecated. Deprecated in Java.
+w: file://<raiz>/services/src/webview/kotlin/apkruntime/webview/ProvedorDaPagina.kt:389:22 'constructor(): RenderProcessGoneDetail' is deprecated. Deprecated in Java.
+w: file://<raiz>/services/src/webview/kotlin/apkruntime/webview/VistaDaPagina.kt:250:27 'val characters: String!' is deprecated. Deprecated in Java.
+
+> Task :compileWebviewJava UP-TO-DATE
+> Task :webviewClasses UP-TO-DATE
+> Task :compileTestKotlin
+> Task :compileTestJava NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+[Incubating] Problems report is available at: file://<raiz>/saida/services/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 27s
+9 actionable tasks: 5 executed, 4 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> Serviços: Gradle
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :gerarNaoAtendidos UP-TO-DATE
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :gerarNaoAtendidosDoWebView UP-TO-DATE
+> Task :compileWebviewKotlin UP-TO-DATE
+> Task :compileWebviewJava UP-TO-DATE
+> Task :processWebviewResources NO-SOURCE
+> Task :webviewClasses UP-TO-DATE
+> Task :jarDoWebView
+> Task :processTesteNoRuntimeResources NO-SOURCE
+
+> Task :compileTesteNoRuntimeKotlin
+w: file://<raiz>/services/src/testeNoRuntime/kotlin/apkruntime/servicos/TestesDasApisDoWebView.kt:280:9 Unused return value of 'invoke'.
+w: file://<raiz>/services/src/testeNoRuntime/kotlin/apkruntime/servicos/TestesDasApisDoWebView.kt:297:21 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
+w: file://<raiz>/services/src/testeNoRuntime/kotlin/apkruntime/servicos/TestesDasApisDoWebView.kt:311:21 'var saveFormData: Boolean' is deprecated. Deprecated in Java.
+w: file://<raiz>/services/src/testeNoRuntime/kotlin/apkruntime/servicos/TestesDosLimitesDoWebView.kt:114:34 Unused return value of 'runCatching'.
+
+> Task :compileTesteNoRuntimeJava NO-SOURCE
+> Task :testeNoRuntimeClasses UP-TO-DATE
+> Task :jarDosTestesNoRuntime
+> Task :classesParaORuntime
+
+[Incubating] Problems report is available at: file://<raiz>/saida/services/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 14s
+11 actionable tasks: 4 executed, 7 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> Serviços: d8
+serviços em <raiz>/saida/services/dex
+
+==> CEF: pacote
+cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal.tar.bz2
+
+==> CEF: camada de hospedeiro (libhost)
+    Finished `release` profile [optimized] target(s) in 0.11s
+
+==> CEF: motor (CMake e Ninja)
+[retirados em 2026-12-24: 11 passos do Ninja e 0 avisos do compilador]
+Test project <raiz>/saida/cef/build
+    Start 1: origens-teste
+1/1 Test #1: origens-teste ....................   Passed    0.03 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.03 sec
+
+==> CEF: pasta do pacote
+pasta cef/ em <raiz>/saida/cef/bin/cef: 280M
+
+==> Pacote do Runtime: Instalador e fachada de sistema
+   Compiling loader v0.0.0 (<raiz>/crates/loader)
+    Finished `release` profile [optimized] target(s) in 0.85s
+
+==> Pacote do Runtime
+pacote em <raiz>/saida/pacote: 482M (du, clones do APFS contados inteiros)
+
+==> hello-kotlin: aapt2
+
+==> hello-kotlin: Kotlin (Gradle)
+
+==> hello-kotlin: d8
+d8: 2979 avisos sobre os metadados do Kotlin 2.5 omitidos
+
+==> hello-kotlin: APK
+APK em <raiz>/saida/apps/hello-kotlin/hello-kotlin.apk
+
+==> hello-jni: bibliotecas nativas (NDK)
+
+==> hello-jni: aapt2
+
+==> hello-jni: Kotlin (Gradle)
+
+==> hello-jni: d8
+d8: 3003 avisos sobre os metadados do Kotlin 2.5 omitidos
+
+==> hello-jni: APK
+APK em <raiz>/saida/apps/hello-jni/hello-jni.apk
+rn-template: nenhuma entrada mudou, o APK de <raiz>/saida/apps/rn-template/rn-template.apk vale
+
+==> hello-webview: aapt2
+
+==> hello-webview: Kotlin (Gradle)
+
+==> hello-webview: d8
+d8: 2978 avisos sobre os metadados do Kotlin 2.5 omitidos
+
+==> hello-webview: APK
+APK em <raiz>/saida/apps/hello-webview/hello-webview.apk
+
+==> hello-rede: aapt2
+
+==> hello-rede: Kotlin (Gradle)
+
+==> hello-rede: d8
+d8: 2993 avisos sobre os metadados do Kotlin 2.5 omitidos
+
+==> hello-rede: APK
+APK em <raiz>/saida/apps/hello-rede/hello-rede.apk
+
+==> Scripts: unittest
+ok    teste_janela.Janela.test_janela_nativa_de_teste: 1 de 1 testes em 41.8 s, 3.1 s de CPU (0.1 núcleos)
+      medida: CPU com a janela nativa: 0.03% no repouso de 25 s, 0.04% nos últimos 10 s
+ok    teste_janela.Janela.test_sem_janela: 1 de 1 testes em 42.6 s, 6.8 s de CPU (0.2 núcleos)
+      medida: CPU sem janela: 0.02% no repouso de 20 s, 0.03% nos últimos 10 s
+ok    teste_lancador: 4 de 4 testes em 75.4 s, 30.1 s de CPU (0.4 núcleos)
+ok    teste_janelas_filhas.JanelasFilhas.test_dialogo_na_abertura_janela_nativa: 1 de 1 testes em 12.5 s, 4.4 s de CPU (0.3 núcleos)
+ok    teste_janelas_filhas.JanelasFilhas.test_dialogo_na_abertura_sem_janela: 1 de 1 testes em 14.2 s, 5.2 s de CPU (0.4 núcleos)
+ok    teste_janelas_filhas.JanelasFilhas.test_janela_nativa: 1 de 1 testes em 31.1 s, 7.1 s de CPU (0.2 núcleos)
+ok    teste_nativos_do_framework: 7 de 7 testes em 152.9 s, 90.7 s de CPU (0.6 núcleos)
+ok    teste_texto.Texto.test_janela_nativa: 1 de 1 testes em 17.7 s, 2.6 s de CPU (0.1 núcleos)
+      medida: cursor piscando: 20 quadros em 10 s, área de 2x25 pixels
+      medida: CPU com o cursor piscando: 0.54%
+ok    teste_janelas_filhas.JanelasFilhas.test_sem_janela: 1 de 1 testes em 41.1 s, 15.7 s de CPU (0.4 núcleos)
+ok    teste_texto.Texto.test_sem_janela: 1 de 1 testes em 18.0 s, 2.1 s de CPU (0.1 núcleos)
+      medida: cursor piscando: 20 quadros em 10 s, área de 4x49 pixels
+      medida: CPU com o cursor piscando: 0.39%
+ok    teste_webview.WebView.test_janela_nativa_apis: 1 de 1 testes em 14.6 s, 7.3 s de CPU (0.5 núcleos)
+ok    teste_webview.WebView.test_janela_nativa_app: 1 de 1 testes em 6.7 s, 3.0 s de CPU (0.5 núcleos)
+      medida: janela contra a referência: 0 pixels fora, maior diferença 0
+ok    teste_webview.WebView.test_janela_nativa_app_em_retina: 1 de 1 testes em 9.5 s, 4.3 s de CPU (0.5 núcleos)
+      medida: janela contra a referência: 0 pixels fora, maior diferença 0
+ok    teste_pacote: 4 de 4 testes em 26.0 s, 9.9 s de CPU (0.4 núcleos)
+ok    teste_cofre.NoRuntime.test_o_android_key_store_do_framework: 1 de 1 testes em 2.4 s, 1.0 s de CPU (0.4 núcleos)
+ok    teste_webview.WebView.test_janela_nativa_limites: 1 de 1 testes em 20.8 s, 5.8 s de CPU (0.3 núcleos)
+ok    teste_cofre.PeloLancador.test_app_sem_chaves_fica_com_a_mesma_mestra: 1 de 1 testes em 12.1 s, 3.6 s de CPU (0.3 núcleos)
+ok    teste_cofre.PeloLancador.test_chave_que_sumiu_do_keychain_nao_apaga_o_cofre: 1 de 1 testes em 18.3 s, 4.3 s de CPU (0.2 núcleos)
+ok    teste_cofre.PeloLancador.test_item_posto_antes_da_primeira_chave_nao_vale: 1 de 1 testes em 18.5 s, 4.3 s de CPU (0.2 núcleos)
+ok    teste_subconjunto_art: 2 de 2 testes em 249.3 s, 401.2 s de CPU (1.6 núcleos)
+ok    teste_cofre.PeloLancador.test_keychain_trancado_nao_parece_falta_de_chave: 1 de 1 testes em 21.7 s, 5.2 s de CPU (0.2 núcleos)
+ok    teste_entrada.Entrada.test_janela_nativa: 1 de 1 testes em 21.1 s, 3.4 s de CPU (0.2 núcleos)
+      medida: do clique ao quadro, em 5 cliques: mediana 125.9 ms, de 32.2 ms a 166.6 ms
+ok    teste_entrada.Entrada.test_sem_janela: 1 de 1 testes em 23.3 s, 5.9 s de CPU (0.3 núcleos)
+      medida: do clique ao quadro, em 5 cliques: mediana 135.0 ms, de 58.4 ms a 189.0 ms
+ok    teste_rede.Rede.test_contrato_da_conectividade: 1 de 1 testes em 6.5 s, 1.2 s de CPU (0.2 núcleos)
+ok    teste_cofre.PeloLancador.test_outro_lancador_nao_recebe_a_chave: 1 de 1 testes em 32.8 s, 6.1 s de CPU (0.2 núcleos)
+ok    teste_rede.Rede.test_as_autoridades_do_mac: 1 de 1 testes em 14.2 s, 5.0 s de CPU (0.4 núcleos)
+ok    teste_cofre.PeloLancador.test_o_valor_e_do_app_e_dura_ate_a_remocao: 1 de 1 testes em 51.7 s, 14.0 s de CPU (0.3 núcleos)
+ok    teste_integrar: 12 de 12 testes em 51.5 s, 9.5 s de CPU (0.2 núcleos)
+ok    teste_rede.Rede.test_o_app_com_a_rede_dos_testes: 1 de 1 testes em 27.8 s, 5.8 s de CPU (0.2 núcleos)
+      medida: CPU parado com um WebSocket aberto: 0 ms em 10 s
+ok    teste_rede.Rede.test_sem_a_permissao_internet: 1 de 1 testes em 25.8 s, 4.9 s de CPU (0.2 núcleos)
+ok    teste_tamanho.Tamanho.test_janela_nativa: 1 de 1 testes em 23.7 s, 12.2 s de CPU (0.5 núcleos)
+      medida: quadros no arrasto de 60 tamanhos em 960 ms: 13
+ok    teste_fechamento.Fechamento.test_excecao_nao_tratada: 1 de 1 testes em 3.1 s, 1.2 s de CPU (0.4 núcleos)
+ok    teste_tamanho.Tamanho.test_janela_nativa_aberta_noutra_escala: 1 de 1 testes em 5.3 s, 2.4 s de CPU (0.4 núcleos)
+ok    teste_atividade: 2 de 2 testes em 13.3 s, 3.4 s de CPU (0.3 núcleos)
+ok    teste_fechamento.Fechamento.test_thread_de_interface_parada: 1 de 1 testes em 7.5 s, 1.5 s de CPU (0.2 núcleos)
+ok    teste_fechamento.Fechamento.test_sem_janela: 1 de 1 testes em 16.9 s, 5.6 s de CPU (0.3 núcleos)
+      medida: fim do app por JANELA: 0.29 s
+      medida: fim do app por SAIR: 0.11 s
+      medida: fim do app por ACTIVITY: 0.91 s
+      medida: fim do app por SINAL: 0.39 s
+ok    teste_fontes: 1 de 1 testes em 5.8 s, 2.7 s de CPU (0.5 núcleos)
+      medida: montar o mapa com 28 famílias: 38.2 ms
+ok    teste_instalador: 2 de 2 testes em 3.8 s, 1.7 s de CPU (0.4 núcleos)
+ok    teste_aconfig: 9 de 9 testes em 0.2 s, 0.1 s de CPU (0.5 núcleos)
+ok    teste_apk: 1 de 1 testes em 2.1 s, 1.0 s de CPU (0.5 núcleos)
+ok    teste_bibliotecas_de_sistema: 3 de 3 testes em 0.9 s, 0.2 s de CPU (0.2 núcleos)
+ok    teste_tamanho.Tamanho.test_sem_janela: 1 de 1 testes em 41.3 s, 24.2 s de CPU (0.6 núcleos)
+      medida: quadros no arrasto de 60 tamanhos em 960 ms: 9
+ok    teste_blueprint: 16 de 16 testes em 0.2 s, 0.1 s de CPU (0.6 núcleos)
+ok    teste_boot_classpath: 13 de 13 testes em 0.9 s, 0.5 s de CPU (0.5 núcleos)
+ok    teste_chaveiro_de_teste: 3 de 3 testes em 1.1 s, 0.3 s de CPU (0.3 núcleos)
+ok    teste_bibliotecas_do_orca: 1 de 1 testes em 2.9 s, 1.4 s de CPU (0.5 núcleos)
+ok    teste_cef.Motor.test_no_sandbox_de_um_app: 1 de 1 testes em 36.8 s, 13.5 s de CPU (0.4 núcleos)
+      medida: janela contra a referência: 0 pixels fora, maior diferença 0
+ok    teste_cobertura_dos_shims: 2 de 2 testes em 1.7 s, 0.3 s de CPU (0.2 núcleos)
+ok    teste_inventario_de_servicos: 2 de 2 testes em 25.1 s, 17.5 s de CPU (0.7 núcleos)
+ok    teste_dex_testes: 8 de 8 testes em 2.4 s, 1.1 s de CPU (0.5 núcleos)
+ok    teste_cef.Motor.test_pagina_na_janela_nativa: 1 de 1 testes em 35.6 s, 12.9 s de CPU (0.4 núcleos)
+      medida: CPU do app e dos auxiliares com a página parada: 0.13%
+      medida: janela contra a referência: 0 pixels fora, maior diferença 0
+ok    teste_fachada: 2 de 2 testes em 3.2 s, 1.2 s de CPU (0.4 núcleos)
+ok    teste_geradores_da_entrada: 7 de 7 testes em 0.3 s, 0.1 s de CPU (0.4 núcleos)
+ok    teste_compilacao_art: 5 de 5 testes em 13.0 s, 4.4 s de CPU (0.3 núcleos)
+ok    teste_conjunto_dex_art: 1 de 1 testes em 13.9 s, 4.8 s de CPU (0.3 núcleos)
+ok    teste_medicao_do_degrau_3: 6 de 6 testes em 0.3 s, 0.1 s de CPU (0.4 núcleos)
+ok    teste_medicao_do_degrau_5: 2 de 2 testes em 0.2 s, 0.1 s de CPU (0.5 núcleos)
+ok    teste_montagem_macho: 5 de 5 testes em 0.7 s, 0.2 s de CPU (0.3 núcleos)
+ok    teste_nao_atendidos: 9 de 9 testes em 0.2 s, 0.1 s de CPU (0.3 núcleos)
+ok    teste_fechamento.Fechamento.test_janela_nativa: 1 de 1 testes em 10.3 s, 4.8 s de CPU (0.5 núcleos)
+      medida: fim do app por JANELA: 0.21 s
+      medida: fim do app por SAIR: 0.21 s
+      medida: fim do app por ACTIVITY: 0.34 s
+ok    teste_framework_art: 18 de 18 testes em 13.6 s, 10.3 s de CPU (0.8 núcleos)
+ok    teste_pontos_de_chamada: 1 de 1 testes em 1.6 s, 0.4 s de CPU (0.2 núcleos)
+ok    teste_rodar_testes: 6 de 6 testes em 1.8 s, 0.7 s de CPU (0.4 núcleos)
+ok    teste_processo_do_app: 1 de 1 testes em 2.6 s, 1.0 s de CPU (0.4 núcleos)
+ok    teste_pilha_grafica: 2 de 2 testes em 4.7 s, 4.0 s de CPU (0.9 núcleos)
+ok    teste_libc_de_fachada: 2 de 2 testes em 7.7 s, 1.0 s de CPU (0.1 núcleos)
+ok    teste_guardrails: 91 de 91 testes em 14.3 s, 3.2 s de CPU (0.2 núcleos)
+ok    teste_servicos: 2 de 2 testes em 2.0 s, 0.6 s de CPU (0.3 núcleos)
+ok    teste_sandbox: 2 de 2 testes em 3.3 s, 0.9 s de CPU (0.3 núcleos)
+ok    teste_servicos_do_app.ServicosDoApp.test_sem_rede: 1 de 1 testes em 2.2 s, 0.8 s de CPU (0.4 núcleos)
+ok    teste_servicos_do_app.ServicosDoApp.test_contratos: 1 de 1 testes em 2.5 s, 1.0 s de CPU (0.4 núcleos)
+ok    teste_servicos_do_app.ServicosDoApp.test_cofre_sem_o_lancador: 1 de 1 testes em 3.7 s, 0.9 s de CPU (0.3 núcleos)
+ok    teste_servicos_do_app.ServicosDoApp.test_sqlite: 1 de 1 testes em 2.5 s, 1.3 s de CPU (0.5 núcleos)
+ok    teste_sysprop: 5 de 5 testes em 0.2 s, 0.1 s de CPU (0.3 núcleos)
+ok    teste_tabela_de_constantes: 1 de 1 testes em 0.4 s, 0.1 s de CPU (0.4 núcleos)
+ok    teste_servicos_do_app.ServicosDoApp.test_sqlite_no_processo_com_janela_nativa: 1 de 1 testes em 2.2 s, 1.4 s de CPU (0.6 núcleos)
+ok    teste_tabelas_unicode: 2 de 2 testes em 1.9 s, 0.9 s de CPU (0.5 núcleos)
+ok    teste_superficie_do_orca: 5 de 5 testes em 9.0 s, 6.0 s de CPU (0.7 núcleos)
+ok    teste_trava: 6 de 6 testes em 12.4 s, 1.8 s de CPU (0.1 núcleos)
+ok    teste_suspensao: 10 de 10 testes em 15.7 s, 2.9 s de CPU (0.2 núcleos)
+ok    teste_preparar_arvore: 8 de 8 testes em 126.6 s, 25.0 s de CPU (0.2 núcleos)
+ok    teste_vm_art: 5 de 5 testes em 37.2 s, 35.8 s de CPU (1.0 núcleos)
+Testes de scripts: 335 em 405.6 s, 893.1 s de CPU, média de 2.2 núcleos
+
+==> Guardrails
+ok    G1 licenças das dependências
+ok    G1 licenças dos projetos do AOSP
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+ok    G1 nenhum arquivo de licença proibida
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 63 crates de terceiros
+info  varredura de licenças: 39 crates de terceiros na ponte do minikin
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+
+==> Guardrails: segredos (G5)
+ok    G5 nenhum segredo nos arquivos
+ok    G5 nenhum segredo no histórico do git
+
+==> Testes de integração dos Degraus concluídos
+.
+----------------------------------------------------------------------
+Ran 1 test in 11.587s
+
+OK
+ok volta 1 de 3: do instalar ao remover
+ok volta 2 de 3: do instalar ao remover
+ok volta 3 de 3: do instalar ao remover
+.
+----------------------------------------------------------------------
+Ran 1 test in 28.645s
+
+OK
+ok --sem-janela: 14 capacidades nativas
+ok --janela-de-teste: 14 capacidades nativas
+..
+----------------------------------------------------------------------
+Ran 2 tests in 14.126s
+
+OK
+..
+----------------------------------------------------------------------
+Ran 2 tests in 16.013s
+
+OK
+Degraus concluídos com integração executada: 4
+
+==> Disco (G3)
+pasta                     tamanho
+saida                  12492.5 MB
+fontes                  2821.1 MB
+evidencias                35.5 MB
+crates                     2.0 MB
+docs                       1.2 MB
+tests                      1.1 MB
+total                    15.00 GB  (teto 40 GB)
+ok    G3 projeto abaixo do teto de disco
+
+==> Processos residuais (G3)
+ok    G3 nenhum processo da verificação ficou vivo
+
+VERIFICAÇÃO LOCAL VERDE

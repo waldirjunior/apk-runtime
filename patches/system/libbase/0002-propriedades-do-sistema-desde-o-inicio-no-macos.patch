@@ -1,0 +1,62 @@
+Assunto: propriedades do sistema no processo desde o início, no macOS
+
+Motivo: fora do bionic, o libbase guarda as propriedades do sistema num conjunto na memória do
+processo, vazio até alguém gravar. No Android, o serviço de propriedades do init as põe à
+disposição de todo processo desde o início, e o ART lê ro.build.version.sdk ao construir o
+Runtime: é a versão do sistema com que ele decide, entre outras coisas, se um campo static final
+do boot classpath pode ser regravado (o Typeface regrava DEFAULT e os demais ao montar o mapa de
+fontes; acima do Android 16, ou com a versão ausente, o ART para o processo). No Runtime as
+propriedades vinham do libandroid_runtime, carregado depois da VM. No macOS, o conjunto nasce com
+as propriedades do build.prop da raiz do sistema ($ANDROID_ROOT/build.prop), antes de qualquer
+leitura, como o init faz; as linhas sem '=' são puladas, como o init pula; uma propriedade ro.*
+fica com o primeiro valor, porque o init não a regrava, e as demais com o último, como o init
+carrega os arquivos de propriedades. Linux, Windows e Android não mudam.
+
+Origem: própria (Degrau B, B.5; regra de ro.* e das demais na B.7).
+
+diff --git a/properties.cpp b/properties.cpp
+index 9fd44a8..703b87d 100644
+--- a/properties.cpp
++++ b/properties.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include <algorithm>
+ #include <chrono>
++#include <fstream>
+ #include <limits>
+ #include <set>
+ #include <string>
+@@ -66,7 +67,33 @@ struct prop_info_cmp {
+ };
+ 
+ static auto& g_properties_lock = *new std::mutex;
++#if defined(__APPLE__)
++// On macOS the APK Runtime gives the process the system properties of its system root
++// ($ANDROID_ROOT/build.prop) from the start, before anything reads them, as init's property
++// service does on Android. Lines without '=' are skipped, as init skips them; a read-only
++// property (ro.*) keeps its first value, as init never rewrites it, and any other property keeps
++// the last one.
++static std::set<prop_info, prop_info_cmp>* LoadBuildProp() {
++  auto* properties = new std::set<prop_info, prop_info_cmp>;
++  const char* root = getenv("ANDROID_ROOT");
++  if (root == nullptr) return properties;
++  std::ifstream file(std::string(root) + "/build.prop");
++  std::string line;
++  while (std::getline(file, line)) {
++    std::string entry = android::base::Trim(line);
++    size_t equals = entry.find('=');
++    if (entry.empty() || entry[0] == '#' || equals == std::string::npos) continue;
++    std::string key = android::base::Trim(entry.substr(0, equals));
++    std::string value = android::base::Trim(entry.substr(equals + 1));
++    auto [it, inserted] = properties->emplace(key.c_str(), value.c_str());
++    if (!inserted && !android::base::StartsWith(key, "ro.")) it->value = value;
++  }
++  return properties;
++}
++static auto& g_properties GUARDED_BY(g_properties_lock) = *LoadBuildProp();
++#else
+ static auto& g_properties GUARDED_BY(g_properties_lock) = *new std::set<prop_info, prop_info_cmp>;
++#endif
+ 
+ SYSPROP_WEAK int __system_property_set(const char* key, const char* value) {
+   if (key == nullptr || *key == '\0') return -1;

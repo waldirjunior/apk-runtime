@@ -1,0 +1,19 @@
+return com finally: 1 [try, finally]
+propagacao: finally 3, finally 2, capturada nivel 3
+causa encadeada: pedido invalido <- java.lang.NumberFormatException
+try-with-resources: abre a, abre b, corpo com ab, fecha b, fecha a
+principal e suprimidas: corpo | falha ao fechar b | falha ao fechar a
+multi-catch: IllegalArgumentException
+divisao inteira por zero: java.lang.ArithmeticException
+divisao long por zero: java.lang.ArithmeticException
+divisao double por zero: Infinity
+indice fora do vetor: java.lang.ArrayIndexOutOfBoundsException
+chamada em nulo: java.lang.NullPointerException
+conversao invalida: java.lang.ClassCastException
+tamanho negativo: java.lang.NegativeArraySizeException
+armazenamento invalido: java.lang.ArrayStoreException
+pilha estourada: java.lang.StackOverflowError
+pilha depois do estouro: nenhuma
+inicializacao que falha: java.lang.ExceptionInInitializerError
+segundo acesso: java.lang.NoClassDefFoundError
+MARCADOR d0 excecoes

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila o apps/hello-jni, o app do Degrau 2, em APK, como scripts/compilar-hello-kotlin: as
+# bibliotecas nativas com o clang do NDK para arm64, com a libc++_shared.so dele, os recursos com o
+# aapt2, o Kotlin com o Gradle, que traz o SoLoader, o DEX com o d8, e o APK alinhado e assinado com a
+# chave de depuração. Tudo por `limitado`. Saída em saida/apps/hello-jni/hello-jni.apk.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/apk.sh
+source "$RAIZ/scripts/lib/apk.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+APP="$RAIZ/apps/hello-jni"
+DESTINO="$SAIDA/apps/hello-jni"
+TRABALHO="$DESTINO/trabalho"
+ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+NDK="$ANDROID_NDK/toolchains/llvm/prebuilt/darwin-x86_64"
+BIBLIOTECAS="$TRABALHO/nativo/lib/arm64-v8a"
+
+[[ -f $ANDROID_JAR ]] || falha "android.jar da API 36 ausente em $ANDROID_JAR"
+[[ -x $NDK/bin/clang++ ]] || falha "NDK ausente em $NDK"
+rm -rf "$DESTINO/build/apk" "$TRABALHO" "$DESTINO"/*.apk "$DESTINO"/*.idsig
+mkdir -p "$TRABALHO/gerado" "$TRABALHO/dex" "$BIBLIOTECAS"
+
+etapa "hello-jni: bibliotecas nativas (NDK)"
+# nativa NOME OPCOES...: lib<NOME>.so de nativo/<NOME>.cpp, com as opções do build do NDK em release.
+nativa() {
+  local nome="$1"
+  shift
+  limitado "$NDK/bin/clang++" --target=aarch64-linux-android24 -shared -fPIC -O2 -std=c++17 \
+    -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wall -Wextra -Werror -Wformat \
+    -Werror=format-security \
+    -ffile-prefix-map="$RAIZ=." -Wl,-soname,"lib$nome.so" -Wl,-z,max-page-size=16384 \
+    -Wl,--no-undefined -Wl,--strip-debug -o "$BIBLIOTECAS/lib$nome.so" "$APP/nativo/$nome.cpp" "$@"
+}
+nativa hello2
+nativa hello -L"$BIBLIOTECAS" -lhello2 -llog -landroid -ljnigraphics
+cp "$NDK/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$BIBLIOTECAS/"
+limitado "$NDK/bin/llvm-strip" --strip-unneeded "$BIBLIOTECAS/libc++_shared.so"
+
+etapa "hello-jni: aapt2"
+limitado "$ANDROID_BUILD_TOOLS/aapt2" compile --dir "$APP/res" -o "$TRABALHO/recursos.zip"
+limitado "$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$APP/AndroidManifest.xml" \
+  --java "$TRABALHO/gerado" -A "$APP/assets" --min-sdk-version 26 --target-sdk-version 36 \
+  --version-code 1 --version-name 1.0 -o "$TRABALHO/recursos.apk" "$TRABALHO/recursos.zip"
+
+etapa "hello-jni: Kotlin (Gradle)"
+limitado gradle --project-dir "$APP" --project-cache-dir "$DESTINO/gradle" --no-daemon \
+  --max-workers="$THREADS_JVM" --console=plain --warning-mode="$AVISOS_DO_GRADLE" --quiet \
+  -PfontesGeradas="$TRABALHO/gerado" -PandroidJar="$ANDROID_JAR" classesParaOApk
+
+etapa "hello-jni: d8"
+para_dex "$TRABALHO/dex" 26 "$ANDROID_JAR" "$DESTINO/build/apk"/*.jar
+
+etapa "hello-jni: APK"
+montar_apk "$TRABALHO/recursos.apk" "$TRABALHO/sem-assinatura.apk" "$TRABALHO/dex" "$TRABALHO/nativo"
+assinar_apk "$TRABALHO/sem-assinatura.apk" "$DESTINO/hello-jni.apk"
+rm -rf "$TRABALHO"
+printf 'APK em %s\n' "${DESTINO/#$RAIZ/<raiz>}/hello-jni.apk"

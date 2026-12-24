@@ -1,0 +1,268 @@
+Verificação local (completa)
+Data: 2026-12-18 22:30:44 UTC
+Commit: 5645d246f2c50f928aeb55f69a6e82359579c4e7
+Árvore: com mudanças sobre o commit
+   M Cargo.lock
+   M crates/exemplo/Cargo.toml
+Limites: 6 núcleos, nice 10, QoS utility; teto de disco 40 GB
+
+==> Ferramentas
+rustc          rustc 1.92.0 (ded5c06cf 2025-12-08)
+cargo          cargo 1.92.0 (344c4567c 2025-10-21)
+java           openjdk version "17.0.18" 2026-01-20
+gradle         Gradle 9.9.4
+cmake          cmake version 4.5.1
+ninja          1.13.2
+clang          Apple clang version 21.0.0 (clang-2100.1.1.101)
+ktlint         ktlint version 2.0.0
+clang-format   clang-format version 23.1.7
+shellcheck     version: 0.12.0
+shfmt          3.15.0
+ruff           ruff 0.17.7
+gitleaks       8.30.1
+python3        Python 3.9.6
+d8             D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s))
+ndk            30.0.16248370 
+
+==> Formatação e lint: Rust
+
+==> Formatação e lint: Kotlin
+
+==> Formatação: C++
+
+==> Formatação: Java
+
+==> Formatação e lint: shell
+
+==> Formatação e lint: Python
+
+==> Testes unitários
+
+==> Rust: cargo test
+   Compiling dep-gpl v0.1.0 (<raiz>/saida/violacoes/dep-gpl)
+   Compiling exemplo v0.0.0 (<raiz>/crates/exemplo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running unittests src/lib.rs (saida/cargo/target/debug/deps/exemplo-f4619ed75caa0df2)
+
+running 2 tests
+test testes::satura_no_maximo ... ok
+test testes::soma_sem_estouro ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests exemplo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+==> Kotlin: gradle test
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :processResources NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :compileKotlin
+> Task :compileJava NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar
+> Task :compileTestKotlin
+> Task :compileTestJava NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+BUILD SUCCESSFUL in 5s
+4 actionable tasks: 4 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+==> C++: ctest
+[1/4] Building CXX object exemplo/CMakeFiles/exemplo.dir/exemplo.cc.o
+[2/4] Building CXX object exemplo/CMakeFiles/exemplo_teste.dir/exemplo_teste.cc.o
+[3/4] Linking CXX static library exemplo/libexemplo.a
+[4/4] Linking CXX executable exemplo/exemplo_teste
+Test project <raiz>/saida/glue
+    Start 1: exemplo_teste
+1/1 Test #1: exemplo_teste ....................   Passed    0.53 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.54 sec
+
+==> DEX de teste: javac
+
+==> DEX de teste: d8
+
+==> DEX de teste: biblioteca nativa do JNI
+DEX de teste: 37 classes, saída em <raiz>/saida/dex-testes
+
+==> ART: preparar fontes
+patch aplicado: patches/art/0001-pagina-do-sistema-no-macos.patch
+fontes preparados em <raiz>/saida/art/aosp
+
+==> ART: configurar (CMake)
+
+==> ART: compilar (Ninja)
+[1/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/logger_name.cpp.o
+[2/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/logger_read.cpp.o
+[3/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/log_event_list.cpp.o
+[4/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/logger_write.cpp.o
+[5/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/log_event_write.cpp.o
+[6/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/logprint.cpp.o
+[7/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/properties.cpp.o
+[8/107] Building CXX object CMakeFiles/aosp_liblog.dir<raiz>/saida/art/aosp/system/logging/liblog/event_tag_map.cpp.o
+[9/107] Building CXX object CMakeFiles/aosp_fmtlib.dir<raiz>/saida/art/aosp/external/fmtlib/src/format.cc.o
+[10/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/chrono_utils.cpp.o
+[11/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/cmsg.cpp.o
+[12/107] Linking CXX static library liblog.a
+[13/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/file.cpp.o
+[14/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/hex.cpp.o
+[15/107] Linking CXX static library libfmtlib.a
+[16/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/mapped_file.cpp.o
+[17/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/posix_strerror_r.cpp.o
+[18/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/parsebool.cpp.o
+[19/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/logging.cpp.o
+[20/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/parsenetaddress.cpp.o
+[21/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/process.cpp.o
+[22/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/threads.cpp.o
+[23/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/stringprintf.cpp.o
+[24/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/properties.cpp.o
+[25/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/result.cpp.o
+[26/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/adler32.c.o
+[27/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/adler32_simd.c.o
+[28/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/compress.c.o
+[29/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/errors_unix.cpp.o
+[30/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/cpu_features.c.o
+[31/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/strings.cpp.o
+[32/107] Building CXX object CMakeFiles/aosp_libbase.dir<raiz>/saida/art/aosp/system/libbase/test_utils.cpp.o
+[33/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/crc32.c.o
+[34/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/crc32_simd.c.o
+[35/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/crc_folding.c.o
+[36/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/gzclose.c.o
+[37/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/deflate.c.o
+[38/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/gzlib.c.o
+[39/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/gzread.c.o
+[40/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/gzwrite.c.o
+[41/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/infback.c.o
+[42/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/inffast.c.o
+[43/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/inftrees.c.o
+[44/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/inflate.c.o
+[45/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/uncompr.c.o
+[46/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/trees.c.o
+[47/107] Building C object CMakeFiles/aosp_libz.dir<raiz>/saida/art/aosp/external/zlib/zutil.c.o
+[48/107] aconfig: com.android.art.flags
+[49/107] aconfig: com.android.art.rw.flags
+[50/107] aconfig: com.android.libcore
+[51/107] Linking CXX static library libbase.a
+[52/107] Linking C static library libz.a
+[53/107] Building CXX object CMakeFiles/aosp_libziparchive.dir<raiz>/saida/art/aosp/system/libziparchive/zip_error.cpp.o
+[54/107] Building CXX object CMakeFiles/aosp_art_aconfig_flags_lib.dir/gerado/aconfig/art-aconfig-flags-lib/com_android_art_flags.cc.o
+[55/107] Building CXX object CMakeFiles/aosp_libziparchive.dir<raiz>/saida/art/aosp/system/libziparchive/zip_archive.cc.o
+[56/107] Building CXX object CMakeFiles/aosp_libziparchive.dir<raiz>/saida/art/aosp/system/libziparchive/zip_archive_stream_entry.cc.o
+[57/107] Building CXX object CMakeFiles/aosp_art_aconfig_rw_flags_lib.dir/gerado/aconfig/art-aconfig-rw-flags-lib/com_android_art_rw_flags.cc.o
+[58/107] Building CXX object CMakeFiles/aosp_libtinyxml2.dir<raiz>/saida/art/aosp/external/tinyxml2/tinyxml2.cpp.o
+[59/107] Building CXX object CMakeFiles/aosp_libziparchive.dir<raiz>/saida/art/aosp/system/libziparchive/zip_cd_entry_map.cc.o
+[60/107] Building CXX object CMakeFiles/aosp_libcore_aconfig_flags_native_lib.dir/gerado/aconfig/libcore-aconfig-flags-native-lib/com_android_libcore.cc.o
+[61/107] Building CXX object CMakeFiles/aosp_libziparchive.dir<raiz>/saida/art/aosp/system/libziparchive/zip_writer.cc.o
+[62/107] Linking CXX static library libart-aconfig-flags-lib.a
+[63/107] Building CXX object CMakeFiles/aosp_libartpalette.dir<raiz>/saida/art/aosp/art/libartpalette/system/palette_fake.cc.o
+[64/107] Linking CXX static library libtinyxml2.a
+[65/107] Linking CXX static library libart-aconfig-rw-flags-lib.a
+[66/107] Linking CXX static library libcore-aconfig-flags-native-lib.a
+[67/107] Linking CXX static library libziparchive.a
+[68/107] Linking CXX static library libartpalette.a
+[69/107] operator_out: art/libartbase/arch/instruction_set.h
+[70/107] operator_out: art/libartbase/base/allocator.h
+[71/107] operator_out: art/libartbase/base/unix_file/fd_file.h
+[72/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/arch/instruction_set.cc.o
+[73/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/allocator.cc.o
+[74/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/arena_bit_vector.cc.o
+[75/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/arena_allocator.cc.o
+[76/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/compiler_filter.cc.o
+[77/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/bit_vector.cc.o
+[78/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/file_magic.cc.o
+[79/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/file_utils.cc.o
+[80/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/hex_dump.cc.o
+[81/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/logging.cc.o
+[82/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/calloc_arena_pool.cc.o
+[83/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/flags.cc.o
+[84/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/membarrier.cc.o
+[85/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/memfd.cc.o
+[86/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/memory_region.cc.o
+[87/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/os_linux.cc.o
+[88/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/pointer_size.cc.o
+[89/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/metrics/metrics_common.cc.o
+[90/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/mem_map.cc.o
+[91/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/runtime_debug.cc.o
+[92/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/scoped_arena_allocator.cc.o
+[93/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/socket_peer_is_trusted.cc.o
+[94/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/scoped_flock.cc.o
+[95/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/unix_file/random_access_file_utils.cc.o
+[96/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/time_utils.cc.o
+[97/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/unix_file/fd_file.cc.o
+[98/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/utils.cc.o
+[99/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/globals_unix.cc.o
+[100/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/zip_archive.cc.o
+[101/107] Building CXX object CMakeFiles/aosp_libartbase.dir<raiz>/saida/art/aosp/art/libartbase/base/mem_map_unix.cc.o
+[102/107] Building CXX object CMakeFiles/aosp_libartbase.dir/gerado/operator_out/art/libartbase/arch/instruction_set.operator_out.cc.o
+[103/107] Building CXX object CMakeFiles/aosp_libartbase.dir/gerado/operator_out/art/libartbase/base/allocator.operator_out.cc.o
+[104/107] Building CXX object CMakeFiles/aosp_libartbase.dir/gerado/operator_out/art/libartbase/base/unix_file/fd_file.operator_out.cc.o
+[105/107] Building CXX object CMakeFiles/libartbase_no_macos.dir/testes/libartbase_no_macos.cc.o
+[106/107] Linking CXX shared library libartbase.dylib
+[107/107] Linking CXX executable libartbase_no_macos
+
+==> Boot classpath: preparar fontes
+fontes preparados em <raiz>/saida/art/aosp (sem mudança)
+
+==> Boot classpath: javac e d8
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+API do Conscrypt para compilar: 383 classes
+javac: 4444 fontes do boot classpath
+classes só de compilação, fora dos jars: 19
+referências ao Conscrypt, resolvidas quando ele entrar: 1 classes
+core-oj: 3699 classes, 16 recursos
+core-libart: 495 classes, 0 recursos
+okhttp: 229 classes, 0 recursos
+bouncycastle: 1333 classes, 0 recursos
+apache-xml: 655 classes, 8 recursos
+core-icu4j: 1678 classes, 18 recursos
+d8: core-oj.jar
+d8: core-libart.jar
+d8: okhttp.jar
+d8: bouncycastle.jar
+d8: apache-xml.jar
+d8: core-icu4j.jar
+
+==> Scripts: unittest
+...........................................................................................................................
+----------------------------------------------------------------------
+Ran 123 tests in 6.985s
+
+OK
+
+==> Guardrails
+FALHA G1 licenças das dependências
+      crate dep-gpl 0.1.0 tem licença fora da lista: GPL-3.0-only
+ok    G1 third_party/ registrado em THIRD_PARTY.md
+ok    G1 dados embarcados só em third_party/
+ok    G1 nenhum arquivo de licença proibida
+ok    G1/G2 binários e projetos em fontes/ registrados e conferidos
+ok    G2 git sem remoto
+ok    G3 build e teste passam por limitado
+ok    G4 nenhum APK versionado
+ok    G4 apps/ só com fonte
+ok    G6 unsafe só em host, loader e shims
+ok    G7 API do sistema só na camada de hospedeiro
+ok    G9 sem marcador de trabalho inacabado
+ok    G9 gancho de commit ativo
+info  varredura de licenças: 1 crates de terceiros
+info  varredura de licenças: 8 módulos Maven nos classpaths do produto
+info  fontes/repositorios/art-darwin registrado e ainda não baixado
+
+VERIFICAÇÃO LOCAL VERMELHA

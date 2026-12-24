@@ -1,0 +1,15 @@
+Primeira tentativa de iniciar a VM (D0.4), 2026-12-19 00:37:24 UTC
+BCP: os sete jars de saida/art/boot-classpath/dex, na ordem core-oj, core-libart, okhttp, bouncycastle, apache-xml, core-icu4j, conscrypt; prazo de 120 s (alarme por perl, o macOS não tem timeout)
+comando (em saida/art/build): ANDROID_DATA=<temporário> ./dalvikvm -XXlib:libart.dylib -Xbootclasspath:$BCP -Xbootclasspath-locations:$BCP -Xusejit:false -Xint -cp saida/dex-testes/dex-testes.jar dextestes.ClassesEHeranca
+12-18 21:35:22.152 81287 6194620 I dalvikvm: parsed_options.cc:697 setting boot class path to <raiz>/saida/art/boot-classpath/dex/core-oj.jar:<raiz>/saida/art/boot-classpath/dex/core-libart.jar:<raiz>/saida/art/boot-classpath/dex/okhttp.jar:<raiz>/saida/art/boot-classpath/dex/bouncycastle.jar:<raiz>/saida/art/boot-classpath/dex/apache-xml.jar:<raiz>/saida/art/boot-classpath/dex/core-icu4j.jar:<raiz>/saida/art/boot-classpath/dex/conscrypt.jar
+12-18 21:35:22.153 81287 6194620 W dalvikvm: runtime.cc:1621 Could not reserve sentinel fault page
+12-18 21:35:22.154 81287 6194620 I dalvikvm: heap.cc:445 Using CollectorTypeMS GC.
+/bin/bash: line 1: 81287 Alarm clock: 14         ANDROID_DATA=<temporário> perl -e 'alarm shift; exec @ARGV' 120 ./dalvikvm -XXlib:libart.dylib -Xbootclasspath:$BCP -Xbootclasspath-locations:$BCP -Xusejit:false -Xint -cp <raiz>/saida/dex-testes/dex-testes.jar dextestes.ClassesEHeranca
+código de saída: 142
+
+Mesmo comando no build final da D0.4 (opções globais do Soong completas), 2026-12-19 01:06:44 UTC
+12-18 22:04:52.423  9301 6309315 I dalvikvm: parsed_options.cc:697 setting boot class path to <raiz>/saida/art/boot-classpath/dex/core-oj.jar:<raiz>/saida/art/boot-classpath/dex/core-libart.jar:<raiz>/saida/art/boot-classpath/dex/okhttp.jar:<raiz>/saida/art/boot-classpath/dex/bouncycastle.jar:<raiz>/saida/art/boot-classpath/dex/apache-xml.jar:<raiz>/saida/art/boot-classpath/dex/core-icu4j.jar:<raiz>/saida/art/boot-classpath/dex/conscrypt.jar
+12-18 22:04:52.424  9301 6309315 W dalvikvm: runtime.cc:1621 Could not reserve sentinel fault page
+12-18 22:04:52.424  9301 6309315 I dalvikvm: heap.cc:445 Using CollectorTypeMS GC.
+/bin/bash: line 1:  9301 Alarm clock: 14         ANDROID_DATA=<temporário> perl -e 'alarm shift; exec @ARGV' 120 ./dalvikvm -XXlib:libart.dylib -Xbootclasspath:$BCP -Xbootclasspath-locations:$BCP -Xusejit:false -Xint -cp <raiz>/saida/dex-testes/dex-testes.jar dextestes.ClassesEHeranca
+código de saída: 142

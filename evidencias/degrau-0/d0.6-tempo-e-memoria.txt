@@ -1,0 +1,11 @@
+Tempo e memória do conjunto DEX (D0.6), 2026-12-19 03:59:17 UTC; scripts/executar-art (nice 10, -Xint, sem JIT) sob /usr/bin/time -l, uma execução por programa; RSS máximo entre os processos filhos (o dalvikvm); -Xmx64m, salvo opção do programa
+ClassesEHeranca        0.25 s; RSS máximo 72171520 bytes
+Excecoes               0.23 s; RSS máximo 72204288 bytes
+Reflexao               0.22 s; RSS máximo 72237056 bytes
+ThreadsESincronizacao  0.31 s; RSS máximo 72155136 bytes
+ColetaDeLixo           1.42 s; RSS máximo 273514496 bytes
+StringsEColecoes       0.38 s; RSS máximo 72187904 bytes
+Arquivos               0.26 s; RSS máximo 72155136 bytes
+SocketsLocais          0.47 s; RSS máximo 72171520 bytes
+Jni                    0.31 s; RSS máximo 72155136 bytes
+conjunto em sequência: 4.45 s de relógio

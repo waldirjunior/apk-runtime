@@ -1,0 +1,119 @@
+Assunto: afirmações de mem_map_test sobre os 4 GiB baixos, na janela de referências no macOS
+
+Motivo: quatro casos de mem_map_test afirmam o que a janela de referências do macOS (patch 0017,
+ADR 0009 do apk-runtime) troca: MapAnonymousEmpty32bit, MapFile32Bit e RemapFileViewAtEnd
+conferem que um mapeamento low_4gb começa abaixo de 4 GiB, e MapAnonymousExactAddr32bitHighAddr
+pede low_4gb em endereços fixos de 2 a 4 GiB e confere que recebeu o endereço pedido. No macOS
+nada se mapeia abaixo de 4 GiB, e o que as referências comprimidas alcançam é a janela. No macOS,
+só a afirmação muda, com a mesma intenção: os três primeiros conferem que o mapeamento está
+dentro da janela, e o quarto pede os mesmos deslocamentos de 2 a 4 GiB dentro da janela (base mais
+deslocamento) e confere que recebeu o endereço pedido. Nenhum caso é desligado. Linux segue com as
+afirmações originais.
+
+Origem: própria. Decidido com o coordenador do projeto na meta D0.7.
+
+diff --git a/libartbase/base/mem_map_test.cc b/libartbase/base/mem_map_test.cc
+index 1afc930..26a1990 100644
+--- a/libartbase/base/mem_map_test.cc
++++ b/libartbase/base/mem_map_test.cc
+@@ -22,6 +22,7 @@
+ #include "bit_utils.h"
+ #include "casts.h"
+ #include "common_art_test.h"
++#include "heap_reference.h"
+ #include "logging.h"
+ #include "memory_tool.h"
+ #include "mman.h"
+@@ -29,6 +30,16 @@
+ 
+ namespace art {
+ 
++#if ART_HEAP_REFERENCE_WINDOW
++// On macOS a low_4gb mapping lives in the heap reference window (base/heap_reference.h), which is
++// what compressed references reach there; elsewhere that is the low 4 GiB.
++static bool InHeapReferenceWindow(const MemMap& map) {
++  const uintptr_t begin = reinterpret_cast<uintptr_t>(map.BaseBegin());
++  return begin >= gHeapReferenceWindowBase &&
++         begin + map.BaseSize() <= gHeapReferenceWindowBase + kHeapReferenceWindowSize;
++}
++#endif
++
+ class MemMapTest : public CommonArtTest {
+  public:
+   static bool IsAddressMapped(void* addr) {
+@@ -395,7 +406,11 @@ TEST_F(MemMapTest, MapAnonymousEmpty32bit) {
+                              &error_msg);
+   ASSERT_TRUE(map.IsValid()) << error_msg;
+   ASSERT_TRUE(error_msg.empty());
++#if ART_HEAP_REFERENCE_WINDOW
++  ASSERT_TRUE(InHeapReferenceWindow(map));
++#else
+   ASSERT_LT(reinterpret_cast<uintptr_t>(map.BaseBegin()), 1ULL << 32);
++#endif
+ }
+ TEST_F(MemMapTest, MapFile32Bit) {
+   CommonInit();
+@@ -415,7 +430,11 @@ TEST_F(MemMapTest, MapFile32Bit) {
+   ASSERT_TRUE(map.IsValid()) << error_msg;
+   ASSERT_TRUE(error_msg.empty());
+   ASSERT_EQ(map.Size(), map_size);
++#if ART_HEAP_REFERENCE_WINDOW
++  ASSERT_TRUE(InHeapReferenceWindow(map));
++#else
+   ASSERT_LT(reinterpret_cast<uintptr_t>(map.BaseBegin()), 1ULL << 32);
++#endif
+ }
+ #endif
+ 
+@@ -501,7 +520,11 @@ TEST_F(MemMapTest, RemapFileViewAtEnd) {
+   ASSERT_TRUE(map.IsValid()) << error_msg;
+   ASSERT_TRUE(error_msg.empty());
+   ASSERT_EQ(map.Size(), map_size);
++#if ART_HEAP_REFERENCE_WINDOW
++  ASSERT_TRUE(InHeapReferenceWindow(map));
++#else
+   ASSERT_LT(reinterpret_cast<uintptr_t>(map.BaseBegin()), 1ULL << 32);
++#endif
+   ASSERT_EQ(data[0], *map.Begin());
+   ASSERT_EQ(data[page_size], *(map.Begin() + page_size));
+   ASSERT_EQ(data[2 * page_size], *(map.Begin() + 2 * page_size));
+@@ -530,6 +553,31 @@ TEST_F(MemMapTest, MapAnonymousExactAddr32bitHighAddr) {
+ 
+   CommonInit();
+   constexpr size_t size = 0x100000;
++#if ART_HEAP_REFERENCE_WINDOW
++  // On macOS the heap reference window takes the place of the low 4 GiB: the same offsets, from
++  // 2GB to 4GB, are asked for in it.
++  const uintptr_t window = gHeapReferenceWindowBase;
++  size_t start_addr = 2 * GB;
++  std::string error_msg;
++  MemMap map;
++  for (; start_addr <= std::numeric_limits<uint32_t>::max() - size; start_addr += size) {
++    map = MemMap::MapAnonymous("MapAnonymousExactAddr32bitHighAddr",
++                               reinterpret_cast<uint8_t*>(window + start_addr),
++                               size,
++                               PROT_READ | PROT_WRITE,
++                               /*low_4gb=*/ true,
++                               /*reuse=*/ false,
++                               /*reservation=*/ nullptr,
++                               &error_msg);
++    if (map.IsValid()) {
++      break;
++    }
++  }
++  ASSERT_TRUE(map.IsValid()) << error_msg;
++  ASSERT_GE(reinterpret_cast<uintptr_t>(map.End()), window + 2u * GB);
++  ASSERT_TRUE(error_msg.empty());
++  ASSERT_EQ(map.BaseBegin(), reinterpret_cast<void*>(window + start_addr));
++#else
+   // Try all addresses starting from 2GB to 4GB.
+   size_t start_addr = 2 * GB;
+   std::string error_msg;
+@@ -551,6 +599,7 @@ TEST_F(MemMapTest, MapAnonymousExactAddr32bitHighAddr) {
+   ASSERT_GE(reinterpret_cast<uintptr_t>(map.End()), 2u * GB);
+   ASSERT_TRUE(error_msg.empty());
+   ASSERT_EQ(map.BaseBegin(), reinterpret_cast<void*>(start_addr));
++#endif
+ }
+ 
+ TEST_F(MemMapTest, MapAnonymousOverflow) {

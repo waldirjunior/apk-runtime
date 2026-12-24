@@ -1,0 +1,163 @@
+Assunto: libart sem compilador no macOS
+
+Motivo: no Android 16, o libart liga o compilador (libart-compiler) e chama jit_create ao criar
+o JIT. O Degrau 0 compila só o libart-runtime, para rodar no interpretador, então jit_create
+não existe na ligação. Além disso, o compartilhamento de métodos da imagem de boot entre zigoto
+e filhos, em jit.cc, usa memfd com selos e mremap, que o macOS não tem. No macOS:
+- Runtime::CreateJit registra que não há compilador JIT e não cria o JIT nem o cache de código,
+  também quando só se pediria o perfil (SaveProfilingInfo);
+- Jit::Create, Jit::NotifyZygoteCompilationDone e Jit::MapBootImageMethods abortam com
+  LOG(FATAL), porque não há objeto Jit para chamá-los;
+- Jit::CreateThreadPool deixa de criar o mapeamento do zigoto, e CopyIfDifferent, que só
+  MapBootImageMethods usa, ganha [[maybe_unused]].
+- runtime_intrinsics.cc define operator<< para Intrinsics, que no Linux vem de
+  compiler/optimizing/intrinsics.cc, no libart-compiler.
+Linux segue com o JIT e com o compilador ligado ao libart.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, trecho de art/runtime/jit/jit.cc, que abortava
+Jit::Create no Apple (item D12 do inventário, docs/pesquisa/inventario-art-darwin.md); a parada
+em Runtime::CreateJit e as condições em torno de memfd e mremap são próprias. O operator<< de
+Intrinsics é cópia do que está em art/compiler/optimizing/intrinsics.cc na mesma tag.
+diff --git a/runtime/jit/jit.cc b/runtime/jit/jit.cc
+index 6167da1..7948a9a 100644
+--- a/runtime/jit/jit.cc
++++ b/runtime/jit/jit.cc
+@@ -97,6 +97,13 @@ Jit::Jit(JitCodeCache* code_cache, JitOptions* options)
+       fd_methods_size_(0) {}
+ 
+ std::unique_ptr<Jit> Jit::Create(JitCodeCache* code_cache, JitOptions* options) {
++#if defined(__APPLE__)
++  // The macOS build of libart has no JIT compiler (libart-compiler), and Runtime::CreateJit
++  // stops before getting here.
++  UNUSED(code_cache, options);
++  LOG(FATAL) << "No JIT compiler in this build";
++  UNREACHABLE();
++#else
+   jit_compiler_ = jit_create();
+   std::unique_ptr<Jit> jit(new Jit(code_cache, options));
+ 
+@@ -132,6 +139,7 @@ std::unique_ptr<Jit> Jit::Create(JitCodeCache* code_cache, JitOptions* options)
+   jit->DumpTypeInfoForLoadedTypes(Runtime::Current()->GetClassLinker());
+ 
+   return jit;
++#endif
+ }
+ 
+ 
+@@ -523,6 +531,10 @@ void Jit::AddMemoryUsage(ArtMethod* method, size_t bytes) {
+ }
+ 
+ void Jit::NotifyZygoteCompilationDone() {
++#if defined(__APPLE__)
++  // No Jit object exists on macOS (see Jit::Create), and this needs mremap and memfd.
++  LOG(FATAL) << "No JIT in this build";
++#else
+   if (fd_methods_ == -1) {
+     return;
+   }
+@@ -646,6 +658,7 @@ void Jit::NotifyZygoteCompilationDone() {
+   // Mark that compilation of boot classpath is done, and memory can now be
+   // shared. Other processes will pick up this information.
+   code_cache_->GetZygoteMap()->SetCompilationState(ZygoteCompilationState::kNotifiedOk);
++#endif
+ }
+ 
+ class JitCompileTask final : public Task {
+@@ -960,13 +973,17 @@ class JitProfileTask final : public Task {
+   DISALLOW_COPY_AND_ASSIGN(JitProfileTask);
+ };
+ 
+-static void CopyIfDifferent(void* s1, const void* s2, size_t n) {
++[[maybe_unused]] static void CopyIfDifferent(void* s1, const void* s2, size_t n) {
+   if (memcmp(s1, s2, n) != 0) {
+     memcpy(s1, s2, n);
+   }
+ }
+ 
+ void Jit::MapBootImageMethods() {
++#if defined(__APPLE__)
++  // No Jit object exists on macOS (see Jit::Create), and this needs mremap and memfd.
++  LOG(FATAL) << "No JIT in this build";
++#else
+   if (Runtime::Current()->IsJavaDebuggable()) {
+     LOG(INFO) << "Not mapping boot image methods due to process being debuggable";
+     return;
+@@ -1086,6 +1103,7 @@ void Jit::MapBootImageMethods() {
+   }
+ 
+   LOG(INFO) << "Successfully mapped boot image methods";
++#endif
+ }
+ 
+ bool Jit::InZygoteUsingJit() {
+@@ -1123,6 +1141,7 @@ void Jit::CreateThreadPool() {
+     thread_pool_->AddTask(Thread::Current(), new ZygoteVerificationTask());
+   }
+ 
++#if !defined(__APPLE__)
+   if (InZygoteUsingJit()) {
+     // If we have an image with a profile, request a JIT task to
+     // compile all methods in that profile.
+@@ -1197,6 +1216,7 @@ void Jit::CreateThreadPool() {
+       fd_methods_size_ = total_capacity;
+     }
+   }
++#endif
+ }
+ 
+ void Jit::RegisterDexFiles(const std::vector<std::unique_ptr<const DexFile>>& dex_files,
+diff --git a/runtime/runtime.cc b/runtime/runtime.cc
+index 6c671da..bcb97c6 100644
+--- a/runtime/runtime.cc
++++ b/runtime/runtime.cc
+@@ -3047,6 +3047,11 @@ void Runtime::CreateJit() {
+     return;
+   }
+ 
++#if defined(__APPLE__)
++  // The macOS build of libart has no JIT compiler (libart-compiler): everything runs in the
++  // interpreter, and there is no JIT to keep profiling info either.
++  LOG(INFO) << "Not creating JIT: no JIT compiler in this build.";
++#else
+   if (IsSafeMode()) {
+     LOG(INFO) << "Not creating JIT because of SafeMode.";
+     return;
+@@ -3065,6 +3070,7 @@ void Runtime::CreateJit() {
+ 
+   jit_ = jit::Jit::Create(jit_code_cache_.get(), jit_options_.get());
+   jit_->CreateThreadPool();
++#endif
+ }
+ 
+ bool Runtime::CanRelocate() const {
+diff --git a/runtime/runtime_intrinsics.cc b/runtime/runtime_intrinsics.cc
+index 278854d..b3a1326 100644
+--- a/runtime/runtime_intrinsics.cc
++++ b/runtime/runtime_intrinsics.cc
+@@ -28,6 +28,25 @@
+ 
+ namespace art HIDDEN {
+ 
++#if defined(__APPLE__)
++// libart-compiler defines this in compiler/optimizing/intrinsics.cc; the macOS build of libart
++// has no compiler, so the runtime carries its own copy.
++std::ostream& operator<<(std::ostream& os, const Intrinsics& intrinsic) {
++  switch (intrinsic) {
++    case Intrinsics::kNone:
++      os << "None";
++      break;
++#define OPTIMIZING_INTRINSICS(Name, IsStatic, NeedsEnvironmentOrCache, SideEffects, Exceptions, ...) \
++    case Intrinsics::k ## Name: \
++      os << # Name; \
++      break;
++      ART_INTRINSICS_LIST(OPTIMIZING_INTRINSICS)
++#undef OPTIMIZING_INTRINSICS
++  }
++  return os;
++}
++#endif
++
+ namespace {
+ 
+ ArtMethod* FindIntrinsicMethod(Thread* self,

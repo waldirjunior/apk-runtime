@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Compila o apps/hello-kotlin, o app dos Degraus B e 1, em APK (scripts/lib/app.sh). Saída em
+# saida/apps/hello-kotlin/:
+#   hello-kotlin.apk                    assinado
+#   hello-kotlin-sem-assinatura.apk     o mesmo APK antes de assinar
+#   sem-atividade-de-entrada.apk        assinado, com o manifesto sem o filtro MAIN/LAUNCHER (teste da B.4)
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/app.sh
+source "$RAIZ/scripts/lib/app.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+MANIFESTO_SEM_ENTRADA="$RAIZ/tests/degrau-b-framework-sem-janela/b4/AndroidManifest-sem-atividade-de-entrada.xml"
+
+compilar_app hello-kotlin
+limitado "$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$MANIFESTO_SEM_ENTRADA" \
+  "${VERSAO[@]}" -o "$TRABALHO/recursos-sem-entrada.apk" "$TRABALHO/recursos.zip"
+montar_apk "$TRABALHO/recursos-sem-entrada.apk" "$TRABALHO/sem-entrada-sem-assinatura.apk" \
+  "$TRABALHO/dex"
+assinar_apk "$TRABALHO/sem-entrada-sem-assinatura.apk" "$DESTINO/sem-atividade-de-entrada.apk"
+rm -rf "$TRABALHO"
+printf 'APK em %s\n' "${DESTINO/#$RAIZ/<raiz>}/hello-kotlin.apk"

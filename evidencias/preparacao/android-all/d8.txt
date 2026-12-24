@@ -1,0 +1,20 @@
+Amostra: android.os, android.app.Activity*, dalvik.system, libcore.io e as java.lang.* do core-libart; 1599 classes
+d8 D8 8.10.9-dev (build a7ad18a70460b799d0482e497c109a75bf7f91de from go/r8bot (luci-r8-custom-ci-archive-0-mt8s)) --release --min-api 36 --lib <JDK 17>
+tempo: 7 s
+  classes.dex: 2293284 bytes, 1849 classes, versão 'dex\n039\0'
+  total de definições de classe: 1849
+
+==> d8: jar inteiro
+tempo: 80 s
+  classes.dex: 8343960 bytes, 7967 classes, versão 'dex\n039\0'
+  classes10.dex: 10030032 bytes, 6201 classes, versão 'dex\n039\0'
+  classes11.dex: 5152452 bytes, 4022 classes, versão 'dex\n039\0'
+  classes2.dex: 7942956 bytes, 6582 classes, versão 'dex\n039\0'
+  classes3.dex: 8754212 bytes, 7441 classes, versão 'dex\n039\0'
+  classes4.dex: 7961128 bytes, 8300 classes, versão 'dex\n039\0'
+  classes5.dex: 8328032 bytes, 8574 classes, versão 'dex\n039\0'
+  classes6.dex: 8204296 bytes, 7705 classes, versão 'dex\n039\0'
+  classes7.dex: 9042820 bytes, 6921 classes, versão 'dex\n039\0'
+  classes8.dex: 9073304 bytes, 6491 classes, versão 'dex\n039\0'
+  classes9.dex: 9837760 bytes, 7056 classes, versão 'dex\n039\0'
+  total de definições de classe: 77260

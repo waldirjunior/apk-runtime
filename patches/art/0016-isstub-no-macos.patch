@@ -1,0 +1,29 @@
+Assunto: OatQuickMethodHeader::IsStub sem avisos no macOS
+
+Motivo: no macOS, IsStub devolve std::nullopt sem olhar o pc (o caminho de Linux procura o
+código do libart com dl_iterate_phdr, que o macOS não tem), e com -Werror o build cai por
+parâmetro sem uso e por FindLibartCode sem uso. O ramo do macOS marca o parâmetro como usado e
+FindLibartCode ganha [[maybe_unused]]. Linux segue igual.
+
+Origem: própria.
+diff --git a/runtime/oat/oat_quick_method_header.cc b/runtime/oat/oat_quick_method_header.cc
+index 17120c4..b8d47ee 100644
+--- a/runtime/oat/oat_quick_method_header.cc
++++ b/runtime/oat/oat_quick_method_header.cc
+@@ -145,7 +145,7 @@ bool OatQuickMethodHeader::IsNterpMethodHeader() const {
+ }
+ 
+ // Find memory range where all libart code is located in memory.
+-static ArrayRef<const uint8_t> FindLibartCode() {
++[[maybe_unused]] static ArrayRef<const uint8_t> FindLibartCode() {
+   ArrayRef<const uint8_t> result;
+ #ifndef __APPLE__
+   auto callback = [](dl_phdr_info* info, size_t, void* ctx) {
+@@ -175,6 +175,7 @@ std::optional<bool> OatQuickMethodHeader::IsStub(const uint8_t* pc) {
+   static ArrayRef<const uint8_t> libart_code = FindLibartCode();
+   return libart_code.begin() <= pc && pc < libart_code.end();
+ #else
++  UNUSED(pc);
+   return std::nullopt;
+ #endif
+ }

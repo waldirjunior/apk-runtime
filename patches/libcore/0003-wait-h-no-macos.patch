@@ -1,0 +1,30 @@
+Assunto: <sys/wait.h> no UNIXProcess_md.c do macOS
+
+Motivo: com _ALLBSD_SOURCE, que o build do macOS define para escolher os ramos de BSD e macOS do
+OpenJDK, UNIXProcess_md.c (ojluni) inclui <wait.h>, cabeçalho que o macOS não tem; o OpenJDK
+para macOS usa <sys/wait.h>. O macOS entra na mesma exceção que o Android já abre para o
+Fuchsia. Linux segue igual. Patch do ojluni (GPLv2 com Classpath Exception), em
+patches/libcore/.
+
+Origem: tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, trecho de
+libcore/ojluni/src/main/native/UNIXProcess_md.c (parte do item D28 do inventário,
+docs/pesquisa/inventario-art-darwin.md). O restante do D28, que trocava a criação de processo
+por exceção, não entra: com _ALLBSD_SOURCE, o código de macOS do OpenJDK compila.
+
+Aviso de mudança: UNIXProcess_md.c, do ojluni, foi modificado por este projeto em 2026-12-18.
+É arquivo do OpenJDK, sob a GPLv2 com Classpath Exception, e a mudança segue a mesma licença.
+
+diff --git a/ojluni/src/main/native/UNIXProcess_md.c b/ojluni/src/main/native/UNIXProcess_md.c
+index 8fdb6a0..4769113 100644
+--- a/ojluni/src/main/native/UNIXProcess_md.c
++++ b/ojluni/src/main/native/UNIXProcess_md.c
+@@ -46,7 +46,7 @@
+ #include <ctype.h>
+ // Android-changed: Fuchsia: Point to correct location of header. http://b/119426171
+ // #ifdef _ALLBSD_SOURCE
+-#if defined(_ALLBSD_SOURCE) && !defined(__Fuchsia__)
++#if defined(_ALLBSD_SOURCE) && !defined(__Fuchsia__) && !defined(__APPLE__)
+ #include <wait.h>
+ #else
+ #include <sys/wait.h>

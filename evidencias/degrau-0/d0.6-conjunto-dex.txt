@@ -1,0 +1,12 @@
+Conjunto DEX de D0.1 no ART para macOS, 2026-12-19 03:58:44 UTC
+Commit c603ab2; prazo de 120 s por programa; -Xmx64m, salvo opção do programa
+passa     ClassesEHeranca
+passa     Excecoes
+passa     Reflexao
+passa     ThreadsESincronizacao
+passa     ColetaDeLixo
+passa     StringsEColecoes
+passa     Arquivos
+passa     SocketsLocais
+passa     Jni
+9 de 9 programas com a saída esperada

@@ -1,0 +1,24 @@
+Conferência do Degrau 1, rodada pelo coordenador em 2026-12-22
+
+Roteiro (docs/roadmap/degrau-1-conferencia-manual.md) sobre ab82b51, com a janela na frente. Os cliques, as
+teclas e o arrasto foram simulados pelo Orca e chegaram ao app pelo macOS.
+
+1. Instalar: apkruntime.hello instalado: Hello Kotlin, versão 1.0
+2. Executar: janela na frente, título, barra, botão e campo certos
+3. Três cliques: 3 marcadores de botão; a tela mostra "Olá do APK Runtime (3)"
+4. Digitar: campo: ação é útil
+   Ctrl+A, Ctrl+C duas vezes, End, Ctrl+V: campo: ação é útilação é útil
+   Clique duplo: palavra selecionada, com a barra Cut, Copy, Paste, Select all
+5. Redimensionar pelo canto: 360x672, 472x802 e 240x352 pontos (com a barra de título); sem área preta nem esticada;
+   perto do mínimo a Activity é recriada: o texto do campo fica, e o contador volta
+6. Parado: 0,00 s de CPU em 40 s com a janela atrás (em df45e4d); 0,03 s em 10 s com o foco e o cursor piscando
+7. Fechar: onPause, onStop, onDestroy; código 0; nenhum processo
+8. Remover: a pasta da Instalação apagada; listar não mostra nada
+
+Não conferido: tecla morta e painel de emoji no teclado físico; Cmd+W e Cmd+Q pelo teclado; duas telas de escala
+diferente (há uma só). Os testes automáticos cobrem esses casos com entrada feita no próprio processo.
+
+Três verificações completas seguidas, com a máquina calma, cada uma com a integração do Degrau 1 em três voltas:
+volta 1: Commit: 2c5a35e1d9e3c0915978dbb8d4727b342519be8c | Testes de scripts: 272 em 207.1 s, 667.0 s de CPU, média de 3.2 núcleos | VERIFICAÇÃO LOCAL VERDE | integração do Degrau 1: OK
+volta 2: Commit: 2c5a35e1d9e3c0915978dbb8d4727b342519be8c | Testes de scripts: 272 em 158.1 s, 398.6 s de CPU, média de 2.5 núcleos | VERIFICAÇÃO LOCAL VERDE | integração do Degrau 1: OK
+volta 3: Commit: 2c5a35e1d9e3c0915978dbb8d4727b342519be8c | Testes de scripts: 272 em 150.6 s, 396.1 s de CPU, média de 2.6 núcleos | VERIFICAÇÃO LOCAL VERDE | integração do Degrau 1: OK

@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Verificação local: o comando único que faz o papel de integração contínua (docs/qualidade.md).
+#
+#   ./verificar                 formatação e lint, testes unitários, guardrails, integração dos
+#                               Degraus concluídos, relatório de disco e processos residuais
+#   ./verificar --rapida        só formatação, lint e guardrails; é o que o gancho de commit roda
+#   ./verificar --indice        confere o conteúdo do índice do git (o que vai para o commit)
+#   ./verificar --saida ARQ     guarda a saída em ARQ; na completa, o padrão é
+#                               evidencias/verificacao-local.log
+#
+# Sai com erro na primeira falha. Todo build e teste passa por `limitado` ou `leve`
+# (scripts/lib/ambiente.sh). A trava de trabalho pesado, comum a todas as árvores, é tomada por etapa:
+# compilação e testes unitários, testes dos scripts (os sensíveis a tempo) e integração. O resto usa
+# até 2 núcleos e não espera por ela, nem no gancho de commit.
+#
+# Enquanto roda, segura o repouso por inatividade. Se falhar e o Mac tiver dormido no meio (a tampa
+# fechada não dá para segurar), diz por quanto tempo e o que estava rodando. O teste que atravessou a
+# suspensão e falhou roda de novo uma vez (scripts/repetir_apos_suspensao.py).
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/scripts/lib/ambiente.sh"
+# shellcheck source=scripts/lib/gradle.sh
+source "$RAIZ/scripts/lib/gradle.sh"
+# shellcheck source=scripts/lib/suspensao.sh
+source "$RAIZ/scripts/lib/suspensao.sh"
+
+modo=completa
+indice=0
+destino=""
+while (($# > 0)); do
+  case "$1" in
+    --rapida) modo=rapida ;;
+    --indice) indice=1 ;;
+    --saida)
+      [[ $# -ge 2 ]] || falha "--saida precisa de um caminho"
+      destino="$2"
+      shift
+      ;;
+    *) falha "opção desconhecida: $1" ;;
+  esac
+  shift
+done
+if [[ -z $destino && $modo == completa ]]; then
+  destino="$RAIZ/evidencias/verificacao-local.log"
+fi
+if [[ -n $destino && $destino != /* ]]; then
+  destino="$PWD/$destino"
+fi
+
+TRABALHO="$SAIDA/verificacao"
+mkdir -p "$TRABALHO"
+BRUTO="$(mktemp "$TRABALHO/execucao.XXXXXX")"
+export APK_RUNTIME_ATRAVESSARAM="$BRUTO.atravessaram"
+# Antes de INICIO: a procura por processos residuais conta os do grupo que começaram depois dele.
+vigiar_suspensao
+INICIO="$(date +%s)"
+APK_RUNTIME_VERIFICACAO="$(uuidgen)"
+export APK_RUNTIME_VERIFICACAO
+
+if ((indice)); then
+  ARVORE="$TRABALHO/indice"
+  OPCAO_INDICE=(--indice)
+else
+  ARVORE="$RAIZ"
+  OPCAO_INDICE=()
+fi
+
+guardrails_py() {
+  leve /usr/bin/python3 "$RAIZ/scripts/guardrails.py" "$@"
+}
+
+listar() {
+  local tipo="$1" lista="$TRABALHO/arquivos-$1" nome
+  guardrails_py arquivos --raiz "$RAIZ" --conteudo "$ARVORE" ${OPCAO_INDICE[@]+"${OPCAO_INDICE[@]}"} \
+    --tipo "$tipo" >"$lista"
+  ARQUIVOS=()
+  while IFS= read -r -d '' nome; do
+    ARQUIVOS+=("$ARVORE/$nome")
+  done <"$lista"
+}
+
+estado_da_arvore() {
+  local relativo="${destino#"$RAIZ"/}"
+  git -C "$RAIZ" status --porcelain --untracked-files=all | awk -v alvo="$relativo" 'substr($0, 4) != alvo'
+}
+
+cabecalho() {
+  local estado
+  estado="$(estado_da_arvore)"
+  printf 'Verificação local (%s%s)\n' "$modo" "$( ((indice)) && printf ', índice do git' || true)"
+  printf 'Data: %s\n' "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+  printf 'Commit: %s\n' "$(git -C "$RAIZ" rev-parse HEAD 2>/dev/null || printf 'nenhum')"
+  if [[ -z $estado ]]; then
+    printf 'Árvore: limpa\n'
+  else
+    printf 'Árvore: com mudanças sobre o commit\n'
+    printf '%s\n' "$estado" | sed 's/^/  /'
+  fi
+  printf 'Limites: %s núcleos, nice %s, QoS utility; teto de disco %s GB\n' \
+    "$NUCLEOS_MAX" "$PRIORIDADE_NICE" "$TETO_DISCO_GB"
+}
+
+ferramentas() {
+  etapa "Ferramentas"
+  "$RAIZ/scripts/conferir-ferramentas" --tudo
+}
+
+preparar_indice() {
+  rm -rf "$ARVORE"
+  mkdir -p "$ARVORE"
+  git -C "$RAIZ" checkout-index --all --force --prefix="$ARVORE/"
+}
+
+formatacao_e_lint() {
+  etapa "Formatação e lint: Rust"
+  leve cargo fmt --manifest-path "$ARVORE/Cargo.toml" --all --check
+  leve cargo clippy --manifest-path "$ARVORE/Cargo.toml" --workspace --all-targets --locked \
+    --jobs 2 --quiet -- -D warnings
+
+  etapa "Formatação e lint: Kotlin"
+  listar kotlin
+  if ((${#ARQUIVOS[@]} > 0)); then
+    (cd "$ARVORE" && ktlint --relative "${ARQUIVOS[@]}")
+  fi
+
+  etapa "Formatação: C++"
+  listar cpp
+  if ((${#ARQUIVOS[@]} > 0)); then
+    clang-format --dry-run --Werror "${ARQUIVOS[@]}"
+  fi
+
+  etapa "Formatação: Java"
+  listar java
+  if ((${#ARQUIVOS[@]} > 0)); then
+    clang-format --dry-run --Werror "${ARQUIVOS[@]}"
+  fi
+
+  etapa "Formatação e lint: shell"
+  listar shell
+  if ((${#ARQUIVOS[@]} > 0)); then
+    (cd "$ARVORE" && shellcheck --external-sources "${ARQUIVOS[@]}")
+    shfmt --diff --indent 2 --case-indent "${ARQUIVOS[@]}"
+  fi
+
+  etapa "Formatação e lint: Python"
+  listar python
+  if ((${#ARQUIVOS[@]} > 0)); then
+    ruff format --check --quiet "${ARQUIVOS[@]}"
+    ruff check --quiet "${ARQUIVOS[@]}"
+  fi
+}
+
+testes_unitarios() {
+  etapa "Testes unitários"
+  "$RAIZ/scripts/testar"
+}
+
+copia_para_varredura() {
+  local copia="$TRABALHO/varredura"
+  rm -rf "$copia"
+  mkdir -p "$copia"
+  if ((indice)); then
+    cp -R "$ARVORE/." "$copia/"
+  else
+    arquivos_da_arvore |
+      (cd "$RAIZ" && cpio -0 -pdm --quiet "$copia")
+  fi
+  printf '%s' "$copia"
+}
+
+guardrails() {
+  etapa "Guardrails"
+  guardrails_py guardrails --raiz "$RAIZ" --conteudo "$ARVORE" ${OPCAO_INDICE[@]+"${OPCAO_INDICE[@]}"} \
+    --cache-gradle "$GRADLE_USER_HOME"
+
+  etapa "Guardrails: segredos (G5)"
+  local copia
+  copia="$(copia_para_varredura)"
+  gitleaks dir "$copia" --redact --verbose --no-color --no-banner --log-level warn
+  echo "ok    G5 nenhum segredo nos arquivos"
+  if [[ $modo == completa ]]; then
+    gitleaks git "$RAIZ" --redact --no-color --no-banner --log-level warn
+    echo "ok    G5 nenhum segredo no histórico do git"
+  fi
+  rm -rf "$copia"
+
+  if [[ $modo == completa ]]; then
+    etapa "Guardrails: licença do que o build compilou (G1)"
+    leve /usr/bin/python3 "$RAIZ/scripts/licencas_do_build.py"
+  fi
+}
+
+integracao() {
+  etapa "Testes de integração dos Degraus concluídos"
+  local arquivo nome integracoes=()
+  for arquivo in "$RAIZ"/docs/roadmap/degrau-*.md; do
+    grep -q '^\*\*Estado:\*\* Concluído' "$arquivo" || continue
+    nome="$(basename "$arquivo" .md)"
+    [[ -x $RAIZ/tests/$nome/integracao.sh ]] || falha "Degrau $nome concluído sem tests/$nome/integracao.sh"
+    integracoes+=("$RAIZ/tests/$nome/integracao.sh")
+  done
+  # shellcheck disable=SC2016
+  pesado /bin/bash -c 'for script in "$@"; do "$script" || exit; done' integracao "${integracoes[@]}"
+  printf 'Degraus concluídos com integração executada: %s\n' "${#integracoes[@]}"
+}
+
+disco() {
+  etapa "Disco (G3)"
+  guardrails_py disco --raiz "$RAIZ" --teto-gb "$TETO_DISCO_GB"
+}
+
+principal() {
+  set -e
+  cabecalho
+  if [[ $modo == completa ]]; then
+    ferramentas
+  fi
+  if ((indice)); then
+    preparar_indice
+  fi
+  formatacao_e_lint
+  if [[ $modo == completa ]]; then
+    testes_unitarios
+  fi
+  guardrails
+  if [[ $modo == completa ]]; then
+    integracao
+  fi
+  disco
+}
+
+set +e
+principal 2>&1 | tee "$BRUTO"
+status="${PIPESTATUS[0]}"
+set -e
+if ((status == 0)); then
+  {
+    etapa "Processos residuais (G3)"
+    guardrails_py processos --token "$APK_RUNTIME_VERIFICACAO" --inicio "$INICIO" --espera-s 10
+  } >"$TRABALHO/processos.log" 2>&1 || status=$?
+  tee -a "$BRUTO" <"$TRABALHO/processos.log"
+  rm -f "$TRABALHO/processos.log"
+fi
+if ((status == 0)); then
+  printf '\nVERIFICAÇÃO LOCAL VERDE\n' | tee -a "$BRUTO"
+else
+  printf '\nVERIFICAÇÃO LOCAL VERMELHA\n' | tee -a "$BRUTO"
+  relatar_suspensao "$APK_RUNTIME_ATRAVESSARAM" | tee -a "$BRUTO"
+fi
+
+if [[ -n $destino ]]; then
+  mkdir -p "$(dirname "$destino")"
+  grep -v "^Picked up JAVA_TOOL_OPTIONS" "$BRUTO" | LC_ALL=C sed -e "s|$RAIZ|<raiz>|g" -e "s|$HOME|~|g" >"$destino"
+  printf 'Saída guardada em %s\n' "${destino/#$RAIZ/<raiz>}"
+fi
+rm -f "$BRUTO" "$APK_RUNTIME_ATRAVESSARAM"
+if ((indice)); then
+  rm -rf "$ARVORE"
+fi
+exit "$status"

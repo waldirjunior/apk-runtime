@@ -1,0 +1,39 @@
+# Experimentos do hospedeiro (D0.2), 2026-12-18 20:48 UTC
+
+## Sistema e ferramentas
+macOS 26.7.4 (25G429), arm64
+hw.pagesize=16384
+xcode-select -p: /Library/Developer/CommandLineTools
+SDK ativo: /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk (26.5)
+clang: Apple clang version 21.0.0 (clang-2100.1.1.101)
+Command Line Tools: 26.5.0.0.1777544298
+Xcode.app presente: versão 26.6, 3.7G, fora das ferramentas ativas
+clang        /Library/Developer/CommandLineTools/usr/bin/clang
+clang++      /Library/Developer/CommandLineTools/usr/bin/clang++
+ld           /Library/Developer/CommandLineTools/usr/bin/ld
+as           /Library/Developer/CommandLineTools/usr/bin/as
+codesign     /usr/bin/codesign
+notarytool   /Library/Developer/CommandLineTools/usr/bin/notarytool
+lipo         /Library/Developer/CommandLineTools/usr/bin/lipo
+otool        /Library/Developer/CommandLineTools/usr/bin/otool
+install_name_tool /Library/Developer/CommandLineTools/usr/bin/install_name_tool
+xcodebuild   ausente das ferramentas ativas
+actool       ausente das ferramentas ativas
+metal        ausente das ferramentas ativas
+simctl       ausente das ferramentas ativas
+
+## Mapeamento de memória
+sysconf(_SC_PAGESIZE)=16384
+mmap com dica em 0x10000000: acima de 4 GiB (0x1045fc000)
+mmap MAP_FIXED em 0x10000000: falhou
+__PAGEZERO do binário de teste: 0x0000000000004000
+execução com __PAGEZERO de 16 KiB: código de saída 137
+
+## Cabeçalhos e APIs do SDK das Command Line Tools
+pthread_threadid_np: ok
+os_sync_wake_by_address_any sem esperando: ENOENT, como documentado
+thread_info(THREAD_BASIC_INFO): ok
+hw.optional.arm.FEAT_LSE=1
+
+## Montagem
+montagem arm64 Mach-O (adrp @PAGE/@PAGEOFF): 42

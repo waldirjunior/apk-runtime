@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Roda os testes unitários de Rust, Kotlin, C++ e dos scripts, e compila e confere o conjunto DEX de
+# teste, o ART e o boot classpath do Degrau 0, o framework e os serviços falsos do Degrau B e o motor das
+# páginas do Degrau 4, dentro dos limites de uso da máquina. O Gradle roda depois do framework, contra o
+# qual os serviços compilam.
+#
+#   scripts/testar                as duas partes, cada uma inteira sob a trava de trabalho pesado, que
+#                                 fica livre entre elas para as outras árvores
+#   scripts/testar --compilacao   só compila, confere e roda os testes de Rust, C++ e Kotlin
+#   scripts/testar --scripts      só os testes de scripts/, que incluem os sensíveis a tempo
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+# shellcheck source=scripts/lib/gradle.sh
+source "$RAIZ/scripts/lib/gradle.sh"
+
+compilacao() {
+  etapa "Rust: cargo test"
+  limitado "${REPETIVEL[@]}" cargo test --manifest-path "$RAIZ/Cargo.toml" --workspace --locked
+
+  etapa "C++: ctest"
+  limitado cmake -S "$RAIZ/glue" -B "$SAIDA/glue" -G Ninja -DCMAKE_BUILD_TYPE=Debug >/dev/null
+  limitado cmake --build "$SAIDA/glue" --parallel "$NUCLEOS_MAX"
+  limitado "${REPETIVEL[@]}" ctest --test-dir "$SAIDA/glue" --output-on-failure --parallel "$NUCLEOS_MAX"
+
+  "$RAIZ/scripts/compilar-dex-testes"
+  "$RAIZ/scripts/compilar-art"
+  "$RAIZ/scripts/compilar-boot-classpath"
+  "$RAIZ/scripts/compilar-framework"
+
+  etapa "Kotlin: gradle test"
+  gradle_services test
+  "$RAIZ/scripts/compilar-servicos"
+  "$RAIZ/scripts/compilar-cef"
+  "$RAIZ/scripts/empacotar"
+  "$RAIZ/scripts/compilar-hello-kotlin"
+  "$RAIZ/scripts/compilar-hello-jni"
+  "$RAIZ/scripts/compilar-rn-template"
+  "$RAIZ/scripts/compilar-hello-webview"
+  "$RAIZ/scripts/compilar-hello-rede"
+}
+
+testes_dos_scripts() {
+  etapa "Scripts: unittest"
+  limitado /usr/bin/python3 "$RAIZ/scripts/rodar_testes.py"
+}
+
+case "${1:-}" in
+  "")
+    pesado "$0" --compilacao
+    pesado "$0" --scripts
+    ;;
+  --compilacao)
+    segurar_trava_pesada "$0" "$@"
+    compilacao
+    ;;
+  --scripts)
+    segurar_trava_pesada "$0" "$@"
+    testes_dos_scripts
+    ;;
+  *) falha "opção desconhecida: $1" ;;
+esac

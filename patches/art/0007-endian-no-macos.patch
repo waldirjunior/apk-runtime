@@ -1,0 +1,27 @@
+Assunto: <endian.h> no macOS
+
+Motivo: o macOS não tem <endian.h>; htobe16/32/64 e afins vêm de <machine/endian.h> com outros
+nomes. No macOS, endian_utils.h passa a incluir <android-base/endian.h> da libbase, que já
+define essas macros para o macOS. Linux segue com <endian.h>.
+
+Origem: adaptado de tiann/art-darwin, commit 763fab2da2e8609485bc877d2f5c88183a5e1b79,
+patches/darwin/0001-platform-and-abi.patch, que trocava a inclusão em endian_utils.h por
+<libkern/OSByteOrder.h> com macros próprias; aqui se usa o cabeçalho que o AOSP já mantém para
+o macOS. Item D3 do inventário (docs/pesquisa/inventario-art-darwin.md).
+
+diff --git a/libartbase/base/endian_utils.h b/libartbase/base/endian_utils.h
+index 414668c..4e37b41 100644
+--- a/libartbase/base/endian_utils.h
++++ b/libartbase/base/endian_utils.h
+@@ -18,7 +18,11 @@
+ #define ART_LIBARTBASE_BASE_ENDIAN_UTILS_H_
+ 
+ #include <stdint.h>
++#if defined(__APPLE__)
++#include <android-base/endian.h>
++#else
+ #include <endian.h>
++#endif
+ #include <vector>
+ 
+ namespace art {

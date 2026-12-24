@@ -1,0 +1,132 @@
+Gerado em 2026-12-19 07:46:44 UTC; frameworks/base em 99b01a65cc4c
+Métodos nativos do framework (B.2)
+Framework: 392 classes com métodos nativos, 5214 métodos
+Fontes do hospedeiro darwin: libandroid_runtime 27, libhwui 148; classes do framework com nativos citadas neles: 99
+Registro pelo nome: 31 classes no núcleo (HostRuntime.cpp), 51 nos gráficos (LayoutlibLoader.cpp); só no Linux: android.database.CursorWindow, android.database.sqlite.SQLiteConnection, android.database.sqlite.SQLiteDebug, android.database.sqlite.SQLiteGlobal, android.database.sqlite.SQLiteRawStatement, android.os.Binder, android.os.FileObserver, android.os.MessageQueue, android.os.Parcel
+  registradas que não são classes do framework: android.graphics.ByteBufferStreamAdaptor, android.graphics.CreateJavaOutputStreamAdaptor, android.graphics.Graphics, libcore.util.NativeAllocationRegistry
+Métodos nativos do framework em classes atendidas no macOS: 1189 de 5214
+Alcance por chamada direta a partir de 140 métodos de 25 classes de entrada:
+  atendida no macOS: 49 classes, 449 métodos nativos alcançados
+  só Linux: 4 classes, 32 métodos nativos alcançados
+  fora da biblioteca de hospedeiro: 40 classes, 119 métodos nativos alcançados
+  do boot classpath (nativas do libcore e do ART): 51 classes, 247 métodos
+Classes do framework com nativos alcançados (alcançados/declarados, situação):
+  android.app.Activity 1/1 fora da biblioteca de hospedeiro
+  android.app.ActivityThread 1/2 fora da biblioteca de hospedeiro
+  android.content.res.ApkAssets 8/12 atendida no macOS
+  android.content.res.AssetManager 34/57 atendida no macOS
+  android.content.res.ResourceTimer 1/2 fora da biblioteca de hospedeiro
+  android.content.res.StringBlock 4/5 atendida no macOS
+  android.content.res.XmlBlock 5/22 atendida no macOS
+  android.database.sqlite.SQLiteGlobal 1/1 só Linux
+  android.graphics.BLASTBufferQueue 9/15 fora da biblioteca de hospedeiro
+  android.graphics.BaseCanvas 8/32 atendida no macOS
+  android.graphics.BaseRecordingCanvas 1/32 atendida no macOS
+  android.graphics.Bitmap 15/46 atendida no macOS
+  android.graphics.Canvas 21/33 atendida no macOS
+  android.graphics.ColorFilter 1/1 atendida no macOS
+  android.graphics.ColorSpace$Rgb$Native 2/2 atendida no macOS
+  android.graphics.DashPathEffect 1/1 atendida no macOS
+  android.graphics.HardwareRenderer 39/73 atendida no macOS
+  android.graphics.HardwareRendererObserver 1/2 atendida no macOS
+  android.graphics.ImageDecoder 5/11 atendida no macOS
+  android.graphics.Interpolator 2/6 atendida no macOS
+  android.graphics.Matrix 17/40 atendida no macOS
+  android.graphics.Matrix$ExtraNatives 2/2 atendida no macOS
+  android.graphics.NinePatch 2/4 atendida no macOS
+  android.graphics.Paint 64/90 atendida no macOS
+  android.graphics.Path 10/43 atendida no macOS
+  android.graphics.PathMeasure 3/9 atendida no macOS
+  android.graphics.Picture 6/9 atendida no macOS
+  android.graphics.RecordingCanvas 4/12 atendida no macOS
+  android.graphics.Region 3/23 atendida no macOS
+  android.graphics.RenderNode 61/90 atendida no macOS
+  android.graphics.RuntimeXfermode 1/9 atendida no macOS
+  android.graphics.Shader 1/1 atendida no macOS
+  android.graphics.Typeface 17/18 atendida no macOS
+  android.graphics.drawable.AnimatedImageDrawable 3/17 atendida no macOS
+  android.graphics.drawable.AnimatedVectorDrawable 1/14 atendida no macOS
+  android.graphics.drawable.VectorDrawable 10/54 atendida no macOS
+  android.graphics.fonts.Font 5/15 atendida no macOS
+  android.graphics.fonts.Font$Builder 4/4 atendida no macOS
+  android.graphics.fonts.FontFamily 2/4 atendida no macOS
+  android.graphics.fonts.FontFamily$Builder 4/4 atendida no macOS
+  android.graphics.text.LineBreaker 10/10 atendida no macOS
+  android.graphics.text.MeasuredText 5/6 atendida no macOS
+  android.graphics.text.MeasuredText$Builder 5/5 atendida no macOS
+  android.graphics.text.PositionedGlyphs 5/16 atendida no macOS
+  android.graphics.text.TextRunShaper 2/2 atendida no macOS
+  android.hardware.OverlayProperties 4/7 fora da biblioteca de hospedeiro
+  android.hardware.display.DisplayManagerGlobal 1/1 fora da biblioteca de hospedeiro
+  android.net.NetworkUtils 1/16 fora da biblioteca de hospedeiro
+  android.os.Binder 10/19 só Linux
+  android.os.Debug 2/32 fora da biblioteca de hospedeiro
+  android.os.GraphicsEnvironment 9/10 fora da biblioteca de hospedeiro
+  android.os.MessageQueue 5/6 só Linux
+  android.os.Parcel 16/56 só Linux
+  android.os.PerfettoTrace 1/6 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrace$Category 4/6 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra 4/5 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$CounterDouble 3/4 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$CounterInt64 4/4 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$CounterTrack 3/3 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$FieldInt64 2/4 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$FieldNested 2/5 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$FieldString 2/4 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$Flow 5/5 fora da biblioteca de hospedeiro
+  android.os.PerfettoTrackEventExtra$Proto 4/5 fora da biblioteca de hospedeiro
+  android.os.Process 3/38 fora da biblioteca de hospedeiro
+  android.os.ServiceManagerProxy 1/1 fora da biblioteca de hospedeiro
+  android.os.SystemClock 4/7 atendida no macOS
+  android.os.SystemProperties 5/12 atendida no macOS
+  android.os.Trace 11/12 fora da biblioteca de hospedeiro
+  android.os.incremental.IncrementalManager 2/5 fora da biblioteca de hospedeiro
+  android.tracing.perfetto.DataSource 2/11 fora da biblioteca de hospedeiro
+  android.tracing.perfetto.Producer 1/1 fora da biblioteca de hospedeiro
+  android.util.EventLog 3/7 atendida no macOS
+  android.util.Log 3/3 atendida no macOS
+  android.util.MemoryIntArray 2/6 fora da biblioteca de hospedeiro
+  android.util.PathParser 5/9 atendida no macOS
+  android.util.StatsLog 1/1 fora da biblioteca de hospedeiro
+  android.util.jar.StrictJarFile 4/5 atendida no macOS
+  android.view.DisplayEventReceiver 2/4 fora da biblioteca de hospedeiro
+  android.view.InputChannel 3/8 fora da biblioteca de hospedeiro
+  android.view.InputEventReceiver 3/7 fora da biblioteca de hospedeiro
+  android.view.InputEventSender 1/4 fora da biblioteca de hospedeiro
+  android.view.InputQueue 2/4 fora da biblioteca de hospedeiro
+  android.view.MotionEvent 27/52 atendida no macOS
+  android.view.Surface 3/22 atendida no macOS
+  android.view.SurfaceControl 15/128 fora da biblioteca de hospedeiro
+  android.view.SurfaceSession 1/2 fora da biblioteca de hospedeiro
+  com.android.internal.content.om.OverlayConfig 1/1 fora da biblioteca de hospedeiro
+  com.android.internal.os.ApplicationSharedMemory 2/10 fora da biblioteca de hospedeiro
+  com.android.internal.os.BinderInternal 1/9 fora da biblioteca de hospedeiro
+  com.android.internal.os.ClassLoaderFactory 1/1 fora da biblioteca de hospedeiro
+  com.android.internal.security.VerityUtils 1/4 fora da biblioteca de hospedeiro
+  com.android.internal.util.VirtualRefBasePtr 1/2 atendida no macOS
+Entradas:
+  android.app.ActivityThread: main, attach, handleBindApplication, performLaunchActivity, handleLaunchActivity, handleStartActivity, handleResumeActivity, performResumeActivity, getPackageInfoNoCheck
+  android.app.ActivityThread$ApplicationThread: bindApplication, scheduleTransaction
+  android.app.ActivityThread$H: handleMessage
+  android.app.LoadedApk: makeApplication, makeApplicationInner, getClassLoader
+  android.app.ContextImpl: createAppContext, createActivityContext, getSharedPreferences, getSystemService
+  android.app.Instrumentation: newApplication, callApplicationOnCreate, newActivity, callActivityOnCreate, callActivityOnStart, callActivityOnResume, callActivityOnPostCreate
+  android.app.Activity: attach, performCreate, performStart, performResume, setContentView, findViewById, getSharedPreferences
+  com.android.internal.policy.PhoneWindow: <init>, setContentView, installDecor, generateDecor, generateLayout
+  com.android.internal.policy.DecorView: <init>, onResourcesLoaded
+  android.view.LayoutInflater: inflate, createView, createViewFromTag, rInflate
+  android.view.View: <init>, measure, layout
+  android.view.ViewGroup: <init>, addView
+  android.widget.FrameLayout: <init>
+  android.widget.LinearLayout: <init>
+  android.widget.TextView: <init>, setText
+  android.widget.Button: <init>
+  android.widget.EditText: <init>
+  android.app.SharedPreferencesImpl: <init>, edit, getString, getInt
+  android.app.SharedPreferencesImpl$EditorImpl: commit, apply, putString, putInt
+  android.content.res.Resources: getString, getText, getLayout
+  android.app.ResourcesManager: getInstance, getResources, createBaseTokenResources
+  android.view.WindowManagerGlobal: getInstance, addView
+  android.view.ViewRootImpl: <init>, setView
+  android.os.Looper: prepareMainLooper, loop
+  android.os.Handler: <init>, sendMessage, post, dispatchMessage

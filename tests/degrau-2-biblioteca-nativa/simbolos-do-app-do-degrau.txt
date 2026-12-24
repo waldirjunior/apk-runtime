@@ -1,0 +1,6 @@
+# Símbolos que só o app do Degrau 2 (apps/hello-jni) importa do Android, além dos do Orca Mobile: a
+# libc++_shared.so do NDK 30, com que ele é compilado, usa setbuf, que a do NDK 27 não usa; o
+# _FORTIFY_SOURCE=2, o padrão do NDK, troca as chamadas comuns pelas conferidas, as _chk.
+# biblioteca e símbolo, separados por tabulação.
+libc	__read_chk
+libc	setbuf

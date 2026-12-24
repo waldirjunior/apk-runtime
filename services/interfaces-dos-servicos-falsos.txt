@@ -1,0 +1,26 @@
+# Interfaces AIDL do framework que os serviços falsos do Runtime implementam (Degrau B). Para cada
+# uma, compilacao/ferramentas/nao_atendidos.py gera a classe base apkruntime.servicos.gerado.
+# <Interface>NaoAtendido, em que todo método falha com o nome do serviço e do método.
+android.os.IServiceManager
+android.permission.IPermissionManager
+android.app.IActivityManager
+android.content.pm.IPackageManager
+android.app.IActivityTaskManager
+android.app.IActivityClientController
+android.view.IWindowManager
+android.view.IWindowSession
+android.view.IWindowId
+android.hardware.display.IDisplayManager
+com.android.internal.view.IInputMethodManager
+android.os.IUserManager
+android.hardware.input.IInputManager
+android.content.IContentService
+android.content.IClipboard
+android.app.IUiModeManager
+android.media.IAudioService
+android.net.IConnectivityManager
+android.app.INotificationManager
+android.os.IPowerManager
+android.system.keystore2.IKeystoreService
+android.system.keystore2.IKeystoreSecurityLevel
+android.system.keystore2.IKeystoreOperation
