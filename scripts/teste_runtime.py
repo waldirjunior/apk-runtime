@@ -36,6 +36,11 @@ VERSAO = re.compile(r"Runtime ([0-9a-z-]+) ")
 SUMIU = "acompanhante: Hello Kotlin fechou porque o APK Runtime sumiu. "
 
 
+def sem_preparo(pacote: Path) -> None:
+    """O macOS leva segundos para conferir o código de cada cópia, e só um teste precisa disso."""
+    (pacote / "system/bin/preparar-codigo").write_text("#!/bin/sh\n", encoding="utf-8")
+
+
 class ComRuntimes(ComInstalador):
     def setUp(self) -> None:
         super().setUp()
@@ -43,6 +48,7 @@ class ComRuntimes(ComInstalador):
         self.runtimes = self.pasta / "Application Support/APK Runtime/Runtime"
         self.pacote = self.pasta / "pacote"
         subprocess.run(["cp", "-cR", str(COMANDO.parent), str(self.pacote)], check=True)
+        sem_preparo(self.pacote)
         self.apk_runtime = self.pacote / COMANDO.name
         self.app = self.lancadores / "Hello Kotlin.app"
 
@@ -125,6 +131,12 @@ class ComRuntimes(ComInstalador):
 
 
 class Versoes(ComRuntimes):
+    def test_instalar_faz_o_macos_conferir_o_codigo(self) -> None:
+        shutil.copy(COMANDO.parent / "system/bin/preparar-codigo", self.pacote / "system/bin")
+        saida = self.certo("runtime", "instalar")
+        self.assertIn("o macOS está conferindo o Runtime novo", saida)
+        self.assertNotIn("o preparo falhou", saida)
+
     def test_atualizar_com_o_app_aberto_e_voltar(self) -> None:
         primeira = VERSAO.search(self.certo("instalar", APK))
         assert primeira, "o primeiro app instalado instala o Runtime"
@@ -214,6 +226,7 @@ class RuntimeQueSome(ComRuntimes):
         super().setUp()
         shutil.rmtree(self.pacote)
         runtime_de_teste(self.pasta).rename(self.pacote)
+        sem_preparo(self.pacote)
         self.certo("instalar", APK)
 
     def conferir_o_fim(self, modo: str) -> None:
