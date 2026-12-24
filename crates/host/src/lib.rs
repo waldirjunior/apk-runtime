@@ -12,7 +12,6 @@ pub mod acompanhante;
 mod aviso;
 mod biblioteca;
 pub mod certificados;
-#[cfg(target_os = "macos")]
 pub mod codigo;
 pub mod cofre;
 pub mod composicao;
