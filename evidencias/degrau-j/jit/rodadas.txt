@@ -27,3 +27,10 @@ jit                     0 de 6    6 de 6
 tudo                    0 de 6    6 de 6
 
 Sem ele, parte das quedas é dentro do código que o JIT gerou.
+
+Dez rodadas seguidas, com a lista fechada, no mesmo dia:
+
+jit    642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642
+tudo   644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644
+
+São 12.860 execuções, sem falha.

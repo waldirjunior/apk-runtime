@@ -90,7 +90,8 @@ class App:
             self.processo = subprocess.Popen(
                 [
                     *(*teste.runtime, "executar", PACOTE, "--janela-de-teste", "--rede-de-teste"),
-                    *("--chaveiro", str(teste.chaveiro), *servicos, "--", "-cp", classpath),
+                    *("--chaveiro", str(teste.chaveiro), *servicos),
+                    *("--", *teste.OPCOES_DA_VM, "-cp", classpath),
                     *("apkruntime.servicos.AppPorComandos", f"/data/app/{PACOTE}/base.apk"),
                     f"/data/data/{PACOTE}/cache/teste",
                 ],
@@ -151,6 +152,8 @@ class App:
 class ComServidor(unittest.TestCase):
     """O Orca Mobile oficial e um servidor do Orca, isolado, com os passos que os testes e as
     medidas fazem com os dois."""
+
+    OPCOES_DA_VM: tuple[str, ...] = ()
 
     def setUp(self) -> None:
         temporaria = tempfile.TemporaryDirectory()
