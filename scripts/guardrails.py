@@ -1331,7 +1331,7 @@ def executar_guardrails(arvore: Arvore, cache_gradle: Path | None) -> int:
             "G1/G2 binários e projetos em fontes/ registrados e conferidos",
             lambda: regra_fontes(arvore, avisos),
         ),
-        ("G2 git sem remoto", lambda: regra_remoto(arvore.raiz, avisos)),
+        ("G2 só o remoto do projeto", lambda: regra_remoto(arvore.raiz, avisos)),
         (
             "G3 build e teste passam por limitado",
             lambda: regra_limites_nos_scripts(arvore, arquivos),
