@@ -1,0 +1,33 @@
+A separação do host por sistema (W1.1, ADR 0050), medida no Mac em 2026-12-24.
+Rust 1.92.0, com a biblioteca padrão oficial de cada alvo. Nada rodou num PC.
+
+1. cargo check, sem os testes (erros; antes em d597bb9)
+
+   crate                      x86_64-unknown-linux-gnu    x86_64-pc-windows-gnullvm
+   host, antes                160 em 19 arquivos          463 em 30 arquivos
+   host, depois               0                           0
+   shims, loader e nativo     0                           0
+
+   Repetir: scripts/conferir-outros-sistemas. Com o download, 23 s; depois, 1 s.
+
+2. cargo check --tests, depois da separação
+
+   crate     Linux                  Windows
+   host      16 em 5 arquivos       78 em 12 arquivos
+   shims     1 em 1 arquivo         1 em 1 arquivo
+   loader    0                      0
+
+   Antes, o host dava 187 em 23 e 576 em 37. São os erros da primeira passada: o compilador pode
+   mostrar outros depois de corrigidos estes.
+
+3. No macOS, a biblioteca do nativo em release, antes (d597bb9) e depois
+
+   símbolos exportados     254 e 254, os mesmos
+   símbolos importados     os mesmos
+   bibliotecas ligadas     as mesmas
+   tamanho                 2.000.144 e 2.024.672 bytes
+
+4. No macOS, cargo test, depois
+
+   host 231, shims 148, loader 14 e 33, nativo 0: todos passam. O host tinha 225: os 6 a mais são os do
+   que falta com o nome.

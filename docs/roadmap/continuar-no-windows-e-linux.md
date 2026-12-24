@@ -8,7 +8,7 @@ Para o agente que clona este repositório num PC com Windows e Linux e nunca viu
 
 - **No Linux, comece pela [L0.1](#linux-o-primeiro-trabalho):** compilar o ART do Android em ELF. Não depende do Mac nem de combinar nada.
 - **No Windows, comece pela [W0.1](#windows-o-primeiro-trabalho):** um programa de teste que responde, em oito itens, se o porte existe.
-- **Não mexa em `crates/host` antes de combinar.** É o código que o Mac usa, e a verificação dele só roda lá ([como não colidir](#como-não-colidir-com-o-mac)).
+- **No `crates/host`, escreva só no arquivo do seu sistema.** Os outros são o código que o Mac usa, e a verificação dele só roda lá ([como não colidir](#como-não-colidir-com-o-mac)).
 - **Leia as [decisões que faltam](#o-que-decidir-com-o-dono-do-projeto)** e leve-as ao dono do projeto. As já tomadas estão no mesmo lugar.
 
 ## O que ler, nesta ordem
@@ -59,10 +59,10 @@ O clone não tem link simbólico, nome com acento nem dois nomes que só mudem e
 |---|---|---|
 | `exemplo`, `instalacao` | Compilam, com os testes. Os 2 e os 6 testes não chamam nada do macOS | O mesmo |
 | `instalador` | Compila, com os testes. Com os programas do macOS bloqueados, passaram 48. Falharam 19, do Lançador e das credenciais, e um não termina: `com_o_app_aberto_nao_abre_de_novo_nem_remove` | Compila, com os testes. Vários chamam `/bin/chmod` e `/bin/ln`: conte com mais falhas |
-| `host` | **Não compila:** 160 erros em 19 arquivos | **Não compila:** 463 erros em 30 arquivos |
-| `shims`, `loader`, `nativo` | Não compilam: dependem do `host`, e têm código só de arm64 | O mesmo |
+| `host` | Compila. O que falta está nos arquivos `linux.rs` e **para com o nome** quando é chamado ([ADR 0050](../adr/0050-host-em-parte-comum-e-uma-por-sistema.md)). Os testes não compilam: 16 erros em 5 arquivos | O mesmo, nos `windows.rs`. Os testes têm 78 erros em 12 arquivos |
+| `shims`, `loader`, `nativo` | Compilam. O que depende do processador está nos `x86_64.rs` e para com o nome. Os testes dos `shims` têm montagem de arm64 | O mesmo |
 
-As contagens de erro do `host` são de antes da separação dele por sistema, que está sendo feita no Mac e já as diminui: meça de novo no seu clone. "Compila" quer dizer `cargo check` para aquele alvo, feito no Mac. Nenhum teste rodou nos dois sistemas.
+"Compila" quer dizer `cargo check` para aquele alvo, feito no Mac. Nenhum teste rodou nos dois sistemas.
 
 ### Os testes em Python e as ferramentas
 
@@ -88,7 +88,7 @@ A proposta punha as duas metas maiores do W0 no Mac, sob o Rosetta: a W0.4 (load
 | | No Mac, sob o Rosetta | No Linux x86_64 |
 |---|---|---|
 | O código do ART e das bibliotecas do APK | Traduzido | **Direto no processador** |
-| O `host`, de que o loader e os shims dependem | 6 erros em 1 arquivo | **160 erros em 19 arquivos.** O loader e os shims usam direto 11 deles, com 80 erros |
+| O `host`, de que o loader e os shims dependem | Falta a parte de x86_64 do macOS | **Falta o que está nos `linux.rs`.** Antes da separação eram 160 erros em 19 arquivos, e o loader e os shims usam direto 11 deles |
 | A parte de processador do loader e dos shims | A fazer | A mesma |
 | O canário de pilha, em `fs:0x28` | O loader troca as leituras | A glibc guarda o dela no mesmo lugar: deve servir sem troca **[suposição]** |
 | O registrador `gs`, da montagem do ART | É do macOS: pede patch | **Livre.** O AOSP o ajusta com `arch_prctl` ([`thread_x86_64.cc`](https://android.googlesource.com/platform/art/+/refs/tags/android-16.0.0_r4/runtime/arch/x86_64/thread_x86_64.cc)) |
@@ -106,11 +106,11 @@ O trabalho a mais no `host` não se perde: é o porte do Linux. **Recomendo faze
 | Meta | Depende de | Entrada | Resultado | O que a encerra |
 |---|---|---|---|---|
 | **L0.1** Pequena | Nada | O clone, os fontes e o NDK | O ART e o libcore em ELF compilados no Linux, e a lista do que roda num PC conferida | Os números do estudo se repetem: `libart` 607 de 608, libcore 81 de 81, `libart.so` ligado com os mesmos 3 símbolos faltando. Saída em `evidencias/linux/`, e a tabela acima corrigida |
-| **L0.2** Média | A separação do `host` ([W1.1](windows-proposta.md#w1-o-art-no-windows)), combinada com o Mac | O `host` separado | A implementação do Linux para os 11 arquivos que o loader e os shims usam. O resto compila e **falha pelo nome** quando chamado | Os testes de `sistema`, `imagem`, `espera` e `constantes` passam no Linux |
+| **L0.2** Média | Nada: a separação do `host` ([W1.1](windows-proposta.md#w1-o-art-no-windows)) está feita | O `host` separado e os contratos do [ADR 0050](../adr/0050-host-em-parte-comum-e-uma-por-sistema.md) | Os `linux.rs` de `sistema`, `imagem` e `constantes` com código no lugar do que falta. O resto continua a **falhar pelo nome** | Os testes de `sistema`, `imagem`, `espera` e `constantes` passam no Linux |
 | **L0.3** Grande, é a W0.4 | L0.2 | As 31 bibliotecas x86_64 do APK | O loader e os shims em x86_64 | A `libsodium` do APK calcula um SHA-256 e assina, pelo loader do produto. Uma exceção C++ atravessa duas bibliotecas. Os testes de unidade do loader passam em x86_64 |
 | **L0.4** Grande, é a W0.5 | L0.3, e os jars do Java vindos do Mac | O `libart.so` da L0.1 e o [`Ola.java`](../../tests/degrau-0-art-macos/vm/Ola.java) em DEX | O ART em ELF iniciado pelo nosso loader | A linha impressa e a saída 0, três vezes seguidas. A lista das funções da libc que ficaram sem atender |
 
-**Comece pela L0.1.** Enquanto a L0.2 não está combinada, leia o loader e escreva o inventário do Linux, que não existe: janela, cofre, sandbox, rede e instalação, no molde da [seção 5 do estudo](../pesquisa/windows.md#5-o-sistema-em-volta).
+**Comece pela L0.1.** A L0.2 pode andar ao mesmo tempo: procure `falta` nos `linux.rs`, e o contrato de cada função está no ADR 0050. Também falta o inventário do Linux: janela, cofre, sandbox, rede e instalação, no molde da [seção 5 do estudo](../pesquisa/windows.md#5-o-sistema-em-volta).
 
 ### O que já se sabe que vai aparecer
 
@@ -231,7 +231,7 @@ O Rust só entra depois da W0.1.
 **Já decidido, em 2026-12-24:**
 
 - **O repositório do GitHub é o oficial**, com as duas máquinas nele. O trabalho do PC vai num branch e volta por um pull request para `main`. A verificação do macOS roda num Mac sobre o branch, e só com ela verde o pull request é mesclado, com a autoria de quem fez. Ninguém envia direto para `main`.
-- **A separação do `host` (W1.1)** está sendo feita no Mac e entra nos próximos commits. O PC revisa e escreve a parte do Linux e a do Windows depois.
+- **A separação do `host` (W1.1)** foi feita no Mac. O PC escreve a parte do Linux e a do Windows.
 - **O PC do projeto** tem um Intel de 12ª geração ou mais novo, com a pilha protegida: a W0.1 pode responder tudo.
 
 **Falta decidir.** Leve de uma vez, com a recomendação.
@@ -243,18 +243,18 @@ O Rust só entra depois da W0.1.
 | 3 | **O processador**, só para quem usa outro PC, sem a pilha protegida | Fazer o resto da W0.1 e decidir com o resultado |
 | 4 | **Os jars do Java do Android para a L0.4** | O dono do projeto copia do pacote compilado no Mac: não dependem do sistema. Não vão para o repositório |
 
-A 4 vem antes da L0.4. Nenhuma impede a L0.1 nem de escrever a W0.1. A L0.2 espera a separação do `host`.
+A 4 vem antes da L0.4. Nenhuma impede a L0.1 nem de escrever a W0.1.
 
 ## Como não colidir com o Mac
 
 | Lado | Escreve em | ADRs | Patches |
 |---|---|---|---|
-| **Windows** | `evidencias/windows/`, `docs/roadmap/windows-*.md` e, depois da W1.1, os arquivos `windows.rs` do `host` | 0051 a 0059 | 0100 a 0119 |
-| **Linux** | `evidencias/linux/`, `docs/roadmap/linux-*.md` e, depois da W1.1, os arquivos `linux.rs` do `host` | 0060 a 0069 | 0120 a 0139 |
+| **Windows** | `evidencias/windows/`, `docs/roadmap/windows-*.md` e os arquivos `windows.rs` do `host` | 0051 a 0059 | 0100 a 0119 |
+| **Linux** | `evidencias/linux/`, `docs/roadmap/linux-*.md` e os arquivos `linux.rs` do `host` | 0060 a 0069 | 0120 a 0139 |
 | **Mac** | Todo o resto | Até 0050 | Até 0099 |
 
-1. **`crates/loader` e `crates/shims`:** a parte de x86_64 vai em arquivos novos, ao lado da de arm64. Mudar o que já existe é combinado antes.
-2. **O `host`, na W1.1:** cada área fica com a parte comum num arquivo e um arquivo por sistema, como já é na janela, na rede, nas fontes, nos certificados e nas constantes (`rede.rs` e `rede/macos.rs`). O `macos.rs` recebe o código de hoje sem mudança. Os contratos de cada área são escritos e aceitos antes de o código se mover.
+1. **`crates/loader` e `crates/shims`:** a parte de x86_64 vai nos arquivos `x86_64.rs`, ao lado dos `arm64.rs`. O loader recusa ELF que não é de arm64: tirar essa recusa pede conferir antes a [lista do ADR 0050](../adr/0050-host-em-parte-comum-e-uma-por-sistema.md#o-processador). Mudar o resto é combinado antes.
+2. **O `host`:** cada área tem a parte comum num arquivo e um por sistema (`fila.rs`, com `fila/macos.rs`, `fila/linux.rs` e `fila/windows.rs`). O `posix.rs`, onde existe, é do macOS e do Linux: se o Linux precisar de outra coisa, a função sai dele para os dois arquivos, e isso é combinado antes. O [ADR 0050](../adr/0050-host-em-parte-comum-e-uma-por-sistema.md) diz o que cada função promete.
 3. **`patches/`:** o build do Mac aplica **todos** os patches da pasta. Um patch do Windows ou do Linux só entra ali se não mudar nada no arm64 do macOS. O das leituras de `gs` serve: mexe só na montagem x86_64.
 4. **Arquivos de todos** (`Cargo.lock`, `fontes.json`, `THIRD_PARTY.md`, `compilacao/CMakeLists.txt`): mudança mínima, em bloco próprio, dita no pull request.
 5. **Um assunto por pull request**, com a saída do que rodou no PC e a frase "a verificação do macOS não rodou", que sai quando ela rodar num Mac.
@@ -273,7 +273,7 @@ Você vai continuar o porte do APK Runtime para Windows e Linux neste PC, que te
 5. Me apresente a tabela "O que decidir com o dono do projeto", com o que você acha de cada linha. Não espere as respostas para começar o que não depende delas.
 6. Comece: no Linux, pela meta L0.1; no Windows, pela W0.1. Se estiver no Linux, faça a L0.1 primeiro.
 
-Não mexa em crates/host, crates/loader nem crates/shims antes de combinarmos. Não use emulador, máquina virtual nem WSL. Trabalhe num branch e abra um pull request; nunca envie direto para main. Pare nos critérios de parada e me chame.
+Em crates/host, crates/loader e crates/shims, escreva só nos arquivos linux.rs, windows.rs e x86_64.rs. O resto, só depois de combinarmos. Não use emulador, máquina virtual nem WSL. Trabalhe num branch e abra um pull request; nunca envie direto para main. Pare nos critérios de parada e me chame.
 
 Ao terminar cada meta, diga o que fez, o que achou, o que falta e o que não conferiu, com a saída guardada em evidencias/linux ou evidencias/windows. Se o documento estiver errado em algum ponto, corrija-o: ele foi escrito num Mac.
 ```

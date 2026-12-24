@@ -6,9 +6,7 @@ status: proposed
 
 Cada área do `crates/host` passa a ter um arquivo comum, com a interface e a lógica, e um arquivo por sistema, com as chamadas a ele. O que um sistema ainda não tem compila e falha com o nome da função quando é chamado. O comportamento no macOS não muda. É a W1.1 da [proposta do Windows](../roadmap/windows-proposta.md#w1-o-art-no-windows), e a parte do Linux depende dela.
 
-Hoje o `cargo check` do `host` dá 160 erros em 19 arquivos para `x86_64-unknown-linux-gnu` e 463 em 30 para `x86_64-pc-windows-gnullvm` (medido em `d597bb9`, com o Rust 1.92.0).
-
-Neste ponto do projeto, parte das áreas já está separada. O `scripts/conferir-outros-sistemas` e os arquivos por processador (`arm64.rs`, `x86_64.rs`), descritos abaixo, entram nos próximos commits.
+Antes dela, o `cargo check` do `host` dava 160 erros em 19 arquivos para `x86_64-unknown-linux-gnu` e 463 em 30 para `x86_64-pc-windows-gnullvm` (medido em `d597bb9`, com o Rust 1.92.0). Com a separação, os dois dão zero, também nos `shims`, no `loader` e no `nativo` ([medida](../../evidencias/linux/separacao-do-host.txt)).
 
 ## As regras
 
@@ -109,5 +107,5 @@ Mover e mudar não vão no mesmo commit: o que só muda de arquivo pode ser conf
 
 - Função nova de sistema no `host` entra nos três arquivos, nem que seja falhando com o nome.
 - Procurar `falta` em `linux.rs` e `windows.rs` dá a lista do que falta em cada um.
-- Os testes do `host` ainda não compilam nos outros alvos: 187 erros no Linux e 576 no Windows, contando os de fora dos testes. Cada área os acerta quando ganha a sua implementação.
+- Os testes do `host` ainda não compilam nos outros alvos: 16 erros em 5 arquivos no Linux e 78 em 12 no Windows. Antes eram 187 e 576. Cada área os acerta quando ganha a sua implementação.
 - O histórico das linhas movidas se lê com `git log --follow` e `git blame -C`.

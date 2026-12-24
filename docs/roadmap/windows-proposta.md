@@ -52,7 +52,7 @@ A ordem é do mais barato para o mais caro, e cada uma pode encerrar o assunto.
 
 **Ordem:** W0.1 primeiro, sozinha. Depois W0.2, W0.3 e W0.6. A W0.4 e a W0.5 andam no Linux ao mesmo tempo, nessa ordem, e não esperam a W0.1: são também o começo do porte do Linux.
 
-**Por que no Linux, e não neste Mac.** Lá o código x86_64 roda sem o Rosetta, e o registrador `gs` está livre, como o AOSP espera. O preço é o `host`: para Linux ele dá 160 erros em 19 arquivos, contra 6 em 1 para x86_64 no Mac ([medida](../../evidencias/linux/ponto-de-partida.txt)). O loader e os shims usam 11 desses arquivos. Por isso a W1.1 vem antes da W0.4. O que se faz ali é o porte do Linux, e não se perde. **O que as duas não provam para o Windows** está em [a hipótese, conferida](continuar-no-windows-e-linux.md#a-hipótese-conferida).
+**Por que no Linux, e não neste Mac.** Lá o código x86_64 roda sem o Rosetta, e o registrador `gs` está livre, como o AOSP espera. O preço é o `host`: antes da W1.1 ele dava 160 erros em 19 arquivos para o Linux, contra 6 em 1 para x86_64 no Mac ([medida](../../evidencias/linux/ponto-de-partida.txt)). O loader e os shims usam 11 desses arquivos, e a parte Linux deles vem antes da W0.4. O que se faz ali é o porte do Linux, e não se perde. **O que as duas não provam para o Windows** está em [a hipótese, conferida](continuar-no-windows-e-linux.md#a-hipótese-conferida).
 
 **Onde roda a W0.1.** No PC. **Só um PC com a pilha protegida dá o "sim"** ([que máquina responde o quê](../pesquisa/windows.md#que-máquina-responde-o-quê)).
 
@@ -69,7 +69,7 @@ A ordem é do mais barato para o mais caro, e cada uma pode encerrar o assunto.
 
 | Meta | Resultado | Verificação |
 |---|---|---|
-| W1.1 | O `host` separado em parte comum e uma implementação por sistema, sem mudar o macOS | A verificação completa do macOS, igual; o `cargo check` do Windows sem erro na parte comum |
+| W1.1, feita | O `host` separado em parte comum e uma implementação por sistema, sem mudar o macOS ([ADR 0050](../adr/0050-host-em-parte-comum-e-uma-por-sistema.md)) | A verificação completa do macOS, igual; o `cargo check` do Windows sem erro na parte comum |
 | W1.2 | Memória, com o `madvise` que zera, espera, threads, tempo e falhas no Windows | Os testes de `sistema`, `imagem` e `espera`, e o da matriz que nasce zerada, no PC |
 | W1.3 | Arquivos e a tabela de descritores: arquivo, pipe, socket, evento, `poll` e `epoll` | Os testes da fachada e da fila de mensagens, no PC |
 | W1.4 | O resto dos shims em x86_64, depois da W0.4: as variádicas, os números de `syscall` e as funções da libc que a W0.5 deixou, menos as de processo filho, que falham com o erro do Android | A conformidade dos shims inteira, em x86_64 |
@@ -77,7 +77,7 @@ A ordem é do mais barato para o mais caro, e cada uma pode encerrar o assunto.
 | W1.6 | O conjunto DEX e o subconjunto do ART, no `switch` | As mesmas saídas do Degrau 0: 9 programas, 28 gtests e 90 run-tests |
 | W1.7 | O mesmo com o nterp, e uma opção para voltar ao `switch` | As mesmas listas, nos dois modos |
 
-W1.1 vem primeiro de todas, antes da W0.4: serve aos dois sistemas. Mexe no código que o Mac usa, e por isso é feita no Mac, onde a verificação completa roda, e combinada antes ([como não colidir](continuar-no-windows-e-linux.md#como-não-colidir-com-o-mac)). W1.2, W1.3 e W1.4 andam em paralelo. Os 90 run-tests lançam exceções de sobra: rodam com a pilha protegida ligada.
+A W1.1 veio primeiro de todas, porque serve aos dois sistemas, e foi feita no Mac, onde a verificação completa roda. O que ainda se combina está em [como não colidir](continuar-no-windows-e-linux.md#como-não-colidir-com-o-mac). W1.2, W1.3 e W1.4 andam em paralelo. Os 90 run-tests lançam exceções de sobra: rodam com a pilha protegida ligada.
 
 ## W2: o framework sem janela
 
@@ -143,8 +143,7 @@ Vale para a opção A do [estudo](../pesquisa/windows.md#o-cef-e-o-appcontainer)
 O dono do projeto abriu os dois sistemas em 2026-12-24, sem esperar o portão P6. O G7 continua a valer no que diz: Windows e Linux não fazem parte da Primeira entrega.
 
 - **Já, sem combinar nada:** a W0.1, no Windows, e a L0.1, no Linux.
-- **Assim que combinada:** a W1.1, com as outras frentes paradas nesses arquivos.
-- **Depois da W1.1:** a parte Linux do `host`, a W0.4 e a W0.5.
+- **Já, com a W1.1 feita:** a parte Linux do `host`, a W0.4 e a W0.5.
 - **O resto do Windows espera o "sim" da W0.1.**
 
 ## Frentes em paralelo
