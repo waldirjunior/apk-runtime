@@ -37,12 +37,12 @@ Saem do [critério do estudo](../pesquisa/desempenho-do-java.md#riscos-do-jit). 
 
 | Meta | Resultado | Verificação |
 |---|---|---|
-| DJ.6 | O conjunto dos testes do ART cresce para as séries 4xx a 9xx que exercitam o compilador, com a lista fechada e o motivo de cada um que ficar de fora | A lista versionada, rodada com o JIT e no modo que compila tudo |
-| DJ.7 | O compilador completa toda referência que lê e marca o cartão certo | `2231-checker-heap-poisoning`, `2247-checker-write-barrier-elimination` e `2272-checker-codegen-honor-write-barrier-kind`, além dos programas de DJ.3 nos dois modos |
-| DJ.8 | O método em execução troca para o código compilado, e volta ao interpretador quando uma suposição deixa de valer | OSR: `570-checker-osr` e `570-checker-osr-locals`. Volta: `471`, `513`, `597`, `602`, `652`, `656` e `680`. Suposição sobre classes: a série `616-cha` |
-| DJ.9 | A memória do código tem limite, e o que não serve mais sai dela | `667-jit-jni-stub`, `708-jit-cache-churn` e a memória medida em uso longo |
-| DJ.10 | Uso longo do Orca Mobile pareado, com o terminal aberto, sem queda nem resultado errado | Roteiro e medida registrados |
-| DJ.11 | O JIT entra no pacote, ou fica fora, por decisão do dono do projeto com a medida nova sobre o nterp | A decisão em `decisoes.md` |
+| DJ.6 | O conjunto dos testes do ART cresce para as séries 4xx a 8xx e os 2xxx que conferem o compilador, com a lista fechada e o motivo de cada um que ficar de fora | [`conjunto.txt`](../../tests/degrau-j-java-mais-rapido/jit/conjunto.txt), por `scripts/run_tests_do_art.py`, no modo comum do JIT e no que compila tudo: dez rodadas seguidas sem falha em cada um |
+| DJ.7 | O compilador completa toda referência que lê e marca o cartão certo | `2231-checker-heap-poisoning`, `2247-checker-write-barrier-elimination` e `2272-checker-codegen-honor-write-barrier-kind`; o conjunto com `gcstress` e a conferência dos cartões; e `scripts/codigo_do_jit.py` sobre o código gerado ([auditoria](../../evidencias/degrau-j/jit/auditoria-das-referencias.md)) |
+| DJ.8 | O método em execução troca para o código compilado, e volta ao interpretador quando uma suposição deixa de valer | OSR: `570-checker-osr`, `570-checker-osr-locals` e `837-deopt`. Volta: `471`, `513`, `597`, `602`, `652`, `656` e `680`. Suposição sobre classes: a série `616-cha` |
+| DJ.9 | A memória do código tem limite, o que não serve mais sai dela, e gravar um método não abre as bibliotecas do APK | `708-jit-cache-churn`, a memória medida no uso longo, e o experimento das duas vistas ([ADR 0035](../adr/0035-memoria-do-codigo-do-jit-em-duas-vistas.md)) |
+| DJ.10 | Uma hora de uso do Orca Mobile pareado, com o terminal recebendo saída, sem queda nem resultado errado | `tests/degrau-j-java-mais-rapido/uso_longo.py` |
+| DJ.11 | O JIT entra no pacote, ou fica fora, por decisão do dono do projeto com a medida nova sobre o nterp | A decisão registrada, e a medida em [`docs/medicoes/degrau-j.md`](../medicoes/degrau-j.md) |
 
 DJ.6 vem antes das outras. DJ.7 a DJ.9 podem andar juntas.
 

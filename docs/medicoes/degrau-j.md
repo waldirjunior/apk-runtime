@@ -48,3 +48,38 @@ Em instruções da máquina, num app parado e sem janela, por `medir_custo_do_ja
 | Chamada JNI rápida (`@FastNative`) | 2.039 | 381 |
 | Uma mensagem na fila (`Handler`) | 94.351 | 44.632 |
 | Um quadro com um callback vazio (`Choreographer`) | 391.761, antes da retirada do rastreamento | 149.960 |
+
+## 2026-12-24: o JIT contra o nterp
+
+O mesmo pacote, `f4ac6f7`, com e sem `-Xusejit:true`, em rodadas alternadas e sob a trava de trabalho pesado. A carga da máquina ficou entre 3 e 9. Medianas. A saída está em [`medicoes-do-jit.txt`](../../evidencias/degrau-j/jit/medicoes-do-jit.txt).
+
+| | nterp | JIT | Rodadas |
+|---|---|---|---|
+| **Orca Mobile parado, milhões de instruções por segundo** | 16,9 | **9,2** | 3 |
+| Orca Mobile parado, pegada de memória | 181 MB | 181 MB | 3 |
+| Orca Mobile: abertura, arquivos na memória | 1,01 s | **0,88 s** | 7 |
+| Orca Mobile: abertura, bilhões de instruções | 13,2 | **11,4** | 7 |
+| Orca Mobile: trocas de página, quadros por segundo | 59,1 | 59,3 | 4 |
+| Orca Mobile: trocas, thread de interface, percentil 95 | 4,6 ms | **3,2 ms** | 4 |
+| Orca Mobile: trocas, RenderThread, percentil 95 | **3,0 ms** | 3,8 ms | 4 |
+| Orca Mobile: rolagem, quadros por segundo | 59,95 | 60,00 | 4 |
+| Orca Mobile: rolagem, thread de interface, percentil 95 | 1,75 ms | **1,39 ms** | 4 |
+| `rn-template`: abertura, arquivos na memória | 0,69 s | **0,65 s** | 7 |
+| `rn-template`: rolagem, quadros por segundo | 59,4 | 59,4 | 4 |
+| `rn-template`: rolagem, thread de interface, percentil 95 | 9,8 ms | **7,1 ms** | 4 |
+
+- **O app parado** gasta 45% menos que com o nterp.
+- **As trocas de página continuam abaixo de 60.** A diferença entre os dois é menor do que a que há entre rodadas iguais.
+- **A RenderThread fica mais lenta nas trocas,** como já tinha ficado do interpretador em C++ para o nterp. O código dela é nativo. A causa continua sem investigação.
+
+| Operação, em instruções da máquina | nterp | JIT |
+|---|---|---|
+| Ler e escrever campos | 214 | 12 |
+| Chamar um método virtual | 216 | 62 |
+| Criar um objeto | 272 | 184 |
+| Chamada JNI comum | 784 | 809 |
+| Chamada JNI rápida (`@FastNative`) | 381 | 128 |
+| Uma mensagem na fila (`Handler`) | 44.574 | 7.529 |
+| Um quadro com um callback vazio (`Choreographer`) | 146.833 | 84.483 |
+
+**O código direto para chamadas JNI não compensa.** Com o Orca Mobile pareado e o terminal recebendo saída, o caminho genérico do JNI foi 0,9% das amostras em execução (8 de 860, em 30 segundos de `sample`).
