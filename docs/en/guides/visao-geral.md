@@ -139,6 +139,7 @@ The close button becomes the normal end of an Activity, and the app saves what i
 - Apps that depend on Google Play Services are told that it isn't installed.
 - Video and games: Android's native graphics APIs (OpenGL ES, Vulkan) aren't there.
 - An app with a second Activity of its own: opening the second one fails with the name of what is missing.
+- Moving a React Native app to a monitor with another scale while it is open: text changes size and some icons are cut off. Close the app and open it again on the monitor where it will stay ([Step 6 measurements](../../medicoes/degrau-6.md)).
 - APKs of unknown origin: the isolation wasn't built to contain a malicious app.
 - Windows and Linux: there is a study, and nothing has run ([Windows and Linux](windows-e-linux.md)).
 
