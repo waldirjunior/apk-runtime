@@ -9,13 +9,18 @@
 //!
 //! O Lançador o cria antes de o perfil valer, e ele termina com o app.
 
+#[cfg_attr(target_os = "macos", path = "acompanhante/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "acompanhante/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "acompanhante/windows.rs")]
+mod do_sistema;
 #[cfg(target_os = "macos")]
 mod navegador;
+#[cfg(unix)]
+mod posix;
 mod vigia;
 
 use std::fs::File;
 use std::io;
-use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio, exit};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -47,7 +52,7 @@ pub fn criar(programa: &Path, runtime: &Path, nome: &str, so_no_log: bool) -> io
         .stdout(Stdio::null())
         .spawn()?;
     let entrada = filho.stdin.ok_or(io::ErrorKind::BrokenPipe)?;
-    Ok(File::from(std::os::fd::OwnedFd::from(entrada)))
+    do_sistema::em_arquivo(entrada)
 }
 
 /// O app que este processo acompanha: o pai dele.
@@ -73,14 +78,14 @@ pub fn executar(argumentos: Vec<String>) -> ExitCode {
 
 /// Acompanha o app até ele terminar; só volta se não pode começar.
 fn acompanhar(runtime: &str, nome: &str, so_no_log: bool) -> io::Error {
-    let pid = parent_id();
+    let pid = do_sistema::pai();
     let vigia = match Vigia::novo(&PathBuf::from(runtime), pid) {
         Ok(vigia) => vigia,
         Err(motivo) => return motivo,
     };
     // O número do app não passa para outro processo enquanto ele for o pai deste, e o aviso do fim dele já
     // está pedido.
-    if pid == 1 || parent_id() != pid {
+    if pid == 1 || do_sistema::pai() != pid {
         return io::Error::other("o app já terminou");
     }
     let app = Arc::new(Acompanhado {
@@ -96,22 +101,19 @@ fn acompanhar(runtime: &str, nome: &str, so_no_log: bool) -> io::Error {
     });
     let vigiado = Arc::clone(&app);
     std::thread::spawn(move || vigiado.vigiar());
-    #[cfg(target_os = "macos")]
-    return navegador::atender(app);
-    #[cfg(not(target_os = "macos"))]
-    app.terminou(0)
+    do_sistema::atender(app)
 }
 
 impl Acompanhado {
     /// Espera o app terminar ou o Runtime sumir. Sem ele o app vai quebrar: é fechado antes, pelo ciclo de
     /// vida dele, para gravar o que tiver a gravar.
     fn vigiar(&self) {
-        while parent_id() == self.pid {
+        while do_sistema::pai() == self.pid {
             if !self.vigia.inteiro() {
                 let _um_so = self.encerrar();
-                if parent_id() == self.pid {
-                    // SAFETY: só manda um sinal, e o número ainda é o do app, que é o pai deste processo.
-                    unsafe { libc::kill(self.pid as i32, libc::SIGTERM) };
+                if do_sistema::pai() == self.pid {
+                    // O número ainda é o do app, que é o pai deste processo.
+                    do_sistema::pedir_o_fim(self.pid);
                 }
                 self.avisar();
                 exit(0);

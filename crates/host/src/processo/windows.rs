@@ -9,6 +9,8 @@ use crate::falta::falta;
 falta! {
     "processo";
     pub fn pid() -> i32;
+    pub fn usuario_do_hospedeiro() -> u32;
+    pub fn grupo_do_hospedeiro() -> u32;
     pub fn enviar_sinal(pid: i32, sinal_android: i32) -> Result<(), i32>;
     pub fn definir_nome_da_thread(nome: &str);
     pub fn definir_prioridade_da_thread(nice: i32) -> Result<(), i32>;

@@ -25,3 +25,13 @@ pub fn enviar_sinal(pid: i32, sinal_android: i32) -> Result<(), i32> {
         Err(constantes::errno_para_android(errno))
     }
 }
+
+pub fn usuario_do_hospedeiro() -> u32 {
+    // SAFETY: getuid não tem pré-condição.
+    unsafe { libc::getuid() }
+}
+
+pub fn grupo_do_hospedeiro() -> u32 {
+    // SAFETY: getgid não tem pré-condição.
+    unsafe { libc::getgid() }
+}

@@ -27,7 +27,11 @@ use instalacao::{
 
 use crate::{fuso, rede};
 
-use super::{Fachada, Raiz, gid_do_hospedeiro};
+use super::{Fachada, Raiz};
+
+#[cfg_attr(unix, path = "configuracao/posix.rs")]
+#[cfg_attr(windows, path = "configuracao/windows.rs")]
+mod do_sistema;
 
 pub const VARIAVEL_DA_CONFIGURACAO: &str = "APKRUNTIME_FACHADA";
 /// Variáveis do hospedeiro, que o código que veio do Android não vê (ADR 0012): a configuração da
@@ -135,7 +139,7 @@ fn ler_instalacao(pasta: &Path) -> Result<(App, Vec<Raiz>), ErroDeConfiguracao> 
     for nome in [PASTA_DE_DADOS, PASTA_DE_DADOS_DE_APARELHO, PASTA_DO_COFRE] {
         let dados = pasta.join(nome);
         std::fs::create_dir_all(&dados)
-            .and_then(|()| std::os::unix::fs::chown(&dados, None, Some(gid_do_hospedeiro())))
+            .and_then(|()| do_sistema::dar_ao_grupo_do_processo(&dados))
             .map_err(|e| ErroDeConfiguracao(format!("{}: {e}", dados.display())))?;
     }
     let pacote = &app.pacote;

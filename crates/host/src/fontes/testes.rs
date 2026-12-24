@@ -105,6 +105,18 @@ fn as_familias_entram_no_fim_do_mapa() {
     assert!(mapa_com("<outro/>", &[]).is_err());
 }
 
+#[test]
+#[should_panic(expected = "fontes::fonte_do_sistema: não existe")]
+fn sem_as_fontes_do_sistema_a_falta_delas_tem_nome() {
+    let _ = no_linux::fonte_do_sistema("ア", "ja");
+}
+
+#[test]
+#[should_panic(expected = "fontes::fonte_de_nome: não existe")]
+fn sem_a_procura_pelo_nome_a_falta_dela_tem_nome() {
+    let _ = no_linux::fonte_de_nome("Uma-W3");
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn o_macos_tem_fonte_para_o_japones_e_o_emoji() {

@@ -8,7 +8,8 @@ use std::ffi::{CStr, c_char};
 
 use crate::rede::{self, Endereco, Rede, Transporte};
 
-const TAMANHO_DO_NOME: usize = libc::IFNAMSIZ;
+/// O de `include/host/rede.h`, em que cabe o `IFNAMSIZ` do macOS e do Linux.
+const TAMANHO_DO_NOME: usize = 16;
 const TAMANHO_DOS_ENDERECOS: usize = 1024;
 
 /// `host_rede`.

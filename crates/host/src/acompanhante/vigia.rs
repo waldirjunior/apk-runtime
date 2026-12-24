@@ -6,22 +6,28 @@
 //! (ADR 0047). O que já está na memória do app continua, mas a próxima biblioteca, classe ou fonte que ele
 //! pedir não é achada.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io;
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use instalacao::runtime::conferir;
 
+use crate::descritores::{self, Descritor};
 use crate::fila::Fila;
+
+#[cfg_attr(target_os = "macos", path = "vigia/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "vigia/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "vigia/windows.rs")]
+mod do_sistema;
+#[cfg(unix)]
+mod posix;
 
 pub struct Vigia {
     runtime: PathBuf,
     /// O número da pasta do Runtime no disco: outra no mesmo lugar não serve ao app.
     pasta: (u64, u64),
     fila: Fila,
-    _abertas: Vec<File>,
+    _abertas: Vec<Descritor>,
 }
 
 impl Vigia {
@@ -33,15 +39,12 @@ impl Vigia {
         let dentro = pastas_de(runtime)?.into_iter().map(|p| (p, true));
         let acima = runtime.ancestors().skip(1).map(|p| (p.to_owned(), false));
         for (pasta, o_conteudo) in dentro.chain(acima) {
-            let aberta = OpenOptions::new()
-                .read(true)
-                .custom_flags(SO_AVISOS)
-                .open(&pasta)?;
-            fila.observar_pasta(aberta.as_raw_fd(), o_conteudo)?;
+            let aberta = do_sistema::abrir_pasta(&pasta)?;
+            fila.observar_pasta(descritores::numero(&aberta), o_conteudo)?;
             abertas.push(aberta);
         }
         Ok(Vigia {
-            pasta: numero(runtime)?,
+            pasta: do_sistema::numero(runtime)?,
             runtime: runtime.to_owned(),
             fila,
             _abertas: abertas,
@@ -54,23 +57,14 @@ impl Vigia {
 
     /// Se o Runtime do app continua no lugar.
     pub fn inteiro(&self) -> bool {
-        conferir(&self.runtime).is_ok() && numero(&self.runtime).is_ok_and(|n| n == self.pasta)
+        conferir(&self.runtime).is_ok()
+            && do_sistema::numero(&self.runtime).is_ok_and(|n| n == self.pasta)
     }
 
     /// Espera algo mudar numa das pastas ou o app terminar.
     pub fn esperar(&self) -> io::Result<()> {
         self.fila.esperar(-1).map(|_| ())
     }
-}
-
-/// Abrir a pasta só para receber avisos dela não impede o disco de ser ejetado.
-#[cfg(target_os = "macos")]
-const SO_AVISOS: i32 = libc::O_EVTONLY;
-#[cfg(not(target_os = "macos"))]
-const SO_AVISOS: i32 = 0;
-
-fn numero(pasta: &Path) -> io::Result<(u64, u64)> {
-    fs::metadata(pasta).map(|m| (m.dev(), m.ino()))
 }
 
 /// A pasta e todas as que há dentro dela.

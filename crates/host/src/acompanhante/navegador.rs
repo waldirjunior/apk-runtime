@@ -73,7 +73,7 @@ thread_local! {
 }
 
 /// Atende os pedidos do app; só volta se não pode começar.
-pub(super) fn atender(app: Arc<Acompanhado>) -> io::Error {
+pub fn atender(app: Arc<Acompanhado>) -> io::Error {
     let Err(erro) = comecar(app);
     erro
 }

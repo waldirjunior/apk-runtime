@@ -13,6 +13,14 @@
 pub(crate) mod endereco;
 pub(crate) mod regra;
 
+#[cfg_attr(target_os = "macos", path = "navegador/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "navegador/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "navegador/windows.rs")]
+mod do_sistema;
+#[cfg(test)]
+#[path = "navegador/linux.rs"]
+mod no_linux;
+
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Write};
@@ -49,26 +57,10 @@ static NAVEGADOR: OnceLock<Mutex<File>> = OnceLock::new();
 
 /// Os endereços deste app passam a ir pelo pipe dado.
 pub fn ligar(entrada: File) -> io::Result<()> {
-    sem_sinal(&entrada)?;
+    do_sistema::sem_sinal(&entrada)?;
     NAVEGADOR
         .set(Mutex::new(entrada))
         .map_err(|_| io::ErrorKind::AlreadyExists.into())
-}
-
-/// Escrever para um processo que terminou devolve erro, em vez de encerrar o app com SIGPIPE.
-#[cfg(target_os = "macos")]
-fn sem_sinal(entrada: &File) -> io::Result<()> {
-    use std::os::fd::AsRawFd;
-    // SAFETY: o descritor é válido, e o comando recebe um inteiro.
-    match unsafe { libc::fcntl(entrada.as_raw_fd(), libc::F_SETNOSIGPIPE, 1) } {
-        0 => Ok(()),
-        _ => Err(io::Error::last_os_error()),
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn sem_sinal(_entrada: &File) -> io::Result<()> {
-    Ok(())
 }
 
 /// Se este processo tem quem abra os endereços.
@@ -83,4 +75,20 @@ pub fn mandar(endereco: &str) -> Result<(), Recusa> {
     entrada
         .write_all(format!("{endereco}\n").as_bytes())
         .map_err(|_| Recusa::SemNavegador)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::no_linux;
+
+    #[test]
+    fn sem_a_protecao_do_sigpipe_a_falta_dela_tem_nome() {
+        let (_, escrita) = std::io::pipe().unwrap();
+        let escrita = std::fs::File::from(std::os::fd::OwnedFd::from(escrita));
+        let erro = no_linux::sem_sinal(&escrita).unwrap_err().to_string();
+        assert!(
+            erro.starts_with("navegador::sem_sinal: não existe"),
+            "{erro}"
+        );
+    }
 }

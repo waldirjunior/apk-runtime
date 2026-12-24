@@ -9,10 +9,9 @@ use std::ffi::c_void;
 
 use crate::exportacoes_do_hospedeiro::{do_processo, errno};
 use crate::hospedeiro::Tarefa;
-use crate::hospedeiro::janelas::Retangulo;
-#[cfg(target_os = "macos")]
-use crate::hospedeiro::macos::TexturaIoSurface;
 use crate::hospedeiro::paginas::{LugarDaPagina, Pagina};
+#[cfg(target_os = "macos")]
+use crate::hospedeiro::{janelas::Retangulo, macos::TexturaIoSurface};
 use crate::quadros::{AoCobrir, RITMO};
 
 type TarefaEmC = unsafe extern "C" fn(*mut c_void);

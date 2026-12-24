@@ -14,13 +14,21 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 use crate::fachada::{Fachada, Modo, Raiz, Recusa};
 
-#[cfg(target_os = "macos")]
-mod macos;
+#[cfg_attr(target_os = "macos", path = "fontes/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "fontes/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "fontes/windows.rs")]
+mod do_sistema;
+#[cfg(test)]
+#[path = "fontes/linux.rs"]
+mod no_linux;
+#[cfg(unix)]
+mod posix;
+
+use do_sistema::{fonte_de_nome, fonte_do_sistema, ler_em};
 
 /// O mapa de fontes do sistema do Android.
 pub const MAPA: &str = "/system/etc/font_fallback.xml";
@@ -114,20 +122,6 @@ struct Fonte {
     indice: u32,
 }
 
-#[cfg(target_os = "macos")]
-use macos::{fonte_de_nome, fonte_do_sistema};
-
-/// Sem fontes de reserva enumeradas nos outros sistemas, só a Roboto do Runtime.
-#[cfg(not(target_os = "macos"))]
-fn fonte_do_sistema(_amostra: &str, _idioma: &str) -> Option<(PathBuf, String)> {
-    None
-}
-
-#[cfg(not(target_os = "macos"))]
-fn fonte_de_nome(_nome: &str) -> Option<(PathBuf, String)> {
-    None
-}
-
 /// O nome com que o arquivo aparece no Android: o da primeira fonte dele que o mapa usa.
 fn arquivo_no_android(fonte: &Fonte) -> String {
     let extensao = fonte.arquivo.extension().and_then(|e| e.to_str());
@@ -201,7 +195,7 @@ fn mapa_com(mapa: &str, familias: &[(&str, Fonte)]) -> io::Result<String> {
 
 fn ler<const N: usize>(arquivo: &File, posicao: u64) -> io::Result<[u8; N]> {
     let mut bytes = [0; N];
-    arquivo.read_exact_at(&mut bytes, posicao)?;
+    ler_em(arquivo, &mut bytes, posicao)?;
     Ok(bytes)
 }
 
@@ -262,7 +256,7 @@ fn tem_nome(arquivo: &File, inicio: u64, nome: &str) -> io::Result<bool> {
                 continue;
             }
             let mut bytes = vec![0; u16_em(arquivo, r + 8)? as usize];
-            arquivo.read_exact_at(&mut bytes, textos + u16_em(arquivo, r + 10)?)?;
+            ler_em(arquivo, &mut bytes, textos + u16_em(arquivo, r + 10)?)?;
             // Em UTF-16 nas plataformas Unicode e Windows, em um byte por letra na do Macintosh; o
             // nome PostScript é ASCII nas duas.
             bytes.retain(|b| *b != 0);

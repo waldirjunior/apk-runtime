@@ -36,6 +36,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::thread::JoinHandle;
 
+use crate::processo::{grupo_do_hospedeiro, usuario_do_hospedeiro};
 use crate::{fuso, rede};
 
 mod configuracao;
@@ -409,7 +410,7 @@ impl Fachada {
 
     /// O uid do Android de um dono de arquivo do hospedeiro: o usuário do hospedeiro é o app.
     pub fn uid_para_android(&self, hospedeiro: u32) -> u32 {
-        if hospedeiro == uid_do_hospedeiro() {
+        if hospedeiro == usuario_do_hospedeiro() {
             self.uid
         } else {
             hospedeiro
@@ -419,7 +420,7 @@ impl Fachada {
     /// O uid do hospedeiro de um uid do Android (`chown`): o do app é o usuário do hospedeiro.
     pub fn uid_para_hospedeiro(&self, android: u32) -> u32 {
         if android == self.uid {
-            uid_do_hospedeiro()
+            usuario_do_hospedeiro()
         } else {
             android
         }
@@ -432,7 +433,7 @@ impl Fachada {
     /// cache), são o grupo do usuário do hospedeiro.
     pub fn gid_para_hospedeiro(&self, android: u32) -> u32 {
         if android == self.uid || Some(android) == gid_de_cache(self.uid) {
-            gid_do_hospedeiro()
+            grupo_do_hospedeiro()
         } else {
             android
         }
@@ -447,16 +448,6 @@ fn gid_de_cache(uid: u32) -> Option<u32> {
     (10_000..20_000)
         .contains(&app)
         .then(|| usuario * 100_000 + app + 10_000)
-}
-
-fn gid_do_hospedeiro() -> u32 {
-    // SAFETY: getgid não tem pré-condição.
-    unsafe { libc::getgid() }
-}
-
-fn uid_do_hospedeiro() -> u32 {
-    // SAFETY: getuid não tem pré-condição.
-    unsafe { libc::getuid() }
 }
 
 /// Os componentes do caminho do Android, sem `.` nem `..`, a partir de `/`; o relativo parte de
