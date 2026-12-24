@@ -1,0 +1,102 @@
+Assunto: o desmontador numa biblioteca à parte, e a saída de um método por vez
+
+Motivo: o compilador escreve o código gerado num arquivo, para os testes que o conferem, com o
+desmontador do ART. No computador o AOSP o liga ao libart; no aparelho, carrega a biblioteca só quando
+pedem o arquivo. No macOS vale o do aparelho: o desmontador só existe no build, e não no produto. O
+compilador escrevia no arquivo a cada fase, sem trava, e as threads do JIT misturavam os métodos; agora
+escreve cada método inteiro, com trava.
+
+Origem: própria (Degrau J).
+
+diff --git a/compiler/optimizing/graph_visualizer.cc b/compiler/optimizing/graph_visualizer.cc
+index d7d9066..a94c5aa 100644
+--- a/compiler/optimizing/graph_visualizer.cc
++++ b/compiler/optimizing/graph_visualizer.cc
+@@ -114,7 +114,7 @@ std::ostream& operator<<(std::ostream& os, const StringList& list) {
+ 
+ // On target: load `libart-disassembler` only when required (to save on memory).
+ // On host: `libart-disassembler` should be linked directly (either as a static or dynamic lib)
+-#ifdef ART_TARGET
++#if defined(ART_TARGET) || defined(__APPLE__)
+ using create_disasm_prototype = Disassembler*(InstructionSet, DisassemblerOptions*);
+ #endif
+ 
+@@ -124,9 +124,13 @@ class HGraphVisualizerDisassembler {
+                                const uint8_t* base_address,
+                                const uint8_t* end_address)
+       : instruction_set_(instruction_set), disassembler_(nullptr) {
+-#ifdef ART_TARGET
++#if defined(ART_TARGET) || defined(__APPLE__)
++#if defined(__APPLE__)
++    constexpr const char* libart_disassembler_so_name = "@rpath/libart-disassembler.dylib";
++#else
+     constexpr const char* libart_disassembler_so_name =
+         kIsDebugBuild ? "libartd-disassembler.so" : "libart-disassembler.so";
++#endif
+     libart_disassembler_handle_ = dlopen(libart_disassembler_so_name, RTLD_NOW);
+     if (libart_disassembler_handle_ == nullptr) {
+       LOG(ERROR) << "Failed to dlopen " << libart_disassembler_so_name << ": " << dlerror();
+@@ -158,7 +162,7 @@ class HGraphVisualizerDisassembler {
+   ~HGraphVisualizerDisassembler() {
+     // We need to call ~Disassembler() before we close the library.
+     disassembler_.reset();
+-#ifdef ART_TARGET
++#if defined(ART_TARGET) || defined(__APPLE__)
+     if (libart_disassembler_handle_ != nullptr) {
+       dlclose(libart_disassembler_handle_);
+     }
+@@ -183,7 +187,7 @@ class HGraphVisualizerDisassembler {
+   InstructionSet instruction_set_;
+   std::unique_ptr<Disassembler> disassembler_;
+ 
+-#ifdef ART_TARGET
++#if defined(ART_TARGET) || defined(__APPLE__)
+   void* libart_disassembler_handle_;
+ #endif
+ };
+diff --git a/compiler/optimizing/optimizing_compiler.cc b/compiler/optimizing/optimizing_compiler.cc
+index 0f08556..80b3c5c 100644
+--- a/compiler/optimizing/optimizing_compiler.cc
++++ b/compiler/optimizing/optimizing_compiler.cc
+@@ -18,6 +18,7 @@
+ 
+ #include <fstream>
+ #include <memory>
++#include <mutex>
+ #include <sstream>
+ 
+ #include <stdint.h>
+@@ -123,7 +124,6 @@ class PassObserver : public ValueObject {
+   void DumpDisassembly() {
+     if (visualizer_enabled_) {
+       visualizer_.DumpGraphWithDisassembly();
+-      FlushVisualizer();
+     }
+   }
+ 
+@@ -143,14 +143,16 @@ class PassObserver : public ValueObject {
+     // Dump graph first, then start timer.
+     if (visualizer_enabled_) {
+       visualizer_.DumpGraph(pass_name, /* is_after_pass= */ false, graph_in_bad_state_);
+-      FlushVisualizer();
+     }
+     if (timing_logger_enabled_) {
+       timing_logger_.StartTiming(pass_name);
+     }
+   }
+ 
++  // Called once per method: the JIT compiles in several threads, which share the output.
+   void FlushVisualizer() {
++    static std::mutex output_lock;
++    std::lock_guard<std::mutex> lock(output_lock);
+     *visualizer_output_ << visualizer_oss_.str();
+     visualizer_output_->flush();
+     visualizer_oss_.str("");
+@@ -164,7 +166,6 @@ class PassObserver : public ValueObject {
+     }
+     if (visualizer_enabled_) {
+       visualizer_.DumpGraph(pass_name, /* is_after_pass= */ true, graph_in_bad_state_);
+-      FlushVisualizer();
+     }
+ 
+     // Validate the HGraph if running in debug mode.

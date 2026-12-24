@@ -110,7 +110,7 @@ Os testes anteriores de JNI passavam, porque nenhum tinha argumentos suficientes
 
 ## O nterp, e o interpretador em C++ de reserva
 
-O nterp é o interpretador rápido do ART, escrito em montagem. Os apps abrem com `-Xusejit:false` ([`lancamento.rs`](../../crates/host/src/lancamento.rs)), e o ART escolhe o nterp. Um `-Xint` depois dessa opção volta ao interpretador `switch`, em C++, que continua no pacote ([como fazer](../adr/0033-nterp-com-a-base-da-janela-no-x20.md#como-voltar-ao-interpretador-em-c)). O `libart` é só o runtime, sem o compilador ([0003](../../patches/art/0003-libart-sem-compilador-no-macos.patch)).
+O nterp é o interpretador rápido do ART, escrito em montagem. Os apps abrem com `-Xusejit:false` ([`lancamento.rs`](../../crates/host/src/lancamento.rs)), e o ART escolhe o nterp. Um `-Xint` depois dessa opção volta ao interpretador `switch`, em C++, que continua no pacote ([como fazer](../adr/0033-nterp-com-a-base-da-janela-no-x20.md#como-voltar-ao-interpretador-em-c)). O `libart` traz também o compilador do JIT, que essa mesma opção deixa desligado ([0070](../../patches/art/0070-referencias-no-codigo-compilado.patch)).
 
 O obstáculo era a janela: a montagem usa a referência de 32 bits direto como endereço. Três coisas o resolveram ([ADR 0033](../adr/0033-nterp-com-a-base-da-janela-no-x20.md)):
 

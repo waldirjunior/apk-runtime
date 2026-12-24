@@ -40,6 +40,7 @@ Projetos baixados em `fontes/aosp/` (registrados em `fontes.json`, com o que fic
 | `external/libpng` | código | `android-16.0.0_r1` | `6dd415783321a0c670387f0a5d51776b2c1f629a` | libpng-2.0 |
 | `external/libjpeg-turbo` | código | `android-16.0.0_r1` | `6cedbd6ff13946bef76a015693d02723b0d3226e` | IJG AND BSD-3-Clause AND Zlib |
 | `external/roboto-fonts` | dados | `android-16.0.0_r1` | `c50938f329a44707b06b336166c95ec2aa49c331` | Apache-2.0 |
+| `external/vixl` | código | `android-16.0.0_r4` | `c55682a8f0573d52d644a0e31354a29b49640b1d` | BSD-3-Clause |
 
 ### Avisos
 
@@ -64,6 +65,34 @@ O Runtime compila só a API do libjpeg, sem a TurboJPEG, cuja distribuição em 
 > Roboto: Copyright 2011 Google Inc. All Rights Reserved. Roboto is a trademark of Google.
 
 A OFL aceita no G1 para a Roboto fica sem uso: o arquivo que o Runtime embarca é todo Apache-2.0.
+
+**vixl** (o montador de código arm64 que o compilador do JIT usa, ligado ao `libart`), sob a BSD-3-Clause (`LICENCE`), que pede o aviso e o texto junto do produto em binário:
+
+> Copyright 2015, VIXL authors
+> All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without
+> modification, are permitted provided that the following conditions are met:
+>
+>   * Redistributions of source code must retain the above copyright notice,
+>     this list of conditions and the following disclaimer.
+>   * Redistributions in binary form must reproduce the above copyright notice,
+>     this list of conditions and the following disclaimer in the documentation
+>     and/or other materials provided with the distribution.
+>   * Neither the name of ARM Limited nor the names of its contributors may be
+>     used to endorse or promote products derived from this software without
+>     specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS CONTRIBUTORS "AS IS" AND
+> ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+> WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+> DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
+> FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+> DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+> SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+> CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+> OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+> OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Biblioteca e motor Java
 

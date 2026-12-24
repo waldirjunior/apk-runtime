@@ -25,6 +25,7 @@ set(AOSP_ARQUIVOS_BP
   external/googletest/googlemock/Android.bp
   external/googletest/googletest/Android.bp
   external/tinyxml2/Android.bp
+  external/vixl/Android.bp
   external/zlib/Android.bp
   libnativehelper/Android.bp
   system/libbase/Android.bp
@@ -35,6 +36,7 @@ set(AOSP_ARQUIVOS_BP
   art/cmdline/Android.bp
   art/compiler/Android.bp
   art/dalvikvm/Android.bp
+  art/disassembler/Android.bp
   art/libdexfile/Android.bp
   art/libelffile/Android.bp
   art/libnativebridge/Android.bp
@@ -43,6 +45,7 @@ set(AOSP_ARQUIVOS_BP
   art/odrefresh/Android.bp
   art/openjdkjvm/Android.bp
   art/sigchainlib/Android.bp
+  art/test/Android.bp
   art/tools/cpp-define-generator/Android.bp
   external/cpu_features/Android.bp
   external/dlmalloc/Android.bp

@@ -36,6 +36,7 @@ PROJETOS_DA_ARVORE=(
   external/skia
   external/sqlite
   external/tinyxml2
+  external/vixl
   external/vulkan-headers
   external/webp
   external/wuffs-mirror-release-c

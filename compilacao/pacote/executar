@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# Lançador do pacote do Runtime (montado por scripts/empacotar): roda a VM do pacote, sem compilador,
+# Lançador do pacote do Runtime (montado por scripts/empacotar): roda a VM do pacote, com o JIT desligado,
 # no espaço de nomes do Android (ADR 0012). Ela interpreta com o nterp; um -Xint nas opções do
 # dalvikvm volta ao interpretador em C++ (ADR 0033). A VM recebe só caminhos do Android, e a
 # fachada da camada de hospedeiro os traduz pela tabela de raízes que este lançador entrega em
