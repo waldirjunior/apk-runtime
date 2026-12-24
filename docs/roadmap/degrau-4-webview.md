@@ -1,6 +1,6 @@
 # Degrau 4: WebView sobre CEF
 
-**Estado:** Em andamento (iniciado em 2026-12-22) · **Prazo:** 4 semanas · **Critério de parada:** 8 semanas · **Ordem:** depois do Degrau 1; pode andar junto com os Degraus 2 e 3
+**Estado:** Concluído em 2026-12-24 (iniciado em 2026-12-22) · **Prazo:** 4 semanas · **Critério de parada:** 8 semanas · **Ordem:** depois do Degrau 1; pode andar junto com os Degraus 2 e 3
 
 ## Objetivo
 

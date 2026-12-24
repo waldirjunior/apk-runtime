@@ -19,7 +19,7 @@ O build, os testes e a execução no macOS acontecem num Mac, e os do Windows e 
 | 1 | [`degrau-1-app-kotlin-em-janela.md`](degrau-1-app-kotlin-em-janela.md) | App Kotlin mínimo | 3 semanas | Concluído em 2026-12-22 |
 | 2 | [`degrau-2-biblioteca-nativa.md`](degrau-2-biblioteca-nativa.md) | App com JNI via SoLoader | 4 semanas | Concluído em 2026-12-23 |
 | 3 | [`degrau-3-react-native.md`](degrau-3-react-native.md) | Template React Native 0.88 | 4 semanas | Em andamento |
-| 4 | [`degrau-4-webview.md`](degrau-4-webview.md) | App mínimo de WebView | 4 semanas | Em andamento |
+| 4 | [`degrau-4-webview.md`](degrau-4-webview.md) | App mínimo de WebView | 4 semanas | Concluído em 2026-12-24 |
 | 5 | [`degrau-5-orca-tela-inicial.md`](degrau-5-orca-tela-inicial.md) | Orca Mobile | 3 semanas | Em andamento |
 | 6 | [`degrau-6-primeira-entrega.md`](degrau-6-primeira-entrega.md) | Orca Mobile | 4 semanas | Em andamento |
 | J | [`degrau-j-java-mais-rapido.md`](degrau-j-java-mais-rapido.md), otimização pedida no portão P4 | Orca Mobile | a fechar na DJ.6 | Em andamento |
