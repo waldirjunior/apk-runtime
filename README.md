@@ -37,10 +37,10 @@ Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 H
 Memory is the physical footprint. CPU is a share of one core. Each number comes from its own run, so read the linked page before comparing rows. What the table does not show:
 
 - **Real use costs much more.** Paired and with a terminal open, Orca Mobile took [451 MB in a test and 547 MB in one reading of real use](docs/medicoes/degrau-6.md), with 15% to 17% of a core in the app process alone.
-- **The most expensive screen is a list of agents at work**, with an indicator spinning on each one. In real use it took about 1,200 million instructions per second, a quarter of a core. Since `nterp` and a fix that redraws only what moved, the same screen takes [832 million in a test with ten indicators, and 331 million with three](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). Most of what is left is React Native's own work on each frame.
+- **The most expensive screen is a list of agents at work**, with an indicator spinning on each one. In real use it took about 1,200 million instructions per second, a quarter of a core. Since `nterp` and a fix that redraws only what moved, that list takes [832 million in a test with ten indicators, and the Feed, with three, 331 million](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). Most of what is left is React Native's own work on each frame.
 - Our idle target is [25 million instructions per second](docs/plano.md). Orca Mobile meets it since `nterp`. The React Native sample has not been measured again.
 - Orca Mobile's page transitions run at [59 fps](docs/medicoes/degrau-j.md#tempo-e-quadros), below its scrolling.
-- The first launch after installing the runtime took [about 5 s for the React Native apps, and 10 s once](docs/medicoes/degrau-3.md). Launch after a reboot has not been measured.
+- The first launch after installing the runtime took [17.5 s on a busy machine](docs/medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime), while macOS checked every library. `runtime instalar` now has that check done beforehand: installing took 18.2 s, and the first launch, 1.07 s. Launch after a reboot has not been measured.
 
 ## What works and what does not
 
