@@ -10,7 +10,7 @@ No macOS, o JIT compila os métodos do DEX com o compilador otimizador do ART, n
 
 | Parte | O que falta para o macOS | O que se perde sem ela |
 |---|---|---|
-| Stubs de JNI | A ABI da Apple empacota os argumentos que vão pela pilha, e o gerador segue a do Android | Quase nada na chamada comum: 784 instruções no nterp e 785 no protótipo do JIT. A `@FastNative` custa 380 no nterp e custou 105 no protótipo ([estudo](../pesquisa/desempenho-do-java.md)) |
+| Stubs de JNI | A ABI da Apple empacota os argumentos que vão pela pilha, e o gerador segue a do Android | Quase nada. A chamada comum custa 784 instruções no nterp e 809 no JIT, e a `@FastNative`, 381 e 128. O caminho genérico é 0,9% do que o Orca Mobile pareado executa ([medição](../medicoes/degrau-j.md)) |
 | Vetorização | O gerador de código vetorial não conhece a janela do heap | Velocidade em laços sobre vetores. Não foi medida; entra se um app mostrar que precisa |
 | `FastCompiler` | Um gerador de código próprio, à parte do otimizador | Compilação mais curta na variante rápida, que passa a usar o otimizador |
 
