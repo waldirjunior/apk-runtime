@@ -1,0 +1,36 @@
+As referências no código que o JIT gerou, conferidas por scripts/codigo_do_jit.py
+2026-12-24, modo que compila tudo, até duas VMs por vez, com --dump-cfg e o desmontador do ART.
+
+teste                                            compilações  instruções  endereços incompletos
+017-float                                                302       40774      0   passa
+027-arithmetic                                           321       44467      0   passa
+570-checker-osr                                          459       53096      0   passa
+570-checker-osr-locals                                   134       17707      0   passa
+616-cha                                                  301       32621      0   não passa
+616-cha-abstract                                         148       18219      0   passa
+616-cha-interface                                        252       27724      0   passa
+597-deopt-new-string                                     643       75216      0   passa
+602-deoptimizeable                                       197       24248      0   passa
+656-checker-simd-opt                                     268       29618      0   passa
+680-checker-deopt-dex-pc-0                               267       29898      0   passa
+2231-checker-heap-poisoning                              248       27838      0   passa
+2247-checker-write-barrier-elimination                   114       15493      0   passa
+2272-checker-codegen-honor-write-barrier-kind            116       15569      0   passa
+708-jit-cache-churn                                     2627      295934      0   passa
+471-deopt-environment                                    111       14967      0   passa
+513-array-deopt                                          111       14992      0   passa
+652-deopt-intrinsic                                       18         517      0   passa
+566-polymorphic-inlining                                 155       18673      0   passa
+616-cha-miranda                                          147       18326      0   passa
+616-cha-proxy-method-inline                              157       20877      0   passa
+total                                                   7096      836774      0
+
+616-cha não passa também no nterp: o teste espera que ArrayList venha da imagem de boot, que o Runtime
+não tem.
+
+O que a conferência percebe. Em 017-float, cada "orr xN, xN, x20" foi trocado por nop no código lido, um
+por vez, nos métodos de até 400 instruções: 2.311 trocas, 1.620 percebidas. As outras 691 só usam a
+metade baixa dentro do método: comparar, guardar na memória, testar o nulo, devolver ou passar a outro
+método. Nelas a conferência não vê um risco que existe: o registrador incompleto vivo durante uma
+coleta, que o coletor lê como ponteiro. Quem cobre esse caso é a regra do gerador e os testes com
+gcstress, que ainda não rodaram com o JIT.

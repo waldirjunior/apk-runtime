@@ -1,0 +1,20 @@
+A queda de 017-float e 027-arithmetic no modo que compila tudo (-Xusejit:true -Xjitthreshold:0)
+2026-12-24, MacBook M4, macOS 26.7.5. Uma VM por vez, scripts/run_tests_do_art.py --modo tudo.
+
+A causa: art_quick_invoke_stub e art_quick_invoke_static_stub gravam no JValue o x0 que o método
+devolveu. De um método só se garante a metade baixa da referência, e StringBuilderAppend lê o JValue
+como ponteiro. Só cai quando o texto do número vem de um método compilado, e por isso não é sempre.
+
+A prova: a mesma libart, menos as duas instruções que completam o x0 nesses dois stubs
+("cbz x0, 4f" e "orr x0, x0, x9", do art/0067). O resto do código compilado é o mesmo.
+
+                                   execuções   quedas
+sem as duas instruções                    40        9   (4 em 017-float, 5 em 027-arithmetic)
+com elas, na mesma hora                   40        0
+com elas, antes                           80        0
+
+A pilha das 9 quedas é a do protótipo (evidencias/desempenho/testes-do-art.txt), até o deslocamento:
+	#00 art::StringBuilderAppend::Builder::ConvertFpArgs()+328
+	#01 art::StringBuilderAppend::Builder::CalculateLengthWithFlag()+656
+	#02 art::StringBuilderAppend::AppendF(unsigned int, unsigned int const*, art::Thread*)+144
+	#03 art_quick_string_builder_append+60

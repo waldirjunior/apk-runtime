@@ -1,0 +1,39 @@
+#include <libkern/OSCacheControl.h>
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <mach/mach_vm.h>
+#include <pthread.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+static sigjmp_buf volta; static void trata(int s) { siglongjmp(volta, 1); }
+static const char* escreve(uint32_t* p) { if (sigsetjmp(volta, 1)) return "cai"; *(volatile uint32_t*)p = *(volatile uint32_t*)p; return "grava"; }
+static uint32_t* x; static atomic_int fim; static atomic_long voltas;
+static void* outra(void* n) { while (!fim) { if (((int (*)(void))x)() != 42) puts("ERRADO"); voltas++; } return 0; }
+int main(void) {
+  setvbuf(stdout, 0, _IONBF, 0); signal(SIGBUS, trata); signal(SIGSEGV, trata);
+  const size_t T = 32 << 20;
+  x = mmap(0, T, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+  uint32_t* biblioteca = mmap(0, 1 << 20, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+  memory_object_size_t t = T; mach_port_t e = 0;
+  kern_return_t k = mach_make_memory_entry_64(mach_task_self(), &t, (mach_vm_address_t)x, VM_PROT_READ | VM_PROT_WRITE | MAP_MEM_VM_SHARE, &e, 0);
+  printf("entrada: %s, %zu de %zu\n", mach_error_string(k), (size_t)t, T);
+  mach_vm_address_t v = 0;
+  k = mach_vm_map(mach_task_self(), &v, T, 0, VM_FLAGS_ANYWHERE, e, 0, 0, VM_PROT_READ, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
+  mach_port_deallocate(mach_task_self(), e);
+  uint32_t* w = (uint32_t*)v; printf("vista: %s\n", mach_error_string(k));
+  printf("fechada: %s\n", escreve(w)); printf("mprotect RW: %d\n", mprotect(w, T, PROT_READ | PROT_WRITE)); printf("aberta: %s; na vista que executa: %s; numa biblioteca: %s\n", escreve(w), escreve(x), escreve(biblioteca));
+  printf("mprotect com execucao na vista: %d\n", mprotect(w, T, PROT_READ | PROT_EXEC));
+  w[0] = 0x52800000 | (42 << 5); w[1] = 0xd65f03c0; sys_icache_invalidate(x, 8); mprotect(w, T, PROT_READ);
+  printf("executa: %d\n", ((int (*)(void))x)());
+  pthread_t p[3]; for (int i = 0; i < 3; i++) pthread_create(&p[i], 0, outra, 0);
+  mach_timebase_info_data_t b; mach_timebase_info(&b); uint64_t i0 = mach_absolute_time(); int n = 20000;
+  for (int i = 1; i <= n; i++) { mprotect(w, T, PROT_READ | PROT_WRITE); uint32_t* m = w + (i * 1024) % (T / 4 - 2); if (m != w) { m[0] = 0xd503201f; m[1] = 0xd65f03c0; } sys_icache_invalidate(x + (m - w), 8); mprotect(w, T, PROT_READ); }
+  printf("abrir, gravar e fechar, com 3 threads executando: %.2f us; %ld chamadas\n", (mach_absolute_time() - i0) * b.numer / b.denom / 1e3 / n, (long)voltas); fim = 1; for (int i = 0; i < 3; i++) pthread_join(p[i], 0);
+  i0 = mach_absolute_time(); for (int i = 0; i < n; i++) { pthread_jit_write_protect_np(0); x[4096] = i; pthread_jit_write_protect_np(1); } printf("pela permissao da thread: %.3f us\n", (mach_absolute_time() - i0) * b.numer / b.denom / 1e3 / n);
+  return 0;
+}
