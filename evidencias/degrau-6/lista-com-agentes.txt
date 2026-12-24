@@ -1,26 +1,28 @@
-Dez agentes, janela de 1200x800 em 2x, 2026-12-24. As duas primeiras são de antes da contagem de pixels.
+Dez agentes, janela de 1200x800 em 2x, com o nterp, 2026-12-24 (tests/degrau-6-primeira-entrega/medir_agentes.py).
+O antes é o mesmo pacote com o percurso do patch 0080 desligado e sem o patch 0081.
 
 0.0.78, antes
-sem agentes, Feed: 41 M/s, 1.3%, entregues 0.0/s, desenhos 0.0/s | dev.orca.app 1.1%, (libdispatch) 0.0%, CrBrowserMain 0.0%, VizCompositorThread 0.0%, NetworkService 0.0%
-Feed: 1020 M/s, 23.4%, entregues 59.2/s, desenhos 60.2/s | RenderThread 12.3%, dev.orca.app 10.4%, CrBrowserMain 0.4%, AsyncTask #1 0.0%, ThreadPoolForegroundWorker 0.0%
-Agents: 2002 M/s, 34.4%, entregues 57.3/s, desenhos 58.3/s | dev.orca.app 20.1%, RenderThread 13.8%, CrBrowserMain 0.4%, (libdispatch) 0.0%, mqt_v_js 0.0%
+Feed, sem agentes: 25 milhões de instruções/s, 1.2% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; dev.orca.app 1.0%, ThreadPoolForegroundWorker 0.0%, (libdispatch) 0.0%, CrBrowserMain 0.0%
+Feed, com 10 agentes: 682 milhões de instruções/s, 22.0% de um núcleo; 59 quadros e 60 desenhos das Views por segundo, 3231 mil pixels por quadro; RenderThread 14.6%, dev.orca.app 6.6%, CrBrowserMain 0.6%, (libdispatch) 0.0%
+Agents, com 10 agentes: 1329 milhões de instruções/s, 26.8% de um núcleo; 60 quadros e 60 desenhos das Views por segundo, 3233 mil pixels por quadro; RenderThread 17.8%, dev.orca.app 8.0%, CrBrowserMain 0.5%, mqt_v_js 0.2%
 
-0.0.78, só o nterp
-sem agentes, Feed: 43 M/s, 1.8%, entregues 0.0/s, desenhos 0.0/s | dev.orca.app 1.0%, ThreadPoolBackgroundWorker 0.3%, ThreadPoolBackgroundWorker 0.3%, CrBrowserMain 0.0%, ThreadPoolForegroundWorker 0.0%
-Feed: 705 M/s, 22.2%, entregues 58.5/s, desenhos 59.5/s | RenderThread 14.5%, dev.orca.app 7.1%, CrBrowserMain 0.5%, (libdispatch) 0.0%, ThreadPoolForegroundWorker 0.0%
-Agents: 1292 M/s, 27.9%, entregues 59.3/s, desenhos 60.3/s | RenderThread 14.5%, dev.orca.app 12.9%, CrBrowserMain 0.4%, (libdispatch) 0.0%, mqt_v_js 0.0%
+0.0.78, com os patches
+Feed, sem agentes: 39 milhões de instruções/s, 1.7% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; dev.orca.app 1.0%, ThreadPoolBackgroundWorker 0.2%, ThreadPoolBackgroundWorker 0.2%, ThreadPoolForegroundWorker 0.1%
+Feed, com 10 agentes: 331 milhões de instruções/s, 7.4% de um núcleo; 59 quadros e 60 desenhos das Views por segundo, 11 mil pixels por quadro; dev.orca.app 5.0%, RenderThread 1.8%, CrBrowserMain 0.5%, ThreadPoolForegroundWorker 0.0%
+Agents, com 10 agentes: 832 milhões de instruções/s, 15.0% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 69 mil pixels por quadro; dev.orca.app 10.8%, RenderThread 3.5%, CrBrowserMain 0.5%, mqt_v_js 0.2%
 
-0.0.78, com a área certa
-Feed, sem agentes: 60 milhões de instruções/s, 1.8% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; dev.orca.app 1.2%, ThreadPoolBackgroundWorker 0.2%, ThreadPoolBackgroundWorker 0.2%, ThreadPoolForegroundWorker 0.0%
-Feed, com 10 agentes: 637 milhões de instruções/s, 11.2% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 10 mil pixels por quadro; dev.orca.app 8.5%, RenderThread 2.1%, CrBrowserMain 0.5%, ThreadPoolForegroundWorker 0.0%
-Agents, com 10 agentes: 1600 milhões de instruções/s, 22.2% de um núcleo; 59 quadros e 60 desenhos das Views por segundo, 42 mil pixels por quadro; dev.orca.app 18.1%, RenderThread 3.3%, CrBrowserMain 0.4%, mqt_v_js 0.2%
+0.0.82, com os patches
+Feed, sem agentes: 24 milhões de instruções/s, 1.2% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; dev.orca.app 1.0%, CrBrowserMain 0.0%, (libdispatch) 0.0%, ThreadPoolForegroundWorker 0.0%
+Feed, com 10 agentes: 345 milhões de instruções/s, 9.5% de um núcleo; 59 quadros e 60 desenhos das Views por segundo, 27 mil pixels por quadro; dev.orca.app 6.6%, RenderThread 2.3%, CrBrowserMain 0.5%, AsyncTask #2 0.1%
+Sessions, com 10 agentes: 816 milhões de instruções/s, 14.0% de um núcleo; 60 quadros e 60 desenhos das Views por segundo, 93 mil pixels por quadro; dev.orca.app 8.6%, RenderThread 4.6%, CrBrowserMain 0.4%, mqt_v_js 0.1%
 
-0.0.82, com a área certa
-Feed, sem agentes: 45 milhões de instruções/s, 1.3% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; dev.orca.app 1.1%, (libdispatch) 0.0%, ThreadPoolForegroundWorker 0.0%, AsyncTask #1 0.0%
-Feed, com 10 agentes: 659 milhões de instruções/s, 12.3% de um núcleo; 59 quadros e 60 desenhos das Views por segundo, 10 mil pixels por quadro; dev.orca.app 10.0%, RenderThread 1.7%, CrBrowserMain 0.4%, HybridData DestructorThread 0.0%
-Sessions, com 10 agentes: 1618 milhões de instruções/s, 22.4% de um núcleo; 60 quadros e 60 desenhos das Views por segundo, 42 mil pixels por quadro; dev.orca.app 18.1%, RenderThread 3.7%, CrBrowserMain 0.4%, mqt_v_js 0.1%
-
-0.0.78, com a área certa e o nterp
-Feed, sem agentes: 36 milhões de instruções/s, 1.3% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; dev.orca.app 0.8%, ThreadPoolBackgroundWorker 0.2%, ThreadPoolBackgroundWorker 0.1%, ThreadPoolForegroundWorker 0.0%
-Feed, com 10 agentes: 362 milhões de instruções/s, 7.7% de um núcleo; 61 quadros e 61 desenhos das Views por segundo, 24 mil pixels por quadro; dev.orca.app 5.0%, RenderThread 2.0%, CrBrowserMain 0.5%, mqt_v_js 0.1%
-Agents, com 10 agentes: 832 milhões de instruções/s, 11.2% de um núcleo; 59 quadros e 60 desenhos das Views por segundo, 42 mil pixels por quadro; dev.orca.app 7.5%, RenderThread 2.9%, CrBrowserMain 0.4%, mqt_v_js 0.2%
+O custo do percurso: Views de 6 pixels em dez grupos aninhados que não recortam, sem janela, 6 s por medida.
+limite de 64 nós: 2000 Views, 1 grupo girando: 60 quadros/s, 21.02 milhões de instruções por quadro, RenderThread 6.35 ms por quadro, 90 mil pixels
+limite de 64 nós: 2000 Views, 10 grupos girando: 58 quadros/s, 50.50 milhões de instruções por quadro, RenderThread 8.72 ms por quadro, 118 mil pixels
+limite de 64 nós: 50 Views, 10 grupos girando: 60 quadros/s, 3.53 milhões de instruções por quadro, RenderThread 0.71 ms por quadro, 118 mil pixels
+sem limite: 2000 Views, 1 grupo girando: 60 quadros/s, 18.05 milhões de instruções por quadro, RenderThread 2.25 ms por quadro, 26 mil pixels
+sem limite: 2000 Views, 10 grupos girando: 60 quadros/s, 69.92 milhões de instruções por quadro, RenderThread 7.46 ms por quadro, 118 mil pixels
+sem limite: 50 Views, 10 grupos girando: 60 quadros/s, 3.62 milhões de instruções por quadro, RenderThread 0.55 ms por quadro, 118 mil pixels
+sem o percurso: 2000 Views, 1 grupo girando: 60 quadros/s, 20.97 milhões de instruções por quadro, RenderThread 3.06 ms por quadro, 91 mil pixels
+sem o percurso: 2000 Views, 10 grupos girando: 60 quadros/s, 49.68 milhões de instruções por quadro, RenderThread 6.48 ms por quadro, 118 mil pixels
+sem o percurso: 50 Views, 10 grupos girando: 60 quadros/s, 3.07 milhões de instruções por quadro, RenderThread 0.48 ms por quadro, 118 mil pixels

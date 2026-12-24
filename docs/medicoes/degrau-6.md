@@ -104,31 +104,32 @@ No Mac do dono do projeto, em uso, com vários agentes trabalhando e sem termina
 
 `tests/degrau-6-primeira-entrega/medir_agentes.py` ([`lista-com-agentes.txt`](../../evidencias/degrau-6/lista-com-agentes.txt)) reproduz isso com o servidor de teste: dez terminais que se declaram trabalhando, sem agente de verdade, e o app parado na lista. Orca Mobile 0.0.78, janela de 1200 x 800 pontos em 2x, tela de 60 Hz, 8 s por medida.
 
-| Milhões de instruções por segundo, no app | Feed (3 indicadores) | Agents (10 indicadores) | Sem agentes |
-|---|---|---|---|
-| Antes | 1.020 | 2.002 | 41 |
-| Com a área certa | 637 | 1.600 | 45 a 60 |
-| Só com o nterp | 705 | 1.292 | 43 |
-| **Com os dois** | **362** | **832** | 36 |
-
-| | Antes | Com a área certa |
+| Orca Mobile 0.0.78, com o nterp | Antes | Com os patches |
 |---|---|---|
-| Pixels redesenhados por quadro, no Feed | 3,2 milhões | 10 mil |
-| Pixels redesenhados por quadro, em Agents | 3,2 milhões | 42 mil |
-| `RenderThread`, de um núcleo | de 12% a 14% | de 2% a 4% |
-| Quadros por segundo | 57 a 59 | 59 a 60 |
+| Feed (3 indicadores), milhões de instruções por segundo no app | 682 | **331** |
+| Agents (10 indicadores), milhões de instruções por segundo no app | 1.329 | **832** |
+| Pixels repintados por quadro, no Feed | 3,2 milhões | 11 mil |
+| Pixels repintados por quadro, em Agents | 3,2 milhões | 69 mil |
+| `RenderThread`, de um núcleo | de 15% a 18% | de 2% a 4% |
+| Quadros por segundo | 59 a 60 | 59 a 60 |
 
-As linhas do nterp vêm de um pacote montado com o build da frente dele, no commit `a923e0d`. A 0.0.82 gasta o mesmo que a 0.0.78: 659 no Feed e 1.618 na lista, com a área certa.
+Os pixels são os que o hwui repinta de verdade: a área que mudou, unida ao que o buffer perdeu enquanto estava fora da tela, num retângulo só. Sem agentes, o app gasta de 24 a 39 milhões. A 0.0.82 gasta o mesmo: 345 no Feed e 816 na lista.
+
+O nterp entrou na `main` durante este trabalho. Antes dele e dos patches, os mesmos usos gastavam 1.020 e 2.002 milhões, perto do que se viu no Mac do dono do projeto.
 
 **De onde vem.** Cada agente trabalhando tem um anel que gira uma vez por segundo, animado pelo driver nativo do React Native. A cada batida da tela, a thread de interface muda a rotação de cada anel, e a janela se redesenha.
 
-**O que é do app.** Os 60 quadros por segundo e o trabalho de cada um na thread de interface. De 703 amostras dela em uso, 53% são o `NativeAnimated` aplicando a rotação, uma View de cada vez, e 11% são avisos de antes do desenho. O código nosso é 1%. Num telefone é igual, com o código compilado. Aqui ele é interpretado, e por isso o nterp corta metade.
+**O que é do app.** Os 60 quadros por segundo e o trabalho de cada um na thread de interface. De 703 amostras dela em uso, 53% são o `NativeAnimated` aplicando a rotação, uma View de cada vez, e 11% são avisos de antes do desenho. O código nosso é 1%. Num telefone é igual, com o código compilado. Aqui ele é interpretado pelo nterp, que já corta metade.
 
 **O que era nosso, e saiu:**
 
-- **A área redesenhada.** O hwui não sabia onde desenha uma View que não recorta os filhos, e todas as do React Native são assim. Na dúvida, redesenhava até o primeiro ancestral que recorta: a lista inteira, por causa de anéis de 20 pontos. É do AOSP, e num telefone a GPU absorve. Aqui o desenho é em CPU. A lista de desenho passou a medir onde desenha ([patch 0080](../../patches/frameworks/base/0080-area-redesenhada-pelo-conteudo.patch)), e o que não dá para medir continua como era. `scripts/teste_area_redesenhada.py` compara cada quadro com o mesmo redesenhado por inteiro, pixel a pixel, em vinte tipos de mudança.
+- **A área redesenhada.** O hwui não sabia onde desenha uma View que não recorta os filhos, e todas as do React Native são assim. Na dúvida, redesenhava até o primeiro ancestral que recorta: a lista inteira, por causa de anéis de 20 pontos. É do AOSP, e num telefone a GPU absorve. Aqui o desenho é em CPU. A lista de desenho passou a medir onde desenha ([patch 0080](../../patches/frameworks/base/0080-area-redesenhada-pelo-conteudo.patch)), e o que não dá para medir continua como era. `scripts/teste_area_redesenhada.py` compara cada quadro com o mesmo redesenhado por inteiro, pixel a pixel, em dezenove tipos de mudança.
 - **A fila de camadas.** O pipeline de CPU nunca a esvaziava: cada quadro redesenhava de novo todas as camadas que já tinham mudado alguma vez, e a fila mantinha vivas as Views que já saíram da tela ([patch 0081](../../patches/frameworks/base/0081-fila-de-camadas-esvaziada-no-pipeline-de-cpu.patch)).
 
-**O que resta** é quase todo o trabalho do React Native por anel e por quadro. Com os dois juntos, dez anéis ainda gastam 832 milhões de instruções por segundo, e cada anel a mais custa cerca de 70 milhões. Baixar daí depende do JIT.
+**O que foi tentado e não entrou.** No Android, a thread de interface só espera o desenho quando há imagem que ela pode mudar. O pipeline de CPU a faz esperar em todo quadro. Um patch que tirava a espera deu 60,4 quadros por segundo nas trocas de página, contra 60,4 sem ele, e 60,0 contra 60,0 na rolagem ([`espera-pelo-desenho.txt`](../../evidencias/degrau-6/espera-pelo-desenho.txt)). Sem ganho, ficou de fora: ele ainda teria de tratar as imagens que um shader ou um efeito guarda e que o app pode mudar durante o desenho.
+
+**O custo do percurso.** Numa árvore de 2.000 Views em dez grupos aninhados, todos girando em todo quadro, medir a área custa 0,8 milhão de instruções por quadro a mais, em 50; numa de 50 Views, 0,5 milhão, em 3. Esse é o pior caso: nada fica de fora do que se repinta. O limite de 64 nós por mudança segura a conta: sem ele, seriam 20 milhões. Em troca, um grupo com mais nós do que isso continua a redesenhar até o ancestral que recorta.
+
+**O que resta** é quase todo o trabalho do React Native por anel e por quadro. Dez anéis ainda gastam 832 milhões de instruções por segundo, e cada anel a mais custa cerca de 70 milhões. Baixar daí depende do JIT.
 
 **Os ícones cortados na troca de escala são do app, e não do desenho.** Num pacote sem estes patches, com o app aberto em 1x e a janela levada para 2x, os textos já montados ficam com metade do tamanho. Ao trocar de aba, os ícones que mudam de estado saem com o dobro do tamanho, e só o primeiro quarto deles aparece. De volta a 1x, e com outra troca de aba, tudo se conserta. O app declara que trata a mudança de densidade sozinho (`density` em `configChanges`), e por isso o Android não recria a Activity. Mas o React Native não remonta os textos, e cada nó do `react-native-svg` guarda a densidade de quando foi criado. Num Android com mudança de densidade, o código é o mesmo. Aqui aparece mais, porque basta levar a janela para um monitor de outra escala.

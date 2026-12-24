@@ -1,0 +1,32 @@
+Orca Mobile 0.0.78, com e sem a espera da thread de interface pelo desenho em CPU, 2026-12-24
+(tests/desempenho-do-java/comparar.py orca trocas 4 e orca rolagem 4, em rodadas alternadas; mediana e as quatro rodadas).
+Havia outra carga na máquina.
+
+orca, trocas, como está:
+     60.35 quadros por segundo (60.20 60.62 60.29 60.42)
+      3.00 intervalos longos (4.00 1.00 3.00 3.00)
+      0.86 ms na interface, mediana (0.58 1.13 1.00 0.72)
+      3.90 ms na interface, p95 (3.45 4.28 4.03 3.76)
+      0.41 ms na RenderThread, mediana (0.33 0.47 0.41 0.40)
+      1.31 ms na RenderThread, p95 (1.18 1.38 1.24 1.37)
+orca, trocas, sem a espera:
+     60.41 quadros por segundo (60.33 60.43 60.40 60.48)
+      3.00 intervalos longos (3.00 4.00 3.00 2.00)
+      0.77 ms na interface, mediana (0.88 0.65 1.09 0.65)
+      3.93 ms na interface, p95 (4.24 3.70 4.15 3.58)
+      0.40 ms na RenderThread, mediana (0.45 0.35 0.43 0.36)
+      1.16 ms na RenderThread, p95 (1.31 1.01 1.34 0.72)
+orca, rolagem, como está:
+     60.00 quadros por segundo (60.00 60.00 60.00 59.50)
+      0.00 intervalos longos (0.00 0.00 0.00 2.00)
+      0.36 ms na interface, mediana (0.36 0.37 0.36 0.35)
+      0.54 ms na interface, p95 (0.57 0.51 0.51 0.80)
+      0.27 ms na RenderThread, mediana (0.27 0.27 0.28 0.27)
+      0.33 ms na RenderThread, p95 (0.34 0.32 0.32 0.69)
+orca, rolagem, sem a espera:
+     59.95 quadros por segundo (60.00 58.60 59.90 60.00)
+      0.50 intervalos longos (0.00 1.00 1.00 0.00)
+      0.35 ms na interface, mediana (0.35 0.33 0.35 0.43)
+      0.67 ms na interface, p95 (0.73 0.48 0.61 1.30)
+      0.27 ms na RenderThread, mediana (0.27 0.26 0.27 0.31)
+      0.48 ms na RenderThread, p95 (0.61 0.32 0.35 1.31)

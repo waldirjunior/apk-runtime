@@ -69,7 +69,7 @@ Com o Orca Mobile 0.0.82, em 2026-12-24:
 - **D6.7, com o pareamento mantido.** Pareado na 0.0.78 e atualizado para a 0.0.82, o app abre pareado e na mesma sessão de terminal. Teste: `tests/degrau-6-primeira-entrega/pareamento.py`.
 - **A primeira abertura depois de `runtime instalar`** cai de 17,5 s para 1,1 s, porque o comando faz o macOS conferir o código antes ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#nota-de-2026-12-24-depois-do-aceite)).
 - **O terminal com um agente trabalhando** gasta 134 milhões de instruções por segundo no app e 48 milhões na página, com um quadro por atualização e só a linha que mudou redesenhada ([medidas](../medicoes/degrau-6.md#o-mesmo-uso-medido-nos-testes)).
-- **O app parado com agentes trabalhando** redesenhava a lista inteira 60 vezes por segundo por causa de indicadores de 20 pontos. A área caiu de 3,2 milhões para 42 mil pixels por quadro, e o gasto, de 2.002 para 1.600 milhões de instruções por segundo com dez agentes, ou 832 junto com o nterp ([medidas](../medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando)).
+- **O app parado com agentes trabalhando** redesenhava a lista inteira 60 vezes por segundo por causa de indicadores de 20 pontos. Com dez agentes, a área caiu de 3,2 milhões para 69 mil pixels por quadro, e o gasto, de 1.329 para 832 milhões de instruções por segundo ([medidas](../medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando)).
 
 No pareamento, em 2026-12-23, com o Orca Mobile oficial contra um servidor de teste:
 
