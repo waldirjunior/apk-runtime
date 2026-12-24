@@ -58,7 +58,9 @@ for binario in json.load(open(sys.argv[1])).get("binarios", []):
 ter_opcionais() {
   local pasta="$1" caminho opcional
   if clone_de_quem_mantem; then
-    "$RAIZ/scripts/baixar-binarios" --com-opcionais
+    # Quem chama pula o teste se esta função falha: aqui, a falha do download encerra o script.
+    "$RAIZ/scripts/baixar-binarios" --com-opcionais ||
+      falha "um binário opcional não foi baixado, e no clone de quem mantém o projeto ele é exigido"
     return
   fi
   while IFS=$'\t' read -r caminho _ _ opcional; do
