@@ -108,11 +108,11 @@ D4.1 e D4.2 andam juntas. D4.3 depende das duas.
 
 Além da lista comum em [`qualidade.md`](../qualidade.md):
 
-- [ ] D4.1 a D4.10 concluídas.
+- [x] D4.1 a D4.10 concluídas.
 - [x] Tabela de D4.1, com todas as linhas atendidas. Ela ficou em [`webview-cef.md`](../pesquisa/webview-cef.md#parte-1-as-apis-d41), junto da pesquisa, e não neste arquivo. A `addJavascriptInterface` é recusada pelo nome, de propósito: o `react-native-webview` só a chama quando falta o ouvinte de mensagens, que existe.
 - [x] Medições registradas; a soma de memória com a do Degrau 3 é comparada com a meta de 700 MB e o resultado fica anotado.
 - [x] Roteiro manual executado. Quem roda é o coordenador, por decisão do dono do projeto de 2026-12-19 ([a conferência](#a-conferência-de-2026-12-24)).
-- [ ] Da lista comum: o teste de integração do Degrau em três execuções seguidas da verificação local. Ela só roda a integração de um Degrau marcado como concluído, e a deste nunca rodou ali. O mesmo teste passou à parte, três voltas de cada vez ([relatório](../../evidencias/degrau-4/relatorio-webview.md)).
+- [x] Da lista comum: o teste de integração do Degrau em três execuções seguidas da verificação local. As saídas estão no [registro](#registro-de-conclusão).
 
 ### A conferência de 2026-12-24
 
@@ -148,9 +148,9 @@ Pelo coordenador, com a janela na frente e entrada de verdade do macOS, no pacot
 
 | Campo | Valor |
 |---|---|
-| Data | |
-| Commit | |
-| Saída da verificação local | |
-| Versão do CEF | |
+| Data | 2026-12-24 |
+| Commit | `797d4a2`, o das duas primeiras verificações; este registro entrou no commit seguinte |
+| Saída da verificação local | Três completas seguidas, todas verdes, com a integração deste Degrau em três voltas em cada uma: [a primeira](../../evidencias/degrau-4/fechamento-1-verificacao-local.log), [a segunda](../../evidencias/degrau-4/fechamento-2-verificacao-local.log) e a do pull request que traz este registro, com o resultado no texto dele |
+| Versão do CEF | 158.0.7+g8900448+chromium-158.0.8127.108 |
 | Medições | [`docs/medicoes/degrau-4.md`](../medicoes/degrau-4.md) |
 | Conferência | Rodada pelo coordenador em 2026-12-24, no pacote do commit `f9dd045`, com o resultado esperado em todos os passos e [duas ressalvas](#a-conferência-de-2026-12-24). ADRs 0022, 0023 e 0024 aceitos pelo dono do projeto em 2026-12-23 |
