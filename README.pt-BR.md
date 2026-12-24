@@ -37,7 +37,7 @@ Apple M4, 10 núcleos, 16 GB, macOS 26.7.5. Janela de teste de 360 x 640 pontos,
 A memória é a pegada física. A CPU é a parte de um núcleo. Cada número vem de uma rodada própria: leia a página do link antes de comparar linhas. O que a tabela não mostra:
 
 - **O uso real custa bem mais.** Pareado e com um terminal aberto, o Orca Mobile ocupou [451 MB num teste e 547 MB numa leitura de uso real](docs/medicoes/degrau-6.md), com 15% a 17% de um núcleo só no processo do app.
-- **A pior leitura até agora**, em 2026-12-24: com vários agentes trabalhando no Orca e o app numa lista, sem terminal aberto, ele gastou cerca de 1.200 milhões de instruções por segundo, um quarto de um núcleo. Estamos investigando.
+- **A tela mais cara é a lista de agentes trabalhando**, com um indicador girando em cada um. No uso real, ela gastou cerca de 1.200 milhões de instruções por segundo, um quarto de um núcleo. Com o `nterp` e uma correção que redesenha só o que se moveu, a mesma tela gasta [832 milhões num teste com dez indicadores, e 331 milhões com três](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). O que resta é quase todo o trabalho do próprio React Native a cada quadro.
 - A nossa meta com o app parado é de [25 milhões de instruções por segundo](docs/plano.md). O Orca Mobile a cumpre desde o `nterp`. O app de exemplo React Native não foi medido de novo.
 - As trocas de página do Orca Mobile ficam em [59 quadros/s](docs/medicoes/degrau-j.md#tempo-e-quadros), abaixo da rolagem dele.
 - A primeira abertura depois de instalar o runtime levou [cerca de 5 s nos apps React Native, e 10 s uma vez](docs/medicoes/degrau-3.md). A abertura depois de reiniciar o Mac não foi medida.
