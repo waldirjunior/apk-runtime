@@ -51,7 +51,7 @@ Em instruções da máquina, num app parado e sem janela, por `medir_custo_do_ja
 
 ## 2026-12-24: o JIT contra o nterp
 
-O mesmo pacote, `f4ac6f7`, com e sem `-Xusejit:true`, em rodadas alternadas e sob a trava de trabalho pesado. A carga da máquina ficou entre 3 e 9. Medianas. A saída está em [`medicoes-do-jit.txt`](../../evidencias/degrau-j/jit/medicoes-do-jit.txt).
+O mesmo pacote, o da entrada do JIT desligado, com e sem `-Xusejit:true`, em rodadas alternadas e sob a trava de trabalho pesado. A carga da máquina ficou entre 3 e 9. Medianas. A saída está em [`medicoes-do-jit.txt`](../../evidencias/degrau-j/jit/medicoes-do-jit.txt).
 
 | | nterp | JIT | Rodadas |
 |---|---|---|---|
