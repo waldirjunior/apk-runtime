@@ -14,6 +14,11 @@ use crate::carregador::{Carregador, Modo};
 use crate::elf::CabecalhoDePrograma;
 use crate::sistema::{BibliotecaDeSistema, Exportado};
 
+#[cfg_attr(target_arch = "aarch64", path = "libdl/arm64.rs")]
+#[cfg_attr(target_arch = "x86_64", path = "libdl/x86_64.rs")]
+mod do_processador;
+use do_processador::dlsym;
+
 // Os valores do bionic em 64 bits (libc/include/dlfcn.h).
 const RTLD_NOLOAD: c_int = 0x4;
 const RTLD_GLOBAL: c_int = 0x100;
@@ -108,13 +113,6 @@ unsafe extern "C" fn dlopen(caminho: *const c_char, opcoes: c_int) -> *mut c_voi
             ptr::null_mut()
         }
     }
-}
-
-/// `dlsym` com o endereço de volta de quem chama, que decide o que `RTLD_DEFAULT` e `RTLD_NEXT`
-/// veem: `x30` na entrada é o terceiro argumento da função em Rust.
-#[unsafe(naked)]
-unsafe extern "C" fn dlsym(alca: *mut c_void, nome: *const c_char) -> *mut c_void {
-    core::arch::naked_asm!("mov x2, x30", "b {}", sym procurar)
 }
 
 /// # Safety

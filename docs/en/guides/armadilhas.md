@@ -44,7 +44,7 @@ If you are porting something from Linux to macOS, these questions would have fou
 | Symptom | Cause | Fix |
 |---|---|---|
 | A crash while measuring text, in a native method with 14 arguments | On the stack, Android gives each argument 8 bytes, and Apple gives it its own size | [`art/0031`](../../../patches/art/0031-argumentos-de-pilha-na-abi-da-apple.patch) |
-| A function like `printf` reads garbage | Android passes variadic arguments in registers, and Apple on the stack | An assembly entry point per function ([`variadicas.rs`](../../../crates/shims/src/variadicas.rs)) |
+| A function like `printf` reads garbage | Android passes variadic arguments in registers, and Apple on the stack | An assembly entry point per function ([`variadicas/arm64.rs`](../../../crates/shims/src/variadicas/arm64.rs)) |
 | Every `@CriticalNative` method gets its arguments shifted | That kind of method doesn't receive a `JNIEnv`, and one of the sides didn't know | [`art/0033`](../../../patches/art/0033-native-bridge-no-macos.patch) for the app, [patch 0001](../../../patches/frameworks/base/0001-critical-native-no-macos.patch) for the framework |
 | Creating a file fails with "does not exist" | Linux's `O_CREAT` reaches macOS's `open` with another meaning | One table of constants at the boundary ([ADR 0008](../../adr/0008-constantes-do-sistema-com-valores-do-android.md)) |
 | Red and blue swapped in an image | Skia uses BGRA on macOS, and Android uses RGBA | Pin RGBA in the build ([ADR 0015](../../adr/0015-camada-da-janela-e-superficie-do-runtime.md)) |

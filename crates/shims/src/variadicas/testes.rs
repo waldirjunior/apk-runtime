@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::ffi::{c_char, c_int};
 
 use super::*;
+use crate::entrada_variadica;
 
 /// Um valor lido da lista, para comparar o que a implementação recebeu com o que foi passado.
 #[derive(Clone, Copy, Debug, PartialEq)]

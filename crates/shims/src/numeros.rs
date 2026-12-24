@@ -5,12 +5,15 @@
 //! Leitura de números em texto: as famílias `strtol`, `strtod`, `atoi` e as de `wchar_t`, com as
 //! regras do bionic (prefixos `0x` e `0b`, limites com `ERANGE`, e o `long double` de 128 bits).
 
-use std::arch::aarch64::uint8x16_t;
-
 use crate::decimal::{self, DOUBLE, FLOAT, Formato, LONG_DOUBLE, Perda};
 use crate::errno::{self, EINVAL, ERANGE};
 use crate::exportacao::{Exportacao, tabela};
 use crate::unidade::{Unidade, ate_o_nul, eh_espaco};
+
+#[cfg_attr(target_arch = "aarch64", path = "numeros/arm64.rs")]
+#[cfg_attr(target_arch = "x86_64", path = "numeros/x86_64.rs")]
+mod do_processador;
+pub use do_processador::LongoEmRegistrador;
 
 /// O que uma leitura achou.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -303,21 +306,21 @@ macro_rules! de_real {
 de_real! {
     strtof: u8 => FLOAT as |b| f32::from_bits(b as u32) => f32;
     strtod: u8 => DOUBLE as |b| f64::from_bits(b as u64) => f64;
-    #[expect(improper_ctypes_definitions, reason = "o vetor de 128 bits vai em q0, como o long double do Android")]
-    strtold: u8 => LONG_DOUBLE as |b| em_registrador(b) => uint8x16_t;
+    #[expect(improper_ctypes_definitions, reason = "o vetor de 128 bits vai no registrador, como o long double do Android")]
+    strtold: u8 => LONG_DOUBLE as |b| em_registrador(b) => LongoEmRegistrador;
     wcstof: u32 => FLOAT as |b| f32::from_bits(b as u32) => f32;
     wcstod: u32 => DOUBLE as |b| f64::from_bits(b as u64) => f64;
-    #[expect(improper_ctypes_definitions, reason = "o vetor de 128 bits vai em q0, como o long double do Android")]
-    wcstold: u32 => LONG_DOUBLE as |b| em_registrador(b) => uint8x16_t;
+    #[expect(improper_ctypes_definitions, reason = "o vetor de 128 bits vai no registrador, como o long double do Android")]
+    wcstold: u32 => LONG_DOUBLE as |b| em_registrador(b) => LongoEmRegistrador;
 }
 
 /// Os 128 bits no registrador em que o Android passa e devolve um `long double`.
-pub fn em_registrador(bits: u128) -> uint8x16_t {
+pub fn em_registrador(bits: u128) -> LongoEmRegistrador {
     // SAFETY: os dois tipos têm 16 bytes, e todo padrão de bits é válido.
     unsafe { std::mem::transmute(bits) }
 }
 
-pub fn do_registrador(registrador: uint8x16_t) -> u128 {
+pub fn do_registrador(registrador: LongoEmRegistrador) -> u128 {
     // SAFETY: como em `em_registrador`.
     unsafe { std::mem::transmute(registrador) }
 }

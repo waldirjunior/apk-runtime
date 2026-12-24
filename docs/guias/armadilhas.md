@@ -44,7 +44,7 @@ Se você está portando algo do Linux para o macOS, estas perguntas teriam achad
 | Sintoma | Causa | Solução |
 |---|---|---|
 | Queda ao medir texto, num método nativo com 14 argumentos | Na pilha, o Android dá 8 bytes a cada argumento, e a Apple dá o tamanho dele | [`art/0031`](../../patches/art/0031-argumentos-de-pilha-na-abi-da-apple.patch) |
-| Uma função como `printf` lê lixo | O Android passa argumentos variáveis em registradores, e a Apple, na pilha | Entrada em assembly por função ([`variadicas.rs`](../../crates/shims/src/variadicas.rs)) |
+| Uma função como `printf` lê lixo | O Android passa argumentos variáveis em registradores, e a Apple, na pilha | Entrada em assembly por função ([`variadicas/arm64.rs`](../../crates/shims/src/variadicas/arm64.rs)) |
 | Todo método `@CriticalNative` recebe os argumentos deslocados | Esse tipo de método não recebe `JNIEnv`, e um dos lados não sabia | [`art/0033`](../../patches/art/0033-native-bridge-no-macos.patch) para o app, [patch 0001](../../patches/frameworks/base/0001-critical-native-no-macos.patch) para o framework |
 | Criar um arquivo falha com "não existe" | O `O_CREAT` do Linux chega ao `open` do macOS com outro sentido | Uma tabela de constantes na fronteira ([ADR 0008](../adr/0008-constantes-do-sistema-com-valores-do-android.md)) |
 | Vermelho e azul trocados numa imagem | O Skia usa BGRA no macOS, e o Android usa RGBA | Fixar RGBA no build ([ADR 0015](../adr/0015-camada-da-janela-e-superficie-do-runtime.md)) |

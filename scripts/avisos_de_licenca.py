@@ -68,6 +68,7 @@ ADAPTADOS = {
     "crates/loader/src/elf.rs": _apache(APKSIM),
     "crates/loader/src/modulo.rs": _apache(APKSIM),
     "crates/shims/src/variadicas.rs": _apache(APKSIM),
+    "crates/shims/src/variadicas/arm64.rs": _apache(APKSIM),
     "crates/host/src/depuracao.rs": _apache(f"{AOSP} (frameworks/native)"),
     "crates/host/src/parcel.rs": _apache(f"{AOSP} (frameworks/native)"),
     "glue/jni/parcel.cpp": _apache(f"{AOSP} (frameworks/base)"),

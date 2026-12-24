@@ -23,6 +23,13 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use shims::variadicas::VaList;
 
+#[cfg_attr(target_arch = "aarch64", path = "jni/arm64.rs")]
+#[cfg_attr(target_arch = "x86_64", path = "jni/x86_64.rs")]
+mod do_processador;
+use do_processador::{
+    repasse, repasse_com_boolean, repasse_com_byte, repasse_com_char, repasse_com_short,
+};
+
 /// Um valor de função da tabela da JNI, na ordem de `jni.h`.
 #[derive(Clone, Copy)]
 #[repr(usize)]
@@ -311,42 +318,6 @@ pub fn ambiente_do_app(do_art: *mut AmbienteDoArt) -> *mut Ambiente {
         a.get()
     })
 }
-
-/// Troca o ambiente e salta para a função do ART na posição (em bytes) da tabela dela.
-#[unsafe(naked)]
-unsafe extern "C" fn repasse<const POSICAO: usize>() {
-    core::arch::naked_asm!(
-        "ldr x0, [x0, #8]",
-        "ldr x16, [x0]",
-        "ldr x16, [x16, #{posicao}]",
-        "br x16",
-        posicao = const POSICAO,
-    )
-}
-
-macro_rules! repasse_com_extensao {
-    ($($nome:ident: $extensao:literal),+ $(,)?) => {$(
-        /// O repasse que antes estende a 32 bits o quarto argumento.
-        #[unsafe(naked)]
-        unsafe extern "C" fn $nome<const POSICAO: usize>() {
-            core::arch::naked_asm!(
-                $extensao,
-                "ldr x0, [x0, #8]",
-                "ldr x16, [x0]",
-                "ldr x16, [x16, #{posicao}]",
-                "br x16",
-                posicao = const POSICAO,
-            )
-        }
-    )+};
-}
-
-repasse_com_extensao!(
-    repasse_com_boolean: "uxtb w3, w3",
-    repasse_com_byte: "sxtb w3, w3",
-    repasse_com_char: "uxth w3, w3",
-    repasse_com_short: "sxth w3, w3",
-);
 
 /// Os argumentos de uma chamada, no formato `jvalue`. Um método do Java tem no máximo 255.
 struct Argumentos([u64; 255]);
