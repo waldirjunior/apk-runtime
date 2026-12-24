@@ -17,6 +17,9 @@ Os testes de nome *-checker-* rodam pela execução. O texto que eles conferem �
 imagem de boot, que o Runtime não tem. A regra das referências no código gerado é conferida à parte,
 por codigo_do_jit.py, na mesma pasta.
 
+A saída esperada é a do AOSP. A pasta esperado/, ao lado da lista, tem a de um teste em que a do
+Runtime difere, com o motivo na lista.
+
 Cada execução tem uma pasta própria, que o teste vê em /data/run-test/<nome>.
 
     scripts/run_tests_do_art.py --modo MODO [--rodadas N] [--pacote PASTA] [--bibliotecas PASTA]
@@ -31,6 +34,7 @@ import dataclasses
 import functools
 import hashlib
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -106,12 +110,16 @@ SO_DO_DEX2OAT = frozenset(
     {
         "app_image",
         "compiler_only_option",
+        "dex2oat_dm",
         "prebuild",
         "profile",
         "relocate",
+        "runtime_dm",
         "secondary_app_image",
         "secondary_class_loader_context",
         "secondary_compilation",
+        "vdex",
+        "vdex_filter",
     }
 )
 ERRO_SEM_IMAGEM = re.compile(
@@ -218,8 +226,10 @@ def zipar(argumentos: list[object]) -> None:
 
 def _assinatura(nome: str, boot: Path) -> str:
     resumo = hashlib.sha256(f"{boot.stat().st_mtime_ns}\n".encode())
-    for arquivo in (Path(__file__), TESTES_DO_ART / "run_test_build.py"):
-        resumo.update(arquivo.read_bytes())
+    for funcao in (boot_classpath_de_compilacao, zipar, compilar):
+        resumo.update(inspect.getsource(funcao).encode())
+    resumo.update(f"{JDK}{SMALI}".encode())
+    resumo.update((TESTES_DO_ART / "run_test_build.py").read_bytes())
     pasta = TESTES_DO_ART / nome
     for arquivo in sorted(p for p in pasta.rglob("*") if p.is_file()):
         resumo.update(f"{arquivo.relative_to(pasta)}\n".encode())
@@ -228,8 +238,8 @@ def _assinatura(nome: str, boot: Path) -> str:
 
 
 def compilar(nome: str) -> Path:
-    """Compila o teste para saida/testes-art/ampliado/testes/<nome>/, só quando ele, o executor ou o
-    boot classpath mudou."""
+    """Compila o teste para saida/testes-art/ampliado/testes/<nome>/, só quando ele, o modo de
+    compilar ou o boot classpath mudou."""
     boot = boot_classpath_de_compilacao()
     destino = CONSTRUCAO / "testes" / nome
     assinatura = _assinatura(nome, boot)
@@ -239,6 +249,10 @@ def compilar(nome: str) -> Path:
     carimbo.unlink(missing_ok=True)
     shutil.rmtree(destino, ignore_errors=True)
     shutil.copytree(TESTES_DO_ART / nome, destino)
+    if nome in base.TRANSFORMADORES:
+        shutil.copy(base.compilar_run_test(nome), destino)
+        carimbo.write_text(assinatura, encoding="utf-8")
+        return destino
     ferramentas = Path(os.environ["ANDROID_BUILD_TOOLS"])
     ausente = CONSTRUCAO / "ausente"
     contexto = _run_test_build().BuildTestContext(
@@ -376,6 +390,7 @@ class Contexto:
             "-XX:NativeBridge=libhost.dylib",
             "-Xforce-nb-testing",
             f"-Djava.library.path={BIBLIOTECAS_DE_TESTE}",
+            "-Djava.io.tmpdir=/data/local/tmp",
             f"-Xverify:{'softfail' if a.verify_soft_fail else verificar}",
             *OPCOES_DO_RUN_TEST,
             *MODOS["jit" if a.jit and self.modo in SEM_JIT else self.modo],
@@ -476,6 +491,9 @@ def rodar_teste(
     execucoes.mkdir(parents=True, exist_ok=True)
     pasta = Path(tempfile.mkdtemp(dir=execucoes, prefix=f"{nome}."))
     subprocess.run(["/bin/cp", "-c", "-R", f"{compilado}/.", str(pasta)], check=True)
+    esperado = CONJUNTO.parent / "esperado" / nome
+    if esperado.is_dir():
+        shutil.copytree(esperado, pasta, dirs_exist_ok=True)
     contexto = Contexto(nome, pasta, runtime)
     argumentos = contexto.argumentos()
     problema = ""
@@ -487,7 +505,8 @@ def rodar_teste(
             _carregar(f"run_{nome}", roteiro).run(contexto, argumentos)
         else:
             contexto.default_run(argumentos)
-    except FalhaDoTeste as erro:
+    except (FalhaDoTeste, AttributeError) as erro:
+        # AttributeError: o run.py do teste usa uma opção que default_run não conhece.
         problema = f"{erro}\n"
     diferencas = _diferenca(contexto.expected_stdout, Path(argumentos.stdout_file)) + _diferenca(
         contexto.expected_stderr, Path(argumentos.stderr_file)

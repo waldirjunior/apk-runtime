@@ -1,0 +1,2 @@
+JNI_OnLoad called
+class java.util.ArrayList.size doesn't have single implementation value of false
