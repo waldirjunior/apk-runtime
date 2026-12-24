@@ -11,9 +11,8 @@
 //! Só pode ser chamado no começo do processo, com uma thread só e antes de carregar a VM: troca o
 //! ambiente e a entrada padrão.
 
-use std::ffi::OsString;
+use std::ffi::{OsString, c_void};
 use std::fs;
-use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 
 use instalacao::runtime::{self, BIBLIOTECA};
@@ -24,12 +23,22 @@ use instalacao::{
 
 use crate::acompanhante::{self, SO_NO_LOG};
 use crate::aviso;
+use crate::biblioteca;
 use crate::certificados;
 use crate::cofre::{self, Chaveiro};
 use crate::fachada::VARIAVEL_DA_CONFIGURACAO;
 use crate::idioma;
 use crate::navegador;
 use crate::sandbox::{self, Alcance};
+
+#[cfg_attr(target_os = "macos", path = "lancamento/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "lancamento/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "lancamento/windows.rs")]
+mod do_sistema;
+#[cfg(unix)]
+mod posix;
+
+pub use do_sistema::{caminho, processo_do_app, processo_do_app_ao_lado};
 
 /// A pasta temporária da execução, dentro da Instalação: some com ela, e cada abertura a esvazia.
 const TEMPORARIA: &str = "temporaria";
@@ -134,7 +143,7 @@ pub unsafe fn preparar(
         fs::create_dir_all(&pasta).map_err(em(&pasta))?;
     }
     let pacote_do_cef = temporaria.join("pacote-do-cef");
-    escrever_pacote_do_cef(&pacote_do_cef, &app.pacote).map_err(em(&pacote_do_cef))?;
+    do_sistema::escrever_pacote_do_cef(&pacote_do_cef, &app.pacote).map_err(em(&pacote_do_cef))?;
     let guarda = instalacao.join(PASTA_DO_COFRE);
     fs::create_dir_all(&guarda).map_err(em(&guarda))?;
     let lancamento = descrever(runtime, instalacao, &temporaria, &app.pacote, opcoes)?;
@@ -144,13 +153,7 @@ pub unsafe fn preparar(
     }
     // A entrada padrão do app é o arquivo da trava, vazio, como a de um app no Android: a trava fica
     // presa enquanto o processo viver.
-    // SAFETY: os dois descritores são válidos; o 0 passa a ser uma cópia do da trava.
-    if unsafe { libc::dup2(trava.as_raw_fd(), 0) } < 0 {
-        return Err(format!(
-            "a entrada padrão: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
+    do_sistema::trocar_entrada_padrao(&trava).map_err(|e| format!("a entrada padrão: {e}"))?;
     if let Some(chaveiro) = chaveiro.or(lancamento.chaveiro) {
         abrir_cofre(instalacao, &app.pacote, &chaveiro);
     }
@@ -178,15 +181,17 @@ pub unsafe fn preparar(
         for (nome, valor) in &lancamento.ambiente {
             std::env::set_var(nome, valor);
         }
-        // Para o motor do WebView, que roda com os processos auxiliares dentro do perfil (ADR 0022).
-        std::env::set_var("APKRUNTIME_PACOTE_DO_SANDBOX", &pacote_do_cef);
-        std::env::set_var("MAC_CHROMIUM_TMPDIR", &temporaria);
+        for (nome, valor) in do_sistema::ambiente_do_motor(&pacote_do_cef, &temporaria) {
+            std::env::set_var(nome, valor);
+        }
     }
     sandbox::aplicar(&Alcance {
         runtime,
         instalacao,
         temporaria: &temporaria,
-        lancador: pacote_do_executavel().as_deref().unwrap_or(runtime),
+        lancador: do_sistema::pacote_do_executavel()
+            .as_deref()
+            .unwrap_or(runtime),
         pacote: &app.pacote,
         leitura: &lancamento.leitura,
         acessibilidade: lancamento.acessibilidade,
@@ -214,40 +219,8 @@ fn versao_carregada(dada: PathBuf) -> PathBuf {
 
 /// O arquivo da biblioteca que tem este código.
 fn biblioteca_carregada() -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStrExt;
-
-    let mut onde = std::mem::MaybeUninit::<libc::Dl_info>::uninit();
     let aqui = biblioteca_carregada as fn() -> Option<PathBuf>;
-    // SAFETY: o endereço é o de uma função desta biblioteca, e `onde` é gravável.
-    let achada = unsafe { libc::dladdr(aqui as *const libc::c_void, onde.as_mut_ptr()) };
-    if achada == 0 {
-        return None;
-    }
-    // SAFETY: a chamada acima deu certo e preencheu `onde`, com um texto que vive com a biblioteca.
-    let nome = unsafe { std::ffi::CStr::from_ptr(onde.assume_init().dli_fname) };
-    Path::new(std::ffi::OsStr::from_bytes(nome.to_bytes()))
-        .canonicalize()
-        .ok()
-}
-
-/// O pacote do macOS de que o Chromium tira o identificador das portas em que encontra os processos
-/// auxiliares: o do Lançador do app, o único que o perfil deixa.
-fn escrever_pacote_do_cef(pasta: &Path, pacote: &str) -> std::io::Result<()> {
-    let identificador = instalacao::identificador_do_lancador(pacote);
-    fs::create_dir_all(pasta)?;
-    fs::write(
-        pasta.join("Info.plist"),
-        format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-             <plist version=\"1.0\">\n\
-             <dict>\n\
-             <key>CFBundleIdentifier</key><string>{identificador}</string>\n\
-             <key>CFBundlePackageType</key><string>APPL</string>\n\
-             <key>LSUIElement</key><true/>\n\
-             </dict>\n\
-             </plist>\n"
-        ),
-    )
+    biblioteca::arquivo_de(aqui as *const c_void)
 }
 
 /// Põe a chave mestra do app à espera do serviço do cofre.
@@ -275,8 +248,7 @@ fn abrir_cofre(instalacao: &Path, pacote: &str, chaveiro: &Chaveiro) {
     };
     if let Err(motivo) = &lida {
         eprintln!("lançador: cofre de chaves de {pacote}: {motivo}");
-        // SAFETY: só lê o pid de quem criou o processo, que é o launchd nesses casos.
-        if ha_chaves && unsafe { libc::getppid() } == 1 {
+        if ha_chaves && do_sistema::sem_terminal() {
             aviso::mostrar(
                 "As credenciais deste app não abriram",
                 &format!("{motivo}. O que o app guardou continua no lugar."),
@@ -284,15 +256,6 @@ fn abrir_cofre(instalacao: &Path, pacote: &str, chaveiro: &Chaveiro) {
         }
     }
     cofre::guardar(lida);
-}
-
-/// O `.app` de que este processo é o executável, se há um.
-fn pacote_do_executavel() -> Option<PathBuf> {
-    let executavel = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let app = executavel.ancestors().nth(3)?;
-    app.extension()
-        .is_some_and(|e| e == "app")
-        .then(|| app.to_owned())
 }
 
 /// Os modos da janela, a única opção que o Lançador aceita.
@@ -551,7 +514,7 @@ mod testes {
     #[test]
     fn o_pacote_do_cef_tem_o_identificador_do_lancador() {
         let pasta = std::env::temp_dir().join(format!("pacote-do-cef-{}", std::process::id()));
-        escrever_pacote_do_cef(&pasta, "a.b_c").unwrap();
+        do_sistema::escrever_pacote_do_cef(&pasta, "a.b_c").unwrap();
         let info = fs::read_to_string(pasta.join("Info.plist")).unwrap();
         fs::remove_dir_all(&pasta).unwrap();
         assert!(

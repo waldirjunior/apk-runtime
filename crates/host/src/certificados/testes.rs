@@ -178,10 +178,10 @@ fn os_arquivos_que_o_android_procura() {
             ajustes: vec![(Sistema, vec![])],
         },
     ];
-    let arquivos = arrumar::<macos::DoSistema>(&certificados);
-    let nome = |n: &str| nome_do_arquivo(&macos::DoSistema::md5(&item(0x30, n.as_bytes())));
+    let arquivos = arrumar::<do_sistema::DoSistema>(&certificados);
+    let nome = |n: &str| nome_do_arquivo(&do_sistema::DoSistema::md5(&item(0x30, n.as_bytes())));
     let mut recusadas =
-        [b"4", b"9"].map(|chave| hexadecimal(&macos::DoSistema::sha256(&item(0x30, chave))));
+        [b"4", b"9"].map(|chave| hexadecimal(&do_sistema::DoSistema::sha256(&item(0x30, chave))));
     recusadas.sort();
     let esperados = BTreeMap::from([
         (
@@ -231,8 +231,8 @@ fn a_pasta_so_muda_quando_a_confianca_muda() {
 /// A confiança deste Mac, só lida: as raízes da Apple estão lá, com o nome que o Android procura.
 #[test]
 fn as_autoridades_deste_mac() {
-    let certificados = macos::ler().unwrap();
-    let arquivos = arrumar::<macos::DoSistema>(&certificados);
+    let certificados = do_sistema::ler().unwrap();
+    let arquivos = arrumar::<do_sistema::DoSistema>(&certificados);
     let do_sistema = arquivos
         .keys()
         .filter(|n| n.starts_with("sistema/"))

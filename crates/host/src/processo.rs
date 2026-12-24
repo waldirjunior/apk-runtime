@@ -14,7 +14,8 @@ mod do_sistema;
 mod posix;
 
 pub use do_sistema::{
-    definir_nome_da_thread, definir_prioridade_da_thread, devolver_memoria, enviar_sinal, pid,
+    definir_nome_da_thread, definir_prioridade_da_thread, devolver_memoria, enviar_sinal,
+    grupo_do_hospedeiro, pid, usuario_do_hospedeiro,
 };
 
 /// O uid do Android do processo, o da fachada (ADR 0012): o do app da Instalação.

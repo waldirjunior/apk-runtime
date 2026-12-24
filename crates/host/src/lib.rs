@@ -10,6 +10,7 @@
 
 pub mod acompanhante;
 mod aviso;
+mod biblioteca;
 pub mod certificados;
 pub mod cofre;
 pub mod composicao;
@@ -34,8 +35,7 @@ mod exportacoes_do_idioma;
 mod exportacoes_do_lancamento;
 mod exportacoes_dos_quadros;
 pub mod fachada;
-#[cfg(any(test, not(target_os = "macos")))]
-mod falta;
+pub mod falta;
 pub mod fila;
 pub mod fontes;
 pub mod fuso;

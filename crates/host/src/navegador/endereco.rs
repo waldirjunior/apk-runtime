@@ -10,6 +10,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use super::Recusa;
 
+#[cfg_attr(target_os = "macos", path = "endereco/macos.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "endereco/so_ascii.rs")]
+mod do_sistema;
+
 pub const MAIOR_ENDERECO: usize = 8 * 1024;
 
 /// Os domínios que não saem da rede local.
@@ -27,7 +31,7 @@ pub fn conferir(endereco: &str) -> Result<String, Recusa> {
     if ambiguo || endereco.len() > MAIOR_ENDERECO {
         return Err(Recusa::Endereco);
     }
-    let lido = ler(endereco).ok_or(Recusa::Endereco)?;
+    let lido = do_sistema::ler(endereco).ok_or(Recusa::Endereco)?;
     let da_web = ["http", "https"]
         .iter()
         .any(|e| lido.esquema.eq_ignore_ascii_case(e));
@@ -53,40 +57,6 @@ struct Lido {
     esquema: String,
     servidor: String,
     texto: String,
-}
-
-/// O sistema põe o servidor em ASCII e na forma simples: `１２７.0.0.1` sai como `127.0.0.1`.
-#[cfg(target_os = "macos")]
-fn ler(endereco: &str) -> Option<Lido> {
-    use objc2::rc::autoreleasepool;
-    use objc2_foundation::{NSString, NSURL};
-
-    autoreleasepool(|_| {
-        let lido = NSURL::URLWithString(&NSString::from_str(endereco))?;
-        if lido.user().is_some() || lido.password().is_some() {
-            return None;
-        }
-        Some(Lido {
-            esquema: lido.scheme()?.to_string(),
-            servidor: lido.host()?.to_string(),
-            texto: lido.absoluteString()?.to_string(),
-        })
-    })
-}
-
-#[cfg(not(target_os = "macos"))]
-fn ler(endereco: &str) -> Option<Lido> {
-    let (esquema, resto) = endereco.split_once("://")?;
-    let servidor = resto.split(['/', '?', '#']).next()?;
-    let sem_porta = match servidor.rsplit_once(':') {
-        Some((nome, porta)) if porta.bytes().all(|b| b.is_ascii_digit()) => nome,
-        _ => servidor,
-    };
-    Some(Lido {
-        esquema: esquema.to_owned(),
-        servidor: sem_porta.to_owned(),
-        texto: endereco.to_owned(),
-    })
 }
 
 fn publico(servidor: &str) -> bool {

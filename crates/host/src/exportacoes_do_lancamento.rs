@@ -4,20 +4,16 @@
 
 //! A interface em C da abertura de um app instalado (`include/host/lancamento.h`).
 
-use std::ffi::{CStr, CString, OsStr, c_char, c_int, c_void};
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 use std::ptr;
 
+use crate::biblioteca;
 use crate::cofre::Chaveiro;
 use crate::exportacoes_do_hospedeiro::copiar_texto;
 use crate::lancamento::{self, MODOS};
 
-const PROCESSO_DO_APP: &str = "system/lib64/libprocesso-do-app.dylib";
-/// A mesma, pelo rpath do executável `processo-do-app`, no pacote e na pasta do build.
-const PROCESSO_DO_APP_AO_LADO: &str = "@rpath/libprocesso-do-app.dylib";
-
-/// `apkruntime_processo_do_app`, da biblioteca acima (`glue/processo/processo_do_app.h`).
+/// `apkruntime_processo_do_app`, da biblioteca do processo do app (`glue/processo/processo_do_app.h`).
 type ProcessoDoApp = unsafe extern "C" fn(c_int, *mut *mut c_char) -> c_int;
 
 /// # Safety
@@ -96,11 +92,16 @@ unsafe fn abrir(
     tamanho: usize,
 ) -> c_int {
     // SAFETY: pelo contrato da função, é um texto terminado em NUL.
-    let caminho = |p| Path::new(OsStr::from_bytes(unsafe { CStr::from_ptr(p) }.to_bytes()));
-    let runtime = caminho(runtime);
+    let caminho = |p| lancamento::caminho(unsafe { CStr::from_ptr(p) });
+    let (runtime, instalacao) = (caminho(runtime), caminho(instalacao));
     // SAFETY: pelo contrato da função, não há outra thread.
-    let aberto = unsafe { lancamento::preparar(runtime, caminho(instalacao), opcoes, chaveiro) }
-        .and_then(|p| Ok((carregar(&p.runtime.join(PROCESSO_DO_APP))?, p.argumentos)))
+    let aberto = unsafe { lancamento::preparar(runtime, instalacao, opcoes, chaveiro) }
+        .and_then(|p| {
+            Ok((
+                carregar(&lancamento::processo_do_app(&p.runtime))?,
+                p.argumentos,
+            ))
+        })
         .and_then(|(processo_do_app, argumentos)| {
             let textos = argumentos
                 .into_iter()
@@ -134,7 +135,7 @@ pub unsafe extern "C" fn host_processo_do_app(
     erro: *mut c_char,
     tamanho: usize,
 ) -> c_int {
-    match carregar(Path::new(PROCESSO_DO_APP_AO_LADO)) {
+    match carregar(&lancamento::processo_do_app_ao_lado()) {
         // SAFETY: pelo contrato desta função, que é o da biblioteca.
         Ok(processo_do_app) => unsafe { processo_do_app(quantos, argumentos) },
         Err(e) => {
@@ -147,30 +148,7 @@ pub unsafe extern "C" fn host_processo_do_app(
 
 /// Carrega a biblioteca do processo do app, já com o ambiente do Android e o sandbox no processo.
 fn carregar(biblioteca: &Path) -> Result<ProcessoDoApp, String> {
-    let falha = || {
-        // SAFETY: dlerror devolve nulo ou um texto válido até a próxima chamada da família dl.
-        let motivo = unsafe { libc::dlerror() };
-        if motivo.is_null() {
-            return format!("{}: não carregou", biblioteca.display());
-        }
-        // SAFETY: não nulo, terminado em NUL.
-        unsafe { CStr::from_ptr(motivo) }
-            .to_string_lossy()
-            .into_owned()
-    };
-    let caminho = CString::new(biblioteca.as_os_str().as_bytes())
-        .map_err(|_| "NUL no caminho do Runtime".to_owned())?;
-    // SAFETY: os textos terminam em NUL; a biblioteca fica carregada até o fim do processo.
-    let funcao: *mut c_void = unsafe {
-        let carregada = libc::dlopen(caminho.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL);
-        if carregada.is_null() {
-            return Err(falha());
-        }
-        libc::dlsym(carregada, c"apkruntime_processo_do_app".as_ptr())
-    };
-    if funcao.is_null() {
-        return Err(falha());
-    }
+    let funcao = biblioteca::funcao(biblioteca, c"apkruntime_processo_do_app")?;
     // SAFETY: o símbolo é a função deste tipo.
-    Ok(unsafe { std::mem::transmute::<*mut c_void, ProcessoDoApp>(funcao) })
+    Ok(unsafe { std::mem::transmute::<*const c_void, ProcessoDoApp>(funcao) })
 }

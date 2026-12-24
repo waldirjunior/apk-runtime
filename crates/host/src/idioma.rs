@@ -8,17 +8,20 @@
 //! que só manda para cá o que está em [`Preferencias`].
 
 use std::io::{BufRead, BufReader, Read};
-use std::os::fd::IntoRawFd;
 use std::path::Path;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::ChildStdout;
 use std::sync::{Mutex, OnceLock};
 
 use crate::vigia::Vigia;
 
+#[cfg_attr(target_os = "macos", path = "idioma/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "idioma/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "idioma/windows.rs")]
+mod do_sistema;
+
 #[cfg(test)]
 mod testes;
 
-const PROGRAMA: &str = "system/bin/preferencias-do-mac";
 /// O de um aparelho em que ninguém escolheu idioma, e o dos testes.
 const IDIOMA_PADRAO: &str = "en-US";
 
@@ -78,27 +81,13 @@ static DO_MAC: Mutex<Option<ChildStdout>> = Mutex::new(None);
 /// Inicia quem lê as preferências do Mac, antes de o processo se fechar no sandbox. Sem isto, elas são
 /// as dos testes.
 pub fn seguir_o_mac(runtime: &Path) -> Result<(), String> {
-    let mut filho = iniciar(runtime)?;
+    let mut filho = do_sistema::iniciar(runtime)?;
     // O outro lado fecha quando este processo termina, seja como for, e é assim que ele também termina.
     if let Some(entrada) = filho.stdin.take() {
-        let _ = entrada.into_raw_fd();
+        std::mem::forget(entrada);
     }
     *DO_MAC.lock().unwrap_or_else(|e| e.into_inner()) = filho.stdout.take();
     Ok(())
-}
-
-fn iniciar(runtime: &Path) -> Result<Child, String> {
-    let programa = runtime.join(PROGRAMA);
-    let pasta = std::env::home_dir()
-        .ok_or("este usuário não tem pasta pessoal")?
-        .join("Library/Preferences");
-    Command::new(&programa)
-        .arg(pasta)
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("{}: {e}", programa.display()))
 }
 
 /// Guarda no vigia cada mudança que o outro processo manda, até ele terminar; a última continua valendo.

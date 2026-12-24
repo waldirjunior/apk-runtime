@@ -24,8 +24,10 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-#[cfg(target_os = "macos")]
-mod macos;
+#[cfg_attr(target_os = "macos", path = "certificados/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "certificados/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "certificados/windows.rs")]
+mod do_sistema;
 #[cfg(test)]
 mod testes;
 
@@ -102,9 +104,8 @@ pub trait Resumos {
 
 /// Lê a confiança do Mac e a deixa em `PASTA`, dentro da Instalação. Fora do sandbox e antes de
 /// qualquer código do app.
-#[cfg(target_os = "macos")]
 pub fn preparar(instalacao: &Path) -> Result<(), String> {
-    let arquivos = arrumar::<macos::DoSistema>(&macos::ler()?);
+    let arquivos = arrumar::<do_sistema::DoSistema>(&do_sistema::ler()?);
     escrever(&instalacao.join(PASTA), &arquivos)
 }
 

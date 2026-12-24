@@ -40,8 +40,17 @@ pub fn parar(funcao: &str) -> ! {
     panic!("{}", String::falta(funcao))
 }
 
+/// Como [`parar`], para o que depende do processador, e não do sistema.
+pub fn parar_no_processador(funcao: &str) -> ! {
+    panic!(
+        "{funcao}: não existe em {} nesta versão do Runtime",
+        std::env::consts::ARCH
+    )
+}
+
 /// Funções da área que faltam no sistema: `falta! { "area"; pub fn nome(a: Tipo) -> Retorno; }`. As que
 /// levam texto no erro vêm depois de `com_erro`, e devolvem o erro; as outras param.
+#[cfg(any(test, not(target_os = "macos")))]
 macro_rules! falta {
     ($area:literal $(com_erro)?;) => {};
     ($area:literal; $v:vis unsafe fn $nome:ident($($a:ident: $t:ty),* $(,)?) $(-> $r:ty)?; $($resto:tt)*) => {
@@ -73,7 +82,7 @@ macro_rules! falta {
         falta! { $area com_erro; $($resto)* }
     };
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(test, not(target_os = "macos")))]
 pub(crate) use falta;
 
 #[cfg(test)]
@@ -113,5 +122,7 @@ mod testes {
         assert_eq!(erro.to_string(), texto("de_io"));
         // SAFETY: não há pré-condição.
         assert_eq!(unsafe { de_texto() }, Err(texto("de_texto")));
+        let no_processador = motivo(|| parar_no_processador("entrada"));
+        assert!(no_processador.starts_with("entrada: não existe em "));
     }
 }

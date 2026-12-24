@@ -4,6 +4,7 @@
 
 use std::os::unix::fs::PermissionsExt;
 
+use super::do_sistema::{PROGRAMA, iniciar};
 use super::*;
 
 #[test]

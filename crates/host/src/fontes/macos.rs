@@ -9,6 +9,8 @@ use std::ffi::{CStr, OsStr, c_char, c_void};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
+pub use super::posix::*;
+
 type CfTypeRef = *const c_void;
 
 #[repr(C)]
