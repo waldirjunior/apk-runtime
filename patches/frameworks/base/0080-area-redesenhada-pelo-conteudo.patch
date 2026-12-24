@@ -1,0 +1,454 @@
+Assunto: a View que não recorta os filhos redesenha a área do que desenha, e não a janela
+
+Motivo: quando muda uma propriedade de um RenderNode (girar, andar, ficar transparente), o hwui
+redesenha a área dele. A de um nó que não se recorta nos próprios limites não era conhecida ("Hope this
+is big enough?", diz o código do AOSP), e virava infinita: o que se redesenha é o primeiro ancestral
+que recorta, em geral a lista ou a janela inteira. Todas as Views do React Native são assim. Com dez
+indicadores de 20 pontos girando, eram 3,2 milhões de pixels por quadro. Num telefone é a GPU que paga;
+aqui o desenho é em CPU.
+
+A lista de desenho passa a medir, na gravação, onde cada operação desenha, e o nó soma a área dos
+filhos. Volta a ser infinita sempre que algo não é medido: texto, sombra, camada, projeção, efeito,
+VectorDrawable, ripple, WebView. E também quando a lista de um nó com filhos é trocada, porque um filho
+antigo já pode ter as propriedades do lugar novo.
+
+Teste: scripts/teste_area_redesenhada.py compara cada quadro com o mesmo redesenhado por inteiro.
+
+Origem: própria (Degrau 6).
+
+diff --git a/libs/hwui/DisplayList.h b/libs/hwui/DisplayList.h
+--- a/libs/hwui/DisplayList.h
++++ b/libs/hwui/DisplayList.h
+@@ -143,6 +143,12 @@
+ 
+     [[nodiscard]] bool hasText() const {
+         return mImpl && mImpl->hasText();
++    }
++
++    [[nodiscard]] bool hasChildren() const { return mImpl && !mImpl->mChildNodes.empty(); }
++
++    [[nodiscard]] bool damageDrawnContent(DamageAccumulator& damage) const {
++        return !mImpl || mImpl->damageDrawnContent(damage);
+     }
+ 
+     [[nodiscard]] bool hasFill() const { return mImpl && mImpl->hasFill(); }
+diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
+--- a/libs/hwui/RecordingCanvas.cpp
++++ b/libs/hwui/RecordingCanvas.cpp
+@@ -990,6 +990,8 @@
+ 
+     // Leave fBytes and fReserved alone.
+     fUsed = 0;
++    mDrawBounds.setEmpty();
++    mHasUnmeasuredOp = false;
+ }
+ 
+ template <class T>
+@@ -1077,6 +1079,24 @@
+     fDL = dl;
+     mClipMayBeComplex = false;
+     mSaveCount = mComplexSaveCount = 0;
++}
++
++void RecordingCanvas::measure(const SkRect& rect, const SkPaint* paint) {
++    const SkMatrix matrix = getTotalMatrix();
++    if (!rect.isFinite() || matrix.hasPerspective() || (paint && !paint->canComputeFastBounds())) {
++        cannotMeasure();
++        return;
++    }
++    SkRect drawn = rect.makeSorted();
++    if (paint) {
++        SkRect storage;
++        drawn = paint->computeFastBounds(drawn, &storage);
++    }
++    matrix.mapRect(&drawn);
++    // The antialiased edge covers the pixel next to it. The outset also keeps a line with no area,
++    // which join() would ignore.
++    drawn.outset(1, 1);
++    fDL->mDrawBounds.join(drawn);
+ }
+ 
+ sk_sp<SkSurface> RecordingCanvas::onNewSurface(const SkImageInfo&, const SkSurfaceProps&) {
+@@ -1088,6 +1108,12 @@
+     fDL->save();
+ }
+ SkCanvas::SaveLayerStrategy RecordingCanvas::getSaveLayerStrategy(const SaveLayerRec& rec) {
++    // A plain layer only draws what is drawn into it. An effect may reach the whole clip.
++    const SkPaint* paint = rec.fPaint;
++    if (rec.fBackdrop ||
++        (paint && (paint->getImageFilter() || paint->getColorFilter() || !paint->isSrcOver()))) {
++        cannotMeasure();
++    }
+     fDL->saveLayer(rec.fBounds, rec.fPaint, rec.fBackdrop, rec.fSaveLayerFlags);
+     return SkCanvas::kNoLayer_SaveLayerStrategy;
+ }
+@@ -1101,6 +1127,7 @@
+ }
+ 
+ bool RecordingCanvas::onDoSaveBehind(const SkRect* subset) {
++    cannotMeasure();
+     fDL->saveBehind(subset);
+     return false;
+ }
+@@ -1159,39 +1186,54 @@
+ }
+ 
+ void RecordingCanvas::onDrawPaint(const SkPaint& paint) {
++    cannotMeasure();
+     fDL->drawPaint(paint);
+ }
+ void RecordingCanvas::onDrawBehind(const SkPaint& paint) {
++    cannotMeasure();
+     fDL->drawBehind(paint);
+ }
+ void RecordingCanvas::onDrawPath(const SkPath& path, const SkPaint& paint) {
++    if (path.isInverseFillType()) {
++        cannotMeasure();
++    } else {
++        measure(path.getBounds(), &paint);
++    }
+     fDL->drawPath(path, paint);
+ }
+ void RecordingCanvas::onDrawRect(const SkRect& rect, const SkPaint& paint) {
++    measure(rect, &paint);
+     fDL->drawRect(rect, paint);
+ }
+ void RecordingCanvas::onDrawRegion(const SkRegion& region, const SkPaint& paint) {
++    measure(SkRect::Make(region.getBounds()), &paint);
+     fDL->drawRegion(region, paint);
+ }
+ void RecordingCanvas::onDrawOval(const SkRect& oval, const SkPaint& paint) {
++    measure(oval, &paint);
+     fDL->drawOval(oval, paint);
+ }
+ void RecordingCanvas::onDrawArc(const SkRect& oval, SkScalar startAngle, SkScalar sweepAngle,
+                                 bool useCenter, const SkPaint& paint) {
++    measure(oval, &paint);
+     fDL->drawArc(oval, startAngle, sweepAngle, useCenter, paint);
+ }
+ void RecordingCanvas::onDrawRRect(const SkRRect& rrect, const SkPaint& paint) {
++    measure(rrect.rect(), &paint);
+     fDL->drawRRect(rrect, paint);
+ }
+ void RecordingCanvas::onDrawDRRect(const SkRRect& out, const SkRRect& in, const SkPaint& paint) {
++    measure(out.rect(), &paint);
+     fDL->drawDRRect(out, in, paint);
+ }
+ 
+ void RecordingCanvas::onDrawDrawable(SkDrawable* drawable, const SkMatrix* matrix) {
++    cannotMeasure();
+     fDL->drawDrawable(drawable, matrix);
+ }
+ void RecordingCanvas::onDrawPicture(const SkPicture* picture, const SkMatrix* matrix,
+                                     const SkPaint* paint) {
++    cannotMeasure();
+     fDL->drawPicture(picture, matrix, paint);
+ }
+ void RecordingCanvas::onDrawAnnotation(const SkRect& rect, const char key[], SkData* val) {
+@@ -1200,21 +1242,27 @@
+ 
+ void RecordingCanvas::onDrawTextBlob(const SkTextBlob* blob, SkScalar x, SkScalar y,
+                                      const SkPaint& paint) {
++    cannotMeasure();
+     fDL->drawTextBlob(blob, x, y, paint);
+ }
+ 
+ void RecordingCanvas::drawRippleDrawable(const skiapipeline::RippleDrawableParams& params) {
++    cannotMeasure();
+     fDL->drawRippleDrawable(params);
+ }
+ 
+ void RecordingCanvas::drawImage(DrawImagePayload&& payload, SkScalar x, SkScalar y,
+                                 const SkSamplingOptions& sampling, const SkPaint* paint) {
++    if (payload.image) {
++        measure(SkRect::MakeXYWH(x, y, payload.image->width(), payload.image->height()), paint);
++    }
+     fDL->drawImage(std::move(payload), x, y, sampling, paint);
+ }
+ 
+ void RecordingCanvas::drawImageRect(DrawImagePayload&& payload, const SkRect& src,
+                                     const SkRect& dst, const SkSamplingOptions& sampling,
+                                     const SkPaint* paint, SrcRectConstraint constraint) {
++    measure(dst, paint);
+     fDL->drawImageRect(std::move(payload), &src, dst, sampling, paint, constraint);
+ }
+ 
+@@ -1232,6 +1280,7 @@
+         latticePlusBounds.fBounds = &bounds;
+     }
+ 
++    measure(dst, paint);
+     if (SkLatticeIter::Valid(payload.image->width(), payload.image->height(), latticePlusBounds)) {
+         fDL->drawImageLattice(std::move(payload), latticePlusBounds, dst, filter, paint);
+     } else {
+@@ -1243,56 +1292,72 @@
+ 
+ void RecordingCanvas::onDrawImage2(const SkImage* img, SkScalar x, SkScalar y,
+                                    const SkSamplingOptions& sampling, const SkPaint* paint) {
++    measure(SkRect::MakeXYWH(x, y, img->width(), img->height()), paint);
+     fDL->drawImage(DrawImagePayload(img), x, y, sampling, paint);
+ }
+ 
+ void RecordingCanvas::onDrawImageRect2(const SkImage* img, const SkRect& src, const SkRect& dst,
+                                        const SkSamplingOptions& sampling, const SkPaint* paint,
+                                        SrcRectConstraint constraint) {
++    measure(dst, paint);
+     fDL->drawImageRect(DrawImagePayload(img), &src, dst, sampling, paint, constraint);
+ }
+ 
+ void RecordingCanvas::onDrawImageLattice2(const SkImage* img, const SkCanvas::Lattice& lattice,
+                                           const SkRect& dst, SkFilterMode filter,
+                                           const SkPaint* paint) {
++    measure(dst, paint);
+     fDL->drawImageLattice(DrawImagePayload(img), lattice, dst, filter, paint);
+ }
+ 
+ void RecordingCanvas::onDrawPatch(const SkPoint cubics[12], const SkColor colors[4],
+                                   const SkPoint texCoords[4], SkBlendMode bmode,
+                                   const SkPaint& paint) {
++    cannotMeasure();
+     fDL->drawPatch(cubics, colors, texCoords, bmode, paint);
+ }
+ void RecordingCanvas::onDrawPoints(SkCanvas::PointMode mode, size_t count, const SkPoint pts[],
+                                    const SkPaint& paint) {
++    // Points and lines take the width of the stroke in any style, and a cap may reach past half of it.
++    SkRect bounds;
++    bounds.setBounds(pts, count);
++    bounds.outset(paint.getStrokeWidth(), paint.getStrokeWidth());
++    measure(bounds, &paint);
+     fDL->drawPoints(mode, count, pts, paint);
+ }
+ void RecordingCanvas::onDrawVerticesObject(const SkVertices* vertices,
+                                            SkBlendMode mode, const SkPaint& paint) {
++    cannotMeasure();
+     fDL->drawVertices(vertices, mode, paint);
+ }
+ void RecordingCanvas::onDrawMesh(const SkMesh& mesh, sk_sp<SkBlender> blender,
+                                  const SkPaint& paint) {
++    cannotMeasure();
+     fDL->drawMesh(mesh, blender, paint);
+ }
+ void RecordingCanvas::drawMesh(const Mesh& mesh, sk_sp<SkBlender> blender, const SkPaint& paint) {
++    cannotMeasure();
+     fDL->drawMesh(mesh, blender, paint);
+ }
+ void RecordingCanvas::onDrawAtlas2(const SkImage* atlas, const SkRSXform xforms[],
+                                    const SkRect texs[], const SkColor colors[], int count,
+                                    SkBlendMode bmode, const SkSamplingOptions& sampling,
+                                    const SkRect* cull, const SkPaint* paint) {
++    cannotMeasure();
+     fDL->drawAtlas(atlas, xforms, texs, colors, count, bmode, sampling, cull, paint);
+ }
+ void RecordingCanvas::onDrawShadowRec(const SkPath& path, const SkDrawShadowRec& rec) {
++    cannotMeasure();
+     fDL->drawShadowRec(path, rec);
+ }
+ 
+ void RecordingCanvas::drawVectorDrawable(VectorDrawableRoot* tree) {
++    cannotMeasure();
+     fDL->drawVectorDrawable(tree);
+ }
+ 
+ void RecordingCanvas::drawWebView(skiapipeline::FunctorDrawable* drawable) {
++    cannotMeasure();
+     fDL->drawWebView(drawable);
+ }
+ 
+diff --git a/libs/hwui/RecordingCanvas.h b/libs/hwui/RecordingCanvas.h
+--- a/libs/hwui/RecordingCanvas.h
++++ b/libs/hwui/RecordingCanvas.h
+@@ -29,6 +29,7 @@
+ 
+ #include <cstdlib>
+ #include <utility>
++#include <optional>
+ #include <vector>
+ 
+ #include "CanvasTransform.h"
+@@ -114,6 +115,11 @@
+     size_t usedSize() const { return fUsed; }
+     size_t allocatedSize() const { return fReserved; }
+ 
++    // Where the list draws, or nullopt if some op could not be measured.
++    std::optional<SkRect> drawBounds() const {
++        return mHasUnmeasuredOp ? std::nullopt : std::make_optional(mDrawBounds);
++    }
++
+ private:
+     friend class RecordingCanvas;
+ 
+@@ -184,6 +190,11 @@
+ 
+     bool mHasText : 1;
+     bool mHasFill : 1;
++
++    // Union of what the measured ops draw, in the coordinates of the list, ignoring clips.
++    SkRect mDrawBounds = SkRect::MakeEmpty();
++    // Set by any op whose bounds are not known at record time.
++    bool mHasUnmeasuredOp = false;
+ };
+ 
+ class RecordingCanvas final : public SkCanvasVirtualEnforcer<SkNoDrawCanvas> {
+@@ -254,6 +265,8 @@
+     void drawMesh(const Mesh& mesh, sk_sp<SkBlender> blender, const SkPaint& paint);
+     void drawVectorDrawable(VectorDrawableRoot* tree);
+     void drawWebView(skiapipeline::FunctorDrawable*);
++    // Draws a child node, or a barrier that orders them. What they draw is measured by the child.
++    void drawChildNodes(SkDrawable* drawable) { fDL->drawDrawable(drawable, nullptr); }
+ 
+     /**
+      * If "isClipMayBeComplex" returns false, it is guaranteed the current clip is a rectangle.
+@@ -264,6 +277,10 @@
+ private:
+     typedef SkCanvasVirtualEnforcer<SkNoDrawCanvas> INHERITED;
+ 
++    // Adds to the draw bounds of the list what an op draws inside of rect with the paint.
++    void measure(const SkRect& rect, const SkPaint* paint);
++    void cannotMeasure() { fDL->mHasUnmeasuredOp = true; }
++
+     inline void setClipMayBeComplex() {
+         if (!mClipMayBeComplex) {
+             mComplexSaveCount = mSaveCount;
+diff --git a/libs/hwui/RenderNode.cpp b/libs/hwui/RenderNode.cpp
+--- a/libs/hwui/RenderNode.cpp
++++ b/libs/hwui/RenderNode.cpp
+@@ -151,14 +151,33 @@
+     mAnimatorManager.removeAnimator(animator);
+ }
+ 
+-void RenderNode::damageSelf(TreeInfo& info) {
++bool RenderNode::damageDrawnContent(DamageAccumulator& damage) const {
++    if (!isRenderable()) return true;
++    if (properties().getClipDamageToBounds()) {
++        damage.dirty(0, 0, properties().getWidth(), properties().getHeight());
++        return true;
++    }
++    // A shadow, a layer with its effects and a backward projection draw outside of the list.
++    if ((properties().getZ() > 0 && !properties().getOutline().isEmpty()) ||
++        properties().effectiveLayerType() != LayerType::None ||
++        !properties().layerProperties().getStretchEffect().isEmpty() ||
++        properties().getProjectBackwards()) {
++        return false;
++    }
++    return mDisplayList.damageDrawnContent(damage);
++}
++
++void RenderNode::damageSelf(TreeInfo& info, bool listChanged) {
+     if (isRenderable()) {
+         mDamageGenerationId = info.damageGenerationId;
+         if (properties().getClipDamageToBounds()) {
+             info.damageAccumulator->dirty(0, 0, properties().getWidth(), properties().getHeight());
++        } else if ((!listChanged || !mDisplayList.hasChildren()) &&
++                   damageDrawnContent(*info.damageAccumulator)) {
++            // A child of a list that changed may already have the properties of its next place, so
++            // where it was drawn is not known.
+         } else {
+             // Hope this is big enough?
+-            // TODO: Get this from the display list ops or something
+             info.damageAccumulator->dirty(DIRTY_MIN, DIRTY_MIN, DIRTY_MAX, DIRTY_MAX);
+         }
+         if (!mIsTextureView) {
+@@ -474,9 +493,9 @@
+         mNeedsDisplayListSync = false;
+         // Damage with the old display list first then the new one to catch any
+         // changes in isRenderable or, in the future, bounds
+-        damageSelf(info);
++        damageSelf(info, true /* listChanged */);
+         syncDisplayList(observer, &info);
+-        damageSelf(info);
++        damageSelf(info, true /* listChanged */);
+     }
+ }
+ 
+diff --git a/libs/hwui/RenderNode.h b/libs/hwui/RenderNode.h
+--- a/libs/hwui/RenderNode.h
++++ b/libs/hwui/RenderNode.h
+@@ -208,6 +208,10 @@
+ 
+     // Called by CanvasContext when it drops a RenderNode from being a root node
+     void clearRoot();
++
++    // Damages what this node and its children draw, with the properties they were last drawn with.
++    // False if some of it is not known.
++    bool damageDrawnContent(DamageAccumulator& damage) const;
+ 
+     void output(std::ostream& output, uint32_t level);
+ 
+@@ -242,7 +246,7 @@
+     void prepareLayer(TreeInfo& info, uint32_t dirtyMask);
+     void pushLayerUpdate(TreeInfo& info);
+     void deleteDisplayList(TreeObserver& observer, TreeInfo* info = nullptr);
+-    void damageSelf(TreeInfo& info);
++    void damageSelf(TreeInfo& info, bool listChanged = false);
+ 
+     void incParentRefCount() { mParentCount++; }
+     void decParentRefCount(TreeObserver& observer, TreeInfo* info = nullptr);
+diff --git a/libs/hwui/pipeline/skia/SkiaDisplayList.cpp b/libs/hwui/pipeline/skia/SkiaDisplayList.cpp
+--- a/libs/hwui/pipeline/skia/SkiaDisplayList.cpp
++++ b/libs/hwui/pipeline/skia/SkiaDisplayList.cpp
+@@ -91,6 +91,23 @@
+     return SkRect::Make(screenSize).intersects(SkRect::MakeLTRB(minX, minY, maxX, maxY));
+ }
+ 
++bool SkiaDisplayList::damageDrawnContent(DamageAccumulator& damage) const {
++    const std::optional<SkRect> bounds = mDisplayList.drawBounds();
++    if (!bounds) return false;
++    damage.dirty(bounds->fLeft, bounds->fTop, bounds->fRight, bounds->fBottom);
++    for (const auto& child : mChildNodes) {
++        const RenderNode* childNode = child.getRenderNode();
++        const Matrix4 mat4(child.getRecordedMatrix());
++        damage.pushTransform(&mat4);
++        damage.pushTransform(childNode);
++        const bool known = childNode->damageDrawnContent(damage);
++        damage.popTransform();
++        damage.popTransform();
++        if (!known) return false;
++    }
++    return true;
++}
++
+ bool SkiaDisplayList::prepareListAndChildren(
+         TreeObserver& observer, TreeInfo& info, bool functorsNeedLayer,
+         std::function<void(RenderNode*, TreeObserver&, TreeInfo&, bool)> childFn) {
+diff --git a/libs/hwui/pipeline/skia/SkiaDisplayList.h b/libs/hwui/pipeline/skia/SkiaDisplayList.h
+--- a/libs/hwui/pipeline/skia/SkiaDisplayList.h
++++ b/libs/hwui/pipeline/skia/SkiaDisplayList.h
+@@ -100,6 +100,11 @@
+     bool hasFill() const { return mDisplayList.hasFill(); }
+ 
+     /**
++     * Damages what this list and its children draw. False if some of it is not known.
++     */
++    bool damageDrawnContent(DamageAccumulator& damage) const;
++
++    /**
+      * Attempts to reset and reuse this DisplayList.
+      *
+      * @return true if the displayList will be reused and therefore should not be deleted
+diff --git a/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp b/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp
+--- a/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp
++++ b/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp
+@@ -141,12 +141,12 @@
+         SkDrawable* drawable =
+                 mDisplayList->allocateDrawable<EndReorderBarrierDrawable>(mCurrentBarrier);
+         mCurrentBarrier = nullptr;
+-        drawDrawable(drawable);
++        mRecorder.drawChildNodes(drawable);
+     }
+     if (enableZ) {
+         mCurrentBarrier =
+                 mDisplayList->allocateDrawable<StartReorderBarrierDrawable>(mDisplayList.get());
+-        drawDrawable(mCurrentBarrier);
++        mRecorder.drawChildNodes(mCurrentBarrier);
+     }
+ }
+ 
+@@ -177,7 +177,7 @@
+         drawDrawable(backdropFilterDrawable);
+     }
+ 
+-    drawDrawable(&renderNodeDrawable);
++    mRecorder.drawChildNodes(&renderNodeDrawable);
+ 
+     // use staging property, since recording on UI thread
+     if (renderNode->stagingProperties().isProjectionReceiver()) {

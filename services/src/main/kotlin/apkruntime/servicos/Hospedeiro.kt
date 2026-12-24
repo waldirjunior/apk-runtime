@@ -162,6 +162,9 @@ object Hospedeiro {
     /** Quantos quadros foram entregues à janela desde o início do processo. */
     fun quadrosEntregues(): Long = nativeQuadrosEntregues()
 
+    /** Quantos pixels o app redesenhou nesses quadros, fora os das páginas. */
+    fun pixelsRedesenhados(): Long = nativePixelsRedesenhados()
+
     /**
      * O último quadro da janela de baixo do app, lido do buffer que a janela mostra, ou nulo se nenhum
      * foi entregue.
@@ -341,6 +344,8 @@ object Hospedeiro {
     @JvmStatic private external fun nativeDescreverJanela(): String
 
     @JvmStatic private external fun nativeQuadrosEntregues(): Long
+
+    @JvmStatic private external fun nativePixelsRedesenhados(): Long
 
     /** Os pixels em ARGB, com a largura e a altura em [tamanho]; nulo sem quadro. */
     @JvmStatic private external fun nativeUltimoQuadro(tamanho: IntArray): IntArray?

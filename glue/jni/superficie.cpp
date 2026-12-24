@@ -38,9 +38,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <cstdarg>
 #include <mutex>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -59,6 +61,7 @@ struct {
 } gSurface;
 
 jmethodID gAoEsperarSoltura;
+std::atomic<uint64_t> gPixelsRedesenhados{0};
 
 // O dono das referências fortes que os objetos Surface do Java guardam.
 const int kDonoJava = 0;
@@ -255,7 +258,11 @@ class SuperficieNativa : public android::Surface {
       erro = host_superficie_entregar(superficie_, tirado_->indice());
       ultimaDuracaoDeEntregar_ = systemTime(SYSTEM_TIME_MONOTONIC) - inicio;
       tirado_ = nullptr;
-      if (erro == 0) doQuadro = TirarPendentesAte(proximoQuadro_++);
+      if (erro == 0) {
+        doQuadro = TirarPendentesAte(proximoQuadro_++);
+        gPixelsRedesenhados += redesenhados_.value_or(uint64_t{largura_} * altura_);
+      }
+      redesenhados_.reset();
       SoltarSeFechada();
     }
     for (host_transacao* transacao : doQuadro) Aplicar(transacao);
@@ -307,6 +314,20 @@ class SuperficieNativa : public android::Surface {
           return android::BAD_VALUE;
         }
         return android::OK;
+      case NATIVE_WINDOW_SET_SURFACE_DAMAGE: {
+        const auto* partes = va_arg(args, const android_native_rect_t*);
+        const size_t quantas = va_arg(args, size_t);
+        if (quantas == 0) {
+          redesenhados_.reset();
+          return android::OK;
+        }
+        redesenhados_ = 0;
+        for (size_t i = 0; i < quantas; i++) {
+          *redesenhados_ += static_cast<uint64_t>(partes[i].right - partes[i].left) *
+                            static_cast<uint64_t>(partes[i].bottom - partes[i].top);
+        }
+        return android::OK;
+      }
       // A linha do tempo do quadro serve ao rastreio de quadros do SurfaceFlinger, que o Runtime
       // não tem: não há o que guardar.
       case NATIVE_WINDOW_SET_FRAME_TIMELINE_INFO:
@@ -406,6 +427,8 @@ class SuperficieNativa : public android::Surface {
   nsecs_t ultimaDuracaoDeEntregar_ = 0;
   // O número do próximo quadro entregue, como o do BufferQueue: o primeiro é 1.
   uint64_t proximoQuadro_ = 1;
+  // A área que mudou no quadro tirado; vazia, a janela inteira.
+  std::optional<uint64_t> redesenhados_;
   std::vector<std::pair<uint64_t, host_transacao*>> pendentes_;
   jobject esperaDeSoltura_ = nullptr;
 };
@@ -576,6 +599,8 @@ const JNINativeMethod kMetodosDaFila[] = {
 };
 
 }  // namespace
+
+uint64_t PixelsRedesenhados() { return gPixelsRedesenhados; }
 
 int RegistrarSuperficie(JNIEnv* env) {
   jclass surface = env->FindClass("android/view/Surface");

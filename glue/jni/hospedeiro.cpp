@@ -119,6 +119,11 @@ Java_apkruntime_servicos_Hospedeiro_nativeQuadrosEntregues(JNIEnv*, jclass) {
   return static_cast<jlong>(host_hospedeiro_quadros_entregues());
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_apkruntime_servicos_Hospedeiro_nativePixelsRedesenhados(JNIEnv*, jclass) {
+  return static_cast<jlong>(apkruntime::PixelsRedesenhados());
+}
+
 namespace {
 
 // A imagem que `copiar` dá em RGBA, convertida para os inteiros ARGB do Bitmap.createBitmap; a

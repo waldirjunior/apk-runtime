@@ -113,8 +113,25 @@ object RoteiroDoOrcaMobile {
     fun AppEmTeste.areaDe(texto: String): Rect {
         esperarTexto(texto)
         esperarParada(0, PARADA_MS)
-        return naPrincipal { Rect().also { area -> checkNotNull(achar(texto)).getGlobalVisibleRect(area) } }
+        return checkNotNull(areaAgora(texto))
     }
+
+    /** O mesmo numa janela que nunca para de se desenhar: espera a View com o texto parar de mudar de lugar. */
+    fun AppEmTeste.areaComAJanelaAnimada(texto: String): Rect {
+        esperarTexto(texto)
+        val limite = SystemClock.uptimeMillis() + AppEmTeste.PRAZO_MS
+        var anterior: Rect? = null
+        while (true) {
+            val area = areaAgora(texto)
+            if (area != null && area == anterior) return area
+            check(SystemClock.uptimeMillis() < limite) { "\"$texto\" não parou de mudar de lugar" }
+            anterior = area
+            Thread.sleep(PARADA_MS)
+        }
+    }
+
+    private fun AppEmTeste.areaAgora(texto: String): Rect? =
+        naPrincipal { achar(texto)?.let { vista -> Rect().also(vista::getGlobalVisibleRect) } }
 
     fun AppEmTeste.tocar(texto: String) = clicar(areaDe(texto))
 

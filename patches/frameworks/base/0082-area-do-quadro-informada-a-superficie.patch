@@ -1,0 +1,22 @@
+Assunto: o pipeline de CPU diz à superfície a área que mudou em cada quadro
+
+Motivo: a superfície do Runtime conta quantos pixels cada quadro redesenha, para a medição e para o
+teste do patch 0080. É a mesma informação que o pipeline de GPU entrega ao SurfaceFlinger.
+
+Origem: própria (Degrau 6), sobre o patch 0003.
+
+diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+--- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+@@ -150,6 +150,11 @@
+     }
+     currentFrameInfo->markSwapBuffers();
+     *requireSwap = true;
++    const SkIRect dirty = screenDirty.roundOut();
++    // The surface counts from the bottom, as in OpenGL ES.
++    const android_native_rect_t damage = {dirty.fLeft, buffer->height - dirty.fBottom, dirty.fRight,
++                                          buffer->height - dirty.fTop};
++    native_window_set_surface_damage(mNativeWindow, &damage, 1);
+     return mNativeWindow->queueBuffer(mNativeWindow, buffer, -1) == OK;
+ }
+ 
