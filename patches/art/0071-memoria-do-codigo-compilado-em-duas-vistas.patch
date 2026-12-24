@@ -1,0 +1,257 @@
+Assunto: a memória do código compilado em duas vistas
+
+Motivo: no macOS o código só executa em memória MAP_JIT, e escrever nela por ela mesma abre a escrita da
+thread em toda região MAP_JIT do processo, inclusive nas bibliotecas nativas do app (ADR 0016). O JIT
+do AOSP já sabe trabalhar com duas vistas da mesma memória, a que executa e a que grava. Aqui a primeira
+é MAP_JIT e nunca é gravada, e a segunda vem de mach_make_memory_entry_64 sobre as mesmas páginas, só
+para leitura e escrita, sem poder virar executável. Ela fica fechada e só abre dentro de
+ScopedCodeCacheWrite. Nenhuma permissão nova no pacote.
+
+- Quem remove um método toma a trava antes de abrir a escrita, e a manutenção das informações de
+  depuração fica fora dela: a vista abre só para gravar.
+- Os dados do JIT ficam na janela do heap, porque o código guarda o endereço da tabela de raízes em 32
+  bits, e o código fica fora dela, a qualquer distância. O deslocamento do código até o mapa de pilha
+  é módulo 4 GiB, o tamanho da janela.
+
+Origem: própria (Degrau J, ADR 0035).
+
+diff --git a/runtime/jit/jit_code_cache.cc b/runtime/jit/jit_code_cache.cc
+index b6e25f8..5ccccbf 100644
+--- a/runtime/jit/jit_code_cache.cc
++++ b/runtime/jit/jit_code_cache.cc
+@@ -524,11 +524,11 @@ void JitCodeCache::FreeAllMethodHeaders(
+     for (const OatQuickMethodHeader* method_header : method_headers) {
+       FreeCodeAndData(method_header->GetCode());
+     }
+-
+-    // We have potentially removed a lot of debug info. Do maintenance pass to save space.
+-    RepackNativeDebugInfoForJit();
+   }
+ 
++  // We have potentially removed a lot of debug info. Do maintenance pass to save space.
++  RepackNativeDebugInfoForJit();
++
+   // Check that the set of compiled methods exactly matches native debug information.
+   // Does not check zygote methods since they can change concurrently.
+   if (kIsDebugBuild && !Runtime::Current()->IsZygote()) {
+@@ -901,8 +901,8 @@ bool JitCodeCache::RemoveMethodLocked(ArtMethod* method, bool release_memory) {
+   }
+ 
+   bool in_cache = false;
+-  ScopedCodeCacheWrite ccw(private_region_);
+   WriterMutexLock mu(Thread::Current(), *Locks::jit_mutator_lock_);
++  ScopedCodeCacheWrite ccw(private_region_);
+   if (UNLIKELY(method->IsNative())) {
+     auto it = jni_stubs_map_.find(JniStubKey(method));
+     if (it != jni_stubs_map_.end() && it->second.RemoveMethod(method)) {
+diff --git a/runtime/jit/jit_memory_region.cc b/runtime/jit/jit_memory_region.cc
+index 492b93e..31b7ea3 100644
+--- a/runtime/jit/jit_memory_region.cc
++++ b/runtime/jit/jit_memory_region.cc
+@@ -32,6 +32,11 @@
+ #include "oat/oat_quick_method_header.h"
+ #include "palette/palette.h"
+ 
++#if defined(__APPLE__)
++#include <mach/mach.h>
++#include <mach/mach_vm.h>
++#endif
++
+ using android::base::unique_fd;
+ 
+ namespace art HIDDEN {
+@@ -42,9 +47,68 @@ namespace jit {
+ // TODO: Make this adjustable. Currently must be 2. JitCodeCache relies on that.
+ static constexpr size_t kCodeAndDataCapacityDivider = 2;
+ 
++#if defined(__APPLE__)
++// Maps `size` bytes for code twice. The first view is MAP_JIT memory, the only kind that the
++// hardened runtime executes without a signature, and is never written: opening MAP_JIT memory for
++// writing opens it for the whole thread, native libraries of the app included. The second view is
++// of the same pages, for reading and, inside ScopedCodeCacheWrite, writing. It can never be
++// executable.
++static bool MapCodeTwice(const std::string& name,
++                         size_t size,
++                         MemMap* exec_pages,
++                         MemMap* non_exec_pages,
++                         std::string* error_msg) {
++  void* code = mmap(nullptr,
++                    size,
++                    PROT_READ | PROT_WRITE | PROT_EXEC,
++                    MAP_PRIVATE | MAP_ANON | MAP_JIT,
++                    /* fd= */ -1,
++                    /* offset= */ 0);
++  if (code == MAP_FAILED) {
++    *error_msg = std::string("Failed to map the JIT code cache: ") + strerror(errno);
++    return false;
++  }
++  memory_object_size_t entry_size = size;
++  mach_port_t entry = MACH_PORT_NULL;
++  mach_vm_address_t view = 0u;
++  kern_return_t result =
++      mach_make_memory_entry_64(mach_task_self(),
++                                &entry_size,
++                                reinterpret_cast<mach_vm_address_t>(code),
++                                VM_PROT_READ | VM_PROT_WRITE | MAP_MEM_VM_SHARE,
++                                &entry,
++                                /* parent_entry= */ MACH_PORT_NULL);
++  if (result == KERN_SUCCESS) {
++    result = entry_size == size ? mach_vm_map(mach_task_self(),
++                                              &view,
++                                              size,
++                                              /* mask= */ 0u,
++                                              VM_FLAGS_ANYWHERE,
++                                              entry,
++                                              /* offset= */ 0u,
++                                              /* copy= */ false,
++                                              /* cur_protection= */ VM_PROT_READ,
++                                              /* max_protection= */ VM_PROT_READ | VM_PROT_WRITE,
++                                              VM_INHERIT_NONE)
++                                : KERN_INVALID_ARGUMENT;
++    mach_port_deallocate(mach_task_self(), entry);
++  }
++  if (result != KERN_SUCCESS) {
++    *error_msg = std::string("Failed to map the JIT code cache for writing: ") +
++        mach_error_string(result);
++    munmap(code, size);
++    return false;
++  }
++  *exec_pages = MemMap::MapPlaceholder(name.c_str(), reinterpret_cast<uint8_t*>(code), size);
++  *non_exec_pages =
++      MemMap::MapPlaceholder((name + "-rw").c_str(), reinterpret_cast<uint8_t*>(view), size);
++  return true;
++}
++#endif
++
+ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+                                  size_t max_capacity,
+-                                 bool rwx_memory_allowed,
++                                 [[maybe_unused]] bool rwx_memory_allowed,
+                                  bool is_zygote,
+                                  std::string* error_msg) {
+   ScopedTrace trace(__PRETTY_FUNCTION__);
+@@ -65,13 +129,22 @@ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+   // File descriptor enabling dual-view mapping of code section.
+   unique_fd mem_fd;
+ 
+-
+   // The memory mappings we are going to create.
+   MemMap data_pages;
+   MemMap exec_pages;
+   MemMap non_exec_pages;
+   MemMap writable_data_pages;
+ 
++#if defined(__APPLE__)
++  if (is_zygote) {
++    *error_msg = "No zygote on macOS";
++    return false;
++  }
++  if (exec_capacity > 0 &&
++      !MapCodeTwice("jit-code-cache", exec_capacity, &exec_pages, &non_exec_pages, error_msg)) {
++    return false;
++  }
++#else
+   if (is_zygote) {
+     android_errorWriteLog(0x534e4554, "200284993");  // Report to SafetyNet.
+     // Because we are not going to GC code generated by the zygote, just use all available.
+@@ -101,6 +174,8 @@ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+     }
+   }
+ 
++#endif
++
+   // Map name specific for android_os_Debug.cpp accounting.
+   std::string data_cache_name = is_zygote ? "zygote-data-code-cache" : "data-code-cache";
+   std::string exec_cache_name = is_zygote ? "zygote-jit-code-cache" : "jit-code-cache";
+@@ -216,7 +291,7 @@ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+     base_flags = MAP_PRIVATE | MAP_ANON;
+     data_pages = MemMap::MapAnonymous(
+         data_cache_name.c_str(),
+-        data_capacity + exec_capacity,
++        exec_pages.IsValid() ? data_capacity : data_capacity + exec_capacity,
+         kProtRW,
+         /* low_4gb= */ true,
+         &error_str);
+@@ -229,7 +304,9 @@ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+     return false;
+   }
+ 
+-  if (exec_capacity > 0) {
++  if (exec_pages.IsValid()) {
++    // The code has its own mappings.
++  } else if (exec_capacity > 0) {
+     uint8_t* const divider = data_pages.Begin() + data_capacity;
+     // Set initial permission for executable view to catch any SELinux permission problems early
+     // (for processes that cannot map WX pages). Otherwise, this region does not need to be
+diff --git a/runtime/jit/jit_scoped_code_cache_write.h b/runtime/jit/jit_scoped_code_cache_write.h
+index ed21cf9..c747dd4 100644
+--- a/runtime/jit/jit_scoped_code_cache_write.h
++++ b/runtime/jit/jit_scoped_code_cache_write.h
+@@ -32,13 +32,20 @@ static constexpr int kProtRW = PROT_READ | PROT_WRITE;
+ static constexpr int kProtRWX = PROT_READ | PROT_WRITE | PROT_EXEC;
+ static constexpr int kProtRX = PROT_READ | PROT_EXEC;
+ 
++// Whether the writable view of a dual code mapping is only writable inside ScopedCodeCacheWrite.
++#if defined(__APPLE__)
++static constexpr bool kProtectWritableView = true;
++#else
++static constexpr bool kProtectWritableView = kIsDebugBuild;
++#endif
++
+ // Helper for toggling JIT memory R <-> RW.
+ class ScopedCodeCacheWrite : ScopedTrace {
+  public:
+   explicit ScopedCodeCacheWrite(const JitMemoryRegion& region)
+       : ScopedTrace("ScopedCodeCacheWrite"),
+         region_(region) {
+-    if (kIsDebugBuild || !region.HasDualCodeMapping()) {
++    if (kProtectWritableView || !region.HasDualCodeMapping()) {
+       ScopedTrace trace("mprotect all");
+       const MemMap* const updatable_pages = region.GetUpdatableCodeMapping();
+       if (updatable_pages != nullptr) {
+@@ -49,7 +56,7 @@ class ScopedCodeCacheWrite : ScopedTrace {
+   }
+ 
+   ~ScopedCodeCacheWrite() {
+-    if (kIsDebugBuild || !region_.HasDualCodeMapping()) {
++    if (kProtectWritableView || !region_.HasDualCodeMapping()) {
+       ScopedTrace trace("mprotect code");
+       const MemMap* const updatable_pages = region_.GetUpdatableCodeMapping();
+       if (updatable_pages != nullptr) {
+diff --git a/runtime/oat/oat_quick_method_header.h b/runtime/oat/oat_quick_method_header.h
+index e9f8c6f..87df056 100644
+--- a/runtime/oat/oat_quick_method_header.h
++++ b/runtime/oat/oat_quick_method_header.h
+@@ -18,8 +18,10 @@
+ #define ART_RUNTIME_OAT_OAT_QUICK_METHOD_HEADER_H_
+ 
+ #include <optional>
++#include <utility>
+ 
+ #include "arch/instruction_set.h"
++#include "base/heap_reference.h"
+ #include "base/locks.h"
+ #include "base/macros.h"
+ #include "base/utils.h"
+@@ -94,13 +96,18 @@ class PACKED(4) OatQuickMethodHeader {
+   ALWAYS_INLINE const uint8_t* GetOptimizedCodeInfoPtr() const {
+     uint32_t offset = GetCodeInfoOffset();
+     DCHECK_NE(offset, 0u);
++#if ART_HEAP_REFERENCE_WINDOW
++    // The JIT data is in the reference window and the code is outside of it, at any distance: the
++    // offset is modulo 4 GiB, the size of the window.
++    return DecodeHeapReference<const uint8_t>(
++        static_cast<uint32_t>(reinterpret_cast<uintptr_t>(code_)) - offset);
++#else
+     return code_ - offset;
++#endif
+   }
+ 
+   ALWAYS_INLINE uint8_t* GetOptimizedCodeInfoPtr() {
+-    uint32_t offset = GetCodeInfoOffset();
+-    DCHECK_NE(offset, 0u);
+-    return code_ - offset;
++    return const_cast<uint8_t*>(std::as_const(*this).GetOptimizedCodeInfoPtr());
+   }
+ 
+   ALWAYS_INLINE const uint8_t* GetCode() const {

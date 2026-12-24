@@ -1,0 +1,96 @@
+Assunto: o que o JIT não compila no macOS
+
+Motivo: três partes do compilador têm gerador próprio, que não conhece a janela do heap nem a ABI da
+Apple, e o Runtime não precisa delas (docs/pesquisa/desempenho-do-java.md).
+
+- Os stubs de JNI: a chamada segue pelo trampolim genérico, que já conhece a ABI da Apple.
+- O compilador rápido (FastCompiler), que o AOSP desta versão traz desligado e só tenta na primeira
+  chamada: quem pede cai no compilador comum, na variante sem otimização.
+- A vetorização de laços.
+
+Origem: própria (Degrau J, ADR 0036).
+
+diff --git a/compiler/optimizing/intrinsics_arm64.cc b/compiler/optimizing/intrinsics_arm64.cc
+index 627ec63..574deb6 100644
+--- a/compiler/optimizing/intrinsics_arm64.cc
++++ b/compiler/optimizing/intrinsics_arm64.cc
+@@ -203,7 +203,7 @@ class InvokePolymorphicSlowPathARM64 : public SlowPathCodeARM64 {
+ #undef __
+ 
+ bool IntrinsicLocationsBuilderARM64::TryDispatch(HInvoke* invoke) {
+-#ifdef ART_USE_RESTRICTED_MODE
++#if defined(ART_USE_RESTRICTED_MODE) || defined(__APPLE__)
+   // TODO(Simulator): support intrinsics.
+   USE(invoke);
+   return false;
+diff --git a/compiler/optimizing/loop_optimization.cc b/compiler/optimizing/loop_optimization.cc
+index 5b4f429..6328634 100644
+--- a/compiler/optimizing/loop_optimization.cc
++++ b/compiler/optimizing/loop_optimization.cc
+@@ -2030,6 +2030,10 @@ bool HLoopOptimization::TrySetVectorType(DataType::Type type, uint64_t* restrict
+       }
+       return false;
+     case InstructionSet::kArm64:
++#if defined(__APPLE__)
++      // The vector code does not know the window of the heap references (base/heap_reference.h).
++      return false;
++#else
+       if (IsInPredicatedVectorizationMode()) {
+         // SVE vectorization.
+         size_t vector_length = simd_register_size_ / DataType::Size(type);
+@@ -2108,6 +2112,7 @@ bool HLoopOptimization::TrySetVectorType(DataType::Type type, uint64_t* restrict
+         }
+         return false;
+       }
++#endif  // __APPLE__
+     case InstructionSet::kX86:
+     case InstructionSet::kX86_64:
+       // Allow vectorization for SSE4.1-enabled X86 devices only (128-bit SIMD).
+diff --git a/compiler/optimizing/optimizing_compiler.cc b/compiler/optimizing/optimizing_compiler.cc
+index 03747b0..0f08556 100644
+--- a/compiler/optimizing/optimizing_compiler.cc
++++ b/compiler/optimizing/optimizing_compiler.cc
+@@ -1357,6 +1357,12 @@ bool OptimizingCompiler::JitCompile(Thread* self,
+     return method_debug_info;
+   };
+ 
++#if defined(__APPLE__)
++  // The JNI stubs of the compiler do not follow the Apple ABI. The generic trampoline does.
++  if (method->IsNative()) {
++    return false;
++  }
++#endif
+   if (UNLIKELY(method->IsNative())) {
+     // Use GenericJniTrampoline for critical native methods in debuggable runtimes. We don't
+     // support calling method entry / exit hooks for critical native methods yet.
+@@ -1453,6 +1459,12 @@ bool OptimizingCompiler::JitCompile(Thread* self,
+       /*verified_method=*/ nullptr,
+       dex_cache,
+       compiling_class);
++#if defined(__APPLE__)
++  // The fast compiler has its own code generator, which does not know the reference window.
++  if (compilation_kind == CompilationKind::kFast) {
++    return false;
++  }
++#endif
+   if (compilation_kind == CompilationKind::kFast) {
+     if (!compiler_options.GetDebuggable()) {
+       // Go to native so that we don't block GC during compilation.
+diff --git a/runtime/jit/jit.cc b/runtime/jit/jit.cc
+index 7467810..3713a6a 100644
+--- a/runtime/jit/jit.cc
++++ b/runtime/jit/jit.cc
+@@ -1723,6 +1723,13 @@ void Jit::MaybeEnqueueCompilation(ArtMethod* method, Thread* self) {
+     return;
+   }
+ 
++#if defined(__APPLE__)
++  if (method->IsNative()) {
++    // OptimizingCompiler::JitCompile() refuses it.
++    return;
++  }
++#endif
++
+   if (IgnoreSamplesForMethod(method)) {
+     return;
+   }

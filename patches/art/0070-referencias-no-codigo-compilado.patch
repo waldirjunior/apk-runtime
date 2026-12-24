@@ -1,0 +1,536 @@
+Assunto: o código compilado completa as referências pela janela do heap
+
+Motivo: no macOS os objetos ficam numa janela alta de 4 GiB, e a referência de 32 bits é a metade baixa
+do endereço (ADR 0009). O gerador arm64 usa os 32 bits como endereço. A regra passa a ser: num
+registrador, uma referência que o próprio método produziu está sempre completa; na pilha, num
+registrador de ponto flutuante e num objeto ela tem 32 bits; e a que vem de outro método, como argumento
+ou retorno, só tem a metade baixa garantida.
+
+- MaybeDecodeHeapReference completa uma referência recém-lida com a base que x20 guarda (patch 0067), e
+  NormalizeHeapReference, uma que veio de outro método. MaybeUnpoisonHeapReference, que o AOSP já põe em
+  toda leitura de referência de um objeto, completa também.
+- Completam à parte, porque o envenenamento de referências do AOSP não passa por elas: as raízes do
+  coletor (a classe do método, a tabela de raízes do método compilado), os argumentos e os retornos, as
+  leituras da pilha e a verificação de <clinit> na entrada do método.
+- Cópia entre registradores, HSelect e a soma de um deslocamento a um objeto são em 64 bits.
+- O cartão sai do endereço inteiro do dono. Com a metade baixa só, a marca cairia fora da tabela, e o
+  coletor liberaria um objeto em uso.
+- A exceção pendente da thread é um ponteiro de 64 bits: a leitura e a limpeza também são.
+- Os métodos triviais que o JIT troca por uma função em C++ completam os argumentos antes de usá-los.
+- Um nativo crítico com argumento na pilha segue pelo trampolim genérico, que conhece a ABI da Apple.
+
+Origem: própria (Degrau J, ADR 0034).
+
+diff --git a/compiler/optimizing/code_generator_arm64.cc b/compiler/optimizing/code_generator_arm64.cc
+index a9ea78d..2f8a93d 100644
+--- a/compiler/optimizing/code_generator_arm64.cc
++++ b/compiler/optimizing/code_generator_arm64.cc
+@@ -1258,7 +1258,11 @@ void ParallelMoveResolverARM64::FreeScratchLocation(Location loc) {
+ 
+ void ParallelMoveResolverARM64::EmitMove(size_t index) {
+   MoveOperands* move = moves_[index];
+-  codegen_->MoveLocation(move->GetDestination(), move->GetSource(), DataType::Type::kVoid);
++  codegen_->MoveLocation(move->GetDestination(),
++                         move->GetSource(),
++                         move->GetType() == DataType::Type::kReference
++                             ? DataType::Type::kReference
++                             : DataType::Type::kVoid);
+ }
+ 
+ void LocationsBuilderARM64::VisitMethodExitHook(HMethodExitHook* method_hook) {
+@@ -1482,6 +1486,7 @@ void CodeGeneratorARM64::GenerateFrameEntry() {
+     // We don't emit a read barrier here to save on code size. We rely on the
+     // resolution trampoline to do a suspend check before re-entering this code.
+     __ Ldr(temp1, MemOperand(kArtMethodRegister, ArtMethod::DeclaringClassOffset().Int32Value()));
++    GetAssembler()->MaybeDecodeHeapReference(temp1);
+     __ Ldrb(temp2, HeapOperand(temp1, kClassStatusByteOffset));
+     __ Cmp(temp2, kShiftedVisiblyInitializedValue);
+     __ B(hs, &frame_entry_label_);
+@@ -1646,7 +1651,7 @@ void CodeGeneratorARM64::MarkGCCard(Register object) {
+   // Load the address of the card table into `card`.
+   __ Ldr(card, MemOperand(tr, Thread::CardTableOffset<kArm64PointerSize>().Int32Value()));
+   // Calculate the offset (in the card table) of the card corresponding to `object`.
+-  __ Lsr(temp, object, gc::accounting::CardTable::kCardShift);
++  __ Lsr(temp.X(), object.X(), gc::accounting::CardTable::kCardShift);
+   // Write the `art::gc::accounting::CardTable::kCardDirty` value into the
+   // `object`'s card.
+   //
+@@ -1671,7 +1676,7 @@ void CodeGeneratorARM64::CheckGCCardIsValid(Register object) {
+   // Load the address of the card table into `card`.
+   __ Ldr(card, MemOperand(tr, Thread::CardTableOffset<kArm64PointerSize>().Int32Value()));
+   // Calculate the offset (in the card table) of the card corresponding to `object`.
+-  __ Lsr(temp, object, gc::accounting::CardTable::kCardShift);
++  __ Lsr(temp.X(), object.X(), gc::accounting::CardTable::kCardShift);
+   // assert (!clean || !self->is_gc_marking)
+   __ Ldrb(temp, MemOperand(card, temp.X()));
+   static_assert(gc::accounting::CardTable::kCardClean == 0);
+@@ -1806,6 +1811,28 @@ void CodeGeneratorARM64::MoveLocation(Location destination,
+     return;
+   }
+ 
++  if (dst_type == DataType::Type::kReference && destination.IsRegister() &&
++      !source.IsConstant()) {
++    // A core register holds the address of the object. A stack slot and a FP register hold only
++    // the 32 bits of the reference.
++    if (source.IsRegister()) {
++      __ Mov(XRegisterFrom(destination), XRegisterFrom(source));
++      return;
++    }
++    if (source.IsFpuRegister()) {
++      __ Fmov(WRegisterFrom(destination), FPRegisterFrom(source, DataType::Type::kFloat32));
++    } else {
++      DCHECK(source.IsStackSlot());
++      __ Ldr(WRegisterFrom(destination), StackOperandFrom(source));
++    }
++    GetAssembler()->MaybeDecodeHeapReference(WRegisterFrom(destination));
++    return;
++  }
++  if (dst_type == DataType::Type::kReference &&
++      (source.IsFpuRegister() || destination.IsFpuRegister())) {
++    dst_type = DataType::Type::kVoid;
++  }
++
+   // A valid move can always be inferred from the destination and source
+   // locations. When moving from and to a register, the argument type can be
+   // used to generate 32bit instead of 64bit moves. In debug mode we also
+@@ -2759,8 +2786,8 @@ void LocationsBuilderARM64::VisitIntermediateAddress(HIntermediateAddress* instr
+ }
+ 
+ void InstructionCodeGeneratorARM64::VisitIntermediateAddress(HIntermediateAddress* instruction) {
+-  __ Add(OutputRegister(instruction),
+-         InputRegisterAt(instruction, 0),
++  __ Add(OutputRegister(instruction).X(),
++         InputRegisterAt(instruction, 0).X(),
+          Operand(InputOperandAt(instruction, 1)));
+ }
+ 
+@@ -2980,7 +3007,7 @@ void InstructionCodeGeneratorARM64::VisitArrayGet(HArrayGet* instruction) {
+         }
+         temp = obj;
+       } else {
+-        __ Add(temp, obj, offset);
++        __ Add(temp.X(), obj.X(), offset);
+       }
+       if (maybe_compressed_char_at) {
+         vixl::aarch64::Label uncompressed_load, done;
+@@ -3098,7 +3125,7 @@ void InstructionCodeGeneratorARM64::VisitArraySet(HArraySet* instruction) {
+         }
+         temp_dest = array;
+       } else {
+-        __ Add(temp_dest, array, offset);
++        __ Add(temp_dest.X(), array.X(), offset);
+       }
+       destination = HeapOperand(temp_dest,
+                                 XRegisterFrom(index),
+@@ -3228,7 +3255,7 @@ void InstructionCodeGeneratorARM64::VisitArraySet(HArraySet* instruction) {
+       destination = HeapOperand(array, offset);
+     } else {
+       Register temp_base = temps.AcquireSameSizeAs(array);
+-      __ Add(temp_base, array, offset);
++      __ Add(temp_base.X(), array.X(), offset);
+       destination = HeapOperand(temp_base,
+                                 XRegisterFrom(index),
+                                 LSL,
+@@ -4205,6 +4232,12 @@ void InstructionCodeGeneratorARM64::VisitSelect(HSelect* select) {
+              InputFPRegisterAt(select, 1),
+              InputFPRegisterAt(select, 0),
+              csel_cond);
++  } else if (select->GetType() == DataType::Type::kReference) {
++    auto x_or_zero = [&](int input) {
++      Location location = select->GetLocations()->InAt(input);
++      return location.IsConstant() ? Operand(xzr) : Operand(XRegisterFrom(location));
++    };
++    __ Csel(OutputRegister(select).X(), x_or_zero(1), x_or_zero(0), csel_cond);
+   } else {
+     __ Csel(OutputRegister(select),
+             InputOperandAt(select, 1),
+@@ -4520,7 +4553,7 @@ void InstructionCodeGeneratorARM64::VisitInstanceOf(HInstanceOf* instruction) {
+       __ Ldr(temp2, HeapOperand(temp, object_array_data_offset));
+       GetAssembler()->MaybeUnpoisonHeapReference(temp2);
+       // Go to next interface.
+-      __ Add(temp, temp, 2 * kHeapReferenceSize);
++      __ Add(temp.X(), temp.X(), 2 * kHeapReferenceSize);
+       __ Sub(out, out, 2);
+       // Compare the classes and continue the loop if they do not match.
+       __ Cmp(cls, temp2);
+@@ -4785,7 +4818,7 @@ void InstructionCodeGeneratorARM64::VisitCheckCast(HCheckCast* instruction) {
+       __ Ldr(WRegisterFrom(maybe_temp3_loc), HeapOperand(temp.W(), object_array_data_offset));
+       GetAssembler()->MaybeUnpoisonHeapReference(WRegisterFrom(maybe_temp3_loc));
+       // Go to next interface.
+-      __ Add(temp, temp, 2 * kHeapReferenceSize);
++      __ Add(temp.X(), temp.X(), 2 * kHeapReferenceSize);
+       __ Sub(WRegisterFrom(maybe_temp2_loc), WRegisterFrom(maybe_temp2_loc), 2);
+       // Compare the classes and continue the loop if they do not match.
+       __ Cmp(cls, WRegisterFrom(maybe_temp3_loc));
+@@ -4837,8 +4870,15 @@ void LocationsBuilderARM64::VisitInvokeUnresolved(HInvokeUnresolved* invoke) {
+   HandleInvoke(invoke);
+ }
+ 
++void CodeGeneratorARM64::DecodeReturnedReference(HInvoke* invoke) {
++  if (invoke->GetType() == DataType::Type::kReference) {
++    GetAssembler()->NormalizeHeapReference(w0);
++  }
++}
++
+ void InstructionCodeGeneratorARM64::VisitInvokeUnresolved(HInvokeUnresolved* invoke) {
+   codegen_->GenerateInvokeUnresolvedRuntimeCall(invoke);
++  codegen_->DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -4893,6 +4933,7 @@ void InstructionCodeGeneratorARM64::VisitInvokeInterface(HInvokeInterface* invok
+   // Ensure that between load and MaybeRecordImplicitNullCheck there are no pools emitted.
+   if (receiver.IsStackSlot()) {
+     __ Ldr(temp.W(), StackOperandFrom(receiver));
++    GetAssembler()->MaybeDecodeHeapReference(temp.W());
+     {
+       EmissionCheckScope guard(GetVIXLAssembler(), kMaxMacroInstructionSizeInBytes);
+       // /* HeapReference<Class> */ temp = temp->klass_
+@@ -4963,6 +5004,7 @@ void InstructionCodeGeneratorARM64::VisitInvokeInterface(HInvokeInterface* invok
+     codegen_->RecordPcInfo(invoke);
+   }
+ 
++  codegen_->DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5006,6 +5048,18 @@ static bool TryGenerateIntrinsicCode(HInvoke* invoke, CodeGeneratorARM64* codege
+ HInvokeStaticOrDirect::DispatchInfo CodeGeneratorARM64::GetSupportedInvokeStaticOrDirectDispatch(
+     const HInvokeStaticOrDirect::DispatchInfo& desired_dispatch_info,
+     [[maybe_unused]] ArtMethod* method) {
++#if defined(__APPLE__)
++  // The Apple ABI packs the arguments passed on the stack. A call that needs any goes through the
++  // generic JNI trampoline, which follows that ABI.
++  if (desired_dispatch_info.code_ptr_location == CodePtrLocation::kCallCriticalNative) {
++    ScopedObjectAccess soa(Thread::Current());
++    if (GetCriticalNativeDirectCallFrameSize(method->GetShortyView()) != 0u) {
++      HInvokeStaticOrDirect::DispatchInfo dispatch_info = desired_dispatch_info;
++      dispatch_info.code_ptr_location = CodePtrLocation::kCallArtMethod;
++      return dispatch_info;
++    }
++  }
++#endif
+   // On ARM64 we support all dispatch types.
+   return desired_dispatch_info;
+ }
+@@ -5249,7 +5303,11 @@ void CodeGeneratorARM64::MoveFromReturnRegister(Location trg, DataType::Type typ
+ 
+   DCHECK_NE(type, DataType::Type::kVoid);
+ 
+-  if (DataType::IsIntegralType(type) || type == DataType::Type::kReference) {
++  if (type == DataType::Type::kReference) {
++    Register trg_reg = WRegisterFrom(trg);
++    __ Mov(trg_reg, w0, kDiscardForSameWReg);
++    GetAssembler()->NormalizeHeapReference(trg_reg);
++  } else if (DataType::IsIntegralType(type)) {
+     Register trg_reg = RegisterFrom(trg, type);
+     Register res_reg = RegisterFrom(ARM64ReturnLocation(type), type);
+     __ Mov(trg_reg, res_reg, kDiscardForSameWReg);
+@@ -5274,6 +5332,7 @@ void InstructionCodeGeneratorARM64::VisitInvokePolymorphic(HInvokePolymorphic* i
+     return;
+   }
+   codegen_->GenerateInvokePolymorphicCall(invoke);
++  codegen_->DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5283,6 +5342,7 @@ void LocationsBuilderARM64::VisitInvokeCustom(HInvokeCustom* invoke) {
+ 
+ void InstructionCodeGeneratorARM64::VisitInvokeCustom(HInvokeCustom* invoke) {
+   codegen_->GenerateInvokeCustomCall(invoke);
++  codegen_->DecodeReturnedReference(invoke);
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+ 
+@@ -5680,6 +5740,7 @@ void InstructionCodeGeneratorARM64::VisitInvokeStaticOrDirect(HInvokeStaticOrDir
+   LocationSummary* locations = invoke->GetLocations();
+   codegen_->GenerateStaticOrDirectCall(
+       invoke, locations->HasTemps() ? locations->GetTemp(0) : Location::NoLocation());
++  codegen_->DecodeReturnedReference(invoke);
+ 
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+@@ -5691,6 +5752,7 @@ void InstructionCodeGeneratorARM64::VisitInvokeVirtual(HInvokeVirtual* invoke) {
+   }
+ 
+   codegen_->GenerateVirtualCall(invoke, invoke->GetLocations()->GetTemp(0));
++  codegen_->DecodeReturnedReference(invoke);
+   DCHECK(!codegen_->IsLeafMethod());
+ 
+   codegen_->MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+@@ -5855,12 +5917,14 @@ void InstructionCodeGeneratorARM64::VisitLoadClass(HLoadClass* cls) NO_THREAD_SA
+       uint32_t address = reinterpret_cast32<uint32_t>(cls->GetClass().Get());
+       DCHECK_NE(address, 0u);
+       __ Ldr(out.W(), codegen_->DeduplicateBootImageAddressLiteral(address));
++      GetAssembler()->MaybeDecodeHeapReference(out.W());
+       break;
+     }
+     case HLoadClass::LoadKind::kJitTableAddress: {
+       __ Ldr(out, codegen_->DeduplicateJitClassLiteral(cls->GetDexFile(),
+                                                        cls->GetTypeIndex(),
+                                                        cls->GetClass()));
++      GetAssembler()->MaybeDecodeHeapReference(out.W());
+       codegen_->GenerateGcRootFieldLoad(cls,
+                                         out_loc,
+                                         out.X(),
+@@ -5955,6 +6019,7 @@ void InstructionCodeGeneratorARM64::VisitLoadMethodType(HLoadMethodType* load) {
+       __ Ldr(out, codegen_->DeduplicateJitMethodTypeLiteral(load->GetDexFile(),
+                                                             load->GetProtoIndex(),
+                                                             load->GetMethodType()));
++      GetAssembler()->MaybeDecodeHeapReference(out.W());
+       codegen_->GenerateGcRootFieldLoad(load,
+                                         out_loc,
+                                         out.X(),
+@@ -5980,7 +6045,7 @@ void LocationsBuilderARM64::VisitLoadException(HLoadException* load) {
+ }
+ 
+ void InstructionCodeGeneratorARM64::VisitLoadException(HLoadException* instruction) {
+-  __ Ldr(OutputRegister(instruction), GetExceptionTlsAddress());
++  __ Ldr(OutputRegister(instruction).X(), GetExceptionTlsAddress());
+ }
+ 
+ void LocationsBuilderARM64::VisitClearException(HClearException* clear) {
+@@ -5988,7 +6053,7 @@ void LocationsBuilderARM64::VisitClearException(HClearException* clear) {
+ }
+ 
+ void InstructionCodeGeneratorARM64::VisitClearException([[maybe_unused]] HClearException* clear) {
+-  __ Str(wzr, GetExceptionTlsAddress());
++  __ Str(xzr, GetExceptionTlsAddress());
+ }
+ 
+ HLoadString::LoadKind CodeGeneratorARM64::GetSupportedLoadStringKind(
+@@ -6085,12 +6150,14 @@ void InstructionCodeGeneratorARM64::VisitLoadString(HLoadString* load) NO_THREAD
+       uint32_t address = reinterpret_cast32<uint32_t>(load->GetString().Get());
+       DCHECK_NE(address, 0u);
+       __ Ldr(out.W(), codegen_->DeduplicateBootImageAddressLiteral(address));
++      GetAssembler()->MaybeDecodeHeapReference(out.W());
+       return;
+     }
+     case HLoadString::LoadKind::kJitTableAddress: {
+       __ Ldr(out, codegen_->DeduplicateJitStringLiteral(load->GetDexFile(),
+                                                         load->GetStringIndex(),
+                                                         load->GetString()));
++      GetAssembler()->MaybeDecodeHeapReference(out.W());
+       codegen_->GenerateGcRootFieldLoad(load,
+                                         out_loc,
+                                         out.X(),
+@@ -6339,9 +6406,12 @@ void LocationsBuilderARM64::VisitParameterValue(HParameterValue* instruction) {
+   locations->SetOut(location);
+ }
+ 
+-void InstructionCodeGeneratorARM64::VisitParameterValue(
+-    [[maybe_unused]] HParameterValue* instruction) {
+-  // Nothing to do, the parameter is already at its location.
++void InstructionCodeGeneratorARM64::VisitParameterValue(HParameterValue* instruction) {
++  // The parameter is already at its location.
++  Location out = instruction->GetLocations()->Out();
++  if (instruction->GetType() == DataType::Type::kReference && out.IsRegister()) {
++    GetAssembler()->NormalizeHeapReference(WRegisterFrom(out));
++  }
+ }
+ 
+ void LocationsBuilderARM64::VisitCurrentMethod(HCurrentMethod* instruction) {
+@@ -7089,12 +7159,13 @@ void CodeGeneratorARM64::GenerateGcRootFieldLoad(
+     // Plain GC root load with no read barrier.
+     // /* GcRoot<mirror::Object> */ root = *(obj + offset)
+     if (fixup_label == nullptr) {
+-      __ Ldr(root_reg, MemOperand(obj, offset));
++      __ Ldr(root_reg, MemOperand(obj.X(), offset));
+     } else {
+       EmitLdrOffsetPlaceholder(fixup_label, root_reg, obj.X());
+     }
+     // Note that GC roots are not affected by heap poisoning, thus we
+     // do not have to unpoison `root_reg` here.
++    GetAssembler()->MaybeDecodeHeapReference(root_reg);
+   }
+   MaybeGenerateMarkingRegisterCheck(/* code= */ __LINE__);
+ }
+@@ -7356,8 +7427,8 @@ void CodeGeneratorARM64::MaybeGenerateReadBarrierSlow(HInstruction* instruction,
+     // If heap poisoning is enabled, unpoisoning will be taken care of
+     // by the runtime within the slow path.
+     GenerateReadBarrierSlow(instruction, out, ref, obj, offset, index);
+-  } else if (kPoisonHeapReferences) {
+-    GetAssembler()->UnpoisonHeapReference(WRegisterFrom(out));
++  } else {
++    GetAssembler()->MaybeUnpoisonHeapReference(WRegisterFrom(out));
+   }
+ }
+ 
+diff --git a/compiler/optimizing/code_generator_arm64.h b/compiler/optimizing/code_generator_arm64.h
+index d804dd5..71d14f9 100644
+--- a/compiler/optimizing/code_generator_arm64.h
++++ b/compiler/optimizing/code_generator_arm64.h
+@@ -842,6 +842,9 @@ class CodeGeneratorARM64 : public CodeGenerator {
+ 
+   void MoveFromReturnRegister(Location trg, DataType::Type type) override;
+ 
++  // Managed code returns a reference in w0, and the high half of x0 may hold anything.
++  void DecodeReturnedReference(HInvoke* invoke);
++
+   // Add a new boot image intrinsic patch for an instruction and return the label
+   // to be bound before the instruction. The instruction will be either the
+   // ADRP (pass `adrp_label = null`) or the ADD (pass `adrp_label` pointing
+diff --git a/compiler/utils/arm64/assembler_arm64.cc b/compiler/utils/arm64/assembler_arm64.cc
+index 13acc7c..87cf1a6 100644
+--- a/compiler/utils/arm64/assembler_arm64.cc
++++ b/compiler/utils/arm64/assembler_arm64.cc
+@@ -16,6 +16,7 @@
+ 
+ #include "arch/arm64/instruction_set_features_arm64.h"
+ #include "assembler_arm64.h"
++#include "base/heap_reference.h"
+ #include "entrypoints/quick/quick_entrypoints.h"
+ #include "heap_poisoning.h"
+ #include "offsets.h"
+@@ -183,6 +184,25 @@ void Arm64Assembler::MaybeUnpoisonHeapReference(Register reg) {
+   if (kPoisonHeapReferences) {
+     UnpoisonHeapReference(reg);
+   }
++  MaybeDecodeHeapReference(reg);
++}
++
++void Arm64Assembler::MaybeDecodeHeapReference([[maybe_unused]] Register reg) {
++#if ART_HEAP_REFERENCE_WINDOW
++  // The marking register holds the base of the window. The flags must survive.
++  DCHECK(reg.IsW());
++  vixl::aarch64::Label done;
++  ___ Cbz(reg, &done);
++  ___ Orr(reg.X(), reg.X(), reg_x(MR));
++  ___ Bind(&done);
++#endif
++}
++
++void Arm64Assembler::NormalizeHeapReference([[maybe_unused]] Register reg) {
++#if ART_HEAP_REFERENCE_WINDOW
++  ___ Mov(reg, reg);
++  MaybeDecodeHeapReference(reg);
++#endif
+ }
+ 
+ void Arm64Assembler::GenerateMarkingRegisterCheck(Register temp, int code) {
+diff --git a/compiler/utils/arm64/assembler_arm64.h b/compiler/utils/arm64/assembler_arm64.h
+index 0372463..f2c152d 100644
+--- a/compiler/utils/arm64/assembler_arm64.h
++++ b/compiler/utils/arm64/assembler_arm64.h
+@@ -137,6 +137,14 @@ class Arm64Assembler final : public Assembler {
+   // Unpoison a heap reference contained in `reg` if heap poisoning is enabled.
+   void MaybeUnpoisonHeapReference(vixl::aarch64::Register reg);
+ 
++  // Where the heap is in a high window (base/heap_reference.h), turn the reference in the W
++  // register `reg` into the address of the object, in the whole X register. Null stays null. The
++  // high half must be zero, as after a load of a W register. A no-op elsewhere.
++  // MaybeUnpoisonHeapReference() includes it.
++  void MaybeDecodeHeapReference(vixl::aarch64::Register reg);
++  // The same for a register whose high half may hold anything: a reference from another method.
++  void NormalizeHeapReference(vixl::aarch64::Register reg);
++
+   // Emit code checking the status of the Marking Register, and aborting
+   // the program if MR does not match the value stored in the art::Thread
+   // object.
+diff --git a/runtime/jit/small_pattern_matcher.cc b/runtime/jit/small_pattern_matcher.cc
+index 1fc320f..5af294b 100644
+--- a/runtime/jit/small_pattern_matcher.cc
++++ b/runtime/jit/small_pattern_matcher.cc
+@@ -17,6 +17,7 @@
+ #include "small_pattern_matcher.h"
+ 
+ #include "art_method-inl.h"
++#include "base/heap_reference.h"
+ #include "dex/dex_instruction-inl.h"
+ #include "entrypoints/entrypoint_utils-inl.h"
+ 
+@@ -27,6 +28,18 @@ namespace jit {
+ // code.
+ 
+ static void EmptyMethod() {}
++// Managed code passes a reference in the low half of the register, and the high half may hold
++// anything.
++static mirror::Object* FromManagedCode(mirror::Object* reference)
++    REQUIRES_SHARED(Locks::mutator_lock_) {
++#if ART_HEAP_REFERENCE_WINDOW
++  return DecodeHeapReference<mirror::Object>(
++      static_cast<uint32_t>(reinterpret_cast<uintptr_t>(reference)));
++#else
++  return reference;
++#endif
++}
++
+ static int32_t ReturnZero() { return 0; }
+ static int32_t ReturnOne() { return 1; }
+ static int32_t ReturnFirstArgMethod([[maybe_unused]] ArtMethod* method, int32_t first_arg) {
+@@ -36,14 +49,14 @@ static int32_t ReturnFirstArgMethod([[maybe_unused]] ArtMethod* method, int32_t
+ template <int offset, typename T>
+ static std::conditional_t<(sizeof(T) < sizeof(int32_t)), int32_t, T> ReturnFieldAt(
+     [[maybe_unused]] ArtMethod* method, mirror::Object* obj) REQUIRES_SHARED(Locks::mutator_lock_) {
+-  return obj->GetFieldPrimitive<T, /* kIsVolatile= */ false>(
++  return FromManagedCode(obj)->GetFieldPrimitive<T, /* kIsVolatile= */ false>(
+       MemberOffset(offset + sizeof(mirror::Object)));
+ }
+ 
+ template <int offset, typename unused>
+ static mirror::Object* ReturnFieldObjectAt([[maybe_unused]] ArtMethod* method, mirror::Object* obj)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+-  return obj->GetFieldObject<mirror::Object>(MemberOffset(offset + sizeof(mirror::Object)));
++  return FromManagedCode(obj)->GetFieldObject<mirror::Object>(MemberOffset(offset + sizeof(mirror::Object)));
+ }
+ 
+ template <int offset, typename T>
+@@ -67,7 +80,7 @@ static mirror::Object* ReturnStaticFieldObjectAt(ArtMethod* method)
+ template <int offset, typename T>
+ static void SetFieldAt([[maybe_unused]] ArtMethod* method, mirror::Object* obj, T value)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+-  obj->SetFieldPrimitive<T, /* kIsVolatile= */ false>(
++  FromManagedCode(obj)->SetFieldPrimitive<T, /* kIsVolatile= */ false>(
+       MemberOffset(offset + sizeof(mirror::Object)), value);
+ }
+ 
+@@ -76,14 +89,14 @@ static void SetFieldObjectAt([[maybe_unused]] ArtMethod* method,
+                              mirror::Object* obj,
+                              mirror::Object* value)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+-  obj->SetFieldObject</* kTransactionActive */ false>(
+-      MemberOffset(offset + sizeof(mirror::Object)), value);
++  FromManagedCode(obj)->SetFieldObject</* kTransactionActive */ false>(
++      MemberOffset(offset + sizeof(mirror::Object)), FromManagedCode(value));
+ }
+ 
+ template <int offset, typename T>
+ static void ConstructorSetFieldAt([[maybe_unused]] ArtMethod* method, mirror::Object* obj, T value)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+-  obj->SetFieldPrimitive<T, /* kIsVolatile= */ false>(
++  FromManagedCode(obj)->SetFieldPrimitive<T, /* kIsVolatile= */ false>(
+       MemberOffset(offset + sizeof(mirror::Object)), value);
+   QuasiAtomic::ThreadFenceForConstructor();
+ }
+@@ -93,8 +106,8 @@ static void ConstructorSetFieldObjectAt([[maybe_unused]] ArtMethod* method,
+                                         mirror::Object* obj,
+                                         mirror::Object* value)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+-  obj->SetFieldObject</* kTransactionActive */ false>(
+-      MemberOffset(offset + sizeof(mirror::Object)), value);
++  FromManagedCode(obj)->SetFieldObject</* kTransactionActive */ false>(
++      MemberOffset(offset + sizeof(mirror::Object)), FromManagedCode(value));
+   QuasiAtomic::ThreadFenceForConstructor();
+ }
+ 
+diff --git a/runtime/quick_exception_handler.cc b/runtime/quick_exception_handler.cc
+index 8180d0a..9100b72 100644
+--- a/runtime/quick_exception_handler.cc
++++ b/runtime/quick_exception_handler.cc
+@@ -24,6 +24,7 @@
+ #include "art_method-inl.h"
+ #include "base/array_ref.h"
+ #include "base/globals.h"
++#include "base/heap_reference.h"
+ #include "base/logging.h"  // For VLOG_IS_ON.
+ #include "base/pointer_size.h"
+ #include "base/systrace.h"
+@@ -660,7 +661,7 @@ class DeoptimizeStackVisitor final : public StackVisitor {
+         }
+       }
+       if (is_reference) {
+-        new_frame->SetVRegReference(vreg, reinterpret_cast<mirror::Object*>(value));
++        new_frame->SetVRegReference(vreg, DecodeHeapReference<mirror::Object>(value));
+       } else {
+         new_frame->SetVReg(vreg, value);
+       }

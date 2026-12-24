@@ -377,13 +377,27 @@ add_custom_command(
   VERBATIM)
 aosp_registrar_gerado(MODULO libart_mterp.arm64ng
   ARQUIVOS "${AOSP_GERADO}/mterp/mterp_arm64ng.S")
-# O libart do AOSP junta o runtime (libart-runtime) e o compilador JIT (libart-compiler). O
-# Degrau 0 é só interpretador: o libart.dylib daqui é o libart-runtime sozinho
-# (patches/art/0003-libart-sem-compilador-no-macos.patch).
+# Como no AOSP, o libart junta o runtime (libart-runtime) e o compilador JIT (libart-compiler), que
+# monta as instruções com a vixl.
 list(APPEND AOSP_DEPENDENCIAS_FORA libunwindstack)
 aosp_biblioteca(MODULO libart-runtime TIPO SHARED ARQUIVO art OPCOES ${OPCOES_DO_ART}
   HABILITAR_DARWIN "${DARWIN_NO_PORTE}" MONTAGEM_MACHO)
 target_link_libraries(aosp_libart_runtime PRIVATE aosp_libunwindstack unwindstack_macos)
+aosp_cabecalhos(MODULO art_disassembler_headers)
+aosp_biblioteca(MODULO libvixl TIPO STATIC)
+aosp_operator_out(MODULO art_compiler_operator_srcs)
+# No Android.bp, os dois últimos fontes são da variante arm, que o arm64 também usa e que o AOSP
+# compila junto.
+aosp_biblioteca(MODULO libart-compiler TIPO STATIC OPCOES ${OPCOES_DO_ART}
+  HABILITAR_DARWIN "${DARWIN_NO_PORTE}"
+  FONTES "${AOSP_FONTES}/art/compiler/optimizing/instruction_simplifier_shared.cc"
+    "${AOSP_FONTES}/art/compiler/optimizing/nodes_shared.cc")
+# O escalonador guarda um campo que só a variante arm lê, e o art_defaults liga o aviso.
+target_compile_options(aosp_libart_compiler PRIVATE -Wno-unused-private-field)
+# O jit_create do compilador e o que o runtime chama dele estão num arquivo só: a biblioteca entra
+# inteira, e o resto dela é o que esse arquivo usa.
+target_link_libraries(aosp_libart_runtime PRIVATE
+  "$<LINK_LIBRARY:WHOLE_ARCHIVE,aosp_libart_compiler>" aosp_libvixl)
 # Quem pede libart nos Android.bp liga o libart-runtime.
 add_library(aosp_libart ALIAS aosp_libart_runtime)
 # Funções do HWASan que o ART declara fracas e só chama se existirem. No ELF, referência fraca
@@ -634,6 +648,23 @@ target_link_libraries(art_libartbase_tests PRIVATE libc_de_fachada host aosp_lib
   aosp_libbase aosp_liblog)
 target_link_options(art_libartbase_tests PRIVATE ${OPCOES_DE_LIGACAO_DO_LIBART})
 add_dependencies(art_libartbase_tests aosp_libart_runtime_apelidos)
+
+# A biblioteca nativa dos run-tests do ART (scripts/run_tests_do_art.py), fora do pacote. Acha o libart e as
+# demais pelo executável, para valer com a VM de qualquer pacote. Ficam fora fontes de testes que não
+# estão no conjunto: a 137-cfi desenrola a pilha nativa, o que o ART não faz no macOS, e a
+# 004-SignalTest e a 2037-thread-name-inherit usam o contexto do sinal e o pthread_setname_np do Linux.
+aosp_biblioteca(MODULO libarttest TIPO SHARED OPCOES ${OPCOES_DO_ART}
+  HABILITAR_DARWIN "${DARWIN_NO_PORTE}"
+  SEM_FONTES art/test/004-SignalTest/signaltest.cc art/test/137-cfi/cfi.cc
+    art/test/2037-thread-name-inherit/thread_name_inherit.cc)
+aosp_biblioteca(MODULO libarttest_external TIPO SHARED OPCOES ${OPCOES_DO_ART}
+  HABILITAR_DARWIN "${DARWIN_NO_PORTE}")
+# O desmontador, com que o compilador escreve o código gerado no texto que os testes conferem.
+aosp_biblioteca(MODULO libart-disassembler TIPO SHARED OPCOES ${OPCOES_DO_ART}
+  HABILITAR_DARWIN "${DARWIN_NO_PORTE}")
+set_target_properties(aosp_libarttest aosp_libarttest_external aosp_libart_disassembler PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bibliotecas-de-teste"
+  INSTALL_RPATH "@loader_path;@executable_path/../lib64")
 
 # Bibliotecas de imagem e de fonte da pilha gráfica (Degrau B, parte gráfica da B.2), na tag do
 # libhwui (ADR 0011), cada uma sob a licença aceita só para ela no G1: o libpng, o libjpeg-turbo e o

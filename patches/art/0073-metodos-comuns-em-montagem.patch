@@ -1,0 +1,82 @@
+Assunto: os métodos comuns em montagem com a janela do heap
+
+Motivo: o compilador troca chamadas de String, Math, Unsafe, VarHandle e outras por código próprio
+(compiler/optimizing/intrinsics_arm64.cc). Quase todas as leituras de referência ali passam por
+MaybeUnpoisonHeapReference, que completa a referência (patch 0070). Faltavam as que o envenenamento não
+cobre: a thread atual, lida da Thread; o MethodHandle que chega pela pilha, e o que ele devolve; e o
+endereço de um objeto da imagem de boot. String.compareTo entre um texto comprimido e um sem compressão
+fazia a conta do endereço em 32 bits.
+
+Origem: própria (Degrau J, ADR 0034).
+
+diff --git a/compiler/optimizing/code_generator_arm64.cc b/compiler/optimizing/code_generator_arm64.cc
+index 2f8a93d..f96fd59 100644
+--- a/compiler/optimizing/code_generator_arm64.cc
++++ b/compiler/optimizing/code_generator_arm64.cc
+@@ -5547,6 +5547,7 @@ void CodeGeneratorARM64::LoadBootImageAddress(vixl::aarch64::Register reg,
+     DCHECK(!heap->GetBootImageSpaces().empty());
+     const uint8_t* address = heap->GetBootImageSpaces()[0]->Begin() + boot_image_reference;
+     __ Ldr(reg.W(), DeduplicateBootImageAddressLiteral(reinterpret_cast<uintptr_t>(address)));
++    GetAssembler()->MaybeDecodeHeapReference(reg.W());
+   }
+ }
+ 
+diff --git a/compiler/optimizing/intrinsics_arm64.cc b/compiler/optimizing/intrinsics_arm64.cc
+index 574deb6..c73083a 100644
+--- a/compiler/optimizing/intrinsics_arm64.cc
++++ b/compiler/optimizing/intrinsics_arm64.cc
+@@ -203,7 +203,7 @@ class InvokePolymorphicSlowPathARM64 : public SlowPathCodeARM64 {
+ #undef __
+ 
+ bool IntrinsicLocationsBuilderARM64::TryDispatch(HInvoke* invoke) {
+-#if defined(ART_USE_RESTRICTED_MODE) || defined(__APPLE__)
++#ifdef ART_USE_RESTRICTED_MODE
+   // TODO(Simulator): support intrinsics.
+   USE(invoke);
+   return false;
+@@ -737,6 +737,7 @@ void IntrinsicCodeGeneratorARM64::VisitThreadCurrentThread(HInvoke* invoke) {
+   codegen_->Load(DataType::Type::kReference,
+                  WRegisterFrom(invoke->GetLocations()->Out()),
+                  MemOperand(tr, Thread::CurrentPeerOffset<kArm64PointerSize>().Int32Value()));
++  codegen_->GetAssembler()->MaybeDecodeHeapReference(WRegisterFrom(invoke->GetLocations()->Out()));
+ }
+ 
+ static bool ReadBarrierNeedsTemp(bool is_volatile, HInvoke* invoke) {
+@@ -2186,8 +2187,8 @@ void IntrinsicCodeGeneratorARM64::VisitStringCompareTo(HInvoke* invoke) {
+     // `temp1` will hold the compressed data pointer, `temp2` the uncompressed data pointer.
+     // Note that flags have been set by the `str` compression flag extraction to `temp3`
+     // before branching to the `different_compression` label.
+-    __ Csel(temp1, str, arg, eq);   // Pointer to the compressed string.
+-    __ Csel(temp2, str, arg, ne);   // Pointer to the uncompressed string.
++    __ Csel(temp1.X(), str.X(), arg.X(), eq);   // Pointer to the compressed string.
++    __ Csel(temp2.X(), str.X(), arg.X(), ne);   // Pointer to the uncompressed string.
+ 
+     // We want to free up the temp3, currently holding `str` compression flag, for comparison.
+     // So, we move it to the bottom bit of the iteration count `temp0` which we then need to treat
+@@ -2196,8 +2197,8 @@ void IntrinsicCodeGeneratorARM64::VisitStringCompareTo(HInvoke* invoke) {
+     __ Lsl(temp0, temp0, 1u);
+ 
+     // Adjust temp1 and temp2 from string pointers to data pointers.
+-    __ Add(temp1, temp1, Operand(value_offset));
+-    __ Add(temp2, temp2, Operand(value_offset));
++    __ Add(temp1.X(), temp1.X(), Operand(value_offset));
++    __ Add(temp2.X(), temp2.X(), Operand(value_offset));
+ 
+     // Complete the move of the compression flag.
+     __ Sub(temp0, temp0, Operand(temp3));
+@@ -5990,6 +5991,7 @@ void IntrinsicCodeGeneratorARM64::VisitMethodHandleInvokeExact(HInvoke* invoke)
+   if (!receiver_mh_loc.IsRegister()) {
+     DCHECK(receiver_mh_loc.IsStackSlot());
+     __ Ldr(method_handle.W(), MemOperand(sp, receiver_mh_loc.GetStackIndex()));
++    codegen_->GetAssembler()->MaybeDecodeHeapReference(method_handle.W());
+   }
+ 
+   SlowPathCodeARM64* slow_path =
+@@ -6119,6 +6121,7 @@ void IntrinsicCodeGeneratorARM64::VisitMethodHandleInvokeExact(HInvoke* invoke)
+   __ Blr(lr);
+   codegen_->RecordPcInfo(invoke, slow_path);
+   __ Bind(slow_path->GetExitLabel());
++  codegen_->DecodeReturnedReference(invoke);
+ }
+ 
+ #define MARK_UNIMPLEMENTED(Name) UNIMPLEMENTED_INTRINSIC(ARM64, Name)

@@ -110,7 +110,7 @@ The earlier JNI tests passed because none of them had enough arguments to reach 
 
 ## nterp, with the C++ interpreter in reserve
 
-nterp is ART's fast interpreter, written in assembly. Apps open with `-Xusejit:false` ([`lancamento.rs`](../../../crates/host/src/lancamento.rs)), and ART picks nterp. An `-Xint` after that option goes back to the `switch` interpreter, in C++, which is still in the package ([how to](../../adr/0033-nterp-com-a-base-da-janela-no-x20.md#como-voltar-ao-interpretador-em-c)). `libart` is only the runtime, without the compiler ([0003](../../../patches/art/0003-libart-sem-compilador-no-macos.patch)).
+nterp is ART's fast interpreter, written in assembly. Apps open with `-Xusejit:false` ([`lancamento.rs`](../../../crates/host/src/lancamento.rs)), and ART picks nterp. An `-Xint` after that option goes back to the `switch` interpreter, in C++, which is still in the package ([how to](../../adr/0033-nterp-com-a-base-da-janela-no-x20.md#como-voltar-ao-interpretador-em-c)). `libart` also carries the JIT compiler, which that same option keeps off ([0070](../../../patches/art/0070-referencias-no-codigo-compilado.patch)).
 
 The obstacle was the window: the assembly uses the 32-bit reference directly as an address. Three things solved it ([ADR 0033](../../adr/0033-nterp-com-a-base-da-janela-no-x20.md)):
 

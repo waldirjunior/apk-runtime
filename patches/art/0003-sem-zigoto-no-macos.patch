@@ -1,0 +1,76 @@
+Assunto: o JIT sem zigoto no macOS
+
+Motivo: o zigoto compila os métodos da imagem de boot numa memória que divide com os filhos, com memfd,
+selos e mremap, que o macOS não tem. O Runtime não tem zigoto: cada app é um processo iniciado do zero.
+Jit::NotifyZygoteCompilationDone e Jit::MapBootImageMethods, que só o zigoto e os filhos chamam, abortam
+com LOG(FATAL), Jit::CreateThreadPool não cria o mapeamento do zigoto, e CopyIfDifferent, que só um
+deles usa, ganha [[maybe_unused]].
+
+Origem: própria (Degrau 0, D0.4, e Degrau J). Substitui o patch que deixava o compilador fora do libart.
+
+diff --git a/runtime/jit/jit.cc b/runtime/jit/jit.cc
+index 6167da1..7467810 100644
+--- a/runtime/jit/jit.cc
++++ b/runtime/jit/jit.cc
+@@ -523,6 +523,10 @@ void Jit::AddMemoryUsage(ArtMethod* method, size_t bytes) {
+ }
+ 
+ void Jit::NotifyZygoteCompilationDone() {
++#if defined(__APPLE__)
++  // Only for the zygote, and it needs mremap and memfd.
++  LOG(FATAL) << "No zygote on macOS";
++#else
+   if (fd_methods_ == -1) {
+     return;
+   }
+@@ -646,6 +650,7 @@ void Jit::NotifyZygoteCompilationDone() {
+   // Mark that compilation of boot classpath is done, and memory can now be
+   // shared. Other processes will pick up this information.
+   code_cache_->GetZygoteMap()->SetCompilationState(ZygoteCompilationState::kNotifiedOk);
++#endif
+ }
+ 
+ class JitCompileTask final : public Task {
+@@ -960,13 +965,17 @@ class JitProfileTask final : public Task {
+   DISALLOW_COPY_AND_ASSIGN(JitProfileTask);
+ };
+ 
+-static void CopyIfDifferent(void* s1, const void* s2, size_t n) {
++[[maybe_unused]] static void CopyIfDifferent(void* s1, const void* s2, size_t n) {
+   if (memcmp(s1, s2, n) != 0) {
+     memcpy(s1, s2, n);
+   }
+ }
+ 
+ void Jit::MapBootImageMethods() {
++#if defined(__APPLE__)
++  // Only for the children of the zygote, and it needs mremap.
++  LOG(FATAL) << "No zygote on macOS";
++#else
+   if (Runtime::Current()->IsJavaDebuggable()) {
+     LOG(INFO) << "Not mapping boot image methods due to process being debuggable";
+     return;
+@@ -1086,6 +1095,7 @@ void Jit::MapBootImageMethods() {
+   }
+ 
+   LOG(INFO) << "Successfully mapped boot image methods";
++#endif
+ }
+ 
+ bool Jit::InZygoteUsingJit() {
+@@ -1123,6 +1133,7 @@ void Jit::CreateThreadPool() {
+     thread_pool_->AddTask(Thread::Current(), new ZygoteVerificationTask());
+   }
+ 
++#if !defined(__APPLE__)
+   if (InZygoteUsingJit()) {
+     // If we have an image with a profile, request a JIT task to
+     // compile all methods in that profile.
+@@ -1197,6 +1208,7 @@ void Jit::CreateThreadPool() {
+       fd_methods_size_ = total_capacity;
+     }
+   }
++#endif
+ }
+ 
+ void Jit::RegisterDexFiles(const std::vector<std::unique_ptr<const DexFile>>& dex_files,
