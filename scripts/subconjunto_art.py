@@ -8,7 +8,7 @@
 Run-tests: cada um é compilado como o run_test_build.py do AOSP faz por padrão (javac -source e
 -target 1.8 contra o boot classpath de compilação dos run-tests, art-run-test-bootclasspath; d8
 --min-api 26 com esse boot classpath como biblioteca) e roda como o default_run.py roda no
-hospedeiro sem compilador: dalvikvm, as opções de JNI e de VM do run-test, o argumento
+hospedeiro com o JIT desligado: dalvikvm, as opções de JNI e de VM do run-test, o argumento
 de biblioteca de teste e ANDROID_LOG_TAGS=*:i. A saída padrão e a de erro, esta sem as linhas de
 log abaixo de E (o filtro do default_run.py), são comparadas com expected-stdout.txt e
 expected-stderr.txt, como o run-test faz.
@@ -136,7 +136,10 @@ def nucleos() -> int:
 
 
 def executar_com_prazo(
-    comando: list[str], prazo_s: int, ambiente: dict[str, str] | None = None
+    comando: list[str],
+    prazo_s: int,
+    ambiente: dict[str, str] | None = None,
+    pasta: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Roda o comando num grupo de processos próprio; vencido o prazo, mata o grupo inteiro."""
     with subprocess.Popen(
@@ -148,6 +151,7 @@ def executar_com_prazo(
         encoding="utf-8",
         errors="replace",
         env=ambiente,
+        cwd=pasta,
         start_new_session=True,
     ) as processo:
         try:
