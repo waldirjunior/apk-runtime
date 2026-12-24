@@ -29,6 +29,8 @@ ESPERADO = [
     f"ok um anel gira dentro de uma camada: {IGUAL}, com pouca área",
     f"ok uma View com sombra anda: {IGUAL}",
     f"ok uma View numa camada anda: {IGUAL}",
+    f"ok uma camada muda escondida, e volta com outra dentro: {IGUAL}",
+    f"ok anda um grupo com mais Views do que a área mede: {IGUAL}",
     f"ok uma View inclina em perspectiva: {IGUAL}",
     f"ok um texto anda: {IGUAL}",
     f"ok anda o pai de quem recorta e tem desfoque: {IGUAL}",
