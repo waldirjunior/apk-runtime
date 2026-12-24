@@ -665,6 +665,12 @@ aosp_biblioteca(MODULO libart-disassembler TIPO SHARED OPCOES ${OPCOES_DO_ART}
 set_target_properties(aosp_libarttest aosp_libarttest_external aosp_libart_disassembler PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bibliotecas-de-teste"
   INSTALL_RPATH "@loader_path;@executable_path/../lib64")
+# O 656-annotation-lookup-generic-jni a carrega por um carregador que procura o arquivo pelo nome do
+# Android.
+add_custom_command(TARGET aosp_libarttest_external POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E create_symlink libarttest_external.dylib
+    "${CMAKE_BINARY_DIR}/bibliotecas-de-teste/libarttest_external.so"
+  VERBATIM)
 
 # Bibliotecas de imagem e de fonte da pilha gráfica (Degrau B, parte gráfica da B.2), na tag do
 # libhwui (ADR 0011), cada uma sob a licença aceita só para ela no G1: o libpng, o libjpeg-turbo e o

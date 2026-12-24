@@ -3,6 +3,7 @@
 # Modos: switch (interpretador em C++), nterp, jit (o JIT com os limiares comuns) e tudo (compila na primeira chamada).
 # Com -gcstress, o jit e o tudo coletam em cada ponto novo de alocação e conferem os cartões antes de cada coleta.
 # A série 9xx fica fora inteira: ela testa o agente de JVMTI (openjdkjvmti), que o Runtime não compila.
+# O 616-cha roda com a saída de esperado/616-cha: ele confere que ArrayList.size não tem a marca de implementação única, o que só vale na imagem de boot, que o Runtime não tem. Sem ela, a marca existe, e o teste escreve uma linha a mais.
 # Formato: roda<TAB>nome, fora<TAB>nome<TAB>motivo e fora:modo,modo<TAB>nome<TAB>motivo.
 
 roda	2042-checker-dce-always-throw
@@ -104,10 +105,10 @@ roda	451-regression-add-float
 roda	451-spill-splot
 roda	452-multiple-returns2
 roda	453-not-byte
-roda	454-get-vreg
+fora:jit,tudo,jit-gcstress,tudo-gcstress	454-get-vreg	O teste confere o que a VM em modo de depuração mostra de um método compilado. O AOSP também não o roda com o JIT nesta configuração (test/knownfailures.json)
 roda	455-checker-gvn
 roda	456-baseline-array-set
-roda	457-regs
+fora:jit,tudo,jit-gcstress,tudo-gcstress	457-regs	O teste confere o que a VM em modo de depuração mostra de um método compilado. O AOSP também não o roda com o JIT nesta configuração (test/knownfailures.json)
 roda	458-checker-instruct-simplification
 roda	458-checker-riscv64-bit-manipulations
 roda	458-checker-riscv64-shift-add
@@ -161,7 +162,7 @@ roda	493-checker-inline-invoke-interface
 roda	494-checker-instanceof-tests
 roda	495-checker-checkcast-tests
 roda	496-checker-inlining-class-loader
-roda	497-inlining-and-class-loader
+fora	497-inlining-and-class-loader	O AOSP o desligou até ser refeito: o carregador de classes do teste está errado (test/knownfailures.json)
 roda	498-type-propagation
 roda	499-bce-phi-array-length
 roda	500-instanceof
@@ -200,7 +201,7 @@ roda	527-checker-array-access-split
 roda	528-long-hint
 roda	529-checker-unresolved
 roda	529-long-split
-roda	530-checker-instance-of-simplifier
+fora	530-checker-instance-of-simplifier	O teste vem em jasmin, um montador de bytecode que o projeto não tem
 roda	530-checker-loops-try-catch
 roda	530-checker-loops1
 roda	530-checker-loops2
@@ -336,7 +337,7 @@ roda	602-deoptimizeable
 roda	603-checker-instanceof
 roda	604-hot-static-interface
 roda	605-new-string-from-bytes
-roda	606-erroneous-class
+fora	606-erroneous-class	O teste vem em jasmin, um montador de bytecode que o projeto não tem
 roda	607-daemon-stress
 roda	608-checker-unresolved-lse
 roda	609-checker-inline-interface
@@ -399,7 +400,7 @@ roda	646-checker-simd-hadd
 roda	647-jni-get-field-id
 roda	647-sinking-catch
 roda	648-inline-caches-unresolved
-roda	648-many-direct-methods
+fora	648-many-direct-methods	O gerador dos fontes do teste usa um arquivo do projeto development do AOSP, que o projeto não baixa
 roda	649-vdex-duplicate-method
 roda	650-checker-inline-access-thunks
 roda	652-deopt-intrinsic
@@ -439,7 +440,7 @@ roda	671-npe-field-opts
 roda	672-checker-throw-method
 roda	673-checker-throw-vmethod
 roda	674-HelloWorld-Dm
-roda	674-hiddenapi
+fora	674-hiddenapi	O teste pede a ferramenta hiddenapi do build do AOSP, que marca no DEX as APIs restritas, e o projeto não a compila
 roda	674-hotness-compiled
 roda	674-vdex-uncompress
 roda	675-checker-unverified-method
@@ -454,17 +455,17 @@ roda	682-double-catch-phi
 roda	683-clinit-inline-static-invoke
 roda	684-checker-simd-dotprod
 roda	684-select-condition
-roda	685-deoptimizeable
+fora:jit,tudo,jit-gcstress,tudo-gcstress	685-deoptimizeable	O teste confere o que a VM em modo de depuração mostra de um método compilado. O AOSP também não o roda com o JIT nesta configuração (test/knownfailures.json)
 roda	685-shifts
 roda	686-get-this
 roda	687-deopt
 roda	688-shared-library
 roda	689-multi-catch
 fora	689-zygote-jit-deopt	O teste cria um processo filho do zigoto, que o Runtime não tem: cada app é um processo próprio
-roda	690-hiddenapi-same-name-methods
-roda	691-hiddenapi-proxy
+fora	690-hiddenapi-same-name-methods	O teste pede a ferramenta hiddenapi do build do AOSP, que marca no DEX as APIs restritas, e o projeto não a compila
+fora	691-hiddenapi-proxy	O teste pede a ferramenta hiddenapi do build do AOSP, que marca no DEX as APIs restritas, e o projeto não a compila
 roda	692-vdex-inmem-loader
-roda	692-vdex-secondary-loader
+fora	692-vdex-secondary-loader	O AOSP o desligou: usa a opção de pouca memória da VM, que não funciona com este coletor (test/knownfailures.json)
 roda	693-vdex-inmem-loader-evict
 roda	694-clinit-jit
 roda	695-simplify-throws
@@ -497,7 +498,7 @@ roda	723-string-init-range
 roda	724-invoke-super-npe
 roda	725-imt-conflict-object
 roda	726-array-store
-roda	727-checker-unresolved-class
+fora	727-checker-unresolved-class	O teste vem em jasmin, um montador de bytecode que o projeto não tem
 fora	728-imt-conflict-zygote	O teste cria um processo filho do zigoto, que o Runtime não tem: cada app é um processo próprio
 roda	729-checker-polymorphic-intrinsic
 roda	730-cha-deopt
@@ -516,7 +517,7 @@ roda	800-smali
 roda	801-VoidCheckCast
 roda	802-deoptimization
 roda	803-no-super
-roda	804-class-extends-itself
+fora	804-class-extends-itself	O teste é montado por um roteiro de shell com o smali e o soong_zip do build do AOSP. Confere o erro de uma classe que herda de si mesma, antes de qualquer código rodar
 roda	805-TooDeepClassInstanceOf
 roda	806-TooWideClassInstanceOf
 roda	807-method-handle-and-mr
@@ -529,16 +530,16 @@ roda	813-fp-args
 roda	814-large-field-offsets
 roda	815-invokeinterface-default
 roda	816-illegal-new-array
-roda	817-hiddenapi
+fora	817-hiddenapi	O teste pede a ferramenta hiddenapi do build do AOSP, que marca no DEX as APIs restritas, e o projeto não a compila
 roda	818-clinit-nterp
 roda	819-verification-runtime
 roda	820-vdex-multidex
 roda	821-madvise-willneed
 roda	821-many-args
-roda	822-hiddenapi-future
+fora	822-hiddenapi-future	O teste pede a ferramenta hiddenapi do build do AOSP, que marca no DEX as APIs restritas, e o projeto não a compila
 roda	823-cha-inlining
-roda	824-verification-rethrow
-roda	825-unbalanced-lock
+fora	824-verification-rethrow	O teste vem em jasmin, um montador de bytecode que o projeto não tem
+fora	825-unbalanced-lock	O teste vem em jasmin, um montador de bytecode que o projeto não tem
 roda	826-infinite-loop
 roda	827-resolve-method
 roda	828-partial-lse
@@ -551,10 +552,10 @@ roda	833-background-verification
 roda	834-lse
 roda	835-b216762268
 roda	836-32768classes
-roda	837-deopt
+fora:tudo,tudo-gcstress	837-deopt	O teste espera a troca do método em execução, que a VM não faz quando compila na primeira chamada. O AOSP também não o roda assim (test/knownfailures.json)
 roda	838-override
 roda	839-clinit-throw
-roda	840-resolution
+fora	840-resolution	O teste vem em jasmin, um montador de bytecode que o projeto não tem
 roda	841-defaults
 roda	842-vdex-hard-failure
 roda	843-default-interface
