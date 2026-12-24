@@ -1,0 +1,29 @@
+Os run-tests do ART e os programas do Degrau J com o JIT, por rodada
+2026-12-24, MacBook M4, macOS 26.7.5, com outras frentes usando a máquina. Lista: tests/degrau-j-java-mais-rapido/jit/conjunto.txt.
+
+A primeira rodada de cada modo, com a lista ainda sem os motivos que saíram dela:
+
+switch         641 de 645   não passam: 454-get-vreg, 461-get-reference-vreg, 543-env-long-ref, 664-aget-verifier
+nterp          641 de 645   não passam: 454-get-vreg, 461-get-reference-vreg, 543-env-long-ref, 664-aget-verifier
+jit            642 de 645   não passam: 461-get-reference-vreg, 543-env-long-ref, 664-aget-verifier
+tudo           644 de 644
+jit-gcstress   639 de 643   não passam: 152-dead-large-object, 461-get-reference-vreg, 543-env-long-ref, 664-aget-verifier
+tudo-gcstress  641 de 642   não passam: 152-dead-large-object
+
+Por que os cinco não passam:
+- 454, 461 e 543: o código nativo do teste compara os 32 bits de um registrador do DEX com o ponteiro
+  inteiro. Falham igual nos dois interpretadores.
+- 664: o AOSP o desligou. Falha igual nos dois interpretadores.
+- 152: pede um heap maior que o do gcstress. O AOSP também não o roda assim.
+
+CadaInstrucao e EscritasComColeta, em jit, tudo, jit-gcstress e tudo-gcstress, e PilhaCheia, em jit e
+tudo, com e sem --sem-janela: 24 execuções, 24 passam.
+
+PilhaCheia sem o tratamento do SIGBUS (patches/art/0013), numa cópia da libart, e com ele:
+
+                        sem       com
+nterp                   0 de 6    6 de 6
+jit                     0 de 6    6 de 6
+tudo                    0 de 6    6 de 6
+
+Sem ele, parte das quedas é dentro do código que o JIT gerou.
