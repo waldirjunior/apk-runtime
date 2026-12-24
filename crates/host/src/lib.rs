@@ -24,7 +24,9 @@ mod exportacoes_da_conectividade;
 mod exportacoes_da_depuracao;
 mod exportacoes_da_entrada;
 mod exportacoes_da_fila;
+#[cfg(unix)]
 mod exportacoes_da_libc;
+#[cfg(unix)]
 mod exportacoes_da_rede;
 mod exportacoes_das_paginas;
 mod exportacoes_do_binder;

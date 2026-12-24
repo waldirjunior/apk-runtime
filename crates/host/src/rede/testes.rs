@@ -212,11 +212,11 @@ fn as_conexoes_que_a_rede_leva_embora() {
     }
 }
 
-fn caminho(estado: i32, interfaces: &[(&str, i32)]) -> macos::Caminho {
-    macos::Caminho {
+fn caminho(estado: i32, interfaces: &[(&str, i32)]) -> do_sistema::Caminho {
+    do_sistema::Caminho {
         estado,
         interfaces: interfaces.iter().map(|(n, t)| ((*n).into(), *t)).collect(),
-        ..macos::Caminho::default()
+        ..do_sistema::Caminho::default()
     }
 }
 
@@ -252,20 +252,20 @@ fn a_rede_de_cada_caminho_do_mac() {
 
 #[test]
 fn os_enderecos_das_interfaces() {
-    let locais = macos::enderecos("lo0");
+    let locais = do_sistema::enderecos("lo0");
     assert!(locais.contains(&endereco("127.0.0.1", 8)), "{locais:?}");
     assert!(locais.contains(&endereco("::1", 128)), "{locais:?}");
     // O número da interface não aparece no endereço de enlace.
     assert!(locais.contains(&endereco("fe80::1", 64)), "{locais:?}");
-    assert!(macos::todos_os_enderecos().contains(&ip("::1")));
-    assert_eq!(macos::enderecos("nenhuma9"), []);
+    assert!(do_sistema::todos_os_enderecos().contains(&ip("::1")));
+    assert_eq!(do_sistema::enderecos("nenhuma9"), []);
 }
 
 /// O monitor responde, com ou sem rede neste Mac; com ela, diz por qual interface e com que endereço.
 #[test]
 fn o_mac_diz_a_rede_que_tem() {
     let (avisar, avisos) = mpsc::channel();
-    macos::acompanhar(move |rede| {
+    do_sistema::acompanhar(move |rede| {
         // Depois do teste, ninguém mais ouve.
         let _ = avisar.send(rede);
     });

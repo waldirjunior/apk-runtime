@@ -15,21 +15,17 @@ use std::ptr;
 use libc::{addrinfo, msghdr, size_t, sockaddr, sockaddr_in, sockaddr_in6, socklen_t, ssize_t};
 
 use crate::rede::{Ligacao, Lugar, Regras, conexoes};
+use crate::sistema::do_sistema::definir_errno;
 
 /// Os nomes do arquivo de hosts do Android, que não precisam de rede.
 const NOMES_LOCAIS: [&[u8]; 2] = [b"localhost", b"ip6-localhost"];
-
-fn definir_errno(erro: i32) {
-    // SAFETY: __error devolve o errno da thread.
-    unsafe { *libc::__error() = erro };
-}
 
 /// O endereço de internet do `sockaddr`, ou nada: socket local, sem endereço ou incompleto, que a libc
 /// trata. Um IPv4 dentro de um IPv6 (`::ffff:a.b.c.d`), a forma que o Java do Android usa, vira IPv4.
 ///
 /// # Safety
 /// `endereco` é nulo ou aponta para `tamanho` bytes legíveis.
-unsafe fn de_internet(endereco: *const sockaddr, tamanho: socklen_t) -> Option<SocketAddr> {
+pub unsafe fn de_internet(endereco: *const sockaddr, tamanho: socklen_t) -> Option<SocketAddr> {
     let cabe = |minimo: usize| usize::try_from(tamanho).is_ok_and(|t| t >= minimo);
     if endereco.is_null() || !cabe(size_of::<sockaddr>()) {
         return None;
@@ -49,18 +45,6 @@ unsafe fn de_internet(endereco: *const sockaddr, tamanho: socklen_t) -> Option<S
         return Some((ip, u16::from_be(lido.sin6_port)).into());
     }
     None
-}
-
-/// O endereço do `sockaddr`, se é de internet.
-///
-/// # Safety
-/// `endereco` é nulo ou aponta para tantos bytes legíveis quanto ele mesmo diz ter.
-pub unsafe fn ip_de(endereco: *const sockaddr) -> Option<IpAddr> {
-    // SAFETY: pelo contrato da função.
-    unsafe {
-        let tamanho = endereco.as_ref()?.sa_len;
-        de_internet(endereco, tamanho.into()).map(|e| e.ip())
-    }
 }
 
 /// O não especificado (`0.0.0.0`, `::`), como destino, leva a este computador.

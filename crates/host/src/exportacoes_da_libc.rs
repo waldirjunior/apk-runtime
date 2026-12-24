@@ -20,12 +20,8 @@ use std::sync::Mutex;
 use libc::{DIR, FILE, mode_t, size_t, ssize_t, uid_t};
 
 use crate::fachada::{self, Fachada, Modo, Recusa};
+use crate::sistema::do_sistema::{definir_errno, errno};
 use crate::sistema::memoria;
-
-fn definir_errno(erro: i32) {
-    // SAFETY: __error devolve o errno da thread.
-    unsafe { *libc::__error() = erro };
-}
 
 /// O caminho do hospedeiro do caminho do Android, ou `None` com o errno definido.
 ///
@@ -312,22 +308,11 @@ de_um_caminho!(host_libc_mkfifo, Modo::ESCRITA_SEM_SEGUIR, fn(modo: mode_t) -> c
 de_um_caminho!(host_libc_mknod, Modo::ESCRITA_SEM_SEGUIR, fn(modo: mode_t, aparelho: libc::dev_t) -> c_int = -1, libc::mknod);
 de_um_caminho!(host_libc_pathconf, Modo::LEITURA, fn(nome: c_int) -> libc::c_long = -1, libc::pathconf);
 de_um_caminho!(host_libc_opendir, Modo::LEITURA, fn() -> *mut DIR = std::ptr::null_mut(), libc::opendir);
-de_um_caminho!(
-    host_libc_getxattr, Modo::LEITURA,
-    fn(nome: *const c_char, valor: *mut c_void, tamanho: size_t, posicao: u32, opcoes: c_int) -> ssize_t = -1,
-    libc::getxattr
-);
-de_um_caminho!(
-    host_libc_setxattr, Modo::ATRIBUTOS,
-    fn(nome: *const c_char, valor: *const c_void, tamanho: size_t, posicao: u32, opcoes: c_int) -> c_int = -1,
-    libc::setxattr
-);
-de_um_caminho!(
-    host_libc_listxattr, Modo::LEITURA,
-    fn(nomes: *mut c_char, tamanho: size_t, opcoes: c_int) -> ssize_t = -1,
-    libc::listxattr
-);
-de_um_caminho!(host_libc_removexattr, Modo::ATRIBUTOS, fn(nome: *const c_char, opcoes: c_int) -> c_int = -1, libc::removexattr);
+
+#[cfg_attr(target_os = "macos", path = "exportacoes_da_libc/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "exportacoes_da_libc/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "exportacoes_da_libc/windows.rs")]
+mod do_sistema;
 
 /// O volume de um caminho; o de uma pasta acima das raízes é o da raiz abaixo dela.
 macro_rules! do_volume {
@@ -890,8 +875,8 @@ pub unsafe extern "C" fn host_libc_caminho(
         // SAFETY: pelo contrato da função.
         Some(h) if !unsafe { devolver_texto(h.as_bytes(), saida, tamanho) }.is_null() => 0,
         Some(_) => Recusa::LongoDemais.errno(),
-        // SAFETY: __error devolve o errno da thread, que traduzir definiu.
-        None => unsafe { *libc::__error() },
+        // O que traduzir definiu.
+        None => errno(),
     }
 }
 
@@ -930,8 +915,7 @@ static AMBIENTES: Mutex<Ambientes> = Mutex::new(Ambientes {
 /// textos são os do próprio ambiente. O vetor anterior não é liberado: quem leu o `environ` pode
 /// ainda percorrê-lo.
 fn ambiente_do_android() -> *mut *mut c_char {
-    // SAFETY: _NSGetEnviron devolve o environ do processo, terminado em nulo.
-    let mut entrada = unsafe { *libc::_NSGetEnviron() };
+    let mut entrada = do_sistema::ambiente();
     let mut filtrado: Vec<*mut c_char> = Vec::new();
     // SAFETY: percorre o environ até o nulo; cada entrada é um texto NOME=valor.
     unsafe {

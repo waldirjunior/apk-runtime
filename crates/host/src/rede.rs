@@ -16,8 +16,10 @@ use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use crate::fachada;
 
 pub mod conexoes;
-#[cfg(target_os = "macos")]
-mod macos;
+#[cfg_attr(target_os = "macos", path = "rede/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "rede/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "rede/windows.rs")]
+mod do_sistema;
 #[cfg(test)]
 mod testes;
 
@@ -191,16 +193,16 @@ fn vigia() -> &'static Vigia {
         }
         Modo::DeTeste => {
             VIGIA.definir(Some(Rede {
-                interface: "lo0".to_owned(),
+                interface: do_sistema::interface_local(),
                 transporte: Transporte::WiFi,
                 tarifada: false,
-                enderecos: macos::enderecos("lo0"),
+                enderecos: do_sistema::enderecos(&do_sistema::interface_local()),
                 roteadores: Vec::new(),
             }));
         }
-        Modo::DoMac => macos::acompanhar(|rede| {
+        Modo::DoMac => do_sistema::acompanhar(|rede| {
             let (antes, agora) = VIGIA.definir(rede);
-            let vivos = macos::todos_os_enderecos();
+            let vivos = do_sistema::todos_os_enderecos();
             conexoes::encerrar(|ip| !ip.is_loopback() && perdido(ip, &antes, &agora, &vivos));
         }),
     });
