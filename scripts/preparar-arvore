@@ -4,7 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
 # Deixa uma árvore do git pronta para o build completo. Num clone, baixa tudo o que fontes.json registra
-# e aplica os patches; o gancho de commit só é ativado no repositório de trabalho. Numa árvore ligada a outras do projeto (git worktree),
+# e aplica os patches; os ganchos do git só são ativados no clone de quem mantém o projeto. Numa árvore ligada a outras do projeto (git worktree),
 # não baixa de novo nem ocupa disco duas vezes: clona pela cópia do APFS, com as datas, o que esta
 # árvore registra em fontes.json e outra já tem, a começar pelo checkout principal.
 #
@@ -115,7 +115,7 @@ resumir_conferidos() {
   awk '/^ok .*já presente/ { n++; next } { print; fflush() } END { print "já no lugar: " n + 0 }'
 }
 
-if repositorio_de_trabalho && [[ -z "$(git -C "$RAIZ" config --get core.hooksPath)" ]]; then
+if clone_de_quem_mantem && [[ -z "$(git -C "$RAIZ" config --get core.hooksPath)" ]]; then
   git -C "$RAIZ" config core.hooksPath .githooks
 fi
 

@@ -64,7 +64,7 @@ What makes it work:
 - **A shared lock for heavy work.** Building and testing with more than two cores waits its turn. Whoever waits can see who holds the lock ([`trava.sh`](../../../scripts/lib/trava.sh)). The check releases the lock between stages.
 - **Low priority and a core limit** on every build and test. A program fails if a build script doesn't go through those limits ([`ambiente.sh`](../../../scripts/lib/ambiente.sh)).
 - **Reserved numbers.** Each track has its own range of ADRs and patches. Two agents never create the same `0042`.
-- **Integration through a single command** ([`integrar`](../../../scripts/integrar)). It rebases, runs the check, stores the output and moves `main` forward. If anything fails, nothing changes.
+- **Integration through a single command** ([`integrar`](../../../scripts/integrar)). It rebases, runs the check, pushes the branch and opens the pull request with the result. If anything fails, nothing leaves the machine.
 - **A backup** of uncommitted work, in git, at least every 30 minutes.
 
 One full check per goal became expensive as the tracks grew. In a new tree, with everything still to compile, it took 88 minutes, some 30 of them waiting for the lock ([report](../../../evidencias/degrau-6/relatorio-produto.md#árvore-nova-do-zero)). The way out was to stack the finished commits of several tracks and check the stack once.

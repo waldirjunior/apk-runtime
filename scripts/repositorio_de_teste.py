@@ -56,6 +56,8 @@ class ComRepositorio(unittest.TestCase):
         shutil.copytree(RAIZ / "scripts/lib", scripts / "lib")
         for nome in (
             "integrar",
+            "conferir_envio.py",
+            "gh-do-projeto",
             "preparar-arvore",
             "sincronizar_pasta.py",
             "suspensao.py",
@@ -105,14 +107,14 @@ class ComRepositorio(unittest.TestCase):
             check=False,
         )
 
-    def esperar_a_trava(self, trava: Path, *comando: str) -> tuple[int, list[str]]:
+    def esperar_a_trava(self, trava: Path, *comando: str, **extras: str) -> tuple[int, list[str]]:
         """Roda COMANDO na frente com a trava ocupada por um lockf à mão na árvore principal, solta
         a trava quando ele mostra quem a tem e devolve o código de saída e as linhas da saída."""
         dono = self.ocupar(trava)
         with subprocess.Popen(
             comando,
             cwd=self.frente,
-            env=ambiente(),
+            env=ambiente(**extras),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -149,3 +151,23 @@ class ComRepositorio(unittest.TestCase):
     def ocupada(self, trava: Path) -> bool:
         tentativa = ["/usr/bin/lockf", "-s", "-n", "-t", "0", "-k", str(trava), "/usr/bin/true"]
         return subprocess.run(tentativa, check=False).returncode == os.EX_TEMPFAIL
+
+
+class ComServidor(ComRepositorio):
+    """O clone de quem mantém o projeto, com o repositório oficial numa pasta desta máquina."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.servidor = self.base / "fulana/projeto.git"
+        self.servidor.parent.mkdir()
+        self.git(self.base, "clone", "--quiet", "--bare", str(self.principal), str(self.servidor))
+        self.git(self.servidor, "branch", "--quiet", "-D", "frente")
+        self.escrever(self.base, "proibidos", "empresa secreta\n")
+        for nome, valor in (
+            ("remote.origin.url", str(self.servidor)),
+            ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+            ("apkruntime.conta", "fulana"),
+            ("apkruntime.remoto", f"git@servidor:{self.servidor.relative_to(self.base)}"),
+            ("apkruntime.proibidos", str(self.base / "proibidos")),
+        ):
+            self.git(self.principal, "config", nome, valor)

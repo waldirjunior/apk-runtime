@@ -9,7 +9,7 @@ Preparação ─▶ Degrau 0 ─▶ Degrau B ─▶ Degrau 1 ─▶ Degrau 2 ─
                                           └──────▶ Degrau 4 (WebView) ────────────────────┘
 ```
 
-Tudo acontece neste MacBook: código, build, testes e execução. Git local, sem remoto, sem integração contínua, sem máquina remota.
+O build, os testes e a execução no macOS acontecem num Mac, e os do Windows e do Linux, num PC. O código entra em `main` por pull request, depois da verificação num Mac. Não há integração contínua.
 
 | Degrau | Arquivo | App | Prazo | Estado |
 |---|---|---|---|---|

@@ -64,7 +64,7 @@ O que faz isso funcionar:
 - **Uma trava comum para trabalho pesado.** Compilar e testar com mais de dois núcleos espera a vez. Quem espera vê quem está com a trava ([`trava.sh`](../../scripts/lib/trava.sh)). A verificação solta a trava entre as etapas.
 - **Prioridade baixa e limite de núcleos** em todo build e teste. Um programa falha se um script de build não passar por esses limites ([`ambiente.sh`](../../scripts/lib/ambiente.sh)).
 - **Números reservados.** Cada frente tem a sua faixa de ADRs e de patches. Dois agentes nunca criam o mesmo `0042`.
-- **Integração por um comando só** ([`integrar`](../../scripts/integrar)). Ele faz o rebase, roda a verificação, guarda a saída e avança o `main`. Se algo falha, nada muda.
+- **Integração por um comando só** ([`integrar`](../../scripts/integrar)). Ele faz o rebase, roda a verificação, envia o branch e abre o pull request com o resultado. Se algo falha, nada sai da máquina.
 - **Cópia de segurança** do trabalho sem commit, no git, no máximo a cada 30 minutos.
 
 Uma verificação completa por meta ficou cara quando as frentes cresceram. Numa árvore nova, com tudo por compilar, ela levou 88 minutos, uns 30 deles esperando a trava ([relatório](../../evidencias/degrau-6/relatorio-produto.md#árvore-nova-do-zero)). A saída foi empilhar os commits prontos de várias frentes e verificar a pilha uma vez.

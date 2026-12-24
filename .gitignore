@@ -3,3 +3,5 @@
 /saida/
 .DS_Store
 __pycache__/
+# Capturas de um app de terceiro, só na máquina de quem mantém o projeto.
+/tests/degrau-5-orca-tela-inicial/referencias/

@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import guardrails
 from superficie_do_orca import Elf
 from teste_instalador import COMANDO
 from teste_vm_art import RAIZ, executar_art, servicos_no_android
@@ -47,7 +48,7 @@ class BibliotecasDoOrca(unittest.TestCase):
             self.fail(f"{COMANDO} ausente: rode scripts/testar")
         if not APK.exists():
             falta = f"{APK} ausente: rode scripts/baixar-binarios --com-opcionais"
-            if (RAIZ / ".repositorio-de-trabalho").is_file():
+            if guardrails.ajuste_do_git(RAIZ, "apkruntime.conta"):
                 self.fail(falta)
             self.skipTest(falta)
 

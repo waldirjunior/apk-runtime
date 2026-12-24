@@ -145,6 +145,13 @@ class Envio(unittest.TestCase):
         self.git(self.clone, "config", "--unset", "apkruntime.proibidos")
         self.assertIn("falta apkruntime.proibidos", self.enviar())
 
+    def test_dado_pessoal_no_nome_do_branch_e_recusado(self) -> None:
+        self.commit("uma mudança", "outro")
+        self.git(self.clone, "config", "apkruntime.proibidos", str(self.base / "nomes"))
+        (self.base / "nomes").write_text("^refs/heads/fulana_\n", encoding="utf-8")
+        self.assertIn("no nome do branch", self.enviar("frente:fulana_empresa/frente"))
+        self.assertEqual(self.enviar("frente"), "")
+
     def test_clone_de_quem_colabora_nao_e_conferido(self) -> None:
         self.git(self.clone, "config", "--unset", "apkruntime.conta")
         self.commit(f"uma mudança\n\n{COAUTOR}", "outro")

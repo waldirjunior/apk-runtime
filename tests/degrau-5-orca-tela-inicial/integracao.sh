@@ -14,8 +14,8 @@ source "$RAIZ/scripts/lib/fontes.sh"
 
 ter_opcionais || exit 0
 cd "$RAIZ/tests/degrau-5-orca-tela-inicial"
-if [[ ! -d referencias ]] && ! repositorio_de_trabalho; then
-  printf 'pulado: as imagens de referência do Orca Mobile não vão na cópia pública\n'
+if [[ ! -d referencias ]] && ! clone_de_quem_mantem; then
+  printf 'pulado: as imagens de referência do Orca Mobile não ficam no repositório\n'
   exit 0
 fi
 limitado /usr/bin/python3 "$RAIZ/scripts/repetir_apos_suspensao.py" integracao_do_app

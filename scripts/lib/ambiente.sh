@@ -81,14 +81,15 @@ limitado() {
 # shellcheck disable=SC2034
 REPETIVEL=(/usr/bin/python3 "$RAIZ/scripts/repetir_apos_suspensao.py" --comando)
 
-# Se esta árvore é do repositório de trabalho, e não um clone da cópia pública (scripts/guardrails.py).
-repositorio_de_trabalho() {
-  [[ -f $RAIZ/.repositorio-de-trabalho ]]
+# Se este é o clone de quem mantém o projeto, e não o de quem só compila ou colabora: o mesmo ajuste que
+# liga a conferência do envio (scripts/conferir_envio.py).
+clone_de_quem_mantem() {
+  git -C "$RAIZ" config --local --get apkruntime.conta >/dev/null
 }
 
-# Um aviso do Gradle é erro só no repositório de trabalho: num clone, a versão dele pode ser mais nova.
+# Um aviso do Gradle só é erro para quem mantém o projeto: noutro clone, a versão dele pode ser mais nova.
 # shellcheck disable=SC2034
-if repositorio_de_trabalho; then
+if clone_de_quem_mantem; then
   AVISOS_DO_GRADLE=fail
 else
   AVISOS_DO_GRADLE=summary

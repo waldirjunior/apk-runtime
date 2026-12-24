@@ -34,4 +34,4 @@ A pergunta era se uma empresa que melhorasse o projeto teria de publicar as melh
 
 ## Nota de 2026-12-24
 
-O dono do projeto decidiu que, depois de publicado, o repositório do GitHub vira o oficial, com o Mac e o PC trabalhando nele. A cópia gerada por `scripts/exportar-publico` serve só para a primeira publicação. O G2 e o G9 mudam quando o trabalho do Mac passar para lá.
+O dono do projeto decidiu que, depois de publicado, o repositório do GitHub vira o oficial, com o Mac e o PC trabalhando nele. A cópia gerada por `scripts/exportar-publico` serve só para a primeira publicação. O G2 e o G9 mudaram com a passagem do trabalho do Mac para lá, e essa cópia deixou de existir.

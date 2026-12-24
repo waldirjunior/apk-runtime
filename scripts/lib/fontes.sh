@@ -52,12 +52,12 @@ for binario in json.load(open(sys.argv[1])).get("binarios", []):
 ' "$REGISTRO"
 }
 
-# ter_opcionais: os binários opcionais (o APK do Orca Mobile) estão em fontes/. No repositório de
-# trabalho eles são baixados, e o teste que os usa sempre roda; num clone da cópia pública, sem eles, o
+# ter_opcionais: os binários opcionais (o APK do Orca Mobile) estão em fontes/. No clone
+# de quem mantém o projeto eles são baixados, e o teste que os usa sempre roda; noutro clone, sem eles, o
 # teste é pulado com aviso.
 ter_opcionais() {
   local caminho opcional
-  if repositorio_de_trabalho; then
+  if clone_de_quem_mantem; then
     "$RAIZ/scripts/baixar-binarios" --com-opcionais
     return
   fi

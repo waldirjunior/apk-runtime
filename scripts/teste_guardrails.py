@@ -1068,29 +1068,30 @@ class Fontes(TesteRepositorio):
 
 
 class RemotoEGancho(TesteRepositorio):
-    def com_remoto(self) -> None:
-        subprocess.run(
-            ["git", "-C", str(self.raiz), "remote", "add", "origin", "https://x"], check=True
+    def ajustar(self, nome: str, valor: str) -> None:
+        subprocess.run(["git", "-C", str(self.raiz), "config", nome, valor], check=True)
+
+    def test_remoto_no_clone_de_quem_mantem_o_projeto(self) -> None:
+        self.ajustar("apkruntime.conta", "fulana")
+        self.ajustar("apkruntime.remoto", "git@x:fulana/projeto.git")
+        self.assertEqual(g.regra_remoto(self.raiz, []), [])
+        self.ajustar("remote.origin.url", "git@x:fulana/projeto.git")
+        self.assertEqual(g.regra_remoto(self.raiz, []), [])
+        self.ajustar("remote.origin.pushurl", "https://x/outro.git")
+        self.ajustar("remote.copia.url", "/tmp/copia")
+        self.assertEqual(
+            g.regra_remoto(self.raiz, []),
+            [
+                "remoto que não é o do projeto: remote.origin.pushurl",
+                "remoto que não é o do projeto: remote.copia.url",
+            ],
         )
 
-    def test_remoto_no_repositorio_de_trabalho(self) -> None:
-        marca = self.escrever(g.MARCA_DO_REPOSITORIO_DE_TRABALHO, "")
-        self.assertEqual(g.regra_remoto(self.raiz, []), [])
-        self.com_remoto()
-        barrado = ["git tem remoto configurado: origin"]
-        self.assertEqual(g.regra_remoto(self.raiz, []), barrado)
-        # Apagar a marca não basta: ela está no histórico.
-        identidade = ["-c", "user.name=t", "-c", "user.email=t@t"]
-        for comando in (["add", "-A"], [*identidade, "commit", "-qm", "x"]):
-            subprocess.run(["git", "-C", str(self.raiz), *comando], check=True)
-        marca.unlink()
-        self.assertEqual(g.regra_remoto(self.raiz, []), barrado)
-
-    def test_remoto_num_clone_da_copia_publica(self) -> None:
-        self.com_remoto()
+    def test_remoto_noutro_clone(self) -> None:
+        self.ajustar("remote.origin.url", "https://x")
         avisos: list[str] = []
         self.assertEqual(g.regra_remoto(self.raiz, avisos), [])
-        self.assertEqual(avisos, ["G2: clone da cópia pública, em que o remoto é permitido"])
+        self.assertEqual(avisos, ["G2: o remoto só é conferido no clone de quem mantém o projeto"])
 
     def test_gancho(self) -> None:
         self.assertEqual(len(g.regra_gancho(self.raiz)), 2)

@@ -36,11 +36,11 @@ Decisões do dono do projeto em 2026-12-24, depois da varredura de tudo o que o 
 - **Motor Java:** a exceção da GPLv2 com Classpath Exception vale para o `libcore/ojluni` e para o `art/openjdkjvm`, e só para eles. O texto é o de `patches/libcore/LICENSE`, e o produto oferece o fonte dos dois.
 - **W3C:** a licença de software da W3C (2002) é aceita só para o `org.w3c.dom` do `libcore` e para o `external/apache-xml`. O texto fica em `third_party/w3c/LICENSE` e acompanha o produto.
 
-## G2. Tudo local
+## G2. Um repositório oficial, e o resto nesta máquina
 
 | Regra | Verificação |
 |---|---|
-| O repositório de trabalho vive só neste MacBook, em git local sem remoto. O que se publica é a cópia feita por `scripts/exportar-publico`, num repositório à parte, e só o dono do projeto decide quando ([ADR 0048](adr/0048-projeto-aberto-sob-a-mpl.md)). | **Automática:** falha se `git remote` listar algo no repositório de trabalho, reconhecido pelo arquivo `.repositorio-de-trabalho` na árvore ou no histórico. |
+| O repositório oficial é o do GitHub ([ADR 0048](adr/0048-projeto-aberto-sob-a-mpl.md)). O clone de quem mantém o projeto só tem esse remoto. | **Automática:** falha se outro remoto estiver configurado no clone que tem `apkruntime.conta` na configuração local do git. |
 | Downloads vêm só de fontes oficiais (AOSP, repositórios públicos dos projetos usados, distribuição oficial do CEF, release oficial do Orca Mobile), fixados por tag, commit ou SHA-256. | **Automática:** o script de download confere o que baixou. |
 | Tudo que é baixado ou gerado fica em pastas do projeto fora do versionamento, apagáveis de uma vez. Fora da pasta do projeto, só as ferramentas listadas na preparação. | **Revisão**; a verificação local lista o que existe. |
 | Nenhuma instalação com privilégio de administrador sem o dono do projeto autorizar aquela instalação. | **Revisão**. |
@@ -110,6 +110,6 @@ Vale para o desenvolvimento. O desempenho do Runtime em si está em G8.
 | O agente que faz o trabalho de um Degrau não o declara concluído. A conclusão exige a evidência da verificação local e a conferência, rodada pelo coordenador com a saída mostrada ao dono do projeto (decisão dele de 2026-12-19). | Registro de conclusão no arquivo do Degrau. |
 | Nenhum teste é desligado, afrouxado ou apagado para a verificação passar. Mudança em referência de captura de tela ou em limite exige justificativa na mudança. | **Revisão**. |
 | Sem TODO, placeholder ou implementação simplificada no código entregue. Em arquivo de patch sobre código de terceiros, a regra vale para as linhas que o patch acrescenta; as de contexto e as removidas são código original. | **Automática:** busca por marcadores; **revisão**. |
-| Commits do repositório de trabalho só no git local, com a verificação local verde. Nenhum agente configura remoto nele. A cópia pública só é enviada por ordem do dono do projeto, depois da conferência de `scripts/exportar-publico`. | **Automática:** gancho de commit, verificação de remoto e conferência da exportação; **revisão** no envio. |
+| Commit só com a verificação rápida verde. `main` só recebe por pull request, com a verificação completa verde num Mac. O que sai do clone de quem mantém o projeto não tem dado pessoal, outro autor nem linha `Co-Authored-By`, e vai pela conta certa. | **Automática:** ganchos de commit e de envio (`scripts/conferir_envio.py`), `scripts/integrar` e a proteção do `main` no GitHub; **revisão** antes de mesclar. |
 | Ao atingir o Critério de parada, o agente para, registra o estado no arquivo do Degrau e reporta. Não tenta outro caminho por conta própria. | **Revisão**. |
 | Agentes não alteram `guardrails.md`, `qualidade.md`, ADRs aceitos nem a definição de concluído de um Degrau. Propõem a mudança e esperam. | **Revisão**. |
