@@ -72,8 +72,8 @@ ok InputChannel.getToken: um por canal, o mesmo na cópia dele
 ok nativo de InputChannel não atendido falha pelo nome: nativeGetName
 ok relayout: o display inteiro, a configuração da tela e nenhuma superfície
 ok relayout de janela não adicionada recusado com o nome
-ok finishDrawing e setOnBackInvokedCallbackInfo guardados na janela; o fim do desenho de uma \
-que já fechou, ignorado
+ok finishDrawing e setOnBackInvokedCallbackInfo guardados na janela; os de uma \
+que já fechou, ignorados
 ok relayoutAsync, updateRequestedVisibleTypes, onRectangleOnScreenRequested e setInTouchMode: \
 só o que a janela pediu
 ok android.view.IWindowSession.pokeDrawLock não atendido pelo Runtime

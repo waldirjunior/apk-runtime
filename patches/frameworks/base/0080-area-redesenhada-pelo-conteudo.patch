@@ -3,32 +3,71 @@ Assunto: a View que não recorta os filhos redesenha a área do que desenha, e n
 Motivo: quando muda uma propriedade de um RenderNode (girar, andar, ficar transparente), o hwui
 redesenha a área dele. A de um nó que não se recorta nos próprios limites não era conhecida ("Hope this
 is big enough?", diz o código do AOSP), e virava infinita: o que se redesenha é o primeiro ancestral
-que recorta, em geral a lista ou a janela inteira. Todas as Views do React Native são assim. Com dez
-indicadores de 20 pontos girando, eram 3,2 milhões de pixels por quadro. Num telefone é a GPU que paga;
-aqui o desenho é em CPU.
+que recorta, em geral a lista ou a janela inteira. Todas as Views do React Native são assim. Num
+telefone é a GPU que paga; aqui o desenho é em CPU.
 
 A lista de desenho passa a medir, na gravação, onde cada operação desenha, e o nó soma a área dos
-filhos. Volta a ser infinita sempre que algo não é medido: texto, sombra, camada, projeção, efeito,
-VectorDrawable, ripple, WebView. E também quando a lista de um nó com filhos é trocada, porque um filho
-antigo já pode ter as propriedades do lugar novo.
+filhos. A área continua infinita quando não é conhecida:
+
+- algo que não é medido: texto, sombra, camada, projeção, efeito, VectorDrawable, ripple, WebView;
+- um filho que mudou depois do último percurso desta janela. Ele já está em outro lugar, talvez em outra
+  janela, e perdeu as propriedades com que foi desenhado aqui. Para isso, o contador de percursos passa
+  a ser um só para todas as janelas;
+- mais de 64 nós, para o percurso não crescer com a árvore.
+
+A área ganha um pixel de folga na tela, para a borda suavizada e para o traço de menos de um pixel, que
+o Skia desenha com um.
 
 Teste: scripts/teste_area_redesenhada.py compara cada quadro com o mesmo redesenhado por inteiro.
 
 Origem: própria (Degrau 6).
 
+diff --git a/libs/hwui/DamageAccumulator.h b/libs/hwui/DamageAccumulator.h
+--- a/libs/hwui/DamageAccumulator.h
++++ b/libs/hwui/DamageAccumulator.h
+@@ -37,6 +37,12 @@
+ class RenderNode;
+ class Matrix4;
+ 
++// The antialiased edge of a shape covers the pixel next to it on the screen, and a stroke thinner than
++// a pixel is drawn as one a pixel wide, at any scale.
++inline void outsetDamage(SkRect* dirty) {
++    if (!dirty->isEmpty()) dirty->outset(1, 1);
++}
++
+ class DamageAccumulator {
+     PREVENT_COPY_AND_ASSIGN(DamageAccumulator);
+ 
+@@ -98,6 +104,14 @@
+     DirtyStack* mHead;
+ };
+ 
++// A walk over what a node and its children draw, to damage only that.
++struct DrawnContentWalk {
++    DamageAccumulator& damage;
++    int64_t lastSyncedGeneration;
++    // Past this many nodes, the walk costs more than it saves.
++    int nodesLeft = 64;
++};
++
+ } /* namespace uirenderer */
+ } /* namespace android */
+ 
 diff --git a/libs/hwui/DisplayList.h b/libs/hwui/DisplayList.h
 --- a/libs/hwui/DisplayList.h
 +++ b/libs/hwui/DisplayList.h
-@@ -143,6 +143,12 @@
+@@ -143,6 +143,14 @@
  
      [[nodiscard]] bool hasText() const {
          return mImpl && mImpl->hasText();
 +    }
 +
-+    [[nodiscard]] bool hasChildren() const { return mImpl && !mImpl->mChildNodes.empty(); }
++    [[nodiscard]] bool hasProjectedDescendants() const {
++        return mImpl && mImpl->hasProjectedDescendants();
++    }
 +
-+    [[nodiscard]] bool damageDrawnContent(DamageAccumulator& damage) const {
-+        return !mImpl || mImpl->damageDrawnContent(damage);
++    [[nodiscard]] bool damageDrawnContent(DrawnContentWalk& walk) const {
++        return !mImpl || mImpl->damageDrawnContent(walk);
      }
  
      [[nodiscard]] bool hasFill() const { return mImpl && mImpl->hasFill(); }
@@ -44,7 +83,7 @@ diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
  }
  
  template <class T>
-@@ -1077,6 +1079,24 @@
+@@ -1077,6 +1079,23 @@
      fDL = dl;
      mClipMayBeComplex = false;
      mSaveCount = mComplexSaveCount = 0;
@@ -62,14 +101,13 @@ diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
 +        drawn = paint->computeFastBounds(drawn, &storage);
 +    }
 +    matrix.mapRect(&drawn);
-+    // The antialiased edge covers the pixel next to it. The outset also keeps a line with no area,
-+    // which join() would ignore.
++    // Keeps a line with no area, which join() would ignore.
 +    drawn.outset(1, 1);
 +    fDL->mDrawBounds.join(drawn);
  }
  
  sk_sp<SkSurface> RecordingCanvas::onNewSurface(const SkImageInfo&, const SkSurfaceProps&) {
-@@ -1088,6 +1108,12 @@
+@@ -1088,6 +1107,12 @@
      fDL->save();
  }
  SkCanvas::SaveLayerStrategy RecordingCanvas::getSaveLayerStrategy(const SaveLayerRec& rec) {
@@ -82,7 +120,7 @@ diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
      fDL->saveLayer(rec.fBounds, rec.fPaint, rec.fBackdrop, rec.fSaveLayerFlags);
      return SkCanvas::kNoLayer_SaveLayerStrategy;
  }
-@@ -1101,6 +1127,7 @@
+@@ -1101,6 +1126,7 @@
  }
  
  bool RecordingCanvas::onDoSaveBehind(const SkRect* subset) {
@@ -90,7 +128,7 @@ diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
      fDL->saveBehind(subset);
      return false;
  }
-@@ -1159,39 +1186,54 @@
+@@ -1159,39 +1185,54 @@
  }
  
  void RecordingCanvas::onDrawPaint(const SkPaint& paint) {
@@ -145,7 +183,7 @@ diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
      fDL->drawPicture(picture, matrix, paint);
  }
  void RecordingCanvas::onDrawAnnotation(const SkRect& rect, const char key[], SkData* val) {
-@@ -1200,21 +1242,27 @@
+@@ -1200,21 +1241,27 @@
  
  void RecordingCanvas::onDrawTextBlob(const SkTextBlob* blob, SkScalar x, SkScalar y,
                                       const SkPaint& paint) {
@@ -173,7 +211,7 @@ diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
      fDL->drawImageRect(std::move(payload), &src, dst, sampling, paint, constraint);
  }
  
-@@ -1232,6 +1280,7 @@
+@@ -1232,6 +1279,7 @@
          latticePlusBounds.fBounds = &bounds;
      }
  
@@ -181,7 +219,7 @@ diff --git a/libs/hwui/RecordingCanvas.cpp b/libs/hwui/RecordingCanvas.cpp
      if (SkLatticeIter::Valid(payload.image->width(), payload.image->height(), latticePlusBounds)) {
          fDL->drawImageLattice(std::move(payload), latticePlusBounds, dst, filter, paint);
      } else {
-@@ -1243,56 +1292,72 @@
+@@ -1243,56 +1291,72 @@
  
  void RecordingCanvas::onDrawImage2(const SkImage* img, SkScalar x, SkScalar y,
                                     const SkSamplingOptions& sampling, const SkPaint* paint) {
@@ -312,96 +350,105 @@ diff --git a/libs/hwui/RecordingCanvas.h b/libs/hwui/RecordingCanvas.h
 diff --git a/libs/hwui/RenderNode.cpp b/libs/hwui/RenderNode.cpp
 --- a/libs/hwui/RenderNode.cpp
 +++ b/libs/hwui/RenderNode.cpp
-@@ -151,14 +151,33 @@
-     mAnimatorManager.removeAnimator(animator);
- }
+@@ -149,6 +149,25 @@
  
--void RenderNode::damageSelf(TreeInfo& info) {
-+bool RenderNode::damageDrawnContent(DamageAccumulator& damage) const {
+ void RenderNode::removeAnimator(const sp<BaseRenderNodeAnimator>& animator) {
+     mAnimatorManager.removeAnimator(animator);
++}
++
++bool RenderNode::damageDrawnContent(DrawnContentWalk& walk) const {
 +    if (!isRenderable()) return true;
-+    if (properties().getClipDamageToBounds()) {
-+        damage.dirty(0, 0, properties().getWidth(), properties().getHeight());
-+        return true;
-+    }
-+    // A shadow, a layer with its effects and a backward projection draw outside of the list.
-+    if ((properties().getZ() > 0 && !properties().getOutline().isEmpty()) ||
-+        properties().effectiveLayerType() != LayerType::None ||
++    if (walk.nodesLeft-- == 0) return false;
++    // A layer with its effects, a shadow and a projection draw outside of the bounds, even in a node
++    // that clips to them.
++    if (properties().effectiveLayerType() != LayerType::None ||
 +        !properties().layerProperties().getStretchEffect().isEmpty() ||
++        (properties().getZ() > 0 && !properties().getOutline().isEmpty()) ||
 +        properties().getProjectBackwards()) {
 +        return false;
 +    }
-+    return mDisplayList.damageDrawnContent(damage);
-+}
-+
-+void RenderNode::damageSelf(TreeInfo& info, bool listChanged) {
-     if (isRenderable()) {
-         mDamageGenerationId = info.damageGenerationId;
-         if (properties().getClipDamageToBounds()) {
-             info.damageAccumulator->dirty(0, 0, properties().getWidth(), properties().getHeight());
-+        } else if ((!listChanged || !mDisplayList.hasChildren()) &&
-+                   damageDrawnContent(*info.damageAccumulator)) {
-+            // A child of a list that changed may already have the properties of its next place, so
-+            // where it was drawn is not known.
-         } else {
-             // Hope this is big enough?
--            // TODO: Get this from the display list ops or something
-             info.damageAccumulator->dirty(DIRTY_MIN, DIRTY_MIN, DIRTY_MAX, DIRTY_MAX);
-         }
-         if (!mIsTextureView) {
-@@ -474,9 +493,9 @@
-         mNeedsDisplayListSync = false;
-         // Damage with the old display list first then the new one to catch any
-         // changes in isRenderable or, in the future, bounds
--        damageSelf(info);
-+        damageSelf(info, true /* listChanged */);
-         syncDisplayList(observer, &info);
--        damageSelf(info);
-+        damageSelf(info, true /* listChanged */);
-     }
++    if (properties().getClipToBounds()) {
++        if (mDisplayList.hasProjectedDescendants()) return false;
++        walk.damage.dirty(0, 0, properties().getWidth(), properties().getHeight());
++        return true;
++    }
++    return mDisplayList.damageDrawnContent(walk);
  }
  
+ void RenderNode::damageSelf(TreeInfo& info) {
+@@ -157,9 +176,11 @@
+         if (properties().getClipDamageToBounds()) {
+             info.damageAccumulator->dirty(0, 0, properties().getWidth(), properties().getHeight());
+         } else {
+-            // Hope this is big enough?
+-            // TODO: Get this from the display list ops or something
+-            info.damageAccumulator->dirty(DIRTY_MIN, DIRTY_MIN, DIRTY_MAX, DIRTY_MAX);
++            DrawnContentWalk walk = {*info.damageAccumulator, info.lastSyncedGenerationId};
++            if (!damageDrawnContent(walk)) {
++                // Hope this is big enough?
++                info.damageAccumulator->dirty(DIRTY_MIN, DIRTY_MIN, DIRTY_MAX, DIRTY_MAX);
++            }
+         }
+         if (!mIsTextureView) {
+             info.out.solelyTextureViewUpdates = false;
+@@ -205,6 +226,7 @@
+ 
+     SkRect dirty;
+     info.damageAccumulator->peekAtDirty(&dirty);
++    outsetDamage(&dirty);
+     info.layerUpdateQueue->enqueueLayerWithDamage(this, dirty);
+     if (!dirty.isEmpty()) {
+       mStretchMask.markDirty();
 diff --git a/libs/hwui/RenderNode.h b/libs/hwui/RenderNode.h
 --- a/libs/hwui/RenderNode.h
 +++ b/libs/hwui/RenderNode.h
-@@ -208,6 +208,10 @@
+@@ -208,6 +208,12 @@
  
      // Called by CanvasContext when it drops a RenderNode from being a root node
      void clearRoot();
 +
 +    // Damages what this node and its children draw, with the properties they were last drawn with.
 +    // False if some of it is not known.
-+    bool damageDrawnContent(DamageAccumulator& damage) const;
++    bool damageDrawnContent(DrawnContentWalk& walk) const;
++    // The generation of the last traversal in which this node changed.
++    int64_t damageGenerationId() const { return mDamageGenerationId; }
  
      void output(std::ostream& output, uint32_t level);
  
-@@ -242,7 +246,7 @@
-     void prepareLayer(TreeInfo& info, uint32_t dirtyMask);
-     void pushLayerUpdate(TreeInfo& info);
-     void deleteDisplayList(TreeObserver& observer, TreeInfo* info = nullptr);
--    void damageSelf(TreeInfo& info);
-+    void damageSelf(TreeInfo& info, bool listChanged = false);
+diff --git a/libs/hwui/TreeInfo.h b/libs/hwui/TreeInfo.h
+--- a/libs/hwui/TreeInfo.h
++++ b/libs/hwui/TreeInfo.h
+@@ -91,6 +91,8 @@
+     // Must not be null during actual usage
+     DamageAccumulator* damageAccumulator = nullptr;
+     int64_t damageGenerationId = 0;
++    // The generation of the last traversal that synced what the UI thread changed in this tree.
++    int64_t lastSyncedGenerationId = 0;
  
-     void incParentRefCount() { mParentCount++; }
-     void decParentRefCount(TreeObserver& observer, TreeInfo* info = nullptr);
+     LayerUpdateQueue* layerUpdateQueue = nullptr;
+     ErrorHandler* errorHandler = nullptr;
 diff --git a/libs/hwui/pipeline/skia/SkiaDisplayList.cpp b/libs/hwui/pipeline/skia/SkiaDisplayList.cpp
 --- a/libs/hwui/pipeline/skia/SkiaDisplayList.cpp
 +++ b/libs/hwui/pipeline/skia/SkiaDisplayList.cpp
-@@ -91,6 +91,23 @@
+@@ -91,6 +91,26 @@
      return SkRect::Make(screenSize).intersects(SkRect::MakeLTRB(minX, minY, maxX, maxY));
  }
  
-+bool SkiaDisplayList::damageDrawnContent(DamageAccumulator& damage) const {
++bool SkiaDisplayList::damageDrawnContent(DrawnContentWalk& walk) const {
 +    const std::optional<SkRect> bounds = mDisplayList.drawBounds();
 +    if (!bounds) return false;
-+    damage.dirty(bounds->fLeft, bounds->fTop, bounds->fRight, bounds->fBottom);
++    walk.damage.dirty(bounds->fLeft, bounds->fTop, bounds->fRight, bounds->fBottom);
 +    for (const auto& child : mChildNodes) {
 +        const RenderNode* childNode = child.getRenderNode();
++        // A child that changed after this tree was last synced did it under another parent, even in
++        // another window, and no longer has the properties it was drawn with here.
++        if (childNode->damageGenerationId() > walk.lastSyncedGeneration) return false;
 +        const Matrix4 mat4(child.getRecordedMatrix());
-+        damage.pushTransform(&mat4);
-+        damage.pushTransform(childNode);
-+        const bool known = childNode->damageDrawnContent(damage);
-+        damage.popTransform();
-+        damage.popTransform();
++        walk.damage.pushTransform(&mat4);
++        walk.damage.pushTransform(childNode);
++        const bool known = childNode->damageDrawnContent(walk);
++        walk.damage.popTransform();
++        walk.damage.popTransform();
 +        if (!known) return false;
 +    }
 +    return true;
@@ -410,21 +457,61 @@ diff --git a/libs/hwui/pipeline/skia/SkiaDisplayList.cpp b/libs/hwui/pipeline/sk
  bool SkiaDisplayList::prepareListAndChildren(
          TreeObserver& observer, TreeInfo& info, bool functorsNeedLayer,
          std::function<void(RenderNode*, TreeObserver&, TreeInfo&, bool)> childFn) {
+@@ -126,6 +146,8 @@
+         info.damageAccumulator->popTransform();
+     }
+ 
++    mHasProjectedDescendants = hasBackwardProjectedNodesSubtree || hasBackwardProjectedNodesHere;
++
+     // The purpose of next block of code is to reset projected display list if there are no
+     // backward projected nodes. This speeds up drawing, by avoiding an extra walk of the tree
+     if (mProjectionReceiver) {
+@@ -173,6 +195,7 @@
+ 
+ void SkiaDisplayList::reset() {
+     mProjectionReceiver = nullptr;
++    mHasProjectedDescendants = true;
+ 
+     mDisplayList.reset();
+ 
 diff --git a/libs/hwui/pipeline/skia/SkiaDisplayList.h b/libs/hwui/pipeline/skia/SkiaDisplayList.h
 --- a/libs/hwui/pipeline/skia/SkiaDisplayList.h
 +++ b/libs/hwui/pipeline/skia/SkiaDisplayList.h
-@@ -100,6 +100,11 @@
+@@ -34,6 +34,7 @@
+ class CanvasContext;
+ }
+ 
++struct DrawnContentWalk;
+ class Outline;
+ struct WebViewSyncData;
+ 
+@@ -100,6 +101,17 @@
      bool hasFill() const { return mDisplayList.hasFill(); }
  
      /**
 +     * Damages what this list and its children draw. False if some of it is not known.
 +     */
-+    bool damageDrawnContent(DamageAccumulator& damage) const;
++    bool damageDrawnContent(DrawnContentWalk& walk) const;
++
++    /**
++     * True if some node beneath draws in a projection receiver, outside of its own parents. A list
++     * that was not prepared yet does not know, and answers true.
++     */
++    bool hasProjectedDescendants() const { return mHasProjectedDescendants; }
 +
 +    /**
       * Attempts to reset and reuse this DisplayList.
       *
       * @return true if the displayList will be reused and therefore should not be deleted
+@@ -178,6 +190,8 @@
+ private:
+     std::vector<Pair<VectorDrawableRoot*, SkMatrix>> mVectorDrawables;
+     bool mHasHolePunches;
++    bool mHasProjectedDescendants = true;
++
+ public:
+     void appendVD(VectorDrawableRoot* r) { appendVD(r, SkMatrix::I()); }
+ 
 diff --git a/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp b/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp
 --- a/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp
 +++ b/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp
@@ -452,3 +539,40 @@ diff --git a/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp b/libs/hwui/pipelin
  
      // use staging property, since recording on UI thread
      if (renderNode->stagingProperties().isProjectionReceiver()) {
+diff --git a/libs/hwui/renderthread/CanvasContext.cpp b/libs/hwui/renderthread/CanvasContext.cpp
+--- a/libs/hwui/renderthread/CanvasContext.cpp
++++ b/libs/hwui/renderthread/CanvasContext.cpp
+@@ -477,7 +477,12 @@
+ 
+     info.damageAccumulator = &mDamageAccumulator;
+     info.layerUpdateQueue = &mLayerUpdateQueue;
+-    info.damageGenerationId = mDamageId++;
++    // Shared by all the windows, as a node can move from one to another. 0 is for a node that never
++    // changed.
++    static int64_t sDamageId = 0;
++    info.damageGenerationId = ++sDamageId;
++    info.lastSyncedGenerationId = mLastSyncedDamageId;
++    if (info.mode == TreeInfo::MODE_FULL) mLastSyncedDamageId = info.damageGenerationId;
+     info.out.skippedFrameReason = std::nullopt;
+ 
+     mAnimationContext->startFrame(info.mode);
+@@ -608,6 +613,7 @@
+ #endif
+     SkRect dirty;
+     mDamageAccumulator.finish(&dirty);
++    outsetDamage(&dirty);
+ 
+     // reset syncDelayDuration each time we draw
+     nsecs_t syncDelayDuration = mSyncDelayDuration;
+diff --git a/libs/hwui/renderthread/CanvasContext.h b/libs/hwui/renderthread/CanvasContext.h
+--- a/libs/hwui/renderthread/CanvasContext.h
++++ b/libs/hwui/renderthread/CanvasContext.h
+@@ -322,7 +322,7 @@
+     RingBuffer<SwapHistory, 8> mSwapHistory;
+     // Frame numbers start at 1, 0 means uninitialized
+     uint64_t mFrameNumber = 0;
+-    int64_t mDamageId = 0;
++    int64_t mLastSyncedDamageId = 0;
+ 
+     // last vsync for a dropped frame due to stuffed queue
+     nsecs_t mLastDropVsync = 0;

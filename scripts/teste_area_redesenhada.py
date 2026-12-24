@@ -1,3 +1,7 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Teste da área que cada quadro do app redesenha (patches/frameworks/base/0080).
 
 Roda dentro do Runtime services/src/testeNoRuntime/.../TestesDaAreaRedesenhada.kt sobre o
@@ -21,13 +25,20 @@ ESPERADO = [
     f"ok um grupo cresce com o filho que desenha fora dele: {IGUAL}, com pouca área",
     f"ok o filho anda dentro do grupo que gira: {IGUAL}, com pouca área",
     f"ok uma View some e volta: {IGUAL}, com pouca área",
-    f"ok uma View que o hwui põe numa camada some e volta: {IGUAL}",
+    f"ok traços de menos de um pixel andam: {IGUAL}, com pouca área",
+    f"ok um anel gira dentro de uma camada: {IGUAL}, com pouca área",
     f"ok uma View com sombra anda: {IGUAL}",
     f"ok uma View numa camada anda: {IGUAL}",
     f"ok uma View inclina em perspectiva: {IGUAL}",
     f"ok um texto anda: {IGUAL}",
+    f"ok anda o pai de quem recorta e tem desfoque: {IGUAL}",
+    f"ok anda o avô de um ripple que desenha fora do grupo: {IGUAL}",
     f"ok o filho troca de pai e de lugar no mesmo quadro: {IGUAL}",
-    f"ok uma View sai e outra entra: {IGUAL}",
+    f"ok o filho troca de pai no quadro em que o avô some: {IGUAL}",
+    f"ok uma View redesenha o que tem fora dos limites: {IGUAL}, com pouca área",
+    f"ok um grupo grava de novo a lista em que o filho andou: {IGUAL}, com pouca área",
+    f"ok uma View sai e volta para o pai: {IGUAL}",
+    f"ok o filho vai para outra janela, desenhada antes: {IGUAL}",
 ]
 
 

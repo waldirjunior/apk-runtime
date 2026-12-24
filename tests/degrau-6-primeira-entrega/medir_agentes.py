@@ -1,10 +1,14 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Medição do Orca Mobile parado numa lista com agentes trabalhando (docs/medicoes/degrau-6.md):
 cada agente tem um indicador que gira, e a janela se redesenha a cada batida da tela.
 
 Pareia com o servidor de teste, em que cada agente é um terminal que se declara trabalhando pelo
 protocolo do Orca (OSC 7501), sem nenhum agente de verdade. Fecha, abre já pareado e mede o Feed sem
 agentes e, com eles, o Feed e a lista de agentes: instruções, CPU, quadros por segundo, desenhos das
-Views e pixels redesenhados por quadro. Leva cerca de um minuto e meio, e precisa da máquina quieta.
+Views e pixels repintados por quadro. Leva cerca de um minuto e meio, e precisa da máquina quieta.
 
   medir_agentes.py [VERSAO] [--agentes 10] [--janela 1200x800] [--escala 2] [--pacote PASTA]"""
 

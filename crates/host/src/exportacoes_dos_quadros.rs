@@ -5,6 +5,8 @@
 //! A interface em C de `include/host/quadros.h`: o relógio de quadros do display, para os nativos
 //! de `android.view.DisplayEventReceiver` em glue/jni.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use crate::constantes;
 use crate::quadros::{RITMO, RelogioDeQuadros};
 
@@ -21,6 +23,21 @@ pub extern "C" fn host_quadros_proxima_batida_ns(
     periodo_ns: i64,
 ) -> i64 {
     RITMO.proxima_batida_ns(agora_ns, ultima_ns, periodo_ns)
+}
+
+static PIXELS_REPINTADOS: AtomicU64 = AtomicU64::new(0);
+
+/// Soma o que o hwui repintou num quadro: a área da janela, com o que o buffer tinha perdido, e a das
+/// camadas.
+#[unsafe(no_mangle)]
+pub extern "C" fn host_quadros_contar_pixels(pixels: u64) {
+    PIXELS_REPINTADOS.fetch_add(pixels, Ordering::Relaxed);
+}
+
+/// Quantos pixels o hwui repintou desde o início do processo.
+#[unsafe(no_mangle)]
+pub extern "C" fn host_quadros_pixels_repintados() -> u64 {
+    PIXELS_REPINTADOS.load(Ordering::Relaxed)
 }
 
 /// Relógio novo com o período dado, ou nulo com o errno do Android em `*erro`.
