@@ -1,4 +1,4 @@
-O JIT contra o nterp, no mesmo pacote (f4ac6f7), em rodadas alternadas por tests/desempenho-do-java/comparar.py e
+O JIT contra o nterp, no mesmo pacote, em rodadas alternadas por tests/desempenho-do-java/comparar.py e
 medir_custo_do_java.py, sob a trava de trabalho pesado. 2026-12-24, MacBook M4, macOS 26.7.5. nterp é o que o pacote usa;
 jit é o mesmo com -Xusejit:true.
 
