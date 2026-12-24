@@ -41,6 +41,7 @@ preparar_copia() {
 restaurar_copia() {
   git -C "$COPIA" reset -q --hard "$BASE_COMMIT"
   git -C "$COPIA" config core.hooksPath .githooks
+  git -C "$COPIA" config --remove-section apkruntime 2>/dev/null || true
   git -C "$COPIA" clean -q -fd
   git -C "$COPIA" remote | while read -r remoto; do git -C "$COPIA" remote remove "$remoto"; done
   rm -rf "$COPIA/fontes" "$COPIA/saida/lastro"
@@ -215,6 +216,8 @@ json.dump(registro, open(caminho, "w"), indent=2)
 }
 
 violar_remoto() {
+  git config apkruntime.conta quem-mantem
+  git config apkruntime.remoto git@example.invalid:apk-runtime.git
   git remote add origin https://example.invalid/apk-runtime.git
 }
 
@@ -437,6 +440,7 @@ violar_marcador_fora_de_patch() {
 }
 
 violar_gancho_desativado() {
+  git config apkruntime.conta quem-mantem
   git config --unset core.hooksPath
 }
 
@@ -480,7 +484,7 @@ CASOS=(
   "g2-aosp-download|aosp|G2 download do AOSP sem chegar ao commit registrado|violar_aosp_download|FALHA external/dlmalloc: commit"
   "g2-repositorio-commit|verificacao|G2 repositório em fontes/ fora do commit registrado|violar_repositorio_commit_divergente|fontes/repositorios/art-darwin está em"
   "g2-repositorio-download|repositorios|G2 download de repositório sem chegar ao commit registrado|violar_repositorio_download|FALHA repositorios/art-darwin: commit"
-  "g2-remoto|verificacao|G2 remoto no git|violar_remoto|git tem remoto configurado: origin"
+  "g2-remoto|verificacao|G2 remoto que não é o do projeto|violar_remoto|remoto que não é o do projeto: remote.origin.url"
   "g3-sem-limitado|verificacao|G3 build fora de limitado|violar_limitado|scripts/compilar-rapido:3: 'cargo' chamado sem passar por limitado"
   "g3-daemon-gradle|verificacao|G3 processo residual (daemon do Gradle)|violar_processo_gradle|FALHA G3 processos ainda vivos"
   "g3-processo-solto|verificacao|G3 processo residual (processo solto)|violar_processo_solto|sleep 4321"
