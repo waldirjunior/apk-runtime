@@ -78,7 +78,7 @@ A 0.0.82 gasta o mesmo: 136 milhões no app e 46 milhões na página, com o agen
 - **A frequência do núcleo.** O mesmo trabalho deu 4,2% de um núcleo a 3,7 GHz e 5,0% a 2,4 GHz. Com a máquina quieta, o Degrau 5 mediu o app a 1,5 GHz. Pela conta, o trabalho desta tabela daria ali de 8% a 10%.
 - **O que o agente escreve.** Um agente de verdade pode redesenhar mais de uma linha e mais de 8 vezes por segundo.
 
-Para comparar, a medida lá precisa ser em instruções por segundo, e não em porcentagem.
+A medida seguinte naquele Mac, em instruções e sem terminal aberto, mostrou um gasto bem maior, de outra origem: [a lista com agentes trabalhando](#2026-12-24-a-lista-com-agentes-trabalhando).
 
 ## 2026-12-24, a primeira abertura depois de instalar um Runtime
 
@@ -97,3 +97,38 @@ Numa rodada anterior, com menos carga, a primeira abertura sem preparo levou 9,8
 
 - **O que não explica o tempo:** ler os arquivos antes. Com todos já na memória, a primeira abertura ainda levou 5,0 s.
 - **O que explica:** com cada arquivo mapeado como código antes, ela levou de 1,1 s a 1,8 s. Na primeira carga das bibliotecas, o `XprotectService` gastou 2,35 s de CPU em 2,58 s; na segunda, nada.
+
+## 2026-12-24, a lista com agentes trabalhando
+
+No Mac do dono do projeto, em uso, com vários agentes trabalhando e sem terminal aberto, o processo do app gastava de 1.150 a 1.270 milhões de instruções por segundo (medida do coordenador, no commit `f9dd045`). A thread de interface e a `RenderThread` não paravam.
+
+`tests/degrau-6-primeira-entrega/medir_agentes.py` ([`lista-com-agentes.txt`](../../evidencias/degrau-6/lista-com-agentes.txt)) reproduz isso com o servidor de teste: dez terminais que se declaram trabalhando, sem agente de verdade, e o app parado na lista. Orca Mobile 0.0.78, janela de 1200 x 800 pontos em 2x, tela de 60 Hz, 8 s por medida.
+
+| Milhões de instruções por segundo, no app | Feed (3 indicadores) | Agents (10 indicadores) | Sem agentes |
+|---|---|---|---|
+| Antes | 1.020 | 2.002 | 41 |
+| Com a área certa | 637 | 1.600 | 45 a 60 |
+| Só com o nterp | 705 | 1.292 | 43 |
+| **Com os dois** | **362** | **832** | 36 |
+
+| | Antes | Com a área certa |
+|---|---|---|
+| Pixels redesenhados por quadro, no Feed | 3,2 milhões | 10 mil |
+| Pixels redesenhados por quadro, em Agents | 3,2 milhões | 42 mil |
+| `RenderThread`, de um núcleo | de 12% a 14% | de 2% a 4% |
+| Quadros por segundo | 57 a 59 | 59 a 60 |
+
+As linhas do nterp vêm de um pacote montado com o build da frente dele, no commit `a923e0d`. A 0.0.82 gasta o mesmo que a 0.0.78: 659 no Feed e 1.618 na lista, com a área certa.
+
+**De onde vem.** Cada agente trabalhando tem um anel que gira uma vez por segundo, animado pelo driver nativo do React Native. A cada batida da tela, a thread de interface muda a rotação de cada anel, e a janela se redesenha.
+
+**O que é do app.** Os 60 quadros por segundo e o trabalho de cada um na thread de interface. De 703 amostras dela em uso, 53% são o `NativeAnimated` aplicando a rotação, uma View de cada vez, e 11% são avisos de antes do desenho. O código nosso é 1%. Num telefone é igual, com o código compilado. Aqui ele é interpretado, e por isso o nterp corta metade.
+
+**O que era nosso, e saiu:**
+
+- **A área redesenhada.** O hwui não sabia onde desenha uma View que não recorta os filhos, e todas as do React Native são assim. Na dúvida, redesenhava até o primeiro ancestral que recorta: a lista inteira, por causa de anéis de 20 pontos. É do AOSP, e num telefone a GPU absorve. Aqui o desenho é em CPU. A lista de desenho passou a medir onde desenha ([patch 0080](../../patches/frameworks/base/0080-area-redesenhada-pelo-conteudo.patch)), e o que não dá para medir continua como era. `scripts/teste_area_redesenhada.py` compara cada quadro com o mesmo redesenhado por inteiro, pixel a pixel, em doze tipos de mudança.
+- **A espera.** Em todo quadro de todo app, a thread de interface esperava o desenho terminar, porque o pipeline de CPU dizia que não conseguiu guardar as imagens mesmo sem haver nenhuma ([patch 0081](../../patches/frameworks/base/0081-thread-de-interface-nao-espera-o-desenho-em-cpu.patch)). Não gastava CPU, mas atrasava o quadro seguinte. O efeito na fluidez não foi medido à parte.
+
+**O que resta** é quase todo o trabalho do React Native por anel e por quadro. Com os dois juntos, dez anéis ainda gastam 832 milhões de instruções por segundo, e cada anel a mais custa cerca de 70 milhões. Baixar daí depende do JIT.
+
+**Visto e não investigado:** com a escala da janela mudada de 1x para 2x com o app aberto, dois ícones da barra de abas ficaram cortados até o app fechar. São os que mudaram de estado depois da troca. Não se sabe se é do app ou do Runtime.
