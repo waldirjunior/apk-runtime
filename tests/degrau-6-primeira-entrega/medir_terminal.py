@@ -82,7 +82,7 @@ def medir(app: pareamento.App, oque: str, amostra: Path | None) -> None:
     time.sleep(max(0.0, MEDIR_S - (time.perf_counter() - inicio)))
     durou = time.perf_counter() - inicio
     depois, depois_threads = {pid: ler(pid) for pid in pids}, cpu_por_thread(do_app)
-    entregues, desenhos = (
+    entregues, desenhos, _ = (
         (int(n) - m) / durou for n, m in zip(app.fazer("quadros").split(), quadros)
     )
     pedidos = int(app.script(PEDIDOS)) / durou

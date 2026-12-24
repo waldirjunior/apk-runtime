@@ -13,6 +13,7 @@ import android.webkit.WebView
 import android.widget.EditText
 import android.widget.TextView
 import apkruntime.servicos.Hospedeiro.Modificadora
+import apkruntime.servicos.RoteiroDoOrcaMobile.areaComAJanelaAnimada
 import apkruntime.servicos.RoteiroDoOrcaMobile.areaDe
 import apkruntime.servicos.RoteiroDoOrcaMobile.esperarTexto
 import org.json.JSONArray
@@ -66,7 +67,7 @@ object AppPorComandos {
           return null;
         })"""
 
-    /** Quantas vezes as Views se desenharam: o comando `quadros` o dá depois dos quadros entregues à janela. */
+    /** Quantas vezes as Views se desenharam: o comando `quadros` o dá entre os quadros entregues e os pixels redesenhados. */
     private val desenhos = AtomicInteger()
 
     private fun <T : View> visiveis(tipo: Class<T>): List<T> {
@@ -138,6 +139,7 @@ object AppPorComandos {
         when (comando) {
             "esperar" -> esperarTexto(valor)
             "tocar" -> clicar(areaDe(valor))
+            "tocar-animada" -> clicar(areaComAJanelaAnimada(valor))
             "esperar-na-pagina" -> areaNaPagina(valor)
             "tocar-na-pagina" -> clicar(areaNaPagina(valor))
             "tocar-no-meio" -> clicar(Tela.larguraPx * valor.toInt() / 100, Tela.alturaPx / 2)
@@ -151,7 +153,7 @@ object AppPorComandos {
             "escala" -> Hospedeiro.sintetizarEscala(valor.toDouble())
             "foto" -> File(pasta, valor).outputStream().use { Hospedeiro.fotografar().compress(Bitmap.CompressFormat.PNG, 100, it) }
             "pixels" -> return quantosPixels(valor.toLong(16).toInt())
-            "quadros" -> return "${Hospedeiro.quadrosEntregues()} ${desenhos.get()}"
+            "quadros" -> return "${Hospedeiro.quadrosEntregues()} ${desenhos.get()} ${Hospedeiro.pixelsRedesenhados()}"
             "script" -> return checkNotNull(naPagina(File(pasta, valor).readText())) { "não há página" }.second
             "rede" -> mudarRede(valor)
             "cobrir" -> Hospedeiro.sintetizarCoberta(valor == "sim")

@@ -1,0 +1,25 @@
+Assunto: a thread de interface só espera o desenho em CPU quando há imagem que ela pode mudar
+
+Motivo: no Android, a thread de interface volta assim que o RenderThread copia o estado das Views, e o
+desenho anda em paralelo. Ela só espera se as imagens mutáveis não puderam ser guardadas na GPU. O
+pipeline de CPU não guarda nenhuma e respondia que falhou sempre, mesmo sem haver imagem mutável: em
+todo quadro de todo app, a thread de interface esperava o desenho inteiro.
+
+Origem: própria (Degrau 6).
+
+diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.h b/libs/hwui/pipeline/skia/SkiaCpuPipeline.h
+--- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.h
++++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.h
+@@ -28,8 +28,10 @@
+     SkiaCpuPipeline(renderthread::RenderThread& thread) : SkiaPipeline(thread) {}
+     ~SkiaCpuPipeline() {}
+ 
+-    bool pinImages(std::vector<SkImage*>& mutableImages) override { return false; }
+-    bool pinImages(LsaVector<sk_sp<Bitmap>>& images) override { return false; }
++    // There is no texture to keep a copy of the images in: with a mutable one, the UI thread waits
++    // for the drawing. With none, it does not have to.
++    bool pinImages(std::vector<SkImage*>& mutableImages) override { return mutableImages.empty(); }
++    bool pinImages(LsaVector<sk_sp<Bitmap>>& images) override { return images.empty(); }
+     void unpinImages() override {}
+ 
+     // If the given node didn't have a layer surface, or had one of the wrong size, this method
