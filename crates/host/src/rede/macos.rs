@@ -17,7 +17,7 @@ use block2::{Block, RcBlock, StackBlock};
 use objc2::runtime::Bool;
 
 use super::{Endereco, Rede, Transporte, sem_escopo};
-use crate::exportacoes_da_rede::ip_de;
+use crate::exportacoes_da_rede::de_internet;
 
 type Objeto = *mut c_void;
 
@@ -89,6 +89,11 @@ impl Caminho {
             roteadores: self.roteadores.clone(),
         })
     }
+}
+
+/// A interface por que este computador fala consigo.
+pub fn interface_local() -> String {
+    "lo0".to_owned()
 }
 
 /// Chama `mudou` com a rede de agora e a cada mudança dela ou de um endereço do computador, até o fim do
@@ -258,4 +263,16 @@ unsafe fn prefixo(ip: IpAddr, mascara: *const libc::sockaddr) -> u8 {
     };
     let bits = bytes.iter().skip(inicio).take(tamanho);
     bits.map(|b| b.count_ones() as u8).sum()
+}
+
+/// O endereço do `sockaddr`, se é de internet.
+///
+/// # Safety
+/// `endereco` é nulo ou aponta para tantos bytes legíveis quanto ele mesmo diz ter.
+unsafe fn ip_de(endereco: *const libc::sockaddr) -> Option<IpAddr> {
+    // SAFETY: pelo contrato da função.
+    unsafe {
+        let tamanho = endereco.as_ref()?.sa_len;
+        de_internet(endereco, tamanho.into()).map(|e| e.ip())
+    }
 }

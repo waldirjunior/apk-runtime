@@ -23,7 +23,7 @@ pub mod threads;
 #[cfg_attr(target_os = "macos", path = "sistema/macos.rs")]
 #[cfg_attr(target_os = "linux", path = "sistema/linux.rs")]
 #[cfg_attr(target_os = "windows", path = "sistema/windows.rs")]
-mod do_sistema;
+pub(crate) mod do_sistema;
 
 #[cfg(unix)]
 mod posix;
