@@ -33,7 +33,8 @@ import kotlin.system.exitProcess
  * janela mostra, fotografado das camadas dela, contra a imagem de referência do tamanho dela (que
  * depende da escala da tela do sistema), com a tolerância de [comparar]; o texto do recurso desenhado
  * na caixa que o layout mediu, o botão e o campo onde o layout os pôs e só o fundo da janela fora deles. Depois, sem nada mudar, nenhum
- * quadro novo por um período de repouso (quem chama mede a CPU entre os marcadores dele); uma
+ * quadro novo por um período de repouso (quem chama mede a CPU entre os marcadores dele e responde
+ * "medido" na entrada padrão); uma
  * invalidação dá um quadro; três invalidações antes do vsync dão um; e as transações de um quadro que
  * não sai são aplicadas a pedido. Fica parado no Looper até ler "encerrar" na entrada padrão.
  *
@@ -290,6 +291,9 @@ object TestesDaJanelaNativa {
         principal.postDelayed({
             val depois = Hospedeiro.quadrosEntregues()
             println("repouso: fim")
+            System.out.flush()
+            // O passo seguinte desenha, e a CPU dele não é do repouso: só começa depois de ele ser medido.
+            check(readlnOrNull() == "medido") { "o repouso não foi medido" }
             check(depois == antes) { "${depois - antes} quadros entregues com o app parado" }
             println("ok parado ${repousoMs / 1000} s: nenhum quadro novo")
             val layout =

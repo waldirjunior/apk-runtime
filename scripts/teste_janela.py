@@ -204,6 +204,9 @@ def executar(argumentos: list[str], erros: Path, repouso_s: int) -> Execucao:
                     linhas.append(linha)
                     if linha in (INICIO_DO_REPOUSO, FIM_DO_REPOUSO):
                         cpu[linha] = (time.monotonic(), segundos_de_cpu(processo.pid))
+                    if linha == FIM_DO_REPOUSO:
+                        processo.stdin.write(b"medido\n")
+                        processo.stdin.flush()
                     if linha == INICIO_DO_REPOUSO:
                         medir_em = cpu[linha][0] + repouso_s - JANELA_DA_CPU_S
                 if (frente := app_em_primeiro_plano()) in pids_do_grupo(processo.pid):
