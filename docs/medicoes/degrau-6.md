@@ -49,4 +49,49 @@ Medido pelo coordenador no app instalado e em uso, no Runtime do commit `f9dd045
 | Só o app, mais tarde | 342 MB |
 | CPU só do app, com o terminal aberto | de 15% a 17% de um núcleo |
 
-A amostra do processo mostra essa CPU repartida entre a composição da página, a GPU do CEF, a thread principal, o JavaScript do React Native e a thread de interface. Os testes medem o terminal parado e a saída contínua, e não esse uso.
+A amostra do processo mostra essa CPU repartida entre a composição da página, a GPU do CEF, a thread principal, o JavaScript do React Native e a thread de interface. Os testes de então mediam o terminal parado e a saída contínua, e não esse uso.
+
+### O mesmo uso, medido nos testes
+
+`tests/degrau-6-primeira-entrega/medir_terminal.py`, com o servidor de teste: um programa no terminal gira um indicador e muda um contador na mesma linha, 8 vezes por segundo. Orca Mobile 0.0.78, janela de 1200 x 800 pontos em 2x, tela de 60 Hz, interpretador de antes do nterp, 15 s por medida, com outras frentes trabalhando.
+
+| Medida | Terminal parado | Com o agente |
+|---|---|---|
+| Quadros pedidos pela página, por segundo | 0 | 23,8 |
+| Quadros entregues à janela, por segundo | 2,0, do cursor que pisca no campo de texto | 9,8 |
+| Desenhos das Views do app, por segundo | 0 | 0 |
+| Área que muda em cada quadro da página, de 2400 x 1600 pixels | 2 x 38 pixels, o cursor | 517 x 30 pixels, a linha |
+| Processo do app | 53 milhões de instruções/s | 139 milhões de instruções/s |
+| Processo da página | 2 milhões de instruções/s | 49 milhões de instruções/s |
+| CPU do app, com o núcleo a 3,6 GHz | 1,6% | 4,2% |
+
+- **Uma mudança pequena não redesenha a página nem a janela.** Cada atualização vira um quadro da página, e ela só redesenha a linha que mudou. As Views do app não se desenham: a página é uma camada própria da janela.
+- **Nada na página anda a 60 quadros por segundo.** Ela pede três `requestAnimationFrame` por atualização, do emulador de terminal, e não há animação de CSS em curso.
+- **A thread de interface anda, parada ou não.** O React Native pede um callback a cada batida da tela, para o Fabric, o `NativeAnimated` e o gesture-handler, sem desenhar nada. São cerca de 43 milhões de instruções por segundo, os mesmos do app parado ([Degrau 5](degrau-5.md#cpu-parado)). É do app, e num telefone também acontece. O que o Runtime pode mudar é o preço de cada callback, que é o do interpretador.
+- **O que uma atualização custa:** cerca de 11 milhões de instruções no app e 6 milhões na página. No app, a CPU se reparte entre o JavaScript do React Native, que recebe a mensagem e a repassa à página, o Chromium, que compõe o quadro, a GPU e a conexão.
+- **Um desperdício era do Runtime, e saiu.** A cópia do quadro levava o retângulo que envolve todas as mudanças que o buffer perdeu. Com o cursor piscando no fundo e o agente escrevendo no topo, eram 517 x 1438 pixels em vez de duas áreas pequenas, e um buffer que ficou mais de três quadros fora era copiado inteiro. Agora cada mudança é copiada em separado, e a página lembra as 32 últimas. Na amostra de 12 s, a cópia caiu de 38 para 5 aparições, e a thread principal, de 0,69% para 0,34% de um núcleo.
+
+**Os 15% a 17% do Mac do dono do projeto não foram reproduzidos.** Duas diferenças explicariam boa parte, e nenhuma foi conferida naquele Mac:
+
+- **A frequência do núcleo.** Os testes rodaram com a máquina ocupada e o núcleo a 3,6 GHz. Com ela quieta, o Degrau 5 mediu o mesmo app a 1,5 GHz. O trabalho desta tabela daria ali cerca de 10%.
+- **O que o agente escreve.** Um agente de verdade pode redesenhar mais de uma linha e mais de 8 vezes por segundo.
+
+Para comparar, a medida lá precisa ser em instruções por segundo, e não em porcentagem.
+
+## 2026-12-24, a primeira abertura depois de instalar um Runtime
+
+O macOS confere cada arquivo com código na primeira vez que ele é carregado (`XprotectService`), e guarda o resultado por arquivo. Um Runtime novo tem dezenas de bibliotecas, e quem esperava por isso era o usuário, na primeira abertura. O `runtime instalar` passou a fazer o macOS conferir tudo antes, sem executar nada do Runtime ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#nota-de-2026-12-24-depois-do-aceite)).
+
+Medido com o comando de verdade, em pastas temporárias, com o Orca Mobile 0.0.78 sem janela, do comando até o React Native começar. A máquina estava ocupada por outras frentes (carga de 30 a 38), uma rodada de cada:
+
+| Medida | Antes | Depois |
+|---|---|---|
+| `runtime instalar` | 1,7 s | 18,2 s |
+| **Primeira abertura** | **17,5 s** | **1,07 s** |
+| Segunda abertura | 1,04 s | 1,15 s |
+| Primeira carga do motor das páginas | 2,1 s | 0,04 s |
+
+Numa rodada anterior, com menos carga, a primeira abertura sem preparo levou 9,8 s e 5,1 s, e o preparo, de 6,6 s a 9,8 s.
+
+- **O que não explica o tempo:** ler os arquivos antes. Com todos já na memória, a primeira abertura ainda levou 5,0 s.
+- **O que explica:** com cada arquivo mapeado como código antes, ela levou de 1,1 s a 1,8 s. Na primeira carga das bibliotecas, o `XprotectService` gastou 2,35 s de CPU em 2,58 s; na segunda, nada.

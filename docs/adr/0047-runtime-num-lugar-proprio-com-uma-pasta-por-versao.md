@@ -52,3 +52,9 @@ Neste MacBook, em 2026-12-23: instalar um Runtime de 482 MB levou 1,7 s. No APFS
 - O Runtime instalado fica na pasta do usuário, com a permissão dele. O limite do ADR 0027 não muda: quem já roda programas como o usuário, fora do sandbox, pode trocá-lo.
 - O nome da versão não diz qual é mais nova: não há comparação, e instalar um Runtime mais antigo é permitido.
 - Com a trava presa por um app aberto por muito tempo, uma versão velha ocupa espaço até o `runtime instalar` seguinte ao fechamento.
+
+## Nota de 2026-12-24, depois do aceite
+
+- **`runtime instalar` faz o macOS conferir o código antes de pôr a versão em vigor.** O macOS examina cada arquivo com código na primeira vez que ele é carregado, e quem esperava era o usuário, na primeira abertura. Agora um programa do pacote, o `preparar-codigo`, registra a assinatura de cada arquivo e o mapeia como código, sem executar nada dele, com a versão ainda na pasta temporária. O resultado do macOS vale pelo arquivo, e a troca de nome da pasta não o perde.
+- **O preço:** a instalação passa a levar de 7 a 18 s, com uma linha que diz o que está acontecendo. A primeira abertura cai de 17,5 s para 1,1 s ([medidas](../medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime)).
+- **Se o preparo falha,** o Runtime é instalado do mesmo jeito, e o comando avisa que a primeira abertura vai demorar.

@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Um app dirigido de fora do Runtime, para o teste que precisa mexer no que está do outro lado da rede
@@ -64,6 +65,9 @@ object AppPorComandos {
           }
           return null;
         })"""
+
+    /** Quantas vezes as Views se desenharam: o comando `quadros` o dá depois dos quadros entregues à janela. */
+    private val desenhos = AtomicInteger()
 
     private fun <T : View> visiveis(tipo: Class<T>): List<T> {
         val achadas = mutableListOf<T>()
@@ -147,6 +151,7 @@ object AppPorComandos {
             "escala" -> Hospedeiro.sintetizarEscala(valor.toDouble())
             "foto" -> File(pasta, valor).outputStream().use { Hospedeiro.fotografar().compress(Bitmap.CompressFormat.PNG, 100, it) }
             "pixels" -> return quantosPixels(valor.toLong(16).toInt())
+            "quadros" -> return "${Hospedeiro.quadrosEntregues()} ${desenhos.get()}"
             "script" -> return checkNotNull(naPagina(File(pasta, valor).readText())) { "não há página" }.second
             "rede" -> mudarRede(valor)
             "cobrir" -> Hospedeiro.sintetizarCoberta(valor == "sim")
@@ -172,6 +177,10 @@ object AppPorComandos {
         val comandos = File(pasta, "comandos").bufferedReader()
         AppEmTeste.rodar(File(argumentos[0])) {
             Hospedeiro.sintetizarFoco(true)
+            naPrincipal {
+                atividade.window.decorView.viewTreeObserver
+                    .addOnDrawListener(desenhos::incrementAndGet)
+            }
             println("ok pronto")
             comandos.forEachLine { linha ->
                 val resposta = runCatching { fazer(linha.substringBefore(' '), linha.substringAfter(' ', ""), pasta) }

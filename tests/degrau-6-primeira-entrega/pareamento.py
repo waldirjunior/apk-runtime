@@ -5,13 +5,15 @@
 """Teste das metas D6.3 a D6.6 (pareamento.sh): o Orca Mobile oficial, sem modificação, pareado com
 um servidor do Orca de teste, isolado do que o usuário usa (orca/servidor.py).
 
-Instala o APK, abre pelo Lançador com a janela de teste do macOS, pareia colando o código, abre um
-terminal e confere, nos arquivos que os comandos digitados deixam do lado do servidor: digitação
-com acento, teclas de controle, colagem, um programa de tela cheia e o número de colunas em três
-larguras da janela e nas duas escalas de tela. Confere também a cor que o terminal desenha, a saída
-contínua, e que o terminal volta depois de a rede cair, de o servidor reiniciar e de os dois ficarem
-parados. Fecha, abre sem parear de novo e remove. A credencial não aparece no log nem em claro na
-Instalação, e nada fica rodando.
+Instala o APK da versão mais recente, abre pelo Lançador com a janela de teste do macOS, pareia
+colando o código, abre um terminal e confere, nos arquivos que os comandos digitados deixam do
+lado do servidor: digitação com acento, teclas de controle, colagem, um programa de tela cheia e o
+número de colunas em três larguras da janela e nas duas escalas de tela. Confere também a cor que
+o terminal desenha, a saída contínua, e que o terminal volta depois de a rede cair, de o servidor
+reiniciar e de os dois ficarem parados. Fecha, abre sem parear de novo e remove. Noutra
+Instalação, faz o mesmo com a versão de referência e a atualiza para a mais recente, que abre
+pareada, na mesma sessão de terminal. A credencial não aparece no log nem em claro na Instalação,
+e nada fica rodando.
 
 Sem o Orca instalado neste Mac, o teste é pulado: o que ele prova fica para o roteiro manual."""
 
@@ -37,14 +39,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"
 
 import servidor
 from chaveiro_de_teste import criar_chaveiro
+from orca_mobile import PACOTE, RECENTE, REFERENCIA, apk
 from teste_instalador import COMANDO
 from teste_janela import RAIZ, app_em_primeiro_plano, pids_do_grupo
 from teste_lancador import runtime_de_teste
 from teste_vm_art import servicos_no_android
 
-APK = RAIZ / "fontes/aplicativos/orca-mobile-android-v0.0.78.apk"
 FOTOS = RAIZ / "saida/integracao-degrau-6"
-PACOTE = "dev.orca.app"
 PRAZO_S = 60
 PARADO_S = 20
 FIM_DOS_AUXILIARES_S = 3
@@ -344,19 +345,7 @@ class Pareamento(unittest.TestCase):
         for caminho in (*arquivos, *self.pasta.glob("log-*.txt")):
             self.assertNotIn(segredo.encode(), caminho.read_bytes(), caminho)
 
-    def test_do_pareamento_ao_remover(self) -> None:
-        self.orca.subir()
-        self.assertEqual(self.orca.conferir(), [], "o servidor de teste não está isolado")
-        self.orca.orca("repo", "add", "--path", self.orca.projeto)
-        self.comando("instalar", str(APK))
-
-        app = self.abrir(1)
-        segredo = self.parear(app)
-        app.fazer("esperar-na-pagina projeto")
-        print("ok pareado colando o código, e a página do servidor no WebView", flush=True)
-        app.fazer("tocar-na-pagina main", "tocar-na-pagina New tab", "tocar-na-pagina Terminal")
-        self.esperar_terminal(app)
-        print("ok terminal aberto", flush=True)
+    def usar(self, app: App) -> None:
         for passo in (
             self.digitar,
             self.colar,
@@ -369,25 +358,59 @@ class Pareamento(unittest.TestCase):
         ):
             passo(app)
             print(f"ok {passo.__name__.replace('_', ' ')}", flush=True)
-        app.fechar()
-        self.conferir_segredo(segredo)
 
-        app = self.abrir(2)
+    def abrir_pareado(self, vez: int) -> App:
+        """Abre sem parear de novo e volta à sessão de terminal que ficou aberta."""
+        app = self.abrir(vez)
         app.fazer("esperar Computers")
         app.fazer(f"tocar Open {socket.gethostname().partition('.')[0]}")
         app.fazer("tocar-na-pagina main")
         self.esperar_terminal(app)
         self.assertEqual(self.rodar(app, "echo $MARCA"), "ficou", "a sessão não é a mesma")
+        return app
+
+    def do_pareamento_ao_uso(self, versao: str) -> str:
+        """Instala, pareia, usa o terminal, fecha e abre de novo; devolve a credencial."""
+        self.orca.subir()
+        self.assertEqual(self.orca.conferir(), [], "o servidor de teste não está isolado")
+        self.orca.orca("repo", "add", "--path", self.orca.projeto)
+        self.comando("instalar", str(apk(versao)))
+
+        app = self.abrir(1)
+        segredo = self.parear(app)
+        app.fazer("esperar-na-pagina projeto")
+        print("ok pareado colando o código, e a página do servidor no WebView", flush=True)
+        app.fazer("tocar-na-pagina main", "tocar-na-pagina New tab", "tocar-na-pagina Terminal")
+        self.esperar_terminal(app)
+        print("ok terminal aberto", flush=True)
+        self.usar(app)
         app.fechar()
         self.conferir_segredo(segredo)
-        print("ok fechado e aberto: ainda pareado, na mesma sessão de terminal", flush=True)
 
-        for vez in (1, 2):
-            self.assertEqual(
-                PROIBIDOS.findall((self.pasta / f"log-{vez}.txt").read_text("utf-8")), []
-            )
+        self.abrir_pareado(2).fechar()
+        self.conferir_segredo(segredo)
+        print("ok fechado e aberto: ainda pareado, na mesma sessão de terminal", flush=True)
+        return segredo
+
+    def remover(self) -> None:
+        for log in self.pasta.glob("log-*.txt"):
+            self.assertEqual(PROIBIDOS.findall(log.read_text("utf-8")), [], log.name)
         self.comando("remover", PACOTE)
         self.assertEqual(list(self.raiz.iterdir()), [])
+
+    def test_do_pareamento_ao_remover(self) -> None:
+        self.do_pareamento_ao_uso(RECENTE)
+        self.remover()
+
+    def test_pareado_antes_de_atualizar(self) -> None:
+        segredo = self.do_pareamento_ao_uso(REFERENCIA)
+        self.comando("atualizar", PACOTE, str(apk(RECENTE)))
+        app = self.abrir_pareado(3)
+        print(f"ok atualizado de {REFERENCIA} para {RECENTE}: ainda pareado", flush=True)
+        self.usar(app)
+        app.fechar()
+        self.conferir_segredo(segredo)
+        self.remover()
 
 
 if __name__ == "__main__":

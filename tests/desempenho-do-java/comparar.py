@@ -48,7 +48,7 @@ class UsoV6(ctypes.Structure):
 
 
 def ler(pid: int) -> dict[str, float]:
-    """CPU em ns, despertares, pegada em bytes, instruções e energia em nJ (rusage_info_v6)."""
+    """CPU em ns, despertares, pegada em bytes, instruções, ciclos e energia em nJ (rusage v6)."""
     lido = UsoV6()
     if LIBC.proc_pid_rusage(pid, 6, ctypes.byref(lido)) != 0:
         raise SystemExit(f"FALHA: o processo {pid} terminou")
@@ -58,6 +58,7 @@ def ler(pid: int) -> dict[str, float]:
         "despertares": c[3],
         "pegada": c[7],
         "instrucoes": c[29],
+        "ciclos": c[30],
         "energia": c[40],
     }
 

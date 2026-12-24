@@ -3,11 +3,12 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Teste de integração do Degrau 5 (integracao.sh): o Orca Mobile oficial, sem modificação e sem
-pareamento, do instalar ao remover, pelo comando do Runtime.
+pareamento, do instalar ao remover, pelo comando do Runtime, na versão de referência e na mais
+recente.
 
 Numa raiz de Instalações temporária, com o hospedeiro sem janela e com a janela nativa de teste do
-macOS: confere o SHA-256 do APK, instala, abre, compara a tela inicial com a imagem de referencias/,
-passa por todas as telas que não dependem de pareamento, muda o tema e fecha
+macOS: confere o SHA-256 do APK, instala, abre, compara a tela inicial com a imagem da versão em
+referencias/, passa por todas as telas que não dependem de pareamento, muda o tema e fecha
 (services/src/testeNoRuntime/.../RoteiroDoOrcaMobile.kt); abre de novo e confere que o tema ficou.
 Confere também, no log, a inicialização do Firebase, as bibliotecas nativas que o app pediu e as que
 ele não pediu, o que respondeu como ausente e que nenhum método ficou sem atender; e que nenhum
@@ -27,15 +28,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
+from orca_mobile import PACOTE, RECENTE, REFERENCIA, apk, registrado
 from teste_instalador import COMANDO
 from teste_janela import RAIZ, app_em_primeiro_plano, pids_do_grupo
 from teste_vm_art import servicos_no_android
 
-RELATIVO = "aplicativos/orca-mobile-android-v0.0.78.apk"
-APK = RAIZ / "fontes" / RELATIVO
 REFERENCIAS = Path(__file__).resolve().parent / "referencias"
 FOTOS = RAIZ / "saida" / "integracao-degrau-5"
-PACOTE = "dev.orca.app"
 QUANTAS_BIBLIOTECAS = 31
 PRAZO_S = 180
 IGUAL = r"igual à referência {}-\d+x\d+\.png \(\d+ pixels além de 2 níveis, maior diferença \d+\)"
@@ -43,18 +42,34 @@ IGUAL = r"igual à referência {}-\d+x\d+\.png \(\d+ pixels além de 2 níveis, 
 AMOSTRA = "ok Font and size: a amostra do terminal, no WebView"
 PREFERENCIA = "ok prefers-color-scheme: a página do terminal é {}, como o app abriu"
 DO_WEBVIEW = {AMOSTRA, PREFERENCIA.format("clara"), PREFERENCIA.format("escura")}
-PRIMEIRA = [
+ABAS = {
+    "0.0.78": [
+        'ok aba Bots: "No bots yet"',
+        'ok aba Agents: "No agents running"',
+        'ok aba Usage: "No usage yet"',
+        'ok aba Automations: "Schedule agent work"',
+    ],
+    "0.0.82": [
+        'ok aba Bots: "Bots on your phone"',
+        'ok aba Sessions: "No sessions yet"',
+        r'ok aba Activity: "Pair a computer to see its activity here\."',
+        'ok aba Usage: "No usage yet"',
+        'ok aba Automations: "Schedule agent work"',
+    ],
+}
+ANTES_DAS_ABAS = [
     "ok tela inicial: " + IGUAL.format("orca-inicial"),
     "ok sistema escuro com o app aberto: " + IGUAL.format("orca-escuro"),
     "ok sistema claro com o app aberto: " + IGUAL.format("orca-inicial"),
     'ok português com o app aberto: "Conecte seu computador", e de volta ao inglês',
-    'ok aba Bots: "No bots yet"',
-    'ok aba Agents: "No agents running"',
-    'ok aba Usage: "No usage yet"',
-    'ok aba Automations: "Schedule agent work"',
+]
+PAGINAS_NOVAS = {"0.0.78": [], "0.0.82": [r'ok Hosts: "No computers paired yet\."']}
+DEPOIS_DAS_ABAS = [
     "ok de volta à aba Feed",
     "ok Scan code: a câmera negada, sem erro",
     "ok Paste code: a gaveta para colar o código",
+]
+PAGINAS = [
     'ok Appearance: "Usage percentages"',
     'ok Notifications: "Enable notifications"',
     'ok Voice: "Transcribe on"',
@@ -116,7 +131,7 @@ class Integracao(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
 
-    def executar(self, raiz: Path, modo: str, qual: str, log: Path) -> tuple[str, str]:
+    def executar(self, raiz: Path, versao: str, modo: str, qual: str, log: Path) -> tuple[str, str]:
         servicos, classpath = servicos_no_android()
         with (
             log.open("w", encoding="utf-8") as erros,
@@ -124,12 +139,12 @@ class Integracao(unittest.TestCase):
                 [
                     *(str(COMANDO), "--raiz", str(raiz), "executar", PACOTE),
                     *(modo, *servicos),
-                    *("--raiz-leitura", f"/data/local/tmp/referencias={REFERENCIAS}"),
+                    *("--raiz-leitura", f"/data/local/tmp/referencias={REFERENCIAS / versao}"),
                     *("--", "-cp", classpath, "apkruntime.servicos.RoteiroDoOrcaMobile"),
                     f"/data/app/{PACOTE}/base.apk",
                     "/data/local/tmp/referencias",
                     f"/data/data/{PACOTE}/cache/fotos",
-                    qual,
+                    *(qual, versao),
                 ],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -148,7 +163,7 @@ class Integracao(unittest.TestCase):
             # O app só escreve nos dados dele.
             fotos = raiz / PACOTE / "dados/cache/fotos"
             if fotos.is_dir():
-                shutil.copytree(fotos, FOTOS, dirs_exist_ok=True)
+                shutil.copytree(fotos, FOTOS / versao, dirs_exist_ok=True)
             texto = log.read_text(encoding="utf-8")
             self.assertEqual(codigo, 0, "".join(linhas) + texto[-6000:])
             self.assertEqual(pids_do_grupo(processo.pid), set(), "processo vivo depois do fim")
@@ -168,36 +183,53 @@ class Integracao(unittest.TestCase):
         self.assertEqual(DA_CAMERA & carregadas, set(), "biblioteca da câmera sem a câmera aberta")
         print(f"bibliotecas carregadas ({len(carregadas)}): {' '.join(sorted(carregadas))}")
 
-    def test_do_instalar_ao_remover(self) -> None:
+    def test_versao_de_referencia(self) -> None:
+        self.nos_dois_modos(REFERENCIA)
+
+    def test_versao_mais_recente(self) -> None:
+        self.nos_dois_modos(RECENTE)
+
+    def nos_dois_modos(self, versao: str) -> None:
         registro = json.loads((RAIZ / "fontes.json").read_text(encoding="utf-8"))
-        esperado = next(b["sha256"] for b in registro["binarios"] if b["caminho"] == RELATIVO)
-        self.assertEqual(hashlib.sha256(APK.read_bytes()).hexdigest(), esperado)
+        esperado = next(
+            b["sha256"] for b in registro["binarios"] if b["caminho"] == registrado(versao)
+        )
+        self.assertEqual(hashlib.sha256(apk(versao).read_bytes()).hexdigest(), esperado)
         for modo in ("--sem-janela", "--janela-de-teste"):
-            with self.subTest(modo=modo), tempfile.TemporaryDirectory() as pasta:
-                raiz = Path(pasta) / "Instalacoes"
-                instalacao = raiz / PACOTE
-                self.assertEqual(
-                    self.comando(raiz, "instalar", str(APK)),
-                    f"{PACOTE} instalado: Orca, versão 0.0.78, em {instalacao}\n",
-                )
-                bibliotecas = list((instalacao / "lib" / "arm64").iterdir())
-                self.assertEqual(len(bibliotecas), QUANTAS_BIBLIOTECAS)
-                saida, log = self.executar(raiz, modo, "escura", Path(pasta) / "0.txt")
-                self.assertRegex(saida, self.esperado(ESCURA, modo), log[-6000:])
-                saida, log = self.executar(raiz, modo, "primeira", Path(pasta) / "1.txt")
-                self.assertRegex(saida, self.esperado(PRIMEIRA, modo), log[-6000:])
-                self.conferir_log(log)
-                for ausente in AUSENTES:
-                    self.assertIn(ausente, log)
-                saida, log = self.executar(raiz, modo, "segunda", Path(pasta) / "2.txt")
-                self.assertRegex(saida, self.esperado(SEGUNDA, modo), log[-6000:])
-                self.conferir_log(log)
-                self.assertEqual(
-                    self.comando(raiz, "remover", PACOTE),
-                    f"{PACOTE} removido: {instalacao} apagada\n",
-                )
-                self.assertEqual(list(raiz.iterdir()), [])
-                print(f"ok {modo}: do instalar ao remover", flush=True)
+            with self.subTest(modo=modo):
+                self.do_instalar_ao_remover(versao, modo)
+                print(f"ok {versao} {modo}: do instalar ao remover", flush=True)
+
+    def do_instalar_ao_remover(self, versao: str, modo: str) -> None:
+        with tempfile.TemporaryDirectory() as temporaria:
+            pasta = Path(temporaria)
+            raiz = pasta / "Instalacoes"
+            instalacao = raiz / PACOTE
+            self.assertEqual(
+                self.comando(raiz, "instalar", str(apk(versao))),
+                f"{PACOTE} instalado: Orca, versão {versao}, em {instalacao}\n",
+            )
+            bibliotecas = list((instalacao / "lib" / "arm64").iterdir())
+            self.assertEqual(len(bibliotecas), QUANTAS_BIBLIOTECAS)
+            saida, log = self.executar(raiz, versao, modo, "escura", pasta / "0.txt")
+            self.assertRegex(saida, self.esperado(ESCURA, modo), log[-6000:])
+            saida, log = self.executar(raiz, versao, modo, "primeira", pasta / "1.txt")
+            primeira = [
+                *(*ANTES_DAS_ABAS, *ABAS[versao], *DEPOIS_DAS_ABAS),
+                *(*PAGINAS_NOVAS[versao], *PAGINAS),
+            ]
+            self.assertRegex(saida, self.esperado(primeira, modo), log[-6000:])
+            self.conferir_log(log)
+            for ausente in AUSENTES:
+                self.assertIn(ausente, log)
+            saida, log = self.executar(raiz, versao, modo, "segunda", pasta / "2.txt")
+            self.assertRegex(saida, self.esperado(SEGUNDA, modo), log[-6000:])
+            self.conferir_log(log)
+            self.assertEqual(
+                self.comando(raiz, "remover", PACOTE),
+                f"{PACOTE} removido: {instalacao} apagada\n",
+            )
+            self.assertEqual(list(raiz.iterdir()), [])
 
 
 if __name__ == "__main__":

@@ -24,6 +24,8 @@ const ATUAL: &str = "atual";
 const ANTERIOR: &str = "anterior";
 /// O que uma troca de versão ainda tem a fazer: a versão que sai e a que entra, uma por linha.
 const TROCA: &str = "troca";
+/// O programa do pacote que faz o macOS conferir o código de uma pasta, sem executar nada dela.
+const PREPARADOR: &str = "system/bin/preparar-codigo";
 /// O arquivo do pacote que diz de que commit ele saiu.
 const COMMIT: &str = "commit";
 /// Quantas letras do commit e do resumo do conteúdo vão no nome da versão.
@@ -83,6 +85,7 @@ impl Runtimes {
                 if versao_do(&nova)? != versao {
                     return Err(format!("{}: mudou durante a cópia", pacote.display()));
                 }
+                preparar(&nova);
                 fs::rename(&nova, &destino).map_err(em(&destino))
             });
             if let Err(erro) = copiada {
@@ -250,6 +253,22 @@ impl Runtimes {
             .and_then(|p| p.sync_all())
             .map_err(em(&self.pasta))
     }
+}
+
+/// O macOS confere cada arquivo com código na primeira vez que ele é usado, e o usuário esperaria por isso
+/// na primeira abertura. Aqui ele espera antes, com a versão nova ainda fora de vigor. Sem o preparo, o
+/// Runtime funciona do mesmo jeito.
+fn preparar(runtime: &Path) {
+    eprintln!("apk-runtime: o macOS está conferindo o Runtime novo; leva alguns segundos");
+    let programa = runtime.join(PREPARADOR);
+    let falha = match Command::new(&programa).arg(runtime).status() {
+        Ok(estado) if estado.success() => return,
+        Ok(estado) => estado.to_string(),
+        Err(erro) => format!("{}: {erro}", programa.display()),
+    };
+    eprintln!(
+        "apk-runtime: a primeira abertura vai demorar mais, porque o preparo falhou: {falha}"
+    );
 }
 
 fn nome_de(caminho: &Path) -> String {

@@ -345,6 +345,11 @@ object TestesDosServicosDoApp {
         val estado = ActivityManager.RunningAppProcessInfo().also(servico::getMyMemoryState)
         check(estado.pid == Process.myPid() && estado.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
         println("ok memória: a do Mac, e o processo em primeiro plano")
+        check(servico.getHistoricalProcessExitReasons(apk.pacote, 0, 5, 0).list.isEmpty())
+        servico.setProcessStateSummary(ByteArray(128))
+        servico.setProcessStateSummary(null)
+        check(runCatching { servico.setProcessStateSummary(ByteArray(129)) }.exceptionOrNull() is IllegalArgumentException)
+        println("ok saídas do processo: nenhuma registrada, e o resumo do app no limite do Android")
     }
 
     @JvmStatic

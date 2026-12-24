@@ -36,6 +36,7 @@ INFORMAR_THREAD = 5
 RESIDENTE = 6
 PEGADA = 7
 PICO_DA_PEGADA = 28
+INSTRUCOES = 29
 
 
 class UsoV4(ctypes.Structure):
@@ -61,6 +62,17 @@ def uso(pid: int) -> tuple[float, float, float]:
         return 0.0, 0.0, 0.0
     c = lido.campos
     return c[RESIDENTE] / MB, c[PEGADA] / MB, c[PICO_DA_PEGADA] / MB
+
+
+def instrucoes(pids: set[int]) -> int:
+    """As instruções que os processos executaram desde o início de cada um. Ao contrário do tempo de
+    CPU, não mudam com a frequência do núcleo."""
+    total = 0
+    for pid in pids:
+        lido = UsoV4()
+        if LIBC.proc_pid_rusage(pid, 4, ctypes.byref(lido)) == 0:
+            total += lido.campos[INSTRUCOES]
+    return total
 
 
 def cpu_por_thread(pid: int) -> dict[tuple[int, str], int]:

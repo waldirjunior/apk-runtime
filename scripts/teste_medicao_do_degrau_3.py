@@ -20,6 +20,7 @@ INICIO = datetime(2026, 12, 23, 10, 0, 0).timestamp()
 REGISTRO = {
     "pegada_mb": 136.4,
     "cpu_parado": 1.14,
+    "milhoes_de_instrucoes": 25.1,
     "abertura_s": 0.85,
     "fps_rolagem": 58.2,
     "fps_animacao": 59.9,
@@ -82,7 +83,11 @@ class Medicao(unittest.TestCase):
             [(nome, valor, bate) for nome, valor, _, bate in campos],
             [
                 ("Memória", "136 MB", True),
-                ("CPU parado", "1.14% de um núcleo", False),
+                (
+                    "CPU parado",
+                    "25.1 milhões de instruções por segundo (1.14% de um núcleo)",
+                    False,
+                ),
                 ("Abertura a frio, por uma cópia nova", "0.85 s", True),
                 ("Fluidez", "58.2 quadros por segundo", False),
                 ("Processos residuais", "0", True),

@@ -59,6 +59,7 @@ ok android.app.IActivityManager.broadcastIntentWithFeature(ordenada, guardada ou
 não atendido pelo Runtime
 ok registerReceiver: nenhuma transmissão guardada
 ok memória: a do Mac, e o processo em primeiro plano
+ok saídas do processo: nenhuma registrada, e o resumo do app no limite do Android
 """
 SQLITE = """\
 ok gravadas 3000 linhas numa transação; a desfeita não apaga nada
