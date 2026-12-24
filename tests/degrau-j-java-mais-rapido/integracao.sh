@@ -12,6 +12,6 @@ source "$(dirname "$0")/../../scripts/lib/ambiente.sh"
 # shellcheck source=scripts/lib/fontes.sh
 source "$RAIZ/scripts/lib/fontes.sh"
 
-ter_opcionais || exit 0
+ter_opcionais aplicativos/ || exit 0
 cd "$RAIZ/tests/degrau-j-java-mais-rapido"
 limitado /usr/bin/python3 "$RAIZ/scripts/repetir_apos_suspensao.py" parado_do_orca

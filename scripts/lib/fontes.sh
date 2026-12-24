@@ -52,17 +52,17 @@ for binario in json.load(open(sys.argv[1])).get("binarios", []):
 ' "$REGISTRO"
 }
 
-# ter_opcionais: os binários opcionais (o APK do Orca Mobile) estão em fontes/. No clone
-# de quem mantém o projeto eles são baixados, e o teste que os usa sempre roda; noutro clone, sem eles, o
-# teste é pulado com aviso.
+# ter_opcionais PASTA: os binários opcionais dessa pasta de fontes/ (o APK do Orca Mobile, a biblioteca
+# padrão do Rust dos outros sistemas) estão lá. No clone de quem mantém o projeto eles são baixados, e o
+# teste que os usa sempre roda; noutro clone, sem eles, o teste é pulado com aviso.
 ter_opcionais() {
-  local caminho opcional
+  local pasta="$1" caminho opcional
   if clone_de_quem_mantem; then
     "$RAIZ/scripts/baixar-binarios" --com-opcionais
     return
   fi
   while IFS=$'\t' read -r caminho _ _ opcional; do
-    if [[ $opcional == opcional && ! -f $FONTES/$caminho ]]; then
+    if [[ $opcional == opcional && $caminho == "$pasta"* && ! -f $FONTES/$caminho ]]; then
       printf 'pulado: falta %s, que é opcional. Para rodar este teste: scripts/baixar-binarios --com-opcionais\n' "$caminho"
       return 1
     fi
