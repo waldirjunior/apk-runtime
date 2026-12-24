@@ -1,0 +1,61 @@
+medir_terminal.py, 2026-12-24, janela de 1200x800 em 2x, com outras frentes trabalhando.
+
+Orca Mobile 0.0.78
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  lancador         2.1% a 1.84 GHz,   51.6 milhões de instruções/s
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  renderer         0.2% a 1.56 GHz,    2.4 milhões de instruções/s
+     1.52% dev.orca.app
+     0.16% VizCompositorThread
+     0.09% Chrome_InProcGpuThread
+     0.07% CrBrowserMain
+     0.04% (libdispatch)
+     0.04% (libdispatch)
+     0.04% (libdispatch)
+     0.03% Chrome_IOThread
+     0.02% mqt_v_js
+agente, 8 atualizações por segundo: 23.0 quadros pedidos pela página, 9.4 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  lancador         5.0% a 2.43 GHz,  134.1 milhões de instruções/s
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  renderer         1.6% a 3.15 GHz,   48.1 milhões de instruções/s
+     1.95% dev.orca.app
+     0.67% mqt_v_js
+     0.58% VizCompositorThread
+     0.46% Chrome_InProcGpuThread
+     0.41% CrBrowserMain
+     0.30% OkHttp http://127.0.0.1/...
+     0.13% (libdispatch)
+     0.12% Chrome_IOThread
+     0.09% (libdispatch)
+
+Orca Mobile 0.0.82
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  lancador         2.0% a 1.94 GHz,   46.6 milhões de instruções/s
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  renderer         0.2% a 2.17 GHz,    2.4 milhões de instruções/s
+     1.53% dev.orca.app
+     0.14% VizCompositorThread
+     0.09% Chrome_InProcGpuThread
+     0.06% CrBrowserMain
+     0.05% AsyncTask #3
+     0.03% (libdispatch)
+     0.03% Chrome_IOThread
+     0.02% mqt_v_js
+     0.02% (libdispatch)
+agente, 8 atualizações por segundo: 23.0 quadros pedidos pela página, 9.5 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  lancador         4.9% a 2.73 GHz,  136.4 milhões de instruções/s
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  renderer         1.6% a 3.40 GHz,   45.8 milhões de instruções/s
+     1.89% dev.orca.app
+     0.62% mqt_v_js
+     0.55% VizCompositorThread
+     0.44% Chrome_InProcGpuThread
+     0.42% CrBrowserMain
+     0.27% OkHttp http://127.0.0.1/...
+     0.16% (libdispatch)
+     0.14% (libdispatch)
+     0.10% Chrome_IOThread
