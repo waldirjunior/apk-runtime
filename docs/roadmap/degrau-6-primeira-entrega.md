@@ -68,7 +68,7 @@ Com o Orca Mobile 0.0.82, em 2026-12-24:
 - **D6.12, a passada feita nos testes; faltam as medições finais e o roteiro manual.** A 0.0.82 roda sem mudança para ela, e a 0.0.78 continua sendo a referência. O que mudou no app e as duas respostas do Android que faltavam estão no [relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md).
 - **D6.7, com o pareamento mantido.** Pareado na 0.0.78 e atualizado para a 0.0.82, o app abre pareado e na mesma sessão de terminal. Teste: `tests/degrau-6-primeira-entrega/pareamento.py`.
 - **A primeira abertura depois de `runtime instalar`** cai de 17,5 s para 1,1 s, porque o comando faz o macOS conferir o código antes ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#nota-de-2026-12-24-depois-do-aceite)).
-- **O terminal com um agente trabalhando** gasta 139 milhões de instruções por segundo no app e 49 milhões na página, com um quadro por atualização e só a linha que mudou redesenhada ([medidas](../medicoes/degrau-6.md#o-mesmo-uso-medido-nos-testes)).
+- **O terminal com um agente trabalhando** gasta 134 milhões de instruções por segundo no app e 48 milhões na página, com um quadro por atualização e só a linha que mudou redesenhada ([medidas](../medicoes/degrau-6.md#o-mesmo-uso-medido-nos-testes)).
 
 No pareamento, em 2026-12-23, com o Orca Mobile oficial contra um servidor de teste:
 

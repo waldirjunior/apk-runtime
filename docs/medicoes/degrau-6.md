@@ -53,27 +53,29 @@ A amostra do processo mostra essa CPU repartida entre a composição da página,
 
 ### O mesmo uso, medido nos testes
 
-`tests/degrau-6-primeira-entrega/medir_terminal.py`, com o servidor de teste: um programa no terminal gira um indicador e muda um contador na mesma linha, 8 vezes por segundo. Orca Mobile 0.0.78, janela de 1200 x 800 pontos em 2x, tela de 60 Hz, interpretador de antes do nterp, 15 s por medida, com outras frentes trabalhando.
+`tests/degrau-6-primeira-entrega/medir_terminal.py` ([`terminal-com-agente.txt`](../../evidencias/degrau-6/terminal-com-agente.txt)), com o servidor de teste: um programa no terminal gira um indicador e muda um contador na mesma linha, 8 vezes por segundo. Orca Mobile 0.0.78, janela de 1200 x 800 pontos em 2x, tela de 60 Hz, interpretador de antes do nterp, 15 s por medida, com outras frentes trabalhando.
 
 | Medida | Terminal parado | Com o agente |
 |---|---|---|
-| Quadros pedidos pela página, por segundo | 0 | 23,8 |
-| Quadros entregues à janela, por segundo | 2,0, do cursor que pisca no campo de texto | 9,8 |
+| Quadros pedidos pela página, por segundo | 0 | 23,0 |
+| Quadros entregues à janela, por segundo | 2,0, do cursor que pisca no campo de texto | 9,4 |
 | Desenhos das Views do app, por segundo | 0 | 0 |
 | Área que muda em cada quadro da página, de 2400 x 1600 pixels | 2 x 38 pixels, o cursor | 517 x 30 pixels, a linha |
-| Processo do app | 53 milhões de instruções/s | 139 milhões de instruções/s |
-| Processo da página | 2 milhões de instruções/s | 49 milhões de instruções/s |
-| CPU do app, com o núcleo a 3,6 GHz | 1,6% | 4,2% |
+| Processo do app | 52 milhões de instruções/s | 134 milhões de instruções/s |
+| Processo da página | 2 milhões de instruções/s | 48 milhões de instruções/s |
+| CPU do app, e a frequência média do núcleo | 2,1%, a 1,8 GHz | 5,0%, a 2,4 GHz |
+
+A 0.0.82 gasta o mesmo: 136 milhões no app e 46 milhões na página, com o agente.
 
 - **Uma mudança pequena não redesenha a página nem a janela.** Cada atualização vira um quadro da página, e ela só redesenha a linha que mudou. As Views do app não se desenham: a página é uma camada própria da janela.
 - **Nada na página anda a 60 quadros por segundo.** Ela pede três `requestAnimationFrame` por atualização, do emulador de terminal, e não há animação de CSS em curso.
 - **A thread de interface anda, parada ou não.** O React Native pede um callback a cada batida da tela, para o Fabric, o `NativeAnimated` e o gesture-handler, sem desenhar nada. São cerca de 43 milhões de instruções por segundo, os mesmos do app parado ([Degrau 5](degrau-5.md#cpu-parado)). É do app, e num telefone também acontece. O que o Runtime pode mudar é o preço de cada callback, que é o do interpretador.
-- **O que uma atualização custa:** cerca de 11 milhões de instruções no app e 6 milhões na página. No app, a CPU se reparte entre o JavaScript do React Native, que recebe a mensagem e a repassa à página, o Chromium, que compõe o quadro, a GPU e a conexão.
+- **O que uma atualização custa:** cerca de 10 milhões de instruções no app e 6 milhões na página. No app, a CPU se reparte entre o JavaScript do React Native, que recebe a mensagem e a repassa à página, o Chromium, que compõe o quadro, a GPU e a conexão.
 - **Um desperdício era do Runtime, e saiu.** A cópia do quadro levava o retângulo que envolve todas as mudanças que o buffer perdeu. Com o cursor piscando no fundo e o agente escrevendo no topo, eram 517 x 1438 pixels em vez de duas áreas pequenas, e um buffer que ficou mais de três quadros fora era copiado inteiro. Agora cada mudança é copiada em separado, e a página lembra as 32 últimas. Na amostra de 12 s, a cópia caiu de 38 para 5 aparições, e a thread principal, de 0,69% para 0,34% de um núcleo.
 
 **Os 15% a 17% do Mac do dono do projeto não foram reproduzidos.** Duas diferenças explicariam boa parte, e nenhuma foi conferida naquele Mac:
 
-- **A frequência do núcleo.** Os testes rodaram com a máquina ocupada e o núcleo a 3,6 GHz. Com ela quieta, o Degrau 5 mediu o mesmo app a 1,5 GHz. O trabalho desta tabela daria ali cerca de 10%.
+- **A frequência do núcleo.** O mesmo trabalho deu 4,2% de um núcleo a 3,7 GHz e 5,0% a 2,4 GHz. Com a máquina quieta, o Degrau 5 mediu o app a 1,5 GHz. Pela conta, o trabalho desta tabela daria ali de 8% a 10%.
 - **O que o agente escreve.** Um agente de verdade pode redesenhar mais de uma linha e mais de 8 vezes por segundo.
 
 Para comparar, a medida lá precisa ser em instruções por segundo, e não em porcentagem.
