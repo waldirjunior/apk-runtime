@@ -1,13 +1,39 @@
-Assunto: o pipeline de CPU esvazia a fila de camadas depois de desenhar
+Assunto: a fila de camadas é esvaziada depois de desenhar, e a de fora sai depois da de dentro
 
 Motivo: os pipelines de GPU do AOSP esvaziam a fila de camadas a redesenhar em todo quadro. O de CPU não
 esvaziava, e a fila só crescia: cada quadro redesenhava de novo todas as camadas que já mudaram alguma
 vez, e a referência guardada na fila mantinha vivas as Views que já saíram da tela.
 
-Teste: scripts/teste_area_redesenhada.py (os quadros que só mudam um ponto repintam só o ponto).
+Esvaziada, a fila passa a depender da ordem. Uma camada que ficou nela de um quadro que não foi
+desenhado, como a de uma View transparente, seria desenhada antes de outra que apareceu dentro dela
+depois, e mostraria a de dentro ainda vazia. Agora ela vai para o fim quando é pedida de novo.
+
+Teste: scripts/teste_area_redesenhada.py (os quadros que só mudam um ponto repintam só o ponto, e a
+camada que muda escondida volta com outra dentro).
 
 Origem: própria (Degrau 6).
 
+diff --git a/libs/hwui/LayerUpdateQueue.cpp b/libs/hwui/LayerUpdateQueue.cpp
+--- a/libs/hwui/LayerUpdateQueue.cpp
++++ b/libs/hwui/LayerUpdateQueue.cpp
+@@ -29,10 +29,13 @@
+     damage.roundOut();
+     damage.doIntersect(0, 0, renderNode->getWidth(), renderNode->getHeight());
+     if (!damage.isEmpty()) {
+-        for (Entry& entry : mEntries) {
+-            if (CC_UNLIKELY(entry.renderNode == renderNode)) {
+-                entry.damage.unionWith(damage);
+-                return;
++        // A layer left from a frame that was not drawn goes to the end: a layer beneath it may have
++        // been enqueued since, and has to be drawn before it.
++        for (auto entry = mEntries.begin(); entry != mEntries.end(); ++entry) {
++            if (CC_UNLIKELY(entry->renderNode == renderNode)) {
++                damage.unionWith(entry->damage);
++                mEntries.erase(entry);
++                break;
+             }
+         }
+         mEntries.emplace_back(renderNode, damage);
 diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
 --- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
 +++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp

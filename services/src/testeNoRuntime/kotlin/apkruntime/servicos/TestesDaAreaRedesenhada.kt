@@ -46,6 +46,7 @@ object TestesDaAreaRedesenhada {
     private const val PONTO = 8
     private const val SEM_QUADRO_MS = 100L
     private const val VEZES = 4
+    private const val MUITAS = 70
 
     /** Quantos quadros seguidos só com o ponto deixam em dia todos os buffers da superfície. */
     private const val QUADROS_DO_PONTO = 4
@@ -169,6 +170,19 @@ object TestesDaAreaRedesenhada {
             }
         val texto = TextView(contexto).apply { text = "ação" }
 
+        private fun emCamada(vista: View) = vista.apply { setLayerType(View.LAYER_TYPE_HARDWARE, null) }
+
+        val camadaDeDentro = emCamada(cheia(Color.RED))
+
+        val filhoDaCamadaDeFora = cheia(Color.BLUE)
+        val camadaDeFora = emCamada(Solto(contexto)) as Solto
+
+        /** Mais Views do que o percurso da área visita, todas fora dos limites do grupo. */
+        val cheio =
+            Solto(contexto).apply {
+                repeat(MUITAS) { addView(cheia(Color.rgb(3 * it, 90, 60)), lugar(5 * (it % 10), 50 + 5 * (it / 10), 4)) }
+            }
+
         /** O filho recorta os próprios filhos e tem um desfoque, que desenha fora dele. */
         private val desfocado =
             FrameLayout(contexto).apply {
@@ -233,8 +247,18 @@ object TestesDaAreaRedesenhada {
                 addView(avoDoOndulado, lugar(200, 350))
                 addView(reduzido, lugar(250, 440))
                 addView(outroGrupo, lugar(150, 440))
+                addView(camadaDeFora.apply { addView(filhoDaCamadaDeFora, lugar(0, 0)) }, lugar(20, 420, 80))
+                addView(cheio, lugar(80, 250))
                 addView(ondeOPonto, lugar(0, 0, PONTO))
             }
+
+        /** Cada mudança num quadro, um depois do outro. */
+        fun emQuadrosSeguidos(vararg mudancas: () -> Unit) {
+            palco.postOnAnimation {
+                mudancas.first()()
+                if (mudancas.size > 1) emQuadrosSeguidos(*mudancas.drop(1).toTypedArray())
+            }
+        }
     }
 
     private class Passo(
@@ -275,6 +299,20 @@ object TestesDaAreaRedesenhada {
                 camada.setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 camada.translationY = -11f * it
             },
+            Passo("uma camada muda escondida, e volta com outra dentro", { camadaDeFora }, null) {
+                emQuadrosSeguidos(
+                    {
+                        camadaDeFora.removeView(camadaDeDentro)
+                        camadaDeFora.alpha = 0f
+                    },
+                    { filhoDaCamadaDeFora.translationX = 8f * it },
+                    {
+                        camadaDeFora.addView(camadaDeDentro, FrameLayout.LayoutParams(LADO / 2, LADO / 2))
+                        camadaDeFora.alpha = 1f
+                    },
+                )
+            },
+            Passo("anda um grupo com mais Views do que a área mede", { cheio }, null) { cheio.translationX = 14f * it },
             Passo("uma View inclina em perspectiva", { fora }, null) { fora.rotationY = 17f * it },
             Passo("um texto anda", { texto }, null) { texto.translationY = 15f * it },
             Passo("anda o pai de quem recorta e tem desfoque", { paiDoDesfocado }, null) { paiDoDesfocado.translationX = 25f * it },
