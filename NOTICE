@@ -18,6 +18,7 @@ Apache-2.0 (the text is in third_party/apksim/LICENSE). Each file was modified b
     `crates/loader/src/elf.rs`
     `crates/loader/src/modulo.rs`
     `crates/shims/src/variadicas.rs`
+    `crates/shims/src/variadicas/arm64.rs`
 
   From the Android Open Source Project, Copyright The Android Open Source Project:
     `crates/host/src/depuracao.rs`

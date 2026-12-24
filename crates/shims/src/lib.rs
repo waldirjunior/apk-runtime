@@ -14,6 +14,9 @@
 //!
 //! [ADR 0004]: ../../../docs/adr/0004-shims-de-host-em-vez-de-bionic-real.md
 
+#[doc(hidden)]
+pub use host::falta;
+
 mod arquivos;
 mod chamadas;
 mod datas;

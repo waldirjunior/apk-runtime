@@ -5,15 +5,17 @@
 //! `libm`. Quase tudo é a função do hospedeiro, que tem a mesma ABI e não define errno em nenhum dos
 //! dois sistemas. Ficam aqui o que o macOS não tem ou define diferente.
 
-use std::arch::aarch64::uint8x16_t;
-use std::arch::asm;
-
 use host::sistema::direto;
 
 use crate::decimal;
 use crate::exportacao::{Exportacao, tabela};
-use crate::numeros::{do_registrador, em_registrador};
+use crate::numeros::{LongoEmRegistrador, do_registrador, em_registrador};
 use crate::variadicas::RealLongo;
+
+#[cfg_attr(target_arch = "aarch64", path = "matematica/arm64.rs")]
+#[cfg_attr(target_arch = "x86_64", path = "matematica/x86_64.rs")]
+mod do_processador;
+use do_processador::{gravar_estado, ler_estado};
 
 unsafe extern "C" fn sincos(angulo: f64, seno: *mut f64, cosseno: *mut f64) {
     // SAFETY: como sincos(3): os dois destinos são graváveis.
@@ -52,31 +54,23 @@ extern "C" fn ilogb(valor: f64) -> i32 {
 
 #[expect(
     improper_ctypes_definitions,
-    reason = "o vetor de 128 bits vai em q0, como o long double do Android"
+    reason = "o vetor de 128 bits vai no registrador, como o long double do Android"
 )]
-extern "C" fn sqrtl(valor: uint8x16_t) -> uint8x16_t {
+extern "C" fn sqrtl(valor: LongoEmRegistrador) -> LongoEmRegistrador {
     em_registrador(decimal::raiz(RealLongo(do_registrador(valor))).0)
 }
 
-/// Os bits de exceção do FPSR, os números de `FE_*` do Android.
+/// Os bits de exceção do estado do ponto flutuante, os números de `FE_*` do Android.
 const EXCECOES: u64 = 0x9F;
 
-fn ler_fpsr() -> u64 {
-    let valor: u64;
-    // SAFETY: ler o registrador de estado do ponto flutuante não tem efeito.
-    unsafe { asm!("mrs {}, fpsr", out(reg) valor, options(nomem, nostack, preserves_flags)) };
-    valor
-}
-
 extern "C" fn feclearexcept(excecoes: i32) -> i32 {
-    let novo = ler_fpsr() & !(excecoes as u64 & EXCECOES);
-    // SAFETY: só os bits de exceção acumulada mudam, a pedido de quem chama.
-    unsafe { asm!("msr fpsr, {}", in(reg) novo, options(nomem, nostack, preserves_flags)) };
+    let novo = ler_estado() & !(excecoes as u64 & EXCECOES);
+    gravar_estado(novo);
     0
 }
 
 extern "C" fn fetestexcept(excecoes: i32) -> i32 {
-    (ler_fpsr() & excecoes as u64 & EXCECOES) as i32
+    (ler_estado() & excecoes as u64 & EXCECOES) as i32
 }
 
 pub fn exportacoes() -> Vec<Exportacao> {
