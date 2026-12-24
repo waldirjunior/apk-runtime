@@ -66,7 +66,10 @@ MODOS = {
     "nterp": ("-Xusejit:false",),
     "jit": ("-Xusejit:true",),
     "tudo": ("-Xusejit:true", "-Xjitthreshold:0"),
+    "jit-gcstress": ("-Xusejit:true", *base.MODOS["nterp-gcstress"]),
+    "tudo-gcstress": ("-Xusejit:true", "-Xjitthreshold:0", *base.MODOS["nterp-gcstress"]),
 }
+SEM_JIT = ("switch", "nterp")
 OPCOES_DO_RUN_TEST = (
     *base.OPCOES_DO_RUN_TEST,
     "-Xcompiler-option",
@@ -307,7 +310,7 @@ class Contexto:
             main="Main",
             expected_exit_code=0,
             timeout=0,
-            jit=self.modo in ("jit", "tudo"),
+            jit=self.modo not in SEM_JIT,
             interpreter=self.modo == "nterp",
             switch_interpreter=self.modo == "switch",
             jvm=False,
@@ -375,7 +378,7 @@ class Contexto:
             f"-Djava.library.path={BIBLIOTECAS_DE_TESTE}",
             f"-Xverify:{'softfail' if a.verify_soft_fail else verificar}",
             *OPCOES_DO_RUN_TEST,
-            *MODOS["jit" if a.jit and self.modo in ("switch", "nterp") else self.modo],
+            *MODOS["jit" if a.jit and self.modo in SEM_JIT else self.modo],
             *opcoes,
             *self.opcoes,
             *(("-Xzygote",) if a.zygote else ()),
@@ -515,7 +518,7 @@ def compilar_todos(nomes: list[str]) -> dict[str, str]:
 def rodar(nomes: list[str], runtime: Runtime) -> list[base.Resultado]:
     compilar_todos(nomes)
     # O compilador e o coletor de cada VM rodam em threads próprias: sobra menos VM ao mesmo tempo.
-    vms = base.nucleos() if runtime.modo in ("switch", "nterp") else max(1, base.nucleos() - 2)
+    vms = base.nucleos() if runtime.modo in SEM_JIT else max(1, base.nucleos() - 2)
     with concurrent.futures.ThreadPoolExecutor(max_workers=vms) as fila:
         return list(fila.map(lambda nome: rodar_teste(nome, runtime), nomes))
 

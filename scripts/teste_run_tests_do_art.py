@@ -68,6 +68,12 @@ class Execucao(unittest.TestCase):
         limiares = [o for o in comando if o.startswith("-Xjitthreshold")]
         self.assertEqual(limiares, ["-Xjitthreshold:0", "-Xjitthreshold:1000"])
 
+    def test_modo_com_coleta_em_cada_alocacao_confere_os_cartoes(self) -> None:
+        self.runtime = executor.Runtime(Path("/pacote"), Path("/bibliotecas"), "tudo-gcstress")
+        comando = self._rodar()
+        self.assertIn("-Xgc:gcstress,preverify", comando)
+        self.assertIn("-Xjitthreshold:0", comando)
+
     def test_opcao_do_compilador_e_dex_secundario(self) -> None:
         comando = self._rodar(Xcompiler_option=["--debuggable"], secondary=True)
         self.assertEqual(comando[comando.index("--debuggable") - 1], "-Xcompiler-option")
