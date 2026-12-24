@@ -565,6 +565,23 @@ mod testes {
         assert_eq!(escrever(cliente.as_raw_fd()), PERDIDA);
     }
 
+    /// Com as duas pontas neste processo, o fim de uma acorda quem lê da outra, que já tem de achar o
+    /// motivo.
+    #[test]
+    fn as_duas_pontas_de_uma_conexao_do_processo_recebem_o_motivo() {
+        let (cliente, servidor) = conexao_de_enlace();
+        let quem_le = [cliente.as_raw_fd(), servidor.as_raw_fd()]
+            .map(|descritor| std::thread::spawn(move || receber(descritor)));
+        conexoes::encerrar(|ip| {
+            // Tempo para quem acordou com a outra ponta voltar da leitura.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            do_enlace(ip)
+        });
+        for leitura in quem_le {
+            assert_eq!(leitura.join().unwrap(), (-1, Some(libc::ECONNABORTED)));
+        }
+    }
+
     fn receber_do_arquivo(descritor: c_int) -> ssize_t {
         let mut lido = 0_u8;
         // SAFETY: a saída tem um byte.
