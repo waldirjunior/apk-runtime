@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# O gh com a conta de quem mantém o projeto (apkruntime.conta) e no repositório dele, qualquer que seja a
+# conta ativa nesta máquina.
+#
+#   scripts/gh-do-projeto pr list
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+ajuste() {
+  git -C "$RAIZ" config --local --get "$1" || falha "falta $1 na configuração local do git"
+}
+
+conta="$(ajuste apkruntime.conta)"
+remoto="$(ajuste apkruntime.remoto)"
+repositorio="${remoto#*:}"
+GH_TOKEN="$(gh auth token --hostname github.com --user "$conta")" ||
+  falha "o gh não tem a conta do projeto: rode gh auth login com ela"
+export GH_TOKEN
+export GH_REPO="${repositorio%.git}"
+exec gh "$@"

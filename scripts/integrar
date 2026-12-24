@@ -3,80 +3,65 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# Integra o branch desta árvore em main, uma integração por vez entre todas as árvores do projeto:
-# rebase em main (com scripts/preparar-arvore, se ele mudar o fontes.json), verificação local, commit
-# da evidência e avanço do main do checkout principal, só em linha reta (merge --ff-only).
+# Leva o branch desta árvore ao GitHub por um pull request para main, com a verificação feita: rebase em
+# origin/main (com scripts/preparar-arvore, se ele mudar o fontes.json), verificação local, envio do branch
+# e pull request com o resultado. Uma integração por vez entre todas as árvores. Não mescla nada.
 #
-#   scripts/integrar evidencias/<degrau>/<arquivo>.log
+#   scripts/integrar [TÍTULO]    o título padrão é o do último commit; vale só para um pull request novo
 #
-# A verificação é a completa; se o branch só muda docs/, evidencias/ e os README da raiz, é a rápida. A mensagem do
-# commit da evidência leva os coautores do último commit do branch. Em qualquer falha, o branch
-# volta ao commit de antes, main fica como estava e a saída da verificação fica em saida/integracao/.
+# A verificação é a completa; se o branch só muda docs/, evidencias/, os README e o AGENTS.md da raiz, é a
+# rápida. Em qualquer falha antes do envio, o branch volta ao commit de antes. A saída da verificação fica
+# em saida/integracao/. Rodar de novo atualiza o pull request aberto.
 set -euo pipefail
 # shellcheck source=scripts/lib/ambiente.sh
 source "$(dirname "$0")/lib/ambiente.sh"
 # shellcheck source=scripts/lib/suspensao.sh
 source "$RAIZ/scripts/lib/suspensao.sh"
 
-[[ $# -eq 1 && $1 != -* ]] || falha "uso: scripts/integrar evidencias/<degrau>/<arquivo>.log"
-EVIDENCIA="${1#"$RAIZ"/}"
-[[ $EVIDENCIA == evidencias/*/* && $EVIDENCIA != *..* ]] ||
-  falha "a evidência fica em evidencias/<degrau>/: $1"
+[[ $# -le 1 && ${1:-} != -* ]] || falha "uso: scripts/integrar [TÍTULO]"
+clone_de_quem_mantem || falha "só no clone de quem mantém o projeto: noutro, envie o branch e abra o pull request"
 
 # Quem segura a trava de trabalho pesado enquanto espera a da integração trava com quem integra e
 # espera a pesada.
 [[ ${APK_RUNTIME_TRAVA_PESADA:-} != 1 ]] ||
   falha "rode scripts/integrar sem a trava de trabalho pesado: a verificação a toma por etapa"
 
-arvore_limpa() {
-  [[ -z "$(git -C "$RAIZ" status --porcelain --untracked-files=all)" ]]
+mudancas() {
+  git -C "$RAIZ" status --porcelain --untracked-files=all
 }
 
-arvore_limpa || falha "a árvore tem mudanças sem commit: faça o commit ou descarte antes de integrar"
+[[ -z "$(mudancas)" ]] || falha "a árvore tem mudanças sem commit: faça o commit ou descarte antes de integrar"
 BRANCH="$(git -C "$RAIZ" symbolic-ref --quiet --short HEAD)" ||
   falha "a árvore não está em um branch: troque para o branch da frente"
-[[ $BRANCH != main ]] || falha "main não se integra em main: rode na árvore da frente"
+[[ $BRANCH != main ]] || falha "main só recebe por pull request: rode num branch"
 
 if [[ ${APK_RUNTIME_TRAVA_DA_INTEGRACAO:-} != 1 ]]; then
-  com_trava "$(pasta_comum_do_git)/integracao.trava" APK_RUNTIME_TRAVA_DA_INTEGRACAO "$0" "$EVIDENCIA"
+  com_trava "$(pasta_comum_do_git)/integracao.trava" APK_RUNTIME_TRAVA_DA_INTEGRACAO "$0" "$@"
   exit
 fi
 
 vigiar_suspensao
-PRINCIPAL="$(git -C "$RAIZ" worktree list --porcelain | sed -n '1s/^worktree //p')"
-[[ "$(git -C "$PRINCIPAL" symbolic-ref --quiet --short HEAD)" == main ]] ||
-  falha "o checkout principal não está em main: $PRINCIPAL"
-
 ANTES="$(git -C "$RAIZ" rev-parse HEAD)"
-GUARDADA="$SAIDA/integracao/$(basename "$EVIDENCIA")"
-integrado=0
+SAIDA_DA_VERIFICACAO="$SAIDA/integracao/${BRANCH//\//-}.log"
+TEXTO="$SAIDA/integracao/${BRANCH//\//-}.md"
+mkdir -p "$SAIDA/integracao"
+enviado=0
 
 # `reset --keep` recusa em vez de apagar o que alguém tenha editado na árvore durante a verificação.
 desfazer() {
   local status=$?
-  ((integrado == 0)) || return 0
+  ((enviado == 0)) || return 0
   trap - EXIT
   if [[ -d "$(git -C "$RAIZ" rev-parse --path-format=absolute --git-path rebase-merge)" ]]; then
     git -C "$RAIZ" rebase --abort
   fi
-  if [[ -f $RAIZ/$EVIDENCIA && ${verificando:-0} == 1 ]]; then
-    mkdir -p "$(dirname "$GUARDADA")"
-    cp "$RAIZ/$EVIDENCIA" "$GUARDADA"
-    git -C "$RAIZ" reset --quiet -- "$EVIDENCIA"
-    if git -C "$RAIZ" cat-file -e "HEAD:$EVIDENCIA" 2>/dev/null; then
-      git -C "$RAIZ" checkout --quiet HEAD -- "$EVIDENCIA"
-    else
-      rm "$RAIZ/$EVIDENCIA"
-    fi
-    printf 'Saída da verificação em %s\n' "${GUARDADA/#$RAIZ/<raiz>}" >&2
-  fi
   if git -C "$RAIZ" reset --quiet --keep "$ANTES"; then
-    printf 'Nada foi integrado: %s voltou a %s e main ficou como estava.\n' "$BRANCH" "${ANTES:0:7}" >&2
+    printf 'Nada foi enviado: %s voltou a %s.\n' "$BRANCH" "${ANTES:0:7}" >&2
     if ((${fontes_mudaram:-0})); then
       printf 'fontes/ ficou no registro de main: rode scripts/preparar-arvore depois do seu rebase, ou agora para voltar atrás.\n' >&2
     fi
   else
-    printf 'Nada foi integrado, e a árvore mudou durante a integração. Guarde as mudanças e rode: git reset --keep %s\n' \
+    printf 'Nada foi enviado, e a árvore mudou durante a integração. Guarde as mudanças e rode: git reset --keep %s\n' \
       "$ANTES" >&2
   fi
   exit "$((status == 0 ? 1 : status))"
@@ -85,59 +70,55 @@ trap desfazer EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-etapa "Integração: rebase de $BRANCH em main"
-git -C "$RAIZ" rebase --quiet main ||
-  falha "o rebase em main tem conflito: rode git rebase main, resolva e rode scripts/integrar de novo"
+etapa "Integração: rebase de $BRANCH em origin/main"
+git -C "$RAIZ" fetch --quiet origin || falha "o git não alcançou o repositório do projeto"
+git -C "$RAIZ" rebase --quiet origin/main ||
+  falha "o rebase em origin/main tem conflito: rode git rebase origin/main, resolva e rode scripts/integrar de novo"
 VERIFICADO="$(git -C "$RAIZ" rev-parse HEAD)"
-BASE="$(git -C "$RAIZ" rev-parse main)"
-[[ $VERIFICADO != "$BASE" ]] || falha "o branch não tem commit para integrar em main"
+[[ $VERIFICADO != "$(git -C "$RAIZ" rev-parse origin/main)" ]] || falha "o branch não tem commit para integrar em main"
 
 if ! git -C "$RAIZ" diff --quiet "$ANTES" "$VERIFICADO" -- fontes.json; then
   fontes_mudaram=1
   "$RAIZ/scripts/preparar-arvore" || falha "scripts/preparar-arvore falhou com o fontes.json de main"
 fi
 
-# O avanço do main escreve estes arquivos no checkout principal, e o git recusa se algum deles tiver
-# mudança sem commit lá. Conferido antes da verificação, que leva minutos, e de novo pelo git no fim.
-em_mudanca="$({
-  git -C "$PRINCIPAL" diff --name-only HEAD
-  git -C "$PRINCIPAL" ls-files --others --exclude-standard
-} | sort -u)"
-mudados="$({
-  git -C "$RAIZ" diff --name-only --no-renames main "$VERIFICADO"
-  printf '%s\n' "$EVIDENCIA"
-} | sort -u)"
-comuns="$(comm -12 <(printf '%s\n' "$em_mudanca") <(printf '%s\n' "$mudados") | sed '/^$/d')"
-[[ -z $comuns ]] ||
-  falha "o checkout principal tem mudança sem commit em: $(tr '\n' ' ' <<<"$comuns"). Siga trabalhando e rode de novo depois do próximo commit de lá"
-
+MODO=completa
 OPCOES=()
-if [[ -z "$(git -C "$RAIZ" diff --name-only --no-renames main "$VERIFICADO" -- . ':!docs' ':!evidencias' ':!README*.md')" ]]; then
+if [[ -z "$(git -C "$RAIZ" diff --name-only --no-renames origin/main "$VERIFICADO" -- . ':!docs' ':!evidencias' ':!README*.md' ':!AGENTS.md')" ]]; then
+  MODO=rápida
   OPCOES=(--rapida)
 fi
-mkdir -p "$(dirname "$RAIZ/$EVIDENCIA")"
-etapa "Integração: ./verificar ${OPCOES[*]:-(completa)}"
-verificando=1
+etapa "Integração: ./verificar ($MODO)"
 resultado=0
-"$RAIZ/verificar" ${OPCOES[@]+"${OPCOES[@]}"} --saida "$EVIDENCIA" || resultado=$?
+"$RAIZ/verificar" ${OPCOES[@]+"${OPCOES[@]}"} --saida "$SAIDA_DA_VERIFICACAO" || resultado=$?
 # shellcheck disable=SC2119
 ((resultado == 0)) || relatar_suspensao >&2
 ((resultado <= 128)) ||
   falha "a verificação foi interrompida pelo sinal $((resultado - 128)), sem resultado: rode scripts/integrar de novo"
 ((resultado == 0)) ||
-  falha "a verificação está vermelha: rode git rebase main, corrija, faça o commit e rode scripts/integrar de novo"
-
-etapa "Integração: commit da evidência"
-[[ "$(git -C "$RAIZ" rev-parse HEAD)" == "$VERIFICADO" && -z "$(git -C "$RAIZ" status --porcelain --untracked-files=all -- . ":!$EVIDENCIA")" ]] ||
+  falha "a verificação está vermelha: rode git rebase origin/main, corrija, faça o commit e rode scripts/integrar de novo"
+[[ "$(git -C "$RAIZ" rev-parse HEAD)" == "$VERIFICADO" && -z "$(mudancas)" ]] ||
   falha "a árvore mudou durante a verificação: faça o commit das mudanças e rode scripts/integrar de novo"
-git -C "$RAIZ" add -- "$EVIDENCIA"
-{
-  printf 'Integração em main: verificação de %s\n\nEvidência: %s\n\n' "${VERIFICADO:0:7}" "$EVIDENCIA"
-  git -C "$RAIZ" log -1 --format='%(trailers:key=Co-Authored-By)' "$VERIFICADO"
-} | git -C "$RAIZ" commit --quiet --file - || falha "o gancho recusou o commit da evidência"
 
-etapa "Integração: avanço do main"
-git -C "$PRINCIPAL" merge --quiet --ff-only "$BRANCH" ||
-  falha "o git recusou avançar o main do checkout principal (motivo acima): rode scripts/integrar de novo depois do próximo commit de lá"
-integrado=1
-printf 'main em %s, com %s\n' "$(git -C "$RAIZ" rev-parse --short main)" "$BRANCH"
+{
+  git -C "$RAIZ" log --reverse --format='- %s' "origin/main..$VERIFICADO"
+  printf '\n## Verificação no macOS\n\nVerde, %s, no commit %s.\n\n```text\n' "$MODO" "$VERIFICADO"
+  grep -E '^(ok  |info|Limites:|Testes de scripts|Degraus concluídos|VERIFICAÇÃO)' "$SAIDA_DA_VERIFICACAO" |
+    grep -vE '^ok +(teste_|[a-z]+/)' || true
+  printf '```\n'
+} >"$TEXTO"
+"$RAIZ/scripts/conferir_envio.py" --texto "$TEXTO" || falha "o texto do pull request não pode sair: $TEXTO"
+
+etapa "Integração: envio de $BRANCH"
+git -C "$RAIZ" push --quiet --force-with-lease origin "HEAD:refs/heads/$BRANCH" ||
+  falha "o branch não foi enviado, pelo motivo acima"
+enviado=1
+
+etapa "Integração: pull request"
+aberto="$("$RAIZ/scripts/gh-do-projeto" pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+if [[ -n $aberto ]]; then
+  "$RAIZ/scripts/gh-do-projeto" pr edit "$aberto" --body-file "$TEXTO"
+else
+  "$RAIZ/scripts/gh-do-projeto" pr create --base main --head "$BRANCH" --body-file "$TEXTO" \
+    --title "${1:-$(git -C "$RAIZ" log -1 --format=%s "$VERIFICADO")}"
+fi

@@ -6,6 +6,7 @@
 """O gancho pre-push de quem mantém o projeto: recusa o envio pela conta errada ou com dado pessoal.
 
   conferir_envio.py REMOTO ENDEREÇO <refs    o que o git passa ao gancho, com as refs na entrada
+  conferir_envio.py --texto ARQUIVO          o texto de um pull request, antes do envio
 
 Só confere num clone com `apkruntime.conta` na configuração local do git. O que ele espera fica
 nela, e não no repositório, que é público:
@@ -65,9 +66,11 @@ def conta_da_chave(endereco: str) -> str:
     return saudacao.group(1) if saudacao else "nenhuma: a chave não foi aceita"
 
 
-def problemas_das_refs(refs: list[list[str]]) -> list[str]:
+def problemas_das_refs(refs: list[list[str]], proibidos: list[re.Pattern[str]]) -> list[str]:
     problemas = []
-    for _, _, destino, _ in refs:
+    for _, enviado, destino, _ in refs:
+        if not NADA.fullmatch(enviado) and any(p.search(destino) for p in proibidos):
+            problemas.append("dado pessoal no nome do branch: envie com outro nome")
         if destino == "refs/heads/main":
             problemas.append("main só recebe por pull request")
         elif not destino.startswith("refs/heads/"):
@@ -94,15 +97,20 @@ def problemas_do_commit(commit: str, quem: str, proibidos: list[re.Pattern[str]]
     return problemas
 
 
+def padroes_proibidos() -> list[re.Pattern[str]]:
+    linhas = Path(exigido("apkruntime.proibidos")).read_text(encoding="utf-8").splitlines()
+    padroes = [re.compile(linha, re.I) for linha in linhas if linha.strip()]
+    if not padroes:
+        raise SystemExit("ERRO: envio recusado: o arquivo de apkruntime.proibidos está vazio")
+    return padroes
+
+
 def conferir(remoto: str, endereco: str, refs: list[list[str]]) -> list[str]:
     if endereco != exigido("apkruntime.remoto"):
         return ["o endereço não é o do repositório do projeto"]
     quem = f"{exigido('user.name')} <{exigido('user.email')}>"
-    linhas = Path(exigido("apkruntime.proibidos")).read_text(encoding="utf-8").splitlines()
-    proibidos = [re.compile(linha, re.I) for linha in linhas if linha.strip()]
-    if not proibidos:
-        return ["o arquivo de apkruntime.proibidos está vazio"]
-    problemas = problemas_das_refs(refs)
+    proibidos = padroes_proibidos()
+    problemas = problemas_das_refs(refs, proibidos)
     for _, enviado, _, _ in refs:
         if NADA.fullmatch(enviado):
             continue
@@ -118,6 +126,13 @@ def conferir(remoto: str, endereco: str, refs: list[list[str]]) -> list[str]:
 def main(argumentos: list[str]) -> int:
     if len(argumentos) != 2:
         raise SystemExit(__doc__)
+    if argumentos[0] == "--texto":
+        # O texto de um pull request não passa pelo git.
+        texto = Path(argumentos[1]).read_text(encoding="utf-8")
+        if any(p.search(texto) for p in padroes_proibidos()) or COAUTOR.search(texto):
+            print("envio recusado: dado pessoal ou coautor no texto", file=sys.stderr)
+            return 1
+        return 0
     if not ajuste("apkruntime.conta"):
         return 0
     problemas = conferir(*argumentos, [linha.split() for linha in sys.stdin if linha.strip()])

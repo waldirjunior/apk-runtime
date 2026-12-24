@@ -38,7 +38,7 @@ Uma meta (por exemplo, D2.3) está concluída quando:
 2. Os testes unitários do código novo existem e passam.
 3. A regressão da Escada passa.
 4. As verificações automáticas de [`guardrails.md`](guardrails.md) passam.
-5. A mudança está em commit no ramo principal do git local, e a saída da verificação local desse commit está guardada em `evidencias/`.
+5. A mudança está no `main` do repositório oficial, por um pull request com o resultado da verificação local do commit.
 6. O arquivo do Degrau foi atualizado: estado da meta e o que foi descoberto.
 
 ## Definição de concluído, comum a todos os Degraus

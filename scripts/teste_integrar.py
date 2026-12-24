@@ -2,10 +2,12 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Testes unitários de scripts/integrar."""
+"""Testes unitários de scripts/integrar, com o repositório do projeto numa pasta desta máquina
+e um gh que só anota como foi chamado."""
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import unittest
@@ -13,48 +15,119 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from repositorio_de_teste import COAUTOR, VERIFICAR, ComRepositorio, ambiente
+from repositorio_de_teste import VERIFICAR, ComServidor
+
+GH = """#!/usr/bin/python3
+import json, os, sys
+from pathlib import Path
+pasta = Path(__file__).parent
+argumentos = sys.argv[1:]
+if argumentos[:2] == ["auth", "token"]:
+    print("de " + argumentos[argumentos.index("--user") + 1])
+    raise SystemExit
+corpo = argumentos[argumentos.index("--body-file") + 1] if "--body-file" in argumentos else None
+with (pasta / "chamadas").open("a") as saida:
+    print(json.dumps({
+        "argumentos": argumentos,
+        "conta": os.environ["GH_TOKEN"],
+        "repositorio": os.environ["GH_REPO"],
+        "corpo": corpo and Path(corpo).read_text(encoding="utf-8"),
+    }), file=saida)
+if argumentos[:2] == ["pr", "list"] and (pasta / "aberto").exists():
+    print((pasta / "aberto").read_text())
+"""
 
 
-class Integrar(ComRepositorio):
-    EVIDENCIA = "evidencias/degrau-x/meta.log"
+class Integrar(ComServidor):
+    SAIDA = "saida/integracao/frente.log"
 
-    def integrar(self, **extras: str) -> subprocess.CompletedProcess[str]:
-        return self.rodar("scripts/integrar", self.EVIDENCIA, **extras)
+    def setUp(self) -> None:
+        super().setUp()
+        self.programas = self.base / "homebrew/bin"
+        self.escrever(self.programas, "gh", GH)
+        (self.programas / "gh").chmod(0o755)
 
-    def pontas(self) -> tuple[str, str]:
-        return self.git(self.frente, "rev-parse", "frente"), self.git(
-            self.frente, "rev-parse", "main"
+    def integrar(self, *argumentos: str, **extras: str) -> subprocess.CompletedProcess[str]:
+        # A pasta do Homebrew vem antes de qualquer outra: o gh desta máquina não é chamado.
+        homebrew = str(self.programas.parent)
+        return self.rodar("scripts/integrar", *argumentos, APK_RUNTIME_HOMEBREW=homebrew, **extras)
+
+    def ponta(self) -> str:
+        return self.git(self.frente, "rev-parse", "frente")
+
+    def no_servidor(self, branch: str = "frente") -> str:
+        return self.git(
+            self.servidor, "for-each-ref", "--format=%(objectname)", f"refs/heads/{branch}"
         )
 
-    def recusada(self, motivo: str, antes: tuple[str, str], **extras: str) -> str:
+    def chamadas(self) -> list[dict]:
+        anotadas = self.programas / "chamadas"
+        linhas = anotadas.read_text(encoding="utf-8").splitlines() if anotadas.exists() else []
+        return [json.loads(linha) for linha in linhas]
+
+    def recusada(self, motivo: str, **extras: str) -> str:
+        antes = self.ponta()
         saida = self.integrar(**extras)
         self.assertNotEqual(saida.returncode, 0, saida.stdout)
         self.assertIn(motivo, saida.stdout)
-        self.assertEqual(self.pontas(), antes)
-        self.assertFalse((self.frente / self.EVIDENCIA).exists())
-        self.assertFalse((self.principal / self.EVIDENCIA).exists())
+        self.assertEqual((self.ponta(), self.no_servidor()), (antes, ""))
+        self.assertEqual(self.chamadas(), [])
         return saida.stdout
 
-    def test_integra_com_a_verificacao_completa_e_a_evidencia(self) -> None:
-        self.escrever(self.principal, "do-main.txt", "main andou")
-        do_main = self.commit(self.principal, "outra frente")
-        self.escrever(self.frente, "novo.txt", "da frente")
-        self.commit(self.frente, "meta")
+    def main_anda(self, nome: str = "do-main.txt") -> str:
+        """Um commit que entrou no main do servidor por outra frente."""
+        self.escrever(self.principal, nome, "de outra frente")
+        commit = self.commit(self.principal, "outra frente")
+        self.git(self.principal, "push", "--quiet", str(self.servidor), "main")
+        return commit
+
+    def mudar(self, nome: str = "novo.txt", conteudo: str = "da frente") -> None:
+        self.escrever(self.frente, nome, conteudo)
+        self.commit(self.frente, "O app faz uma coisa nova")
+
+    def test_verifica_sobre_o_main_do_servidor_envia_e_abre_o_pull_request(self) -> None:
+        do_main = self.main_anda()
+        self.mudar()
         saida = self.integrar()
         self.assertEqual(saida.returncode, 0, saida.stdout)
-        ponta = self.git(self.principal, "rev-parse", "main")
-        self.assertEqual(self.pontas(), (ponta, ponta))
-        self.assertEqual(self.git(self.principal, "rev-parse", "main~2"), do_main)
-        self.assertEqual((self.principal / "novo.txt").read_text(), "da frente")
-        verificado = self.git(self.principal, "rev-parse", "main~1")
+        ponta = self.ponta()
+        self.assertEqual(self.git(self.frente, "rev-parse", "frente~1"), do_main)
+        self.assertEqual((self.no_servidor(), self.no_servidor("main")), (ponta, do_main))
         self.assertEqual(
-            (self.principal / self.EVIDENCIA).read_text(), f"verificação completa de {verificado}\n"
+            (self.frente / self.SAIDA).read_text(), f"verificação completa de {ponta}\n"
         )
-        mensagem = self.git(self.principal, "log", "-1", "--format=%B")
-        self.assertIn(self.EVIDENCIA, mensagem)
-        self.assertTrue(mensagem.endswith(COAUTOR), mensagem)
+        lista, criado = self.chamadas()
+        self.assertEqual(lista["argumentos"][:4], ["pr", "list", "--head", "frente"])
+        self.assertEqual(
+            criado["argumentos"][:6], ["pr", "create", "--base", "main", "--head", "frente"]
+        )
+        self.assertEqual(criado["argumentos"][-2:], ["--title", "O app faz uma coisa nova"])
+        self.assertEqual((criado["conta"], criado["repositorio"]), ("de fulana", "fulana/projeto"))
+        self.assertIn(f"Verde, completa, no commit {ponta}.", criado["corpo"])
+        self.assertIn("- O app faz uma coisa nova", criado["corpo"])
         self.assertEqual(self.git(self.frente, "status", "--porcelain"), "")
+
+    def test_rodar_de_novo_atualiza_o_pull_request_aberto(self) -> None:
+        self.mudar()
+        self.assertEqual(self.integrar("O título").returncode, 0)
+        self.assertEqual(self.chamadas()[-1]["argumentos"][-1], "O título")
+        self.escrever(self.programas, "aberto", "7")
+        self.main_anda()
+        self.assertEqual(self.integrar().returncode, 0)
+        self.assertEqual(self.chamadas()[-1]["argumentos"][:3], ["pr", "edit", "7"])
+        self.assertEqual(self.no_servidor(), self.ponta())
+
+    def test_so_documentacao_pede_a_verificacao_rapida(self) -> None:
+        for pagina in ("docs/a.md", "README.md", "README.pt-BR.md", "AGENTS.md"):
+            self.escrever(self.frente, pagina, "texto")
+        self.commit(self.frente, "documentação")
+        self.assertEqual(self.integrar().returncode, 0)
+        self.assertIn("verificação rapida", (self.frente / self.SAIDA).read_text())
+
+    def test_readme_fora_da_raiz_pede_a_verificacao_completa(self) -> None:
+        self.mudar("apps/README.md")
+        self.assertEqual(self.integrar().returncode, 0)
+        self.assertIn("verificação completa", (self.frente / self.SAIDA).read_text())
 
     def test_fontes_json_que_muda_no_rebase_prepara_a_arvore_antes_de_verificar(self) -> None:
         self.escrever(
@@ -62,109 +135,75 @@ class Integrar(ComRepositorio):
             "scripts/preparar-arvore",
             "#!/bin/bash\necho preparada com: $(<fontes.json)\n",
         )
-        self.escrever(self.principal, "fontes.json", "registro novo")
-        self.commit(self.principal, "fontes de outra frente")
-        self.escrever(self.frente, "novo.txt", "da frente")
-        self.commit(self.frente, "meta")
+        self.main_anda("fontes.json")
+        self.mudar()
         saida = self.integrar()
         self.assertEqual(saida.returncode, 0, saida.stdout)
-        self.assertRegex(saida.stdout, r"(?s)preparada com: registro novo.*\./verificar")
-
-    def test_so_documentacao_pede_a_verificacao_rapida(self) -> None:
-        for pagina in ("docs/a.md", "README.md", "README.pt-BR.md"):
-            self.escrever(self.frente, pagina, "texto")
-        self.commit(self.frente, "documentação")
-        self.assertEqual(self.integrar().returncode, 0)
-        self.assertIn("verificação rapida", (self.principal / self.EVIDENCIA).read_text())
-
-    def test_readme_fora_da_raiz_pede_a_verificacao_completa(self) -> None:
-        self.escrever(self.frente, "apps/README.md", "texto")
-        self.commit(self.frente, "página dos apps")
-        self.assertEqual(self.integrar().returncode, 0)
-        self.assertIn("verificação completa", (self.principal / self.EVIDENCIA).read_text())
+        self.assertRegex(saida.stdout, r"(?s)preparada com: de outra frente.*\./verificar")
 
     def test_recusa_arvore_suja_main_e_nada_a_integrar(self) -> None:
-        self.recusada("não tem commit para integrar", self.pontas())
+        self.recusada("não tem commit para integrar")
         self.escrever(self.frente, "sem-commit.txt", "x")
-        self.recusada("mudanças sem commit", self.pontas())
-        saida = subprocess.run(
-            ["scripts/integrar", self.EVIDENCIA],
-            cwd=self.principal,
-            env=ambiente(),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertNotEqual(saida.returncode, 0)
-        self.assertIn("main não se integra em main", saida.stderr)
+        self.recusada("mudanças sem commit")
+        (self.frente / "sem-commit.txt").unlink()
+        self.git(self.frente, "switch", "--quiet", "--detach")
+        self.assertIn("não está em um branch", self.integrar().stdout)
+        self.git(self.principal, "switch", "--quiet", "--detach")
+        self.git(self.frente, "switch", "--quiet", "main")
+        self.assertIn("main só recebe por pull request", self.integrar().stdout)
 
-    def test_recusa_quem_ja_segura_a_trava_pesada_e_evidencia_fora_da_pasta(self) -> None:
-        self.recusada("sem a trava de trabalho pesado", self.pontas(), APK_RUNTIME_TRAVA_PESADA="1")
-        self.assertNotEqual(self.rodar("scripts/integrar", "docs/x.log").returncode, 0)
-        self.assertNotEqual(self.rodar("scripts/integrar", "evidencias/a/../../x").returncode, 0)
+    def test_recusa_noutro_clone_e_quem_ja_segura_a_trava_pesada(self) -> None:
+        self.mudar()
+        self.recusada("sem a trava de trabalho pesado", APK_RUNTIME_TRAVA_PESADA="1")
+        self.git(self.principal, "config", "--unset", "apkruntime.conta")
+        self.recusada("só no clone de quem mantém o projeto")
 
     def test_conflito_no_rebase_deixa_tudo_como_estava(self) -> None:
-        for arvore in (self.principal, self.frente):
-            self.escrever(arvore, "mesmo.txt", arvore.name)
-            self.commit(arvore, "conflito")
-        self.recusada("tem conflito", self.pontas())
+        self.main_anda("mesmo.txt")
+        self.mudar("mesmo.txt")
+        self.recusada("tem conflito")
         self.assertEqual(self.git(self.frente, "status", "--porcelain"), "")
-        self.assertEqual((self.frente / "mesmo.txt").read_text(), "frente")
+        self.assertEqual((self.frente / "mesmo.txt").read_text(), "da frente")
 
     def test_verificacao_vermelha_desfaz_o_rebase_e_guarda_a_saida(self) -> None:
-        self.escrever(self.principal, "do-main.txt", "main andou")
-        self.commit(self.principal, "outra frente")
-        self.escrever(self.frente, "defeito", "")
-        self.commit(self.frente, "com defeito")
-        self.recusada("verificação está vermelha", self.pontas())
-        guardada = self.frente / "saida/integracao/meta.log"
-        self.assertIn("verificação completa", guardada.read_text())
+        self.main_anda()
+        self.mudar("defeito")
+        self.recusada("verificação está vermelha")
+        self.assertIn("verificação completa", (self.frente / self.SAIDA).read_text())
 
     def test_verificacao_morta_por_sinal_nao_e_dada_como_vermelha(self) -> None:
-        self.escrever(self.frente, "verificar", "#!/bin/bash\nkill -KILL $$\n")
-        self.commit(self.frente, "verificação que morre")
-        saida = self.recusada("interrompida pelo sinal 9", self.pontas())
+        self.mudar("verificar", "#!/bin/bash\nkill -KILL $$\n")
+        saida = self.recusada("interrompida pelo sinal 9")
         self.assertNotIn("vermelha", saida)
-        self.assertIn("Nada foi integrado", saida)
-
-    def test_arquivo_alterado_no_principal_e_recusado_antes_da_verificacao(self) -> None:
-        self.escrever(self.frente, "verificar", VERIFICAR + "# mudou\n")
-        self.commit(self.frente, "muda o verificar")
-        self.escrever(self.principal, "verificar", "em edição")
-        saida = self.recusada("mudança sem commit em: verificar", self.pontas())
-        self.assertNotIn("./verificar", saida)
-        self.assertEqual((self.principal / "verificar").read_text(), "em edição")
-
-    def test_main_que_anda_durante_a_verificacao_nao_e_forcado(self) -> None:
-        self.escrever(self.frente, "novo.txt", "da frente")
-        self.commit(self.frente, "meta")
-        frente = self.pontas()[0]
-        self.escrever(
-            self.frente,
-            "saida/durante.sh",
-            f'git -C "{self.principal}" commit --quiet --allow-empty -m "do principal"\n',
-        )
-        saida = self.integrar()
-        self.assertNotEqual(saida.returncode, 0)
-        self.assertIn("recusou avançar o main", saida.stdout)
-        self.assertEqual(self.pontas()[0], frente)
-        self.assertEqual(self.git(self.principal, "log", "-1", "--format=%s"), "do principal")
-        self.assertFalse((self.principal / "novo.txt").exists())
+        self.assertIn("Nada foi enviado", saida)
 
     def test_edicao_na_arvore_durante_a_verificacao_nao_se_perde(self) -> None:
-        self.escrever(self.frente, "novo.txt", "da frente")
-        self.commit(self.frente, "meta")
+        self.mudar()
         self.escrever(self.frente, "saida/durante.sh", "echo editado >novo.txt\n")
-        self.recusada("a árvore mudou durante a verificação", self.pontas())
+        self.recusada("a árvore mudou durante a verificação")
         self.assertEqual((self.frente / "novo.txt").read_text(), "editado\n")
 
+    def test_dado_pessoal_no_resultado_nao_vai_para_o_pull_request(self) -> None:
+        self.mudar("verificar", VERIFICAR.replace("verificação %s", "ok    na Empresa Secreta, %s"))
+        self.recusada("o texto do pull request não pode sair")
+
+    def test_envio_que_o_gancho_recusa_nao_abre_pull_request(self) -> None:
+        self.mudar()
+        self.escrever(self.base, "ganchos/pre-push", "#!/bin/bash\necho conta errada >&2\nexit 1\n")
+        (self.base / "ganchos/pre-push").chmod(0o755)
+        self.git(self.principal, "config", "core.hooksPath", str(self.base / "ganchos"))
+        self.assertIn("conta errada", self.recusada("o branch não foi enviado"))
+
     def test_uma_integracao_por_vez(self) -> None:
-        self.escrever(self.frente, "novo.txt", "da frente")
-        self.commit(self.frente, "meta")
+        self.mudar()
         trava = self.principal / ".git/integracao.trava"
-        codigo, linhas = self.esperar_a_trava(trava, "scripts/integrar", self.EVIDENCIA)
+        homebrew = str(self.programas.parent)
+        codigo, linhas = self.esperar_a_trava(
+            trava, "scripts/integrar", APK_RUNTIME_HOMEBREW=homebrew
+        )
         self.assertEqual(codigo, 0, linhas)
         self.assertIn("trava integracao obtida", linhas)
+        self.assertEqual(self.no_servidor(), self.ponta())
 
 
 if __name__ == "__main__":

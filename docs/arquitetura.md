@@ -100,7 +100,7 @@ Atualização manual troca `base.apk` e `lib/`, e não toca em `dados/`.
 
 ## Layout do repositório
 
-Proposta, a confirmar na [preparação](roadmap/preparacao.md). O repositório é git local, sem remoto:
+Proposta, a confirmar na [preparação](roadmap/preparacao.md). O repositório oficial é o do GitHub:
 
 ```
 apk-runtime/

@@ -23,7 +23,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import rodar_testes
-from repositorio_de_teste import ComRepositorio, ambiente
+from repositorio_de_teste import ComServidor, ambiente
 
 SCRIPTS = Path(__file__).resolve().parent
 RELOGIO = """import os, time
@@ -238,15 +238,16 @@ class Comandos(ComSono):
                 self.assertEqual((codigo, self.execucoes()), (101, 1), saida)
 
 
-class NaIntegracao(ComRepositorio):
+class NaIntegracao(ComServidor):
     def test_relata_o_sono_so_se_a_verificacao_falhou_e_o_mac_dormiu(self) -> None:
         extras = mac_que_dorme(self.base)
         self.escrever(self.frente, "defeito", "")
         self.commit(self.frente, "com defeito")
-        integrar = ("scripts/integrar", "evidencias/degrau-x/meta.log")
-        self.assertNotIn("dormiu", self.rodar(*integrar, **extras).stdout)
+        saida = self.rodar("scripts/integrar", **extras).stdout
+        self.assertIn("vermelha", saida)
+        self.assertNotIn("dormiu", saida)
         self.escrever(self.frente, "saida/durante.sh", DORMIR)
-        saida = self.rodar(*integrar, **extras).stdout
+        saida = self.rodar("scripts/integrar", **extras).stdout
         self.assertRegex(saida, r"(?s)dormiu durante a execução, por 18 min 54 s.*vermelha")
 
     def test_segura_o_repouso_so_enquanto_roda_e_relata_os_testes(self) -> None:

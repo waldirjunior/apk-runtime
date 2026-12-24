@@ -188,7 +188,6 @@ TEXTOS_DE_LICENCA = {
     "LICENSE": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
     "patches/libcore/LICENSE": "067d8f7f645efe1131a9df13aa80ec2910d4ff898f9b14d337443a4202d56ab6",
 }
-MARCA_DO_REPOSITORIO_DE_TRABALHO = ".repositorio-de-trabalho"
 CAMPOS_DE_REPOSITORIO = ("caminho", "origem", "commit", "licenca", "uso")
 TIPOS_DE_TERCEIROS = frozenset({"código", "dados"})
 
@@ -1060,29 +1059,34 @@ def _problemas_de_projetos_aosp(pasta: Path, projetos: dict[str, dict]) -> list[
     return problemas
 
 
-def eh_repositorio_de_trabalho(raiz: Path) -> bool:
-    """Se é o repositório em que o projeto é desenvolvido, e não um clone da cópia pública. A marca
-    vale também pelo histórico: apagá-la da árvore não desliga as regras que dependem dela."""
-    if (raiz / MARCA_DO_REPOSITORIO_DE_TRABALHO).is_file():
-        return True
-    historico = subprocess.run(
-        [
-            *("git", "-C", str(raiz), "log", "--all", "-1", "--format=%h"),
-            *("--", MARCA_DO_REPOSITORIO_DE_TRABALHO),
-        ],
+def ajuste_do_git(raiz: Path, nome: str) -> str:
+    """Um valor da configuração local do git. O clone de quem mantém o projeto é o que tem
+    `apkruntime.conta` (scripts/conferir_envio.py)."""
+    return subprocess.run(
+        ["git", "-C", str(raiz), "config", "--local", "--get", nome],
         capture_output=True,
         text=True,
         check=False,
-    )
-    return bool(historico.stdout.strip())
+    ).stdout.strip()
 
 
 def regra_remoto(raiz: Path, avisos: list[str]) -> list[str]:
-    if not eh_repositorio_de_trabalho(raiz):
-        avisos.append("G2: clone da cópia pública, em que o remoto é permitido")
+    if not ajuste_do_git(raiz, "apkruntime.conta"):
+        avisos.append("G2: o remoto só é conferido no clone de quem mantém o projeto")
         return []
-    remotos = git(raiz, "remote").split()
-    return [f"git tem remoto configurado: {r}" for r in remotos]
+    aceito = ajuste_do_git(raiz, "apkruntime.remoto")
+    # Sem `git remote get-url`, que aplica os `insteadOf`: o que vale é o endereço escrito.
+    listados = subprocess.run(
+        ["git", "-C", str(raiz), "config", "--get-regexp", r"^remote\..*\.(push)?url$"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.splitlines()
+    return [
+        f"remoto que não é o do projeto: {chave}"
+        for chave, _, endereco in (linha.partition(" ") for linha in listados)
+        if endereco != aceito
+    ]
 
 
 def eh_script_shell(nome: str, dados: bytes) -> bool:
@@ -1339,8 +1343,10 @@ def executar_guardrails(arvore: Arvore, cache_gradle: Path) -> int:
         ),
         ("G9 sem marcador de trabalho inacabado", lambda: regra_marcadores(arvore, arquivos)),
         (
-            "G9 gancho de commit ativo no repositório de trabalho",
-            lambda: regra_gancho(arvore.raiz) if eh_repositorio_de_trabalho(arvore.raiz) else [],
+            "G9 ganchos do git ativos no clone de quem mantém o projeto",
+            lambda: (
+                regra_gancho(arvore.raiz) if ajuste_do_git(arvore.raiz, "apkruntime.conta") else []
+            ),
         ),
         ("links internos do README e dos guias", lambda: regra_links(arvore, arquivos)),
         (
