@@ -427,7 +427,7 @@ roda	663-odd-dex-size
 roda	663-odd-dex-size2
 roda	663-odd-dex-size3
 roda	663-odd-dex-size4
-fora	664-aget-verifier	O AOSP o desligou: o verificador recusa ler de um vetor que pode ser nulo (test/knownfailures.json)
+fora:switch,nterp,jit,jit-gcstress	664-aget-verifier	O AOSP o desligou: o verificador recusa ler de um vetor que pode ser nulo (test/knownfailures.json)
 roda	665-checker-simd-zero
 roda	666-dex-cache-itf
 roda	667-checker-simd-alignment
