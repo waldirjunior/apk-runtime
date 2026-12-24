@@ -5,10 +5,16 @@
 use super::*;
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// Um cenário de cada vez: o processo que um teste abre nasce, por um instante, com os arquivos de todos
+/// os outros, e uma trava já solta continuaria presa por ele.
+static VEZ: Mutex<()> = Mutex::new(());
 
 struct Cenario {
     pasta: PathBuf,
     runtimes: Runtimes,
+    _vez: MutexGuard<'static, ()>,
 }
 
 impl Drop for Cenario {
@@ -19,6 +25,7 @@ impl Drop for Cenario {
 
 impl Cenario {
     fn novo() -> Cenario {
+        let vez = VEZ.lock().unwrap_or_else(PoisonError::into_inner);
         static QUANTOS: AtomicU32 = AtomicU32::new(0);
         let pasta = std::env::temp_dir().join(format!(
             "runtimes-{}-{}",
@@ -27,7 +34,11 @@ impl Cenario {
         ));
         fs::create_dir(&pasta).unwrap();
         let runtimes = Runtimes::novo(pasta.join("APK Runtime/Runtime"));
-        Cenario { pasta, runtimes }
+        Cenario {
+            pasta,
+            runtimes,
+            _vez: vez,
+        }
     }
 
     /// Um pacote com um arquivo no lugar de cada item essencial e o conteúdo dado num deles.
@@ -139,6 +150,10 @@ fn instalar_de_novo_a_que_esta_em_vigor_nao_muda_nada() {
     let pacote = c.pacote(COMMIT_B, "2");
     assert_eq!(c.runtimes.instalar(&pacote), Ok((b.clone(), None)));
     assert_eq!(c.papeis(), [(b, Papel::EmVigor), (a, Papel::Anterior)]);
+}
+
+#[test]
+fn voltar_sem_runtime_instalado_falha() {
     assert!(Cenario::novo().runtimes.voltar().is_err());
 }
 
