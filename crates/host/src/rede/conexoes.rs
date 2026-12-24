@@ -35,12 +35,17 @@ fn encerradas() -> MutexGuard<'static, BTreeSet<Identidade>> {
 
 /// Encerra as conexões do processo em que `perdido` vale para o endereço deste lado.
 pub fn encerrar(perdido: impl Fn(IpAddr) -> bool) {
-    for descritor in sockets() {
-        if endereco_local(descritor).is_some_and(&perdido)
-            && let Some(identidade) = identidade(descritor)
-        {
-            // Antes de fechar: quem acorda já encontra o motivo.
-            encerradas().insert(identidade);
+    let perdidas: Vec<(i32, Identidade)> = sockets()
+        .into_iter()
+        .filter(|&descritor| endereco_local(descritor).is_some_and(&perdido))
+        .filter_map(|descritor| Some((descritor, identidade(descritor)?)))
+        .collect();
+    // Todas antes de fechar a primeira: quem acorda já encontra o motivo, também quando as duas pontas são
+    // deste processo e o fim de uma acorda a outra.
+    encerradas().extend(perdidas.iter().map(|(_, identidade)| *identidade));
+    for (descritor, marcada) in perdidas {
+        // O descritor pode ter sido fechado e reusado desde a lista.
+        if identidade(descritor) == Some(marcada) {
             desligar(descritor);
         }
     }
