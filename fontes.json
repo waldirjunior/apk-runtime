@@ -66,6 +66,48 @@
       "sha256": "45a375d112040bd5b1aa38df1dedb6152b5bc44fd5cf5ee5fca85a3050aa7647",
       "licenca": "BSD-3-Clause no CEF e no Chromium, com partes sob LGPL e MPL ligadas na mesma biblioteca (ver docs/pesquisa/webview-cef.md)",
       "redistribuicao": "O projeto só redistribui o pacote oficial, sem alteração (docs/guardrails.md, G1)"
+    },
+    {
+      "caminho": "maven/com.android.tools.smali/smali-3.0.7.jar",
+      "origem": "https://dl.google.com/dl/android/maven2/com/android/tools/smali/smali/3.0.7/smali-3.0.7.jar",
+      "sha256": "52caf032cd5e7371cd1df64eae8faeb49549d6644499d279f1580cb837a0bb64",
+      "licenca": "BSD-3-Clause",
+      "redistribuicao": "Não se aplica: ferramenta que monta os testes em smali do ART (scripts/run_tests_do_art.py), fora do produto"
+    },
+    {
+      "caminho": "maven/com.android.tools.smali/smali-util-3.0.7.jar",
+      "origem": "https://dl.google.com/dl/android/maven2/com/android/tools/smali/smali-util/3.0.7/smali-util-3.0.7.jar",
+      "sha256": "804b0b446a26fcddf30ab3d7900ecf334c59294728bf4a86abd272a56fd06cd1",
+      "licenca": "BSD-3-Clause",
+      "redistribuicao": "Não se aplica: ferramenta que monta os testes em smali do ART (scripts/run_tests_do_art.py), fora do produto"
+    },
+    {
+      "caminho": "maven/com.android.tools.smali/smali-dexlib2-3.0.7.jar",
+      "origem": "https://dl.google.com/dl/android/maven2/com/android/tools/smali/smali-dexlib2/3.0.7/smali-dexlib2-3.0.7.jar",
+      "sha256": "2599e846b3f91a7b7613b018dfb012d42195abc5fb152a8839dad13e15075446",
+      "licenca": "BSD-3-Clause",
+      "redistribuicao": "Não se aplica: ferramenta que monta os testes em smali do ART (scripts/run_tests_do_art.py), fora do produto"
+    },
+    {
+      "caminho": "maven/org.antlr/antlr-runtime-3.5.2.jar",
+      "origem": "https://repo1.maven.org/maven2/org/antlr/antlr-runtime/3.5.2/antlr-runtime-3.5.2.jar",
+      "sha256": "ce3fc8ecb10f39e9a3cddcbb2ce350d272d9cd3d0b1e18e6fe73c3b9389c8734",
+      "licenca": "BSD-3-Clause",
+      "redistribuicao": "Não se aplica: ferramenta que monta os testes em smali do ART (scripts/run_tests_do_art.py), fora do produto"
+    },
+    {
+      "caminho": "maven/com.beust/jcommander-1.64.jar",
+      "origem": "https://repo1.maven.org/maven2/com/beust/jcommander/1.64/jcommander-1.64.jar",
+      "sha256": "156be736199c990321d9ff77090b199629cfc9865e2d6c13f7cd291bb1641817",
+      "licenca": "Apache-2.0",
+      "redistribuicao": "Não se aplica: ferramenta que monta os testes em smali do ART (scripts/run_tests_do_art.py), fora do produto"
+    },
+    {
+      "caminho": "maven/com.google.guava/guava-31.1-android.jar",
+      "origem": "https://repo1.maven.org/maven2/com/google/guava/guava/31.1-android/guava-31.1-android.jar",
+      "sha256": "32ac2ed709d96d278b5d2e3e5cea178fa4939939c525fb647532f013308db309",
+      "licenca": "Apache-2.0",
+      "redistribuicao": "Não se aplica: ferramenta que monta os testes em smali do ART (scripts/run_tests_do_art.py), fora do produto"
     }
   ],
   "aosp": {
@@ -156,7 +198,8 @@
       {
         "caminho": "external/vixl",
         "commit": "c55682a8f0573d52d644a0e31354a29b49640b1d",
-        "tag": "android-16.0.0_r4"
+        "tag": "android-16.0.0_r4",
+        "licenca": "BSD-3-Clause"
       },
       {
         "caminho": "external/googletest",
