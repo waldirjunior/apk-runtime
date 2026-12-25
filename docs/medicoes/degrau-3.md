@@ -2,7 +2,34 @@
 
 O `rn-template` (React Native 0.88.1, New Architecture, Hermes, release arm64) na janela nativa de teste, 360 x 640 pontos em escala 1, num MacBook com Apple M4 e macOS 26.7.5. As metas são as de [`plano.md`](../plano.md), e as definições, as de [`qualidade.md`](../qualidade.md#medições).
 
+## 2026-12-24, com o nterp e o sandbox
+
+A medida que vale. No pacote de `b697bb9`, que tem o mesmo conteúdo do `main` de `2e619ff`, por `tests/degrau-3-react-native/medir-degrau-3.sh` ([`medicoes-main-2e619ff.txt`](../../evidencias/degrau-3/medicoes-main-2e619ff.txt)), sob a trava de trabalho pesado e com a prioridade normal. A carga caiu de 10,3 no começo para 1,8 no fim: a memória, a CPU e a fluidez foram medidas com a máquina quieta, e a abertura, não.
+
+| Campo | Medido | Meta | Bate |
+|---|---|---|---|
+| Memória (pegada física, 30 s depois de abrir) | 129 MB | até 700 MB | Sim |
+| CPU parado, janela à vista, 60 s | 12,4 milhões de instruções por segundo (1,11% de um núcleo) | até 25 milhões | Sim |
+| Abertura a frio, depois de reiniciar o Mac | **não medida** | até 3 s | |
+| Fluidez, rolagem de 10 s | 59,4 quadros por segundo | 60 | **Não**, por meio quadro |
+| Fluidez, animação de 10 s | 59,5 quadros por segundo | 60 | Sim: o teto dela é 59,5 ([abaixo](#fluidez)) |
+| Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |
+
+| Outras medidas | Antes, em 2026-12-23 | Agora |
+|---|---|---|
+| Abertura, arquivos já na memória, mediana de 5 | 1,00 s | 0,64 s |
+| Primeira execução de uma cópia nova, mediana de 3 | 4,99 s | 4,56 s |
+| CPU com a janela coberta | 0,10% | 0,17% |
+| Atraso de um `setTimeout` de 1 s com a janela coberta | 55 a 71 ms | 56 a 67 ms |
+| Rolagem, thread de interface, percentil 95 | 6,6 ms | 6,6 ms |
+| Rolagem, quadros em que uma das duas threads passou dos 16,7 ms | 0 | 1, de 594 |
+
+- **Na rolagem faltam seis quadros em dez segundos.** Cinco intervalos passaram de um período e meio, e o maior foi de 40 ms. Quatro deles podem ser as inversões de sentido do roteiro, em que a lista fica parada por um instante ([fluidez](#fluidez)); isso não foi separado nesta rodada.
+- **A cópia nova não é mais o que o usuário espera.** `runtime instalar` faz o macOS conferir o código antes ([Degrau 6](degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime)).
+
 ## 2026-12-23, antes do sandbox
+
+Fica como registro: é do interpretador em C++, de antes do nterp.
 
 Medido no commit "Medição do Degrau 3 com o custo de cada quadro e o atraso dos temporizadores, e a escolha dos 250 ms", ainda sem o sandbox da [ADR 0029](../adr/0029-sandbox-por-perfil-proprio-na-inicializacao.md), por `tests/degrau-3-react-native/medir-degrau-3.sh` ([`medicoes-d39.txt`](../../evidencias/degrau-3/medicoes-d39.txt)), sob a trava de trabalho pesado e com a prioridade normal. **A máquina não estava quieta:** a trava só segura os trabalhos pesados do projeto, e a carga era de 13,8 no começo e 9,0 no fim. A medição que decide o portão P4 deve ser repetida com a máquina livre.
 
@@ -15,7 +42,7 @@ Medido no commit "Medição do Degrau 3 com o custo de cada quadro e o atraso do
 | Fluidez, animação de 10 s | 59,5 quadros por segundo | 60 | Sim: o teto dela é 59,5 ([abaixo](#fluidez)) |
 | Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |
 
-A meta de CPU parado desta tabela é a de então. Em 2026-12-24 ela passou a ser de até 25 milhões de instruções por segundo ([plano](../plano.md#5-orçamento-de-desempenho)). O `rn-template` ainda não foi medido por ela.
+A meta de CPU parado desta tabela é a de então. Em 2026-12-24 ela passou a ser de até 25 milhões de instruções por segundo ([plano](../plano.md#5-orçamento-de-desempenho)), e é por ela a medida de cima.
 
 ### Abertura
 
@@ -62,5 +89,5 @@ O fim da abertura é o quadro que mostra a tela do React Native, conferido por i
 
 ```sh
 tests/degrau-3-react-native/medir-degrau-3.sh ROTULO          # cerca de 5 minutos, sem tomar o foco
-tests/degrau-3-react-native/medir-abertura-a-frio.sh          # depois de reiniciar o Mac, três vezes
+tests/degrau-3-react-native/medir-abertura-a-frio.sh          # uma vez antes, e depois de cada uma de três reinicializações
 ```

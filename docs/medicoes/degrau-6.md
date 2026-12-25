@@ -73,6 +73,15 @@ A 0.0.82 gasta o mesmo: 136 milhões no app e 46 milhões na página, com o agen
 - **O que uma atualização custa:** cerca de 10 milhões de instruções no app e 6 milhões na página. No app, a CPU se reparte entre o JavaScript do React Native, que recebe a mensagem e a repassa à página, o Chromium, que compõe o quadro, a GPU e a conexão.
 - **Um desperdício era do Runtime, e saiu.** A cópia do quadro levava o retângulo que envolve todas as mudanças que o buffer perdeu. Com o cursor piscando no fundo e o agente escrevendo no topo, eram 517 x 1438 pixels em vez de duas áreas pequenas, e um buffer que ficou mais de três quadros fora era copiado inteiro. Agora cada mudança é copiada em separado, e a página lembra as 32 últimas. Na amostra de 12 s, a cópia caiu de 38 para 5 aparições, e a thread principal, de 0,69% para 0,34% de um núcleo.
 
+**Com o nterp** ([`terminal-com-o-nterp.txt`](../../evidencias/degrau-6/terminal-com-o-nterp.txt)), a mesma medida no pacote de `b697bb9`, igual ao `main` de `2e619ff`, com outras frentes trabalhando (carga de 9,4 a 8,3). Com o agente vale a mediana segundo a segundo: os dois processos têm surtos isolados, de até 500 milhões num segundo, cuja causa não foi separada.
+
+| Milhões de instruções por segundo | Terminal parado: antes | agora | Com o agente: antes | agora |
+|---|---|---|---|---|
+| Processo do app | 52 | **34** | 134 | **89** |
+| Processo da página | 2 | 2 | 48 | 43 |
+
+Nos primeiros 30 s, a página ainda gasta até 600 milhões de uma vez, uma ou duas vezes, numa thread de fundo do Chromium. A medida espera isso passar.
+
 **Os 15% a 17% do Mac do dono do projeto não foram reproduzidos.** Duas diferenças explicariam boa parte, e nenhuma foi conferida naquele Mac:
 
 - **A frequência do núcleo.** O mesmo trabalho deu 4,2% de um núcleo a 3,7 GHz e 5,0% a 2,4 GHz. Com a máquina quieta, o Degrau 5 mediu o app a 1,5 GHz. Pela conta, o trabalho desta tabela daria ali de 8% a 10%.

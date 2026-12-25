@@ -12,7 +12,7 @@ Os testes também disputam a máquina: abrem janela, usam o chaveiro e rodam ao 
 
 ## A Verificação local é um comando
 
-O projeto não usa integração contínua. O script [`verificar`](../../verificar) faz esse papel na máquina de quem desenvolve, e sai na primeira falha ([regras](../qualidade.md)). Este guia chama esse comando de Verificação local.
+A integração contínua do projeto roda em Linux e não compila nem roda o Runtime. Quem confere isso é o script [`verificar`](../../verificar), num Mac, e sai na primeira falha ([regras](../qualidade.md)). Este guia chama esse comando de Verificação local.
 
 ```mermaid
 flowchart LR

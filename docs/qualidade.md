@@ -4,7 +4,7 @@ Vale para todos os Degraus. Cada arquivo em [`roadmap/`](roadmap/README.md) acre
 
 ## Verificação local
 
-Não há integração contínua. O que faria o papel dela é um comando único na raiz do repositório, a **verificação local**, que roda nesta ordem: formatação e lint, testes unitários, verificações automáticas de [`guardrails.md`](guardrails.md), testes de integração dos Degraus concluídos e relatório de uso de disco. A parte rápida (formatação, lint, guardrails) também roda no gancho de commit do git.
+Há uma integração contínua em Linux ([`linux.yml`](../.github/workflows/linux.yml)), que não compila nem roda o Runtime. A conferência que vale continua sendo a de um Mac: um comando único na raiz do repositório, a **verificação local**, que roda nesta ordem: formatação e lint, testes unitários, verificações automáticas de [`guardrails.md`](guardrails.md), testes de integração dos Degraus concluídos e relatório de uso de disco. A parte rápida (formatação, lint, guardrails) também roda no gancho de commit do git.
 
 A parte rápida confere também que `host`, `shims`, `loader` e `nativo` compilam para Linux e Windows (`scripts/conferir-outros-sistemas`). Isso não executa nada nos dois sistemas.
 

@@ -12,7 +12,7 @@ The tests also compete for the machine: they open windows, use the keychain and 
 
 ## The local check is one command
 
-The project doesn't use continuous integration. The [`verificar`](../../../verificar) script plays that part on the developer's machine, and exits at the first failure ([rules](../../qualidade.md)). This guide calls that command the local check.
+The project's continuous integration runs on Linux, and neither builds nor runs the runtime. The [`verificar`](../../../verificar) script checks that, on a Mac, and exits at the first failure ([rules](../../qualidade.md)). This guide calls that command the local check.
 
 ```mermaid
 flowchart LR

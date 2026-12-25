@@ -22,18 +22,18 @@ O **Orca Mobile**, um app React Native público, é o App âncora: o app cujo fu
 
 ## Os números de hoje
 
-Esta é a tabela a atualizar quando o JIT entrar em `main`. Todos são de um MacBook com Apple M4 e macOS 26.7.5. As linhas do Degrau J são com o nterp; a memória ainda é do interpretador `switch`, de antes.
+Esta é a tabela a atualizar quando o JIT entrar em `main`. Todos são de um MacBook com Apple M4 e macOS 26.7.5. Todos são com o nterp, menos a memória com o terminal aberto.
 
 | O que | Valor | Bate a meta? | Onde foi medido |
 |---|---|---|---|
-| Memória com um terminal aberto | 451 MB; numa leitura avulsa, em uso real, 547 MB | Sim | [Degrau 6](../medicoes/degrau-6.md), 2026-12-23 e 24 |
-| Memória na tela inicial, sem parear | 185 MB | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-23 |
-| Parado na tela inicial | 17,5 milhões de instruções por segundo; com o `switch`, 37,7 | Sim | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
-| Abertura, com os arquivos já na memória | 1,00 s; com o `switch`, 1,38 | Não é a medida da meta | [Degrau J](../medicoes/degrau-j.md#tempo-e-quadros), 2026-12-24 |
+| Memória com um terminal aberto | 451 MB, antes do nterp; numa leitura avulsa, em uso real, 547 MB | Sim | [Degrau 6](../medicoes/degrau-6.md), 2026-12-23 e 24 |
+| Memória na tela inicial, sem parear | 179 MB | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
+| Parado na tela inicial | 16,9 milhões de instruções por segundo; com o `switch`, 37,7 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
+| Abertura, com os arquivos já na memória | 0,97 s; com o `switch`, 1,38 | Não é a medida da meta | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
 | Abertura a frio | não medida | | |
-| Rolagem | 59,9 quadros por segundo | Sim, dentro da variação entre rodadas | [Degrau J](../medicoes/degrau-j.md#tempo-e-quadros), 2026-12-24 |
-| Trocas de página | 59,1 quadros por segundo; com o `switch`, 58,1 | **Não** | [Degrau J](../medicoes/degrau-j.md#tempo-e-quadros), 2026-12-24 |
-| Processos 5 s depois de fechar | 0 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-23 |
+| Rolagem | 60,0 quadros por segundo | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
+| Trocas de página | 59,2 quadros por segundo; com o `switch`, 58,1 | **Não** | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
+| Processos 5 s depois de fechar | 0 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
 
 Um app Kotlin mínimo, sem React Native, gasta bem menos: 0,77 s da linha de comando ao primeiro quadro, 71 MB parado e 0,00% de CPU ([Degrau 1](../medicoes/degrau-1.md)). O custo do Orca Mobile parado vem do que o app pede, como a seção seguinte mostra.
 

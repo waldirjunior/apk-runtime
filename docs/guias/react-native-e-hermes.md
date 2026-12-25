@@ -125,24 +125,24 @@ A verificação de classes também custava. O Android verifica as classes do sis
 
 ## Números medidos
 
-Os números são de um MacBook com Apple M4 e macOS 26.7.5, com o interpretador `switch`, de antes do nterp.
+Os números são de um MacBook com Apple M4 e macOS 26.7.5, com o nterp, o interpretador de hoje.
 
 | O que | Valor | Onde foi medido |
 |---|---|---|
-| Abertura do template, arquivos já na memória, até o quadro do React Native | 0,83 s | 2026-12-24 ([comparação](../pesquisa/desempenho-do-java.md#comparação)) |
-| Abertura do Orca Mobile, arquivos já na memória, até a tela inicial | 1,34 s | 2026-12-24 ([comparação](../pesquisa/desempenho-do-java.md#comparação)) |
-| Primeira execução de uma cópia nova do Orca Mobile | 5,38 s | 2026-12-23 ([Degrau 5](../medicoes/degrau-5.md#abertura)) |
-| Memória 30 s depois de abrir: template e Orca Mobile | 139 MB e 185 MB | 2026-12-23 ([Degrau 3](../medicoes/degrau-3.md), [Degrau 5](../medicoes/degrau-5.md)) |
-| Orca Mobile parado na tela inicial | 37,8 milhões de instruções por segundo; a meta é de até 25 milhões | 2026-12-24 ([estudo](../pesquisa/desempenho-do-java.md#o-app-parado-medido-de-novo)) |
-| Rolagem: Orca Mobile e template | 60,0 e 58,95 quadros por segundo | 2026-12-24 ([comparação](../pesquisa/desempenho-do-java.md#comparação)) |
-| Trocas de página no Orca Mobile | 57,4 quadros por segundo | idem |
-| Thread de interface por quadro do template, mediana: rolagem e animação | 1,1 ms e 0,5 ms | 2026-12-23 ([fluidez](../medicoes/degrau-3.md#fluidez)) |
-| Atraso de um `setTimeout` de 1 s com a janela coberta | 55 a 71 ms | 2026-12-23 ([CPU parado](../medicoes/degrau-3.md#cpu-parado)) |
+| Abertura do template, arquivos já na memória, até o quadro do React Native | 0,64 s | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md)) |
+| Abertura do Orca Mobile, arquivos já na memória, até a tela inicial | 0,97 s | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md)) |
+| Primeira execução de uma cópia nova do Orca Mobile | 4,88 s | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md)) |
+| Memória 30 s depois de abrir: template e Orca Mobile | 129 MB e 179 MB | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md), [Degrau 5](../medicoes/degrau-5.md)) |
+| Parado, à vista: template e Orca Mobile | 12,4 e 16,9 milhões de instruções por segundo; a meta é de até 25 milhões | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md), [Degrau 5](../medicoes/degrau-5.md)) |
+| Rolagem: Orca Mobile e template | 60,0 e 59,4 quadros por segundo | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md), [Degrau 3](../medicoes/degrau-3.md)) |
+| Trocas de página no Orca Mobile | 59,2 quadros por segundo | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md)) |
+| Thread de interface por quadro do template, mediana: rolagem e animação | 1,1 ms e 0,7 ms | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md)) |
+| Atraso de um `setTimeout` de 1 s com a janela coberta | 56 a 67 ms | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md)) |
 
 ## Sem resposta ainda
 
 - A abertura a frio, depois de reiniciar o Mac, não foi medida.
-- Os Degraus 3 e 5 seguem "Em andamento": faltam medições e roteiros manuais.
+- Os Degraus 3 e 5 seguem "Em andamento": faltam a abertura a frio e a conferência.
 - A tela do App âncora não foi comparada com um Android de verdade. O dono do projeto aceitou o visual como está.
 - Câmera, leitura de QR, áudio e notificações push estão fora da primeira entrega. A permissão de câmera volta negada.
 - Publicar uma notificação falha, e `CursorWindow` entre processos não existe.

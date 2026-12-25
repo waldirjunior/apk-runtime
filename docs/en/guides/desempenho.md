@@ -22,18 +22,18 @@ The project owner set two conditions at the start: don't make the computer slow,
 
 ## Today's numbers
 
-This is the table to update when the JIT lands in `main`. All of them are from a MacBook with an Apple M4 and macOS 26.7.5. The Step J rows are with nterp; memory is still from the `switch` interpreter, from before.
+This is the table to update when the JIT lands in `main`. All of them are from a MacBook with an Apple M4 and macOS 26.7.5. All of them are with nterp, except memory with the terminal open.
 
 | What | Value | Meets the goal? | Where it was measured |
 |---|---|---|---|
-| Memory with one terminal open | 451 MB; in a one-off reading, in real use, 547 MB | Yes | [Step 6](../../medicoes/degrau-6.md), 2026-12-23 and 24 |
-| Memory on the home screen, unpaired | 185 MB | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-23 |
-| Idle on the home screen | 17.5 million instructions per second; with `switch`, 37.7 | Yes | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
-| Launch, with the files already in memory | 1.00 s; with `switch`, 1.38 | Not what the goal measures | [Step J](../../medicoes/degrau-j.md#tempo-e-quadros), 2026-12-24 |
+| Memory with one terminal open | 451 MB, before nterp; in a one-off reading, in real use, 547 MB | Yes | [Step 6](../../medicoes/degrau-6.md), 2026-12-23 and 24 |
+| Memory on the home screen, unpaired | 179 MB | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
+| Idle on the home screen | 16.9 million instructions per second; with `switch`, 37.7 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
+| Launch, with the files already in memory | 0.97 s; with `switch`, 1.38 | Not what the goal measures | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
 | Cold launch | not measured | | |
-| Scrolling | 59.9 frames per second | Yes, within the variation between runs | [Step J](../../medicoes/degrau-j.md#tempo-e-quadros), 2026-12-24 |
-| Page transitions | 59.1 frames per second; with `switch`, 58.1 | **No** | [Step J](../../medicoes/degrau-j.md#tempo-e-quadros), 2026-12-24 |
-| Processes 5 s after closing | 0 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-23 |
+| Scrolling | 60.0 frames per second | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
+| Page transitions | 59.2 frames per second; with `switch`, 58.1 | **No** | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
+| Processes 5 s after closing | 0 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
 
 A minimal Kotlin app, without React Native, costs far less: 0.77 s from the command line to the first frame, 71 MB idle and 0.00% CPU ([Step 1](../../medicoes/degrau-1.md)). What Orca Mobile costs while idle comes from what the app asks for, as the next section shows.
 

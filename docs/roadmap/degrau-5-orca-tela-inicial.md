@@ -55,7 +55,7 @@ D5.4 acompanha D5.1 a D5.3 e orienta as demais.
 | D5.7 | Pronta | Nenhum erro em tela em nenhuma das telas, e as ausências no log; mesmo teste |
 | D5.8 | Pronta | A janela igual a `tests/degrau-5-orca-tela-inicial/referencias/`, que tem uma pasta por versão do app, e as medidas iguais às do fonte do app. Não houve um Android de verdade para comparar, e o dono do projeto aceitou o visual assim em 2026-12-24 ([detalhe](#d58-a-referência-visual)) |
 | D5.9 | Pronta | Cinco abas, oito páginas de Settings, a amostra do terminal no WebView, Scan code e Paste code, ida e volta por clique sintético; mesmo teste |
-| D5.10 | Medida, menos a abertura a frio | [`docs/medicoes/degrau-5.md`](../medicoes/degrau-5.md). Memória de 185 MB e nenhum processo residual batem a meta; CPU parado (42 milhões de instruções por segundo, para uma meta de 25 milhões desde 2026-12-24) e fluidez (50,8 e 56,8 quadros por segundo) não. A rolagem chegou a 60 depois, com o relógio de quadros corrigido ([estudo do P4](../pesquisa/desempenho-do-java.md)). A abertura a frio pede reiniciar o Mac |
+| D5.10 | Medida, menos a abertura a frio | [`docs/medicoes/degrau-5.md`](../medicoes/degrau-5.md), refeita com o nterp em 2026-12-24. Batem a meta a memória (179 MB), a CPU parado (16,9 milhões de instruções por segundo, para até 25 milhões), a rolagem (60,0 quadros por segundo) e nenhum processo residual. As trocas de página ficam em 59,2 quadros por segundo. A abertura a frio pede reiniciar o Mac |
 
 ## Descobertas
 
@@ -146,7 +146,7 @@ Os testes usam valores sintéticos (`scripts/teste_fuso.py`, `scripts/teste_idio
 - **Rede.** O app aberto pelo usuário tem a rede do Mac, e o aberto por um teste, não ([ADR 0042](../adr/0042-rede-do-app-pela-libc-de-fachada-e-pelo-estado-do-mac.md)). O WebView tem a rede fechada à parte, no motor (`glue/cef/requisicoes.h`). Com rede, o app procura versão nova ao abrir, e o aviso pode mudar a tela inicial: o teste que compara a imagem precisa continuar sem ela.
 - **WebView.** A amostra do terminal abre no app oficial, dentro do sandbox. Só com a janela do macOS: sem janela, abrir essa página encerra o app.
 - **Pareamento.** Só **Paste code** serve, porque a câmera é negada. O cofre de chaves (D5.5) só abre com o app aberto pelo Lançador.
-- **CPU parado.** O React Native pede um callback a cada quadro com a janela à vista, com ou sem o que desenhar ([Degrau 3](degrau-3-react-native.md#cpu-parado)). O app herda esse custo.
+- **CPU parado.** O React Native pede um callback a cada quadro com a janela à vista, com ou sem o que desenhar ([Degrau 3](degrau-3-react-native.md#cpu-parado)). O app herda esse custo, que com o nterp cabe na meta: 16,9 milhões de instruções por segundo.
 
 ## Fora do escopo
 
@@ -192,16 +192,17 @@ Além da lista comum em [`qualidade.md`](../qualidade.md):
 
 ### O que falta para fechar
 
-Conferido em 2026-12-24. Nada disto é código do Degrau:
+Conferido em 2026-12-24, no `main` de `2e619ff`. Nada disto é código do Degrau. A CPU parado saiu da lista: com o nterp, o app gasta 16,9 milhões de instruções por segundo, para a meta de 25.
 
-- **Abertura a frio (D5.10):** três medidas, cada uma depois de reiniciar o Mac, junto com a do [Degrau 3](degrau-3-react-native.md). A meta é de 3 s. O mais perto que se mediu foi a primeira execução de uma cópia nova, 5,38 s.
-- **CPU parado:** 37,8 milhões de instruções por segundo no Runtime de 2026-12-24, para a meta de 25 milhões ([plano](../plano.md#5-orçamento-de-desempenho)). O nterp mediu 16,9 milhões no protótipo. É do Degrau de otimização, decidido no [portão P4](degrau-3-react-native.md#portão-p4).
-- **Trocas de página:** 57,4 quadros por segundo, para a meta de 60, também com o Degrau de otimização. A rolagem já bate.
-- **Roteiro manual** do dono do projeto, em [`degrau-5-conferencia-manual.md`](degrau-5-conferencia-manual.md).
+| O que falta | De quem depende |
+|---|---|
+| A abertura a frio (D5.10), em três reinicializações do Mac, com `medir-abertura-a-frio.sh`. A meta é de 3 s | Medida, com alguém para reiniciar |
+| As trocas de página ficam em 59,2 quadros por segundo, para a meta de 60 | Decisão do dono do projeto: aceitar o desvio ou esperar o JIT ([Degrau J](degrau-j-java-mais-rapido.md)) |
+| O [Degrau 3](degrau-3-react-native.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
+| O [roteiro de conferência](degrau-5-conferencia-manual.md) | Conferência do coordenador |
+| O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só roda o teste de um Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa com a 0.0.78 e com a 0.0.82, em cerca de 4 minutos |
 
 O dono do projeto decidiu o portão P5 e aceitou em 2026-12-24 os ADRs [0037](../adr/0037-sqlite-do-aosp-no-libandroid-runtime.md), [0038](../adr/0038-permissoes-decididas-pelo-manifesto-sem-perguntar.md), [0040](../adr/0040-modo-noturno-pela-aparencia-do-hospedeiro.md) e [0041](../adr/0041-fuso-idioma-e-hora-pelo-hospedeiro.md) e a ressalva da D5.8.
-
-A verificação completa só roda o teste de integração deste Degrau quando o estado dele for "Concluído". Fora dela, ele passou nos dois modos com o código que entrou em `783da29`.
 
 ## Riscos e saída
 
