@@ -153,13 +153,13 @@ scripts/conferir-ferramentas
 
 The last command checks the tools, says how to install what is missing, and which variable to set if you keep one somewhere else.
 
-**Download the sources**: about 0.8 GB, 5 minutes on our connection. Every commit and SHA-256 is checked.
+**Download the sources**: about 0.8 GB, 4 minutes on our connection. Every commit and SHA-256 is checked.
 
 ```sh
 scripts/preparar-arvore
 ```
 
-**Build the runtime and a sample app.** The first step, ART, is the long one: 27 minutes on an M4 that was busy with other builds. All the steps together took under an hour. The build runs at low priority on up to 6 cores.
+**Build the runtime and a sample app.** The first step, ART, is the long one: 15 minutes on our M4. All the steps together took about 20. The build runs at low priority on up to 6 cores.
 
 ```sh
 scripts/compilar-art
@@ -186,7 +186,7 @@ saida/pacote/apk-runtime --raiz "$PWD/saida/apps-instalados" remover apkruntime.
 
 **What we have checked:** all of these commands, from the clone to the open window, on the Mac the project is developed on, in a new folder with an empty home and empty caches. The project's full test suite passed there too. The tools were already installed. Nobody has tried a second Mac yet.
 
-These steps leave the folder at 8 GB. With every sample app and test built, it takes 13 GB. The build and the installed app keep everything in the project folder, so deleting it removes them. Without `--raiz`, the app is installed for your user, with an icon in `~/Applications` and a key in your Keychain, and `apk-runtime remover apkruntime.hello` removes all of it.
+These steps leave the folder at 8 GB. With every sample app and test built, it takes 12 GB. The build and the installed app keep everything in the project folder, so deleting it removes them. Without `--raiz`, the app is installed for your user, with an icon in `~/Applications` and a key in your Keychain, and `apk-runtime remover apkruntime.hello` removes all of it.
 
 ## What the CI does not test
 

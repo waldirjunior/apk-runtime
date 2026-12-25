@@ -153,13 +153,13 @@ scripts/conferir-ferramentas
 
 O último comando confere as ferramentas, diz como instalar o que falta e que variável usar se uma delas está em outra pasta.
 
-**Baixe as fontes**: cerca de 0,8 GB, 5 minutos na nossa conexão. Cada commit e cada SHA-256 é conferido.
+**Baixe as fontes**: cerca de 0,8 GB, 4 minutos na nossa conexão. Cada commit e cada SHA-256 é conferido.
 
 ```sh
 scripts/preparar-arvore
 ```
 
-**Compile o runtime e um app de exemplo.** O primeiro passo, o ART, é o demorado: 27 minutos num M4 ocupado com outros builds. Todos os passos juntos levaram menos de uma hora. A compilação roda com prioridade baixa, em até 6 núcleos.
+**Compile o runtime e um app de exemplo.** O primeiro passo, o ART, é o demorado: 15 minutos no nosso M4. Todos os passos juntos levaram cerca de 20. A compilação roda com prioridade baixa, em até 6 núcleos.
 
 ```sh
 scripts/compilar-art
@@ -186,7 +186,7 @@ saida/pacote/apk-runtime --raiz "$PWD/saida/apps-instalados" remover apkruntime.
 
 **O que já conferimos:** todos esses comandos, do clone à janela aberta, no Mac em que o projeto é desenvolvido, numa pasta nova, com a pasta pessoal e os caches vazios. Todos os testes do projeto também passaram lá. As ferramentas já estavam instaladas. Ninguém experimentou ainda num segundo Mac.
 
-Esses passos deixam a pasta com 8 GB. Com todos os apps de exemplo e testes compilados, ela ocupa 13 GB. O build e o app instalado guardam tudo na pasta do projeto: apagar a pasta remove os dois. Sem `--raiz`, o app é instalado para o seu usuário, com um ícone em `~/Applications` e uma chave no seu Keychain, e `apk-runtime remover apkruntime.hello` remove tudo.
+Esses passos deixam a pasta com 8 GB. Com todos os apps de exemplo e testes compilados, ela ocupa 12 GB. O build e o app instalado guardam tudo na pasta do projeto: apagar a pasta remove os dois. Sem `--raiz`, o app é instalado para o seu usuário, com um ícone em `~/Applications` e uma chave no seu Keychain, e `apk-runtime remover apkruntime.hello` remove tudo.
 
 ## O que a integração contínua não testa
 
