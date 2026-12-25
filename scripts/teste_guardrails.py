@@ -121,6 +121,27 @@ class LicencaMaven(unittest.TestCase):
         self.assertIsNone(g.licenca_maven_para_spdx("Unicode/ICU License", ""))
 
 
+class SemCacheDoGradle(TesteRepositorio):
+    """A integração contínua no Linux não tem o cache do Gradle, que só um build num Mac cria."""
+
+    def projeto(self) -> None:
+        self.escrever("services/build.gradle.kts", "")
+        self.escrever("services/gradle.lockfile", "x:ausente:1=compileClasspath\n")
+
+    def test_diz_quantos_modulos_ficaram_sem_conferir(self) -> None:
+        self.projeto()
+        avisos: list[str] = []
+        self.assertEqual(g.regra_licencas_das_dependencias(self.arvore(), None, None, avisos), [])
+        self.assertIn(
+            "varredura de licenças: 1 módulos Maven NÃO conferidos (--sem-gradle)", avisos
+        )
+
+    def test_a_trava_do_gradle_continua_exigida(self) -> None:
+        self.escrever("services/build.gradle.kts", "")
+        problemas = g.regra_licencas_das_dependencias(self.arvore(), None, None, [])
+        self.assertIn("gradle.lockfile ausente", problemas[0])
+
+
 class LicencasGradle(unittest.TestCase):
     def setUp(self) -> None:
         self._temporario = tempfile.TemporaryDirectory()
