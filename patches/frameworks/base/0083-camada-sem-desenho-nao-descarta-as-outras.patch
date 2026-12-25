@@ -1,0 +1,44 @@
+Assunto: a camada que não tem o que desenhar não deixa as outras da fila sem desenho
+
+Motivo: uma camada pode chegar à fila sem nada a refazer. É o caso da que encolheu com uma mudança por
+desenhar fora do tamanho novo. O pipeline de CPU parava nela, e a fila era esvaziada em seguida: as
+camadas que vinham depois ficavam com o desenho velho.
+
+Nesse caminho também não eram desfeitos o save() do canvas da camada nem o centro da luz. O recorte que
+ficava aberto recusava tudo dali em diante, e a camada nunca mais se redesenhava. As sombras do quadro
+saíam com a luz no lugar errado.
+
+O código é o do AOSP, e os pipelines de GPU fazem o mesmo.
+
+Teste: scripts/teste_area_redesenhada.py (uma camada encolhe com o que mudou fora do tamanho novo).
+
+Origem: própria (Degrau 6).
+
+diff --git a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+--- a/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaCpuPipeline.cpp
+@@ -41,10 +41,8 @@
+         if (CC_UNLIKELY(layerNode->getLayerSurface() == nullptr)) {
+             continue;
+         }
+-        bool rendered = renderLayerImpl(layerNode, layers.entries()[i].damage);
+-        if (!rendered) {
+-            return;
+-        }
++        // The queue is cleared after this: a layer with nothing to draw cannot keep the others from it.
++        renderLayerImpl(layerNode, layers.entries()[i].damage);
+     }
+ }
+ 
+diff --git a/libs/hwui/pipeline/skia/SkiaPipeline.cpp b/libs/hwui/pipeline/skia/SkiaPipeline.cpp
+--- a/libs/hwui/pipeline/skia/SkiaPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaPipeline.cpp
+@@ -105,6 +105,8 @@
+     const RenderProperties& properties = layerNode->properties();
+     const SkRect bounds = SkRect::MakeWH(properties.getWidth(), properties.getHeight());
+     if (properties.getClipToBounds() && layerCanvas->quickReject(bounds)) {
++        layerCanvas->restoreToCount(saveCount);
++        LightingInfo::setLightCenterRaw(savedLightCenter);
+         return false;
+     }
+ 

@@ -60,7 +60,7 @@ NUCLEOS = {"teste_subconjunto_art": 4, "teste_janela": 0}
 # Tempo de parede aproximado, em segundos, das unidades demoradas: começam antes das outras.
 DURACAO = {
     "teste_subconjunto_art": 150,
-    "teste_area_redesenhada": 90,
+    "teste_area_redesenhada": 115,
     "teste_nterp": 60,
     "teste_nativos_do_framework": 38,
     "teste_janela": 25,
