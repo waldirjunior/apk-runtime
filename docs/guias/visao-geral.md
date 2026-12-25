@@ -57,7 +57,7 @@ flowchart TB
 |---|---|---|
 | **Lançador** | O app do Mac, com o nome e o ícone do app Android | [Instalar e abrir](instalar-e-abrir.md) |
 | **ART** | Executa o DEX. É a máquina virtual do Android 16, portada para o macOS | [ART no macOS](art-no-macos.md) |
-| **Framework** | As classes `android.*` reais, vindas do AOSP | [Framework sem o sistema](framework-sem-o-sistema.md) |
+| **Framework** | As classes `android.*` reais, vindas do AOSP já compiladas ([ADR 0006](../adr/0006-origem-do-framework.md)) | [Framework sem o sistema](framework-sem-o-sistema.md) |
 | **Serviços falsos** | Respondem no lugar dos serviços do sistema, dentro do processo | [Framework sem o sistema](framework-sem-o-sistema.md) |
 | **Loader e shims** | Carregam as `.so` do app e traduzem as funções que elas chamam | [Bibliotecas nativas](bibliotecas-nativas.md) |
 | **Camada de hospedeiro** | A única parte que fala com o macOS | [Janela e quadros](janela-e-quadros.md) |

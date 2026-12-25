@@ -4,7 +4,7 @@ Read this first, whether you work on the project or are helping someone contribu
 
 ## What this is
 
-A runtime that opens one Android app as an ordinary desktop app. It runs Android's real virtual machine (ART) and real framework, from AOSP, inside a normal process: no emulator, no virtual machine, no system image. It works on macOS with Apple Silicon. Windows and Linux are being started.
+A runtime that opens one Android app as an ordinary desktop app. It runs Android's real virtual machine (ART) and real framework, from AOSP (ART is compiled from source; the framework classes come precompiled, see [ADR 0006](docs/adr/0006-origem-do-framework.md)), inside a normal process: no emulator, no virtual machine, no system image. It works on macOS with Apple Silicon. Windows and Linux are being started.
 
 - What works and what does not: [`README.md`](README.md).
 - How it works, one subject at a time: [guides](docs/en/guides/README.md). Start with the [overview](docs/en/guides/visao-geral.md).

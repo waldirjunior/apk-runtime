@@ -2,7 +2,9 @@
 
 [Português](README.pt-BR.md)
 
-**Runs an Android app in a macOS window, as an ordinary macOS app, on Android's own runtime (ART) and framework from AOSP.** No guest OS, no system image, no emulator.
+**Runs an Android app in a macOS window, as an ordinary macOS app, on Android's own runtime (ART) and framework.** No guest OS, no system image, no emulator.
+
+**Where the Android code comes from:** ART and the boot classpath (`java.*` and its companion libraries) are compiled from AOSP source. The framework classes (`android.*`) are not compiled here: they come already compiled in Robolectric's `android-all` jar, built from AOSP, and the build converts them to DEX ([ADR 0006](docs/adr/0006-origem-do-framework.md), in Portuguese).
 
 It is an experiment in giving an Android app its own window, Dock icon and sandbox on the Mac, without booting Android. The official [Orca Mobile](https://github.com/stablyai/orca) app installs, pairs with its desktop program and runs a terminal.
 
@@ -14,11 +16,18 @@ It is an experiment in giving an Android app its own window, Dock icon and sandb
 
 *Three of our sample apps on macOS: [React Native 0.88 with Hermes](apps/rn-template), in real time, [Kotlin with Views](apps/hello-kotlin) and [WebView](apps/hello-webview). Their text is in Portuguese. [How the images were made](docs/imagens/README.md).*
 
-> **Experimental.** It has been tested on one Mac model with a handful of apps. Most Android apps will not run yet. `apk-runtime` is a working name.
+> **Experimental. Before you try it:**
+>
+> - **One Mac tested** (Apple M4), with a handful of apps. Most Android apps will not run yet.
+> - **Never reproduced on another Mac.** A clean clone has reached the open window only on the Mac the project is developed on.
+> - **No binaries.** You build it from source.
+> - **Only run APKs you trust.** The sandbox was not designed to contain hostile code.
+>
+> `apk-runtime` is a working name.
 
 ## What is different about it
 
-- **Real ART, real framework.** The app's DEX runs on Android 16's ART, ported to macOS arm64. `framework.jar` is built from AOSP code, with small patches, and is not a rewrite.
+- **Real ART, real framework.** The app's DEX runs on Android 16's ART, ported to macOS arm64. The framework is Android's, not a rewrite: the `framework.jar` classes come precompiled, the build only strips the message queue's trace calls from them, and the framework's native half is compiled from AOSP source, with patches.
 - **The app runs in one process.** System services are answered inside it. Two small native helpers run beside it, outside the sandbox: one opens links in the browser, and one reads the Mac's language settings. Apps with a WebView add two Chromium processes. All of them exit with the app.
 - **The app's own native libraries.** Its arm64 `.so` files are loaded by an ELF loader and linked to a bionic layer on top of the macOS libc.
 - **Sandboxed.** Each app can write only to its own data. It cannot read your home folder or other apps' files. It can read the clipboard and reach any network service, including ones on your Mac.
@@ -27,16 +36,18 @@ It is an experiment in giving an Android app its own window, Dock icon and sandb
 
 Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 Hz and 1x scale, without the two helpers. A Retina window has four times the pixels. The runtime now uses `nterp`, ART's fast interpreter. The launch and scrolling of the last two apps, and Orca Mobile's idle CPU, were measured with it. The other numbers are from the slower one it replaced.
 
+**The readings in a column are not all alike.** The small print under each number says when it was read and what it adds up. Do not compare a peak with a reading 30 s after opening or with an idle sum.
+
 | App | Memory | Launch, files cached | Scrolling | CPU when idle |
 |---|---|---|---|---|
-| Kotlin and Views (`hello-kotlin`) | [71 MB](docs/medicoes/degrau-1.md) | [0.77 s](docs/medicoes/degrau-1.md) | not measured | [0.00%](docs/medicoes/degrau-1.md) |
-| WebView (`hello-webview`), all 3 processes | [172 MB](docs/medicoes/degrau-4.md) | not measured | not measured | [0.36%](docs/medicoes/degrau-4.md) |
-| React Native 0.88 (`rn-template`) | [139 MB](docs/medicoes/degrau-3.md) | [0.70 s](docs/medicoes/degrau-j.md#tempo-e-quadros) | [59 fps](docs/medicoes/degrau-j.md#tempo-e-quadros) | [3.0%, or 34 million instructions/s](evidencias/desempenho/medicoes.txt) |
-| Orca Mobile 0.0.78, an Expo app we did not write: home screen, not paired | [185 MB](docs/medicoes/degrau-5.md) | [1.00 s](docs/medicoes/degrau-j.md#tempo-e-quadros) | [60 fps](docs/medicoes/degrau-j.md#tempo-e-quadros) | [17.5 million instructions/s](docs/medicoes/degrau-j.md) |
+| Kotlin and Views (`hello-kotlin`) | [71 MB](docs/medicoes/degrau-1.md)<br><sub>peak · app process</sub> | [0.77 s](docs/medicoes/degrau-1.md)<br><sub>to first frame · median of 5 · old interpreter</sub> | not measured | [0.00%](docs/medicoes/degrau-1.md)<br><sub>10 s window, idle · app process</sub> |
+| WebView (`hello-webview`), all 3 processes | [172 MB](docs/medicoes/degrau-4.md)<br><sub>idle · sum of 3 processes · median of 3 (peaks add up to 284.7 MB)</sub> | not measured | not measured | [0.36%](docs/medicoes/degrau-4.md)<br><sub>60 s idle, page field focused · sum of 3 processes · median of 3</sub> |
+| React Native 0.88 (`rn-template`) | [139 MB](docs/medicoes/degrau-3.md)<br><sub>30 s after opening · app process · before the sandbox</sub> | [0.70 s](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>to full screen · median of 7 · nterp</sub> | [59 fps](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>median of 3 · nterp</sub> | [3.0%, or 34 million instructions/s](evidencias/desempenho/medicoes.txt)<br><sub>60 s idle, one run · all app processes · old interpreter</sub> |
+| Orca Mobile 0.0.78, an Expo app we did not write: home screen, not paired | [185 MB](docs/medicoes/degrau-5.md)<br><sub>30 s after opening · app process · old interpreter</sub> | [1.00 s](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>to full screen · median of 7 · nterp</sub> | [60 fps](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>median of 4 · nterp</sub> | [17.5 million instructions/s](docs/medicoes/degrau-j.md)<br><sub>idle on the home screen · nterp</sub> |
 
 Memory is the physical footprint. CPU is a share of one core. Each number comes from its own run, so read the linked page before comparing rows. What the table does not show:
 
-- **Real use costs much more.** Paired and with a terminal open, Orca Mobile took [451 MB in a test and 547 MB in one reading of real use](docs/medicoes/degrau-6.md), with 15% to 17% of a core in the app process alone.
+- **Real use costs much more.** Paired, Orca Mobile took [451 MB in a test and 547 MB in one reading of real use](docs/medicoes/degrau-6.md). Both add up the app and its auxiliary processes: the first with a terminal open, the second right after pairing. With a terminal open in real use, the app process alone took 15% to 17% of a core.
 - **The most expensive screen is a list of agents at work**, with an indicator spinning on each one. In real use it took about 1,200 million instructions per second, a quarter of a core. Since `nterp` and a fix that redraws only what moved, that list takes [832 million in a test with ten indicators, and the Feed, with three, 331 million](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). Most of what is left is React Native's own work on each frame.
 - Our idle target is [25 million instructions per second](docs/plano.md). Orca Mobile meets it since `nterp`. The React Native sample has not been measured again.
 - Orca Mobile's page transitions run at [59 fps](docs/medicoes/degrau-j.md#tempo-e-quadros), below its scrolling.
@@ -115,6 +126,25 @@ sdkmanager --sdk_root="$HOME/Library/Android/sdk" "platforms;android-36" "build-
 
 `sdkmanager` asks you to accept Google's SDK license.
 
+The commands and scripts have Portuguese names:
+
+| Command or script | What it does |
+|---|---|
+| `scripts/conferir-ferramentas` | Check the tools. `--tudo` (everything) also checks what only the tests need |
+| `scripts/preparar-arvore` | Prepare the tree: download the sources |
+| `scripts/compilar-art` | Compile ART |
+| `scripts/compilar-boot-classpath` | Compile the Java libraries under the framework |
+| `scripts/compilar-framework` | Convert the precompiled framework to DEX |
+| `scripts/compilar-servicos` | Compile the system services |
+| `scripts/compilar-cef` | Build the engine behind WebView |
+| `scripts/empacotar` | Package the runtime |
+| `scripts/compilar-hello-kotlin` | Build the Kotlin sample app |
+| `apk-runtime instalar` | Install an APK |
+| `apk-runtime executar` | Run an installed app |
+| `apk-runtime remover` | Remove an installed app |
+| `--raiz` | Root: the folder that holds the installed apps |
+| `./verificar` | Verify: run the project's checks. `--rapida` is the quick part |
+
 ```sh
 git clone https://github.com/waldirjunior/apk-runtime.git apk-runtime
 cd apk-runtime
@@ -141,18 +171,26 @@ scripts/empacotar
 scripts/compilar-hello-kotlin
 ```
 
-**Install and open the app.** The tools speak Portuguese: `instalar` is install, `executar` is run, and `--raiz` is the folder that holds the installed apps.
+**Install and open the app.** The messages of the tools are in Portuguese.
 
 ```sh
 saida/pacote/apk-runtime --raiz "$PWD/saida/apps-instalados" instalar saida/apps/hello-kotlin/hello-kotlin.apk
 saida/pacote/apk-runtime --raiz "$PWD/saida/apps-instalados" executar apkruntime.hello
 ```
 
-A window titled Hello Kotlin opens.
+A window titled Hello Kotlin opens. To remove the app:
+
+```sh
+saida/pacote/apk-runtime --raiz "$PWD/saida/apps-instalados" remover apkruntime.hello
+```
 
 **What we have checked:** all of these commands, from the clone to the open window, on the Mac the project is developed on, in a new folder with an empty home and empty caches. The project's full test suite passed there too. The tools were already installed. Nobody has tried a second Mac yet.
 
 These steps leave the folder at 8 GB. With every sample app and test built, it takes 13 GB. The build and the installed app keep everything in the project folder, so deleting it removes them. Without `--raiz`, the app is installed for your user, with an icon in `~/Applications` and a key in your Keychain, and `apk-runtime remover apkruntime.hello` removes all of it.
+
+## What the CI does not test
+
+The Linux checks on each pull request run formatting and lint, most of the project's rules, a secret scan, a set of Python tests, the Rust tests of two small crates, and a compile check of four crates for Linux and Windows. They do **not** build or run the runtime: no ART, framework, window or sandbox, no tests of the installer or the loader, no Kotlin or C++ tests, no integration test and no license check of the Maven modules. A green check there does not mean it works on a Mac. That takes `./verificar` on a Mac.
 
 ## Alternatives
 
@@ -167,7 +205,7 @@ If you need to run an Android app today, one of these is probably a better choic
 | [WineDroid](https://github.com/sohzm/winedroid) (GPL-3.0) | Its own DEX engine, with a JIT, and its own framework, in Rust | macOS, Linux and the browser from one code base, and a public compatibility list | Describes itself as very early, with limited compatibility |
 | [droidsim](https://apksim.dev/latest/apksim-vs-droidsim/), in Google's Android CLI | A preview simulator. We found no description from Google of how it runs an app | Made by Google, and installs in one command | A preview, hidden behind a setting |
 
-apksim is the closest one, and it is further along. Part of our ELF loader comes from it. What we explore is how far ART and AOSP's own framework, with a few patches, go as the base for treating one Android app as a desktop app. droidsim is started by a command also called `apksim`, and the two are unrelated.
+apksim is the closest one, and it is further along. Part of our ELF loader comes from it. What we explore is how far ART and AOSP's own framework go as the base for treating one Android app as a desktop app. droidsim is started by a command also called `apksim`, and the two are unrelated.
 
 ## What we learned
 
@@ -194,7 +232,7 @@ If you work with a coding agent, [`AGENTS.md`](AGENTS.md) tells it the rules of 
 | Open a second Activity of the same app | Large | `ServicoDeTarefas.kt` |
 | Show the content of a `SurfaceView` | Large | [ADR 0015](docs/adr/0015-camada-da-janela-e-superficie-do-runtime.md) |
 
-`./verificar` runs the formatting, tests and rules the project uses. It needs a few more tools, which `scripts/conferir-ferramentas --tudo` lists. `git config core.hooksPath .githooks` runs its quick part on every commit. To send a change, open a pull request to `main` from a branch. It is merged after `./verificar` passes on a Mac. The [project docs](docs/README.md), in Portuguese, explain how the work is organised. Most of the code was written by coding agents working in parallel, and [a guide](docs/en/guides/agentes-em-paralelo.md) tells how.
+`./verificar` runs the formatting, tests and rules the project uses. It needs a few more tools, which `scripts/conferir-ferramentas --tudo` lists. `git config core.hooksPath .githooks` runs its quick part on every commit. To send a change, read [CONTRIBUTING](CONTRIBUTING.md) and open a pull request to `main` from a branch. Report vulnerabilities [in private](SECURITY.md). It is merged after `./verificar` passes on a Mac. The [project docs](docs/README.md), in Portuguese, explain how the work is organised. Most of the code was written by coding agents working in parallel, and [a guide](docs/en/guides/agentes-em-paralelo.md) tells how.
 
 ## License
 

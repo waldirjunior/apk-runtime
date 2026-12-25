@@ -12,7 +12,7 @@ React Native is a library for writing apps in JavaScript that draw with the syst
 - **C++ code**, in `.so` libraries: **Fabric** (the system that builds the component tree on screen), **JSI** (the interface through which JavaScript calls C++ directly, without serialising messages) and **TurboModules** (native modules loaded when used).
 - **Java and Kotlin code**, which creates the Android Views and talks to the system services.
 
-The Runtime reimplements none of the three. It runs the real ART (Android's Java virtual machine) and framework from AOSP (Android's open source code) in one process per app, with no virtual machine or emulator ([overview](visao-geral.md)). The work lies in giving that code what it expects around it: loadable libraries, system services, a window, a frame clock and input.
+The Runtime reimplements none of the three. It runs the real ART (Android's Java virtual machine) and framework from AOSP (Android's open source code) in one process per app, with no virtual machine or emulator ([overview](visao-geral.md)). The framework classes come precompiled, and ART is compiled from source ([ADR 0006](../../adr/0006-origem-do-framework.md)). The work lies in giving that code what it expects around it: loadable libraries, system services, a window, a frame clock and input.
 
 ```mermaid
 flowchart LR

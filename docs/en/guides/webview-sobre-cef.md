@@ -8,7 +8,7 @@ Status: in `main`, an app with a `WebView` serves its own page by interception, 
 
 `WebView` is the Android class that shows a web page inside an app. It does almost nothing by itself. The framework (the Java code of the Android API) forwards each method to a **provider**, an object that on a device comes from the WebView package, a system APK with Chromium inside ([research](../../pesquisa/webview-cef.md#como-uma-chamada-chega-ao-provider)).
 
-The Runtime doesn't have that package. It runs the app as a macOS process, with no virtual machine, using the real ART (the machine that executes DEX, Android's bytecode) and framework from AOSP (Android's open source code). Someone has to play the provider's part.
+The Runtime doesn't have that package. It runs the app as a macOS process, with no virtual machine, using the real ART (the machine that executes DEX, Android's bytecode) and framework from AOSP (Android's open source code). The framework classes come precompiled, and ART is compiled from source ([ADR 0006](../../adr/0006-origem-do-framework.md)). Someone has to play the provider's part.
 
 There is one more requirement. The anchor app, Orca Mobile, serves its terminal page by **interception**: the page has an `https` address that doesn't exist on the network, and the app answers its requests. Without interception, the app doesn't work ([Step 4](../../roadmap/degrau-4-webview.md#contexto)).
 
