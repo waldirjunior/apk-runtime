@@ -1,0 +1,23 @@
+name: I tried an app
+description: Tell us how an Android app behaved
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Only run APKs you trust. Do not attach the APK, and do not include account data or screenshots with personal information.
+  - type: input
+    attributes:
+      label: App name, version and where its official download is
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Commit, Mac and macOS version
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What worked and what did not
+      description: Include the name of any method or symbol the runtime reported as missing.
+    validations:
+      required: true

@@ -1,0 +1,30 @@
+name: I tried it on another Mac
+description: It has only been tested on one Mac. Success reports count too.
+labels: []
+body:
+  - type: input
+    attributes:
+      label: Chip, memory and macOS version
+      placeholder: Apple M2, 16 GB, macOS 26.5
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: How far did you get?
+      options:
+        - A window opened and reacted to clicks
+        - A window opened, but something was wrong
+        - It built, but no window opened
+        - It did not build
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps that failed, time the build took and anything you had to change
+      description: No secrets or personal data.

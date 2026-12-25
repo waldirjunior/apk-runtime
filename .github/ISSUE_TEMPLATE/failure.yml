@@ -1,0 +1,29 @@
+name: Something failed
+description: A build step, the installer or an app did not work
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste secrets, pairing codes or personal data. Security problems are reported in private, see SECURITY.md.
+  - type: input
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Mac and macOS version
+      placeholder: Apple M4, macOS 26.7.5
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What you ran, what you expected and what happened
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Error output
+      description: The last lines are usually enough. Remove your home folder path and anything personal.
+      render: text
