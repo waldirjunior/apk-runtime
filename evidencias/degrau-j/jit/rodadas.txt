@@ -43,3 +43,14 @@ interpretador, e o teste compara os 32 bits com o ponteiro, como nos outros modo
 -verbose:jit, as 53 que falharam são as 53 em que a compilação foi adiada, e as 107 que passaram, as que
 compilaram. O 664-aget-verifier, que o AOSP desligou, também varia: 9 falhas em 120. Os dois saíram da
 lista em todos os modos. O 461-get-reference-vreg passou 120 de 120.
+
+No pacote completo, com a separação do host, no mesmo dia. O bloco em que o 543 falhou não conta; com a lista
+corrigida:
+
+jit            642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642
+tudo           642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642
+jit-gcstress   639/639
+tudo-gcstress  639/639
+nterp          641/641
+
+CadaInstrucao, EscritasComColeta e PilhaCheia nos modos do JIT, três vezes cada: 36 execuções, 36 passam.
