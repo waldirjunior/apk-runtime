@@ -9,11 +9,11 @@ Instala o APK da versão mais recente, abre pelo Lançador com a janela de teste
 colando o código, abre um terminal e confere, nos arquivos que os comandos digitados deixam do
 lado do servidor: digitação com acento, teclas de controle, colagem, um programa de tela cheia e o
 número de colunas em três larguras da janela e nas duas escalas de tela. Confere também a cor que
-o terminal desenha, a saída contínua, e que o terminal volta depois de a rede cair, de o servidor
-reiniciar e de os dois ficarem parados. Fecha, abre sem parear de novo e remove. Noutra
-Instalação, faz o mesmo com a versão de referência e a atualiza para a mais recente, que abre
-pareada, na mesma sessão de terminal. A credencial não aparece no log nem em claro na Instalação,
-e nada fica rodando.
+o terminal desenha, que a saída contínua chega ao fim, e que o terminal volta depois de a rede cair,
+de o servidor reiniciar e de os dois ficarem parados. Fecha, abre sem parear de novo e remove.
+Noutra Instalação, faz o mesmo com a versão de referência e a atualiza para a mais recente, que
+abre pareada, na mesma sessão de terminal. A credencial não aparece no log nem em claro na
+Instalação, e nada fica rodando.
 
 Sem o Orca instalado neste Mac, o teste é pulado: o que ele prova fica para o roteiro manual."""
 
@@ -50,7 +50,6 @@ PRAZO_S = 60
 PARADO_S = 20
 FIM_DOS_AUXILIARES_S = 3
 SEGUNDOS_DE_SAIDA = 10
-QUADROS_POR_SEGUNDO = 30
 ROXO = "ff8000ff"
 PROIBIDOS = re.compile(
     r"FATAL EXCEPTION|No implementation found|dlopen failed|cannot locate symbol"
@@ -70,16 +69,12 @@ DIARIO_DA_PAGINA = re.compile(
     rb'"ts":(\d+),"level":"(\w+)","code":"[^"]*",'
     rb'"message":"(Web shell: [^"]*)"(?:,"detail":"([^"]*)")?'
 )
-CONTAR_QUADROS = """\
-window.quadros = 0;
-(function contar() { window.quadros++; window.pedido = requestAnimationFrame(contar); })(); 0"""
-PARAR_DE_CONTAR = "cancelAnimationFrame(window.pedido); window.quadros"
 
 
 class App:
     """O app aberto pelo Lançador com o AppPorComandos no lugar do programa dele."""
 
-    def __init__(self, teste: Pareamento, vez: int) -> None:
+    def __init__(self, teste: ComServidor, vez: int) -> None:
         self.teste = teste
         self.pasta = teste.raiz / PACOTE / "dados/cache/teste"
         self.pasta.mkdir(parents=True, exist_ok=True)
@@ -153,7 +148,10 @@ class App:
     "PULADO: o pareamento e o terminal precisam do Orca instalado neste Mac, e falta "
     + ", ".join(servidor.FALTA),
 )
-class Pareamento(unittest.TestCase):
+class ComServidor(unittest.TestCase):
+    """O Orca Mobile oficial e um servidor do Orca, isolado, com os passos que os testes e as
+    medidas fazem com os dois."""
+
     def setUp(self) -> None:
         temporaria = tempfile.TemporaryDirectory()
         self.addCleanup(temporaria.cleanup)
@@ -271,15 +269,17 @@ class Pareamento(unittest.TestCase):
             self.assertLess(time.monotonic(), limite, f"o terminal não desenhou: {pixels} pixels")
 
     def saida_continua(self, app: App) -> None:
+        """Só o comportamento: as linhas saem todas, e o terminal volta a responder. Os quadros por
+        segundo são do medir-saida-continua.sh."""
+        self.comecar_a_saida_continua(app)
+        linhas = self.esperar_arquivo("linhas", SEGUNDOS_DE_SAIDA + PRAZO_S)
+        self.assertIsNotNone(linhas, "a saída contínua não terminou")
+        print(f"medida: {linhas} linhas de saída", flush=True)
+        self.esperar_terminal(app)
+
+    def comecar_a_saida_continua(self, app: App) -> None:
         (self.orca.projeto / "continua.pl").write_text(SAIDA_CONTINUA, encoding="utf-8")
         app.fazer(f"digitar perl continua.pl {SEGUNDOS_DE_SAIDA + 1}", "tecla enter")
-        app.script(CONTAR_QUADROS)
-        time.sleep(SEGUNDOS_DE_SAIDA)
-        quadros = int(app.script(PARAR_DE_CONTAR)) / SEGUNDOS_DE_SAIDA
-        linhas = self.esperar_arquivo("linhas")
-        print(f"medida: {linhas} linhas de saída, {quadros:.0f} quadros por segundo", flush=True)
-        self.assertGreater(quadros, QUADROS_POR_SEGUNDO)
-        self.esperar_terminal(app)
 
     def redimensionar(self, app: App) -> None:
         colunas = {}
@@ -419,6 +419,8 @@ class Pareamento(unittest.TestCase):
         self.comando("remover", PACOTE)
         self.assertEqual(list(self.raiz.iterdir()), [])
 
+
+class Pareamento(ComServidor):
     def test_do_pareamento_ao_remover(self) -> None:
         self.do_pareamento_ao_uso(RECENTE)
         self.remover()

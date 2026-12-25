@@ -17,6 +17,7 @@ from repositorio_de_teste import RAIZ, ComRepositorio
 QUEM_USA = (
     "scripts/conferir-outros-sistemas",
     "tests/degrau-5-orca-tela-inicial/integracao.sh",
+    "tests/degrau-6-primeira-entrega/medir-saida-continua.sh",
     "tests/degrau-6-primeira-entrega/pareamento.sh",
     "tests/degrau-j-java-mais-rapido/integracao.sh",
 )
