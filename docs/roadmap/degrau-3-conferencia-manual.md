@@ -62,7 +62,7 @@ Ligar a animação e observar por 30 s. Esperado: giro contínuo, sem engasgo vi
 
 ### 8. Parado
 
-Deixar parado um minuto e olhar o Monitor de Atividade. Esperado: memória abaixo de 200 MB e CPU perto de 1%, que é o React Native pedindo um callback por quadro ([CPU parado](degrau-3-react-native.md#cpu-parado)).
+Deixar parado um minuto e olhar o Monitor de Atividade. Esperado: memória abaixo de 200 MB e CPU de 1% a 2%, conforme a frequência do núcleo, que é o React Native pedindo um callback por quadro ([CPU parado](degrau-3-react-native.md#cpu-parado)).
 
 ### 9. Coberta e minimizada
 

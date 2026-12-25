@@ -1,0 +1,38 @@
+Orca Mobile 0.0.78, pacote de b697bb9, 2026-12-25 01:26:16 UTC, carga antes: 9.35 9.25 8.39
+
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  lancador         1.8% a 3.26 GHz,   34.3 milhões de instruções/s
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  renderer         0.2% a 3.31 GHz,    2.4 milhões de instruções/s
+     1.22% dev.orca.app
+     0.13% VizCompositorThread
+     0.09% (libdispatch)
+     0.09% Chrome_InProcGpuThread
+     0.08% (libdispatch)
+     0.06% CrBrowserMain
+     0.03% mqt_v_js
+     0.02% Chrome_IOThread
+     0.02% AsyncTask #4
+
+agente, 8 atualizações por segundo: 23.2 quadros pedidos pela página, 9.6 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s
+  lancador         6.0% a 2.83 GHz,  123.8 milhões de instruções/s
+  utility          0.0% a 1.79 GHz,    0.1 milhões de instruções/s
+  renderer         2.9% a 2.94 GHz,   89.4 milhões de instruções/s
+     2.05% dev.orca.app
+     0.96% mqt_v_js
+     0.66% VizCompositorThread
+     0.65% Chrome_InProcGpuThread
+     0.48% CrBrowserMain
+     0.28% OkHttp http://127.0.0.1:52863/...
+     0.15% (libdispatch)
+     0.14% Chrome_IOThread
+     0.07% (libdispatch)
+Carga depois: 8.29 8.71 8.27
+
+Segundo a segundo, com o agente, em milhões de instruções por segundo, no mesmo dia e no mesmo pacote, com a
+prioridade normal e outras frentes trabalhando. Um segundo por número, a partir do começo do agente.
+
+lancador 100 91 81 89 90 109 88 93 84 94 90 88 87 78 90 85 84 92 78 89 96 92 97 77 88 88 81 106 81 95 105 97 88 82 89 314 88 90 86 91 103 85 89 93 87 88 89 91 80 86 97 83 99 78 90 83 | mediana dos últimos 30: 89
+renderer 151 50 61 43 45 122 42 48 38 42 40 42 42 37 49 41 43 42 37 516 41 38 43 36 42 41 37 44 50 40 87 46 45 48 41 170 43 420 141 41 49 38 43 37 138 44 37 41 38 41 41 37 43 36 43 37 | mediana dos últimos 30: 43

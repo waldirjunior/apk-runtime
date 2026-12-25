@@ -46,10 +46,10 @@ A D6.10 tem uma exigência a mais, adiada com ela, do [ADR 0030](../adr/0030-cof
 
 Adiantadas em 2026-12-22, na frente Produto ([frentes em paralelo](README.md#frentes-em-paralelo)):
 
-- **D6.7, pronta com o `hello-kotlin`** ([ADR 0028](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md)): `apk-runtime atualizar PACOTE APK` e `voltar PACOTE`, com a assinatura conferida pelos esquemas 2, 3 e 3.1. A troca leva junto as bibliotecas nativas. O APK `android-v0.0.78` instala com a assinatura conferida. O pareamento se mantém, conferido em 2026-12-24.
+- **D6.7, pronta com o `hello-kotlin`** ([ADR 0028](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md)): `apk-runtime atualizar PACOTE APK` e `voltar PACOTE`, com a assinatura conferida pelos esquemas 2, 3 e 3.1. A troca leva junto as bibliotecas nativas. O APK `android-v0.0.78` instala com a assinatura conferida. O pareamento se mantém ao atualizar para a 0.0.82 e ao voltar para a 0.0.78, conferido em 2026-12-24.
 - **D6.9, pronta com o `hello-kotlin`** ([ADR 0027](../adr/0027-lancador-fino-por-app-com-o-processo-no-runtime.md)): `instalar` cria o Lançador em `~/Applications`. Se um app do Mac já tem o nome do app, como o Orca desktop, o Lançador se chama "Orca (Android)", no arquivo e no que o macOS mostra. A comparação vale para `/Applications`, `~/Applications` e as pastas do sistema, com as subpastas, pelo nome do arquivo e pelo exibido, sem contar maiúsculas, acentos nem caracteres invisíveis, que saem do nome. `atualizar` renomeia o que já existe, sem mudar a identidade dele nem a pasta no disco: a chave no Keychain continua legível, e a referência do Dock segue a pasta. O Lançador que o usuário renomeou ou levou para outra pasta de apps fica onde está, com o nome que ele deu. Falta ver o do Orca no Finder e no Dock, na conferência.
-- **D6.11, pronta**: `remover` apaga o Lançador, as credenciais do app no Keychain e a Instalação. O app ainda não grava credenciais; o serviço de cofre precisa usar o identificador do ADR 0027.
-- **D6.8, pronta com o `hello-kotlin` e o `hello-jni`** ([ADR 0029](../adr/0029-sandbox-por-perfil-proprio-na-inicializacao.md)): o processo do app aplica o perfil próprio antes de carregar a VM. O teste confere cada regra com um caso permitido e um negado, e os negados também sem sandbox: arquivos de fora e de outra Instalação, `base.apk` e `instalacao.json`, soquete Unix de fora, o agente de chaves SSH, porta de escuta e serviço XPC fora do perfil. O Keychain de login só funcionaria sob o perfil com o arquivo dele inteiro exposto; por isso o app não o acessa, e o Lançador lê a chave mestra antes do perfil. Essa leitura entra com o cofre de chaves (D5.5), que é quem a usa. Falta repetir com o WebView no app.
+- **D6.11, pronta**: `remover` apaga o Lançador, as credenciais do app no Keychain e a Instalação. Conferida também com o Orca Mobile pareado: nada dele fica nas pastas, no chaveiro, nos processos nem na Biblioteca do usuário (`aceite.py remover`).
+- **D6.8, pronta com o `hello-kotlin` e o `hello-jni`** ([ADR 0029](../adr/0029-sandbox-por-perfil-proprio-na-inicializacao.md)): o processo do app aplica o perfil próprio antes de carregar a VM. O teste confere cada regra com um caso permitido e um negado, e os negados também sem sandbox: arquivos de fora e de outra Instalação, `base.apk` e `instalacao.json`, soquete Unix de fora, o agente de chaves SSH, porta de escuta e serviço XPC fora do perfil. O Keychain de login só funcionaria sob o perfil com o arquivo dele inteiro exposto; por isso o app não o acessa, e o Lançador lê a chave mestra antes do perfil. Essa leitura entra com o cofre de chaves (D5.5), que é quem a usa. Com o WebView, é sob ele que o teste do pareamento roda.
 
 Na frente Produto, em 2026-12-23:
 
@@ -68,7 +68,7 @@ Com o Orca Mobile 0.0.82, em 2026-12-24:
 - **D6.12, a passada feita nos testes; faltam as medições finais e o roteiro manual.** A 0.0.82 roda sem mudança para ela, e a 0.0.78 continua sendo a referência. O que mudou no app e as duas respostas do Android que faltavam estão no [relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md).
 - **D6.7, com o pareamento mantido.** Pareado na 0.0.78 e atualizado para a 0.0.82, o app abre pareado e na mesma sessão de terminal. Teste: `tests/degrau-6-primeira-entrega/pareamento.py`.
 - **A primeira abertura depois de `runtime instalar`** cai de 17,5 s para 1,1 s, porque o comando faz o macOS conferir o código antes ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#nota-de-2026-12-24-depois-do-aceite)).
-- **O terminal com um agente trabalhando** gasta 134 milhões de instruções por segundo no app e 48 milhões na página, com um quadro por atualização e só a linha que mudou redesenhada ([medidas](../medicoes/degrau-6.md#o-mesmo-uso-medido-nos-testes)).
+- **O terminal com um agente trabalhando** gasta 89 milhões de instruções por segundo no app e 43 milhões na página, com um quadro por atualização e só a linha que mudou redesenhada. Antes do nterp eram 134 e 48 ([medidas](../medicoes/degrau-6.md#o-mesmo-uso-medido-nos-testes)).
 - **O app parado com agentes trabalhando** redesenhava a lista inteira 60 vezes por segundo por causa de indicadores de 20 pontos. Com dez agentes, a área caiu de 3,2 milhões para 69 mil pixels por quadro, e o gasto, de 1.329 para 832 milhões de instruções por segundo ([medidas](../medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando)).
 
 No pareamento, em 2026-12-23, com o Orca Mobile oficial contra um servidor de teste:
@@ -80,7 +80,7 @@ No pareamento, em 2026-12-23, com o Orca Mobile oficial contra um servidor de te
 - **O que o app pareado pediu a mais:** `getAppActiveNotifications`, `getMyMemoryState` e `getMemoryInfo`, implementados. O `jobscheduler` continua ausente: só o Firebase o procura, e registra um aviso.
 - **O defeito que o pareamento achou:** uma matriz grande nova vinha suja depois de uma coleta, em qualquer app ([a auditoria](../pesquisa/memoria-que-volta-zerada.md)).
 - **Uma falha sem causa conhecida:** uma abertura de terminal voltou para a lista de projetos. Não se repetiu em 281, com carga e com pausas provocadas ([o que saiu da conta](../../evidencias/degrau-6/relatorio-do-pareamento.md#o-terminal-que-voltou-à-lista)). O teste guarda o diário da página quando acontece.
-- **As medidas** estão em [`medicoes/degrau-6.md`](../medicoes/degrau-6.md). A CPU com o terminal parado vai de 1% a 4%, conforme a frequência do núcleo, e é do app, que pede um quadro a cada batida da tela ([a conta](../../evidencias/degrau-6/relatorio-do-pareamento.md#a-cpu-parada)).
+- **As medidas** estão em [`medicoes/degrau-6.md`](../medicoes/degrau-6.md). Com o terminal parado, o app gasta 34 milhões de instruções por segundo com o nterp, contra 52 antes. É do app, que pede um quadro a cada batida da tela ([a conta](../../evidencias/degrau-6/relatorio-do-pareamento.md#a-cpu-parada)).
 - **O que não foi provado:** o relay da Orca, o sono do Mac de verdade e o `top`, que o isolamento do servidor barra.
 
 D6.1 e D6.2 vêm antes de D6.3. D6.7 a D6.11 podem andar em paralelo com D6.3 a D6.6.
@@ -132,8 +132,21 @@ Além da lista comum em [`qualidade.md`](../qualidade.md):
 - [ ] D6.1 a D6.12 concluídas.
 - [ ] Medições finais dentro do orçamento de [`plano.md`](../plano.md), ou desvio aprovado pelo dono do projeto e anotado.
 - [ ] Roteiro de aceite executado pelo dono do projeto, os onze passos com o resultado esperado.
-- [ ] Todas as hipóteses de [`arquitetura.md`](../arquitetura.md) marcadas como provadas ou corrigidas.
+- [x] Todas as hipóteses de [`arquitetura.md`](../arquitetura.md) marcadas como provadas ou corrigidas.
 - [ ] Portão P6: aceite da Primeira entrega registrado aqui.
+
+### O que falta para fechar
+
+Conferido em 2026-12-24, no `main` de `2e619ff`. As metas D6.1 a D6.9 e D6.11 estão prontas, e a D6.10, adiada.
+
+| O que falta | De quem depende |
+|---|---|
+| D6.12: o documento das medições finais, com a abertura a frio e os dez minutos de uso no Mac do dono | Medida, com alguém no Mac |
+| O [roteiro de aceite](#validação): a queda do Wi-Fi, o sono do Mac, a VPN e o app aberto pelo Finder | Conferência do coordenador |
+| O [Degrau 5](degrau-5-orca-tela-inicial.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
+| O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só o roda com o Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 7 minutos e meio |
+| O [Degrau J](degrau-j-java-mais-rapido.md): o JIT no pacote ou fora dele, e o [ADR 0033](../adr/0033-nterp-com-a-base-da-janela-no-x20.md), que ainda está proposto | Decisão do dono do projeto, com a medida da frente do JIT |
+| Fechar o Degrau com a D6.10 adiada, e o portão P6 | Decisão do dono do projeto |
 
 ## Riscos e saída
 
@@ -153,5 +166,5 @@ Além da lista comum em [`qualidade.md`](../qualidade.md):
 | Commit | |
 | Saída da verificação local | |
 | Medições finais | |
-| Versão mais recente do Orca Mobile testada | |
+| Versão mais recente do Orca Mobile testada | 0.0.82, de 2026-12-22 ([relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md)) |
 | Aceite do dono do projeto | |

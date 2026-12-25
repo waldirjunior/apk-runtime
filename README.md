@@ -34,7 +34,7 @@ It is an experiment in giving an Android app its own window, Dock icon and sandb
 
 ### Measured
 
-Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 Hz and 1x scale, without the two helpers. A Retina window has four times the pixels. The runtime now uses `nterp`, ART's fast interpreter. The launch and scrolling of the last two apps, and Orca Mobile's idle CPU, were measured with it. The other numbers are from the slower one it replaced.
+Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 Hz and 1x scale, without the two helpers. A Retina window has four times the pixels. The runtime now uses `nterp`, ART's fast interpreter. The rows of the last two apps were measured with it. The others are from the slower one it replaced.
 
 **The readings in a column are not all alike.** The small print under each number says when it was read and what it adds up. Do not compare a peak with a reading 30 s after opening or with an idle sum.
 
@@ -42,15 +42,15 @@ Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 H
 |---|---|---|---|---|
 | Kotlin and Views (`hello-kotlin`) | [71 MB](docs/medicoes/degrau-1.md)<br><sub>peak · app process</sub> | [0.77 s](docs/medicoes/degrau-1.md)<br><sub>to first frame · median of 5 · old interpreter</sub> | not measured | [0.00%](docs/medicoes/degrau-1.md)<br><sub>10 s window, idle · app process</sub> |
 | WebView (`hello-webview`), all 3 processes | [172 MB](docs/medicoes/degrau-4.md)<br><sub>idle · sum of 3 processes · median of 3 (peaks add up to 284.7 MB)</sub> | not measured | not measured | [0.36%](docs/medicoes/degrau-4.md)<br><sub>60 s idle, page field focused · sum of 3 processes · median of 3</sub> |
-| React Native 0.88 (`rn-template`) | [139 MB](docs/medicoes/degrau-3.md)<br><sub>30 s after opening · app process · before the sandbox</sub> | [0.70 s](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>to full screen · median of 7 · nterp</sub> | [59 fps](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>median of 3 · nterp</sub> | [3.0%, or 34 million instructions/s](evidencias/desempenho/medicoes.txt)<br><sub>60 s idle, one run · all app processes · old interpreter</sub> |
-| Orca Mobile 0.0.78, an Expo app we did not write: home screen, not paired | [185 MB](docs/medicoes/degrau-5.md)<br><sub>30 s after opening · app process · old interpreter</sub> | [1.00 s](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>to full screen · median of 7 · nterp</sub> | [60 fps](docs/medicoes/degrau-j.md#tempo-e-quadros)<br><sub>median of 4 · nterp</sub> | [17.5 million instructions/s](docs/medicoes/degrau-j.md)<br><sub>idle on the home screen · nterp</sub> |
+| React Native 0.88 (`rn-template`) | [129 MB](docs/medicoes/degrau-3.md)<br><sub>30 s after opening · all app processes · one run · nterp</sub> | [0.64 s](docs/medicoes/degrau-3.md)<br><sub>to full screen · median of 5 · nterp</sub> | [59 fps](docs/medicoes/degrau-3.md)<br><sub>one 10 s run · nterp</sub> | [12.4 million instructions/s](docs/medicoes/degrau-3.md)<br><sub>60 s idle, one run · all app processes · nterp</sub> |
+| Orca Mobile 0.0.78, an Expo app we did not write: home screen, not paired | [179 MB](docs/medicoes/degrau-5.md)<br><sub>30 s after opening · all app processes · one run · nterp</sub> | [0.97 s](docs/medicoes/degrau-5.md)<br><sub>to full screen · median of 5 · nterp</sub> | [60 fps](docs/medicoes/degrau-5.md)<br><sub>one 10 s run · nterp</sub> | [16.9 million instructions/s](docs/medicoes/degrau-5.md)<br><sub>60 s idle, one run · all app processes · nterp</sub> |
 
 Memory is the physical footprint. CPU is a share of one core. Each number comes from its own run, so read the linked page before comparing rows. What the table does not show:
 
 - **Real use costs much more.** Paired, Orca Mobile took [451 MB in a test and 547 MB in one reading of real use](docs/medicoes/degrau-6.md). Both add up the app and its auxiliary processes: the first with a terminal open, the second right after pairing. With a terminal open in real use, the app process alone took 15% to 17% of a core.
 - **The most expensive screen is a list of agents at work**, with an indicator spinning on each one. In real use it took about 1,200 million instructions per second, a quarter of a core. Since `nterp` and a fix that redraws only what moved, that list takes [832 million in a test with ten indicators, and the Feed, with three, 331 million](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). Most of what is left is React Native's own work on each frame.
-- Our idle target is [25 million instructions per second](docs/plano.md). Orca Mobile meets it since `nterp`. The React Native sample has not been measured again.
-- Orca Mobile's page transitions run at [59 fps](docs/medicoes/degrau-j.md#tempo-e-quadros), below its scrolling.
+- Our idle target is [25 million instructions per second](docs/plano.md). Orca Mobile and the React Native sample meet it since `nterp`.
+- Orca Mobile's page transitions run at [59 fps](docs/medicoes/degrau-5.md), below its scrolling.
 - The first launch after installing the runtime took [17.5 s on a busy machine](docs/medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime), while macOS checked every library. `runtime instalar` now has that check done beforehand: installing took 18.2 s, and the first launch, 1.07 s. Launch after a reboot has not been measured.
 
 ## What works and what does not

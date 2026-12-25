@@ -2,7 +2,33 @@
 
 O Orca Mobile oficial (`android-v0.0.78`), sem modificação e sem pareamento, na janela nativa de teste, 360 x 640 pontos em escala 1 e 60 Hz, num MacBook com Apple M4 e macOS 26.7.5. As metas são as de [`plano.md`](../plano.md), e as definições, as de [`qualidade.md`](../qualidade.md#medições).
 
+## 2026-12-24, com o nterp
+
+A medida que vale. No pacote de `b697bb9`, que tem o mesmo conteúdo do `main` de `2e619ff`, por `tests/degrau-5-orca-tela-inicial/medir-degrau-5.sh` ([`medicoes-main-2e619ff.txt`](../../evidencias/degrau-5/medicoes-main-2e619ff.txt)), sob a trava de trabalho pesado e com a prioridade normal. A carga era de 6,7 no começo e de 1,5 no fim.
+
+| Campo | Medido | Meta | Bate |
+|---|---|---|---|
+| Memória (pegada física, 30 s depois de abrir) | 179 MB | até 700 MB | Sim |
+| CPU parado, janela à vista, 60 s | 16,9 milhões de instruções por segundo (1,66% de um núcleo) | até 25 milhões | Sim |
+| Abertura a frio, depois de reiniciar o Mac | **não medida** | até 3 s | |
+| Fluidez, rolagem de Settings | 60,0 quadros por segundo | 60 | Sim |
+| Fluidez, 20 trocas de página | 59,2 quadros por segundo | 60 | **Não** |
+| Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |
+
+| Outras medidas | Antes, em 2026-12-23 | Agora |
+|---|---|---|
+| Abertura, arquivos já na memória, mediana de 5 | 1,48 s | 0,97 s |
+| Primeira execução de uma cópia nova, mediana de 3 | 5,38 s | 4,88 s |
+| CPU com a janela coberta | 0,36% | 0,31% |
+| Rolagem, thread de interface, percentil 95 | 2,5 ms | 1,2 ms |
+| Trocas, thread de interface, percentil 95 | 5,7 ms | 4,4 ms |
+| Trocas, intervalos longos, e o maior | 31, de 251 ms | 20, de 50 ms |
+
+**Nas trocas de página falta um quadro por página.** Foram 20 intervalos longos em 20 trocas, e nenhum na rolagem. Um só quadro da thread de interface passou dos 16,7 ms, então o que falta não vem do tempo de um quadro. De onde vem não foi separado.
+
 ## 2026-12-23 (D5.10)
+
+Fica como registro: é do interpretador em C++, de antes do nterp, e do relógio de quadros de antes da correção.
 
 Medido no commit `783da29`, por `tests/degrau-5-orca-tela-inicial/medir-degrau-5.sh` ([`medicoes-d510.txt`](../../evidencias/degrau-5/medicoes-d510.txt)), sob a trava de trabalho pesado e com a prioridade normal. **A máquina não estava quieta:** a trava só segura os trabalhos pesados do projeto, e a carga era de 10,3 no começo e de 5,8 no fim.
 
@@ -15,7 +41,7 @@ Medido no commit `783da29`, por `tests/degrau-5-orca-tela-inicial/medir-degrau-5
 | Fluidez, 20 trocas de página | 56,8 quadros por segundo | 60 | **Não** |
 | Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |
 
-A meta de CPU parado desta tabela é a de então. Em 2026-12-24 ela passou a ser de até 25 milhões de instruções por segundo ([plano](../plano.md#5-orçamento-de-desempenho)). Por ela, este commit também não batia: 42 milhões. A fila de mensagens sem o rastreamento, que veio depois, baixou para [37,8 milhões](../pesquisa/desempenho-do-java.md#o-app-parado-medido-de-novo), e o resto fica com o Degrau de otimização.
+A meta de CPU parado desta tabela é a de então. Em 2026-12-24 ela passou a ser de até 25 milhões de instruções por segundo ([plano](../plano.md#5-orçamento-de-desempenho)). Por ela, este commit também não batia: 42 milhões. A fila de mensagens sem o rastreamento, que veio depois, baixou para [37,8 milhões](../pesquisa/desempenho-do-java.md#o-app-parado-medido-de-novo), e o nterp, para os 16,9 de cima.
 
 ### Abertura
 

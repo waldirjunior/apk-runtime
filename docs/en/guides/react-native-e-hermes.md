@@ -125,24 +125,24 @@ Class verification was costly too. Android verifies the system classes when it b
 
 ## Measured numbers
 
-The numbers are from a MacBook with an Apple M4 and macOS 26.7.5, with the `switch` interpreter, from before nterp.
+The numbers are from a MacBook with an Apple M4 and macOS 26.7.5, with nterp, today's interpreter.
 
 | What | Value | Where it was measured |
 |---|---|---|
-| Opening the template, files already in memory, to React Native's frame | 0.83 s | 2026-12-24 ([comparison](../../pesquisa/desempenho-do-java.md#comparação)) |
-| Opening Orca Mobile, files already in memory, to the home screen | 1.34 s | 2026-12-24 ([comparison](../../pesquisa/desempenho-do-java.md#comparação)) |
-| First run of a fresh copy of Orca Mobile | 5.38 s | 2026-12-23 ([Step 5](../../medicoes/degrau-5.md#abertura)) |
-| Memory 30 s after opening: template and Orca Mobile | 139 MB and 185 MB | 2026-12-23 ([Step 3](../../medicoes/degrau-3.md), [Step 5](../../medicoes/degrau-5.md)) |
-| Orca Mobile idle on its home screen | 37.8 million instructions per second; the goal is at most 25 million | 2026-12-24 ([study](../../pesquisa/desempenho-do-java.md#o-app-parado-medido-de-novo)) |
-| Scrolling: Orca Mobile and template | 60.0 and 58.95 frames per second | 2026-12-24 ([comparison](../../pesquisa/desempenho-do-java.md#comparação)) |
-| Page transitions in Orca Mobile | 57.4 frames per second | same |
-| UI thread per frame in the template, median: scrolling and animation | 1.1 ms and 0.5 ms | 2026-12-23 ([smoothness](../../medicoes/degrau-3.md#fluidez)) |
-| Delay of a 1 s `setTimeout` with the window covered | 55 to 71 ms | 2026-12-23 ([idle CPU](../../medicoes/degrau-3.md#cpu-parado)) |
+| Opening the template, files already in memory, to React Native's frame | 0.64 s | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md)) |
+| Opening Orca Mobile, files already in memory, to the home screen | 0.97 s | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md)) |
+| First run of a fresh copy of Orca Mobile | 4.88 s | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md)) |
+| Memory 30 s after opening: template and Orca Mobile | 129 MB and 179 MB | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md), [Step 5](../../medicoes/degrau-5.md)) |
+| Idle, in view: template and Orca Mobile | 12.4 and 16.9 million instructions per second; the goal is at most 25 million | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md), [Step 5](../../medicoes/degrau-5.md)) |
+| Scrolling: Orca Mobile and template | 60.0 and 59.4 frames per second | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md), [Step 3](../../medicoes/degrau-3.md)) |
+| Page transitions in Orca Mobile | 59.2 frames per second | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md)) |
+| UI thread per frame in the template, median: scrolling and animation | 1.1 ms and 0.7 ms | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md)) |
+| Delay of a 1 s `setTimeout` with the window covered | 56 to 67 ms | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md)) |
 
 ## Still unanswered
 
 - A cold launch, after restarting the Mac, hasn't been measured.
-- Steps 3 and 5 are still "In progress": measurements and manual scripts are missing.
+- Steps 3 and 5 are still "In progress": the cold launch and the manual check are missing.
 - The anchor app's screen hasn't been compared with a real Android. The project owner accepted the look as it is.
 - Camera, QR reading, audio and push notifications are outside the first release. The camera permission comes back denied.
 - Posting a notification fails, and `CursorWindow` across processes doesn't exist.
