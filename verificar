@@ -208,9 +208,24 @@ integracao() {
     [[ -x $RAIZ/tests/$nome/integracao.sh ]] || falha "Degrau $nome concluído sem tests/$nome/integracao.sh"
     integracoes+=("$RAIZ/tests/$nome/integracao.sh")
   done
+  if ((${#integracoes[@]} == 0)); then
+    printf 'AVISO: NENHUMA integração rodou: nenhum Degrau de docs/roadmap/ está marcado como Concluído\n'
+    printf 'Degraus concluídos com integração executada: 0\n'
+    return
+  fi
   # shellcheck disable=SC2016
   pesado /bin/bash -c 'for script in "$@"; do "$script" || exit; done' integracao "${integracoes[@]}"
   printf 'Degraus concluídos com integração executada: %s\n' "${#integracoes[@]}"
+}
+
+# O verde sem integração nenhuma (a verificação rápida, ou nenhum Degrau concluído) se diz na linha
+# final, e não só no meio da saída.
+linha_verde() {
+  if grep -q '^Degraus concluídos com integração executada: [1-9]' "$1"; then
+    printf 'VERIFICAÇÃO LOCAL VERDE\n'
+  else
+    printf 'VERIFICAÇÃO LOCAL VERDE, SEM INTEGRAÇÃO: nenhum teste de integração rodou\n'
+  fi
 }
 
 disco() {
@@ -251,7 +266,7 @@ if ((status == 0)); then
   rm -f "$TRABALHO/processos.log"
 fi
 if ((status == 0)); then
-  printf '\nVERIFICAÇÃO LOCAL VERDE\n' | tee -a "$BRUTO"
+  printf '\n%s\n' "$(linha_verde "$BRUTO")" | tee -a "$BRUTO"
 else
   printf '\nVERIFICAÇÃO LOCAL VERMELHA\n' | tee -a "$BRUTO"
   relatar_suspensao "$APK_RUNTIME_ATRAVESSARAM" | tee -a "$BRUTO"
