@@ -62,3 +62,30 @@ ciclo 58: código 1190, dados 542, métodos 1201, limpezas 0, pegada 448 MB, 76 
 ciclo 59: código 1195, dados 546, métodos 1204, limpezas 0, pegada 435 MB, 75 milhões de instruções/s, 24811 linhas
 Ran 1 test in 3695.170s
 OK
+
+O mesmo uso com o nterp, por 20 minutos, sem -Xusejit:true:
+
+ciclo 1: sem JIT, pegada 387 MB, 97 milhões de instruções/s, 443 linhas
+ciclo 2: sem JIT, pegada 416 MB, 103 milhões de instruções/s, 860 linhas
+ciclo 3: sem JIT, pegada 415 MB, 105 milhões de instruções/s, 1300 linhas
+ciclo 4: sem JIT, pegada 432 MB, 99 milhões de instruções/s, 1705 linhas
+ciclo 5: sem JIT, pegada 422 MB, 102 milhões de instruções/s, 2124 linhas
+ciclo 6: sem JIT, pegada 445 MB, 101 milhões de instruções/s, 2541 linhas
+ciclo 7: sem JIT, pegada 407 MB, 113 milhões de instruções/s, 2948 linhas
+ciclo 8: sem JIT, pegada 428 MB, 103 milhões de instruções/s, 3379 linhas
+ciclo 9: sem JIT, pegada 416 MB, 101 milhões de instruções/s, 3793 linhas
+ciclo 10: sem JIT, pegada 457 MB, 103 milhões de instruções/s, 4218 linhas
+ciclo 11: sem JIT, pegada 432 MB, 103 milhões de instruções/s, 4636 linhas
+ciclo 12: sem JIT, pegada 457 MB, 112 milhões de instruções/s, 5050 linhas
+ciclo 13: sem JIT, pegada 424 MB, 103 milhões de instruções/s, 5475 linhas
+ciclo 14: sem JIT, pegada 440 MB, 102 milhões de instruções/s, 5898 linhas
+ciclo 15: sem JIT, pegada 428 MB, 108 milhões de instruções/s, 6357 linhas
+ciclo 16: sem JIT, pegada 448 MB, 101 milhões de instruções/s, 6789 linhas
+ciclo 17: sem JIT, pegada 441 MB, 101 milhões de instruções/s, 7188 linhas
+ciclo 18: sem JIT, pegada 438 MB, 114 milhões de instruções/s, 7606 linhas
+ciclo 19: sem JIT, pegada 386 MB, 99 milhões de instruções/s, 8006 linhas
+ciclo 20: sem JIT, pegada 452 MB, 105 milhões de instruções/s, 8447 linhas
+
+Nos primeiros 20 ciclos de cada um, uma execução de cada: pegada mediana de 462 MB com o JIT (425 a 498) e de
+430 com o nterp (386 a 457); 81 e 103 milhões de instruções por segundo. A hora com o JIT foi antes da
+mudança que faz o roteiro abrir o app de novo no fim.

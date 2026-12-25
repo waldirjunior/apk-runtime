@@ -69,6 +69,7 @@ O mesmo pacote, o da entrada do JIT desligado, com e sem `-Xusejit:true`, em rod
 | `rn-template`: rolagem, thread de interface, percentil 95 | 9,8 ms | **7,1 ms** | 4 |
 
 - **O app parado** gasta 45% menos que com o nterp.
+- **Pareado, com o terminal recebendo saída,** o app gasta cerca de 20% menos instruções e ocupa uns 30 MB a mais: 462 MB contra 430, mediana de 20 minutos, uma execução de cada. Em uma hora com o JIT a pegada não cresceu, e o código e os dados dele chegaram a 1,7 MB ([uso longo](../../evidencias/degrau-j/jit/uso-longo.txt)).
 - **As trocas de página continuam abaixo de 60.** A diferença entre os dois é menor do que a que há entre rodadas iguais.
 - **A RenderThread fica mais lenta nas trocas,** como já tinha ficado do interpretador em C++ para o nterp. O código dela é nativo. A causa continua sem investigação.
 
