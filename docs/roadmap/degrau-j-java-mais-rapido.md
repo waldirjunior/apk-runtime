@@ -51,6 +51,7 @@ DJ.6 vem antes das outras. DJ.7 a DJ.9 podem andar juntas.
 - **DJ.1 a DJ.4, prontas em 2026-12-24.** O pacote interpreta com o nterp, e o Orca Mobile parado gasta 17,5 milhões de instruções por segundo, contra 37,7 antes. Os 90 run-tests passaram em cinco rodadas nos dois interpretadores e com `gcstress` ([rodadas](../../evidencias/degrau-j/rodadas-dos-testes.txt)).
 - **A revisão independente achou uma queda, corrigida no mesmo dia.** Com o nterp, uma recursão sem fim fora da thread principal derrubava o app com `SIGBUS` em vez de lançar `StackOverflowError`. O pacote de `a923e0d` tem esse defeito. A correção, os testes dela e os outros pontos da revisão estão na [auditoria](../../evidencias/degrau-j/auditoria-das-referencias.md#a-revisão-independente).
 - **DJ.5, pronta em 2026-12-24.** A abertura do Orca Mobile foi de 1,38 para 1,00 s, e as trocas de página, de 58,1 para 59,1 quadros por segundo. A rolagem não mudou.
+- **DJ.6 a DJ.10, prontas em 2026-12-24, com o JIT desligado por padrão.** Dez rodadas seguidas sem falha em cada modo do JIT ([rodadas](../../evidencias/degrau-j/jit/rodadas.txt)), uma hora de uso do Orca Mobile pareado sem queda ([uso longo](../../evidencias/degrau-j/jit/uso-longo.txt)), e o app parado com 45% menos instruções que com o nterp ([medição](../medicoes/degrau-j.md)). A DJ.11 é a decisão do dono do projeto.
 
 ## Descobertas
 
@@ -59,6 +60,9 @@ DJ.6 vem antes das outras. DJ.7 a DJ.9 podem andar juntas.
 - **`System.gc()` e o `gcstress` escondem cartão errado,** porque fazem a coleta completa, que não usa os cartões. Só a parcial depende deles. O ART tem uma verificação que os confere antes de qualquer coleta, desligada no código do AOSP; ligada no modo `gcstress`, ela denuncia os oito defeitos plantados em qualquer programa.
 - **Página protegida é `SIGBUS` no macOS, menos na pilha da thread principal.** Um teste que só enche a pilha da principal não vê a diferença.
 - **O interpretador em C++ tinha um defeito** nas chamadas por `MethodHandle`: o objeto chegava nulo. Estava no Runtime desde o Degrau 0.
+
+- **A queda rara do protótipo do JIT vinha de quem chama, e não do compilador.** O trecho por onde o C++ chama um método devolvia a referência pela metade. Só caía quando o método chamado já estava compilado.
+- **Compilar na primeira chamada não compila tudo.** O ART adia um método estático até a inicialização da classe ficar visível a todas as threads, e um teste que só passa em código compilado falha às vezes.
 
 ## Fora do escopo
 
