@@ -34,3 +34,12 @@ jit    642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 642/642, 6
 tudo   644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644, 644/644
 
 São 12.860 execuções, sem falha.
+
+A falha que apareceu depois, no pacote completo com a separação do host: 543-env-long-ref, uma vez em
+cinco rodadas do modo que compila tudo. Com a máquina carregada, falha perto de 30% das vezes. A VM não
+compila um método estático enquanto a inicialização da classe dele não está visível a todas as threads
+(JitCodeCache::NotifyCompilationOf, código do AOSP sem mudança nossa). Até lá o método roda no
+interpretador, e o teste compara os 32 bits com o ponteiro, como nos outros modos. Em 160 execuções com
+-verbose:jit, as 53 que falharam são as 53 em que a compilação foi adiada, e as 107 que passaram, as que
+compilaram. O 664-aget-verifier, que o AOSP desligou, também varia: 9 falhas em 120. Os dois saíram da
+lista em todos os modos. O 461-get-reference-vreg passou 120 de 120.

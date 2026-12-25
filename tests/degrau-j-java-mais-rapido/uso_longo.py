@@ -52,16 +52,13 @@ class UsoLongo(pareamento.Pareamento):
     minutos = 60
 
     def test_do_pareamento_ao_remover(self) -> None:
-        self.orca.subir()
-        self.assertEqual(self.orca.conferir(), [], "o servidor de teste não está isolado")
-        self.orca.orca("repo", "add", "--path", self.orca.projeto)
-        self.comando("instalar", str(pareamento.APK))
-        app = self.abrir(1)
-        segredo = self.parear(app)
-        app.fazer("esperar-na-pagina projeto")
-        app.fazer("tocar-na-pagina main", "tocar-na-pagina New tab", "tocar-na-pagina Terminal")
-        self.esperar_terminal(app)
+        self.do_pareamento_ao_uso(pareamento.REFERENCIA)
+        self.remover()
+
+    def usar(self, app: pareamento.App) -> None:
         (self.orca.projeto / "saida.pl").write_text(SAIDA, encoding="utf-8")
+        # A sessão que o teste do pareamento procura ao abrir de novo.
+        app.fazer("digitar export MARCA=ficou", "tecla enter")
 
         vm = processo_da_vm(app.processo.pid)
         antes, relogio = ler(vm), time.monotonic()
@@ -85,10 +82,6 @@ class UsoLongo(pareamento.Pareamento):
                 flush=True,
             )
             antes, relogio = depois, agora
-        app.fechar()
-        self.conferir_segredo(segredo)
-        registro = app.log.read_text("utf-8")
-        self.assertEqual(pareamento.PROIBIDOS.findall(registro), [])
 
     def memoria_do_jit(self, app: pareamento.App, vm: int) -> str:
         """Pede o estado à VM e lê o tamanho do código. Com o JIT desligado, a VM não o escreve."""
@@ -113,4 +106,4 @@ class UsoLongo(pareamento.Pareamento):
 if __name__ == "__main__":
     UsoLongo.minutos = float(sys.argv[1])
     UsoLongo.OPCOES_DA_VM = tuple(sys.argv[2:])
-    unittest.main(argv=sys.argv[:1], defaultTest="UsoLongo")
+    unittest.main(argv=sys.argv[:1], defaultTest="UsoLongo.test_do_pareamento_ao_remover")

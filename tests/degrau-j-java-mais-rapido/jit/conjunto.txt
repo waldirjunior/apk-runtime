@@ -236,7 +236,7 @@ roda	542-bitfield-rotates
 roda	542-inline-trycatch
 roda	542-unresolved-access-check
 roda	543-checker-dce-trycatch
-fora:switch,nterp,jit,jit-gcstress	543-env-long-ref	O código nativo do teste compara os 32 bits de um registrador do DEX com o ponteiro inteiro do objeto. No macOS eles são só a metade baixa do endereço (ADR 0009)
+fora	543-env-long-ref	O código nativo do teste compara os 32 bits de um registrador do DEX com o ponteiro inteiro do objeto. No macOS eles são só a metade baixa do endereço (ADR 0009). No modo que compila tudo ele falha às vezes pelo mesmo motivo: a VM só compila um método estático depois que a inicialização da classe fica visível a todas as threads, e até lá ele roda no interpretador
 roda	545-tracing-and-jit
 roda	546-regression-simplify-catch
 roda	547-regression-trycatch-critic-edge
@@ -427,7 +427,7 @@ roda	663-odd-dex-size
 roda	663-odd-dex-size2
 roda	663-odd-dex-size3
 roda	663-odd-dex-size4
-fora:switch,nterp,jit,jit-gcstress	664-aget-verifier	O AOSP o desligou: o verificador recusa ler de um vetor que pode ser nulo (test/knownfailures.json)
+fora	664-aget-verifier	O AOSP o desligou: o verificador recusa ler de um vetor que pode ser nulo (test/knownfailures.json)
 roda	665-checker-simd-zero
 roda	666-dex-cache-itf
 roda	667-checker-simd-alignment
