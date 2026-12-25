@@ -57,7 +57,7 @@ flowchart TB
 |---|---|---|
 | **Launcher** | The Mac app, with the Android app's name and icon | [Installing and opening](instalar-e-abrir.md) |
 | **ART** | Executes DEX. It is Android 16's virtual machine, ported to macOS | [ART on macOS](art-no-macos.md) |
-| **Framework** | The real `android.*` classes, from AOSP | [The framework without the system](framework-sem-o-sistema.md) |
+| **Framework** | The real `android.*` classes, from AOSP, already compiled ([ADR 0006](../../adr/0006-origem-do-framework.md)) | [The framework without the system](framework-sem-o-sistema.md) |
 | **Stand-in services** | Answer in place of the system services, inside the process | [The framework without the system](framework-sem-o-sistema.md) |
 | **Loader and shims** | Load the app's `.so` files and translate the functions they call | [Native libraries](bibliotecas-nativas.md) |
 | **Host layer** | The only part that talks to macOS | [Window and frames](janela-e-quadros.md) |

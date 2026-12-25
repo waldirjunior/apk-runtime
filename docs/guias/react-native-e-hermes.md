@@ -12,7 +12,7 @@ React Native é uma biblioteca para escrever apps em JavaScript que desenham com
 - **Código C++**, em bibliotecas `.so`: o **Fabric** (o sistema que monta a árvore de componentes na tela), o **JSI** (a interface pela qual o JavaScript chama C++ direto, sem serializar mensagens) e os **TurboModules** (módulos nativos carregados quando usados).
 - **Código Java e Kotlin**, que cria as Views do Android e fala com os serviços do sistema.
 
-O Runtime não reimplementa nenhuma das três. Ele roda o ART (a máquina virtual Java do Android) e o framework reais do AOSP (o código aberto do Android) num processo por app, sem máquina virtual nem emulador ([visão geral](visao-geral.md)). O trabalho está em dar a esse código o que ele espera em volta: bibliotecas carregáveis, serviços do sistema, uma janela, um relógio de quadros e uma entrada.
+O Runtime não reimplementa nenhuma das três. Ele roda o ART (a máquina virtual Java do Android) e o framework reais do AOSP (o código aberto do Android) num processo por app, sem máquina virtual nem emulador ([visão geral](visao-geral.md)). As classes do framework vêm pré-compiladas, e o ART é compilado do fonte ([ADR 0006](../adr/0006-origem-do-framework.md)). O trabalho está em dar a esse código o que ele espera em volta: bibliotecas carregáveis, serviços do sistema, uma janela, um relógio de quadros e uma entrada.
 
 ```mermaid
 flowchart LR

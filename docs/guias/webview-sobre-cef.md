@@ -8,7 +8,7 @@ Estado: em `main`, um app com `WebView` serve a própria página por intercepta�
 
 `WebView` é a classe do Android que mostra uma página web dentro de um app. Ela quase não faz nada sozinha. O framework (o código Java da API do Android) repassa cada método a um **provider**, um objeto que no aparelho vem do pacote do WebView, um APK do sistema com o Chromium dentro ([pesquisa](../pesquisa/webview-cef.md#como-uma-chamada-chega-ao-provider)).
 
-O Runtime não tem esse pacote. Ele roda o app como um processo do macOS, sem máquina virtual, com o ART (a máquina que executa o DEX, o bytecode do Android) e o framework reais do AOSP (o código aberto do Android). Alguém precisa fazer o papel do provider.
+O Runtime não tem esse pacote. Ele roda o app como um processo do macOS, sem máquina virtual, com o ART (a máquina que executa o DEX, o bytecode do Android) e o framework reais do AOSP (o código aberto do Android). As classes do framework vêm pré-compiladas, e o ART é compilado do fonte ([ADR 0006](../adr/0006-origem-do-framework.md)). Alguém precisa fazer o papel do provider.
 
 Há uma exigência a mais. O App âncora, Orca Mobile, serve a página do terminal dele por **interceptação**: a página tem um endereço `https` que não existe na rede, e o app responde às requisições dela. Sem interceptação, o app não funciona ([Degrau 4](../roadmap/degrau-4-webview.md#contexto)).
 
