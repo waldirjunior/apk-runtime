@@ -15,6 +15,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RenderEffect
+import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -47,6 +48,8 @@ object TestesDaAreaRedesenhada {
     private const val SEM_QUADRO_MS = 100L
     private const val VEZES = 4
     private const val MUITAS = 70
+    private const val LARGURA_DP = 360.0
+    private const val ALTURA_DP = 640.0
 
     /** Quantos quadros seguidos só com o ponto deixam em dia todos os buffers da superfície. */
     private const val QUADROS_DO_PONTO = 4
@@ -131,6 +134,70 @@ object TestesDaAreaRedesenhada {
         }
     }
 
+    /**
+     * Dois nós em camada, feitos com a API pública de RenderNode, que muda o tamanho de um nó sem gravar de
+     * novo o que ele desenha. Uma View que muda de tamanho sempre se grava de novo.
+     */
+    private class NosEmCamada(
+        contexto: Context,
+    ) : View(contexto) {
+        private val canto = RenderNode("canto").apply { setPosition(CANTO, CANTO, CANTO + PONTO, CANTO + PONTO) }
+        private val queEncolhe = RenderNode("que encolhe")
+        private val vizinho = RenderNode("vizinho").apply { setPosition(0, GRANDE, LADO, GRANDE + LADO) }
+        private var cor = Color.RED
+
+        override fun hasOverlappingRendering() = false
+
+        private fun emCamadas(sim: Boolean) {
+            queEncolhe.setUseCompositingLayer(sim, null)
+            vizinho.setUseCompositingLayer(sim, null)
+        }
+
+        fun crescerEmCamadas() {
+            emCamadas(true)
+            queEncolhe.setPosition(0, 0, GRANDE, GRANDE)
+        }
+
+        /** Muda o que está no canto do nó grande, que o tamanho pequeno deixa de fora. */
+        fun mudarOCanto(vez: Int) {
+            canto.translationX = 2f * vez
+        }
+
+        fun encolherEMudarOVizinho(vez: Int) {
+            queEncolhe.setPosition(0, 0, PEQUENO, PEQUENO)
+            cor = Color.rgb(60 * vez, 0, 200)
+            gravar(vizinho) { it.drawColor(cor) }
+        }
+
+        private fun gravar(
+            no: RenderNode,
+            desenhar: (Canvas) -> Unit,
+        ) {
+            desenhar(no.beginRecording())
+            no.endRecording()
+        }
+
+        /** Sem camada: a tela redesenhada por inteiro não passa pelo que o passo confere. */
+        override fun onDraw(tela: Canvas) {
+            emCamadas(false)
+            gravar(canto) { it.drawColor(Color.BLACK) }
+            gravar(queEncolhe) {
+                it.drawColor(Color.YELLOW)
+                it.drawRenderNode(canto)
+            }
+            gravar(vizinho) { it.drawColor(cor) }
+            tela.drawRenderNode(queEncolhe)
+            tela.drawRenderNode(vizinho)
+        }
+
+        companion object {
+            /** Os dois tamanhos cabem na mesma superfície: a camada só é refeita quando ela muda. */
+            const val GRANDE = 120
+            const val PEQUENO = 70
+            const val CANTO = 90
+        }
+    }
+
     private class Cena(
         private val contexto: Context,
     ) {
@@ -173,6 +240,13 @@ object TestesDaAreaRedesenhada {
         private fun emCamada(vista: View) = vista.apply { setLayerType(View.LAYER_TYPE_HARDWARE, null) }
 
         val camadaDeDentro = emCamada(cheia(Color.RED))
+
+        /** O pai recorta a camada: a que não é recortada já redesenha a janela inteira quando muda. */
+        val grupoNaCamadaPronta = Solto(contexto)
+        val camadaPronta = emCamada(FrameLayout(contexto).apply { addView(grupoNaCamadaPronta, lugar(0, 0, 80)) })
+        val paiDaCamadaPronta = FrameLayout(contexto).apply { addView(camadaPronta, lugar(0, 0, 80)) }
+
+        val nosEmCamada = NosEmCamada(contexto)
 
         val filhoDaCamadaDeFora = cheia(Color.BLUE)
         val camadaDeFora = emCamada(Solto(contexto)) as Solto
@@ -249,15 +323,54 @@ object TestesDaAreaRedesenhada {
                 addView(outroGrupo, lugar(150, 440))
                 addView(camadaDeFora.apply { addView(filhoDaCamadaDeFora, lugar(0, 0)) }, lugar(20, 420, 80))
                 addView(cheio, lugar(80, 250))
+                addView(paiDaCamadaPronta, lugar(250, 190, 80))
+                addView(nosEmCamada, lugar(20, 240, NosEmCamada.GRANDE + LADO))
                 addView(ondeOPonto, lugar(0, 0, PONTO))
             }
 
+        /** Se ainda falta alguma mudança do passo: um quadro que não é desenhado não aparece na contagem. */
+        var mudando = false
+            private set
+
         /** Cada mudança num quadro, um depois do outro. */
         fun emQuadrosSeguidos(vararg mudancas: () -> Unit) {
+            mudando = true
             palco.postOnAnimation {
+                val depois = mudancas.drop(1)
+                mudando = depois.isNotEmpty()
                 mudancas.first()()
-                if (mudancas.size > 1) emQuadrosSeguidos(*mudancas.drop(1).toTypedArray())
+                if (depois.isNotEmpty()) emQuadrosSeguidos(*depois.toTypedArray())
             }
+        }
+
+        /** [mostrar] roda no quadro em que a janela já tem o tamanho novo. */
+        fun mudarOTamanho(
+            vez: Int,
+            mostrar: () -> Unit,
+        ) {
+            mudando = true
+            palco.addOnLayoutChangeListener(
+                object : View.OnLayoutChangeListener {
+                    override fun onLayoutChange(
+                        vista: View,
+                        esquerda: Int,
+                        topo: Int,
+                        direita: Int,
+                        base: Int,
+                        esquerdaAntes: Int,
+                        topoAntes: Int,
+                        direitaAntes: Int,
+                        baseAntes: Int,
+                    ) {
+                        if (direita == direitaAntes && base == baseAntes) return
+                        palco.removeOnLayoutChangeListener(this)
+                        mostrar()
+                        mudando = false
+                    }
+                },
+            )
+            val aMais = 20.0 * (vez % 2)
+            Hospedeiro.sintetizarTamanho(LARGURA_DP + aMais, ALTURA_DP + aMais)
         }
     }
 
@@ -312,6 +425,52 @@ object TestesDaAreaRedesenhada {
                     },
                 )
             },
+            Passo("o desenho para com camadas por desenhar, e volta", { camadaDeFora }, null) {
+                val desenho = checkNotNull(palco.threadedRenderer)
+                emQuadrosSeguidos(
+                    { camadaDeFora.removeView(camadaDeDentro) },
+                    {
+                        desenho.setStopped(true)
+                        filhoDaCamadaDeFora.translationX = 8f * it
+                    },
+                    { camadaDeFora.addView(camadaDeDentro, FrameLayout.LayoutParams(LADO / 2, LADO / 2)) },
+                    {
+                        desenho.setStopped(false)
+                        filhoDaCamadaDeFora.translationY = 5f * it
+                    },
+                )
+            },
+            Passo("a janela muda de tamanho com uma camada por desenhar", { camadaDeFora }, null) { vez ->
+                emQuadrosSeguidos(
+                    { camadaDeFora.alpha = 0f },
+                    { filhoDaCamadaDeFora.translationX = 8f * vez },
+                    { mudarOTamanho(vez) { camadaDeFora.alpha = 1f } },
+                )
+            },
+            Passo(
+                "uma camada encolhe com o que mudou fora do tamanho novo",
+                { nosEmCamada },
+                null,
+                outras = { listOf(sombra) },
+            ) {
+                emQuadrosSeguidos(
+                    {
+                        nosEmCamada.crescerEmCamadas()
+                        nosEmCamada.translationX = 2f
+                    },
+                    { nosEmCamada.alpha = 0f },
+                    {
+                        nosEmCamada.mudarOCanto(it)
+                        nosEmCamada.translationX = 1f
+                    },
+                    {
+                        nosEmCamada.encolherEMudarOVizinho(it)
+                        nosEmCamada.translationX = 0f
+                        nosEmCamada.alpha = 1f
+                        sombra.translationX = -7f * it
+                    },
+                )
+            },
             Passo("anda um grupo com mais Views do que a área mede", { cheio }, null) { cheio.translationX = 14f * it },
             Passo("uma View inclina em perspectiva", { fora }, null) { fora.rotationY = 17f * it },
             Passo("um texto anda", { texto }, null) { texto.translationY = 15f * it },
@@ -323,6 +482,16 @@ object TestesDaAreaRedesenhada {
                 val (de, para) = if (neto.parent === grupo) grupo to outroGrupo else outroGrupo to grupo
                 de.passar(neto, para)
                 neto.translationX = 21f * it
+            },
+            Passo("o filho vai para uma camada feita antes do quadro", { paiDaCamadaPronta }, null, outras = { listOf(grupo) }) {
+                if (neto.parent === grupo) {
+                    grupo.passar(neto, grupoNaCamadaPronta)
+                    neto.translationY = 150f
+                    camadaPronta.buildLayer()
+                } else {
+                    grupoNaCamadaPronta.passar(neto, grupo)
+                    neto.translationY = 0f
+                }
             },
             Passo("o filho troca de pai no quadro em que o avô some", { quemSai }, null, outras = { listOf(paiNovo) }) {
                 val some = it % 2 == 1
@@ -381,11 +550,13 @@ object TestesDaAreaRedesenhada {
 
     /** Quantos pixels foram repintados por quadro nos quadros que a mudança produz. */
     private fun AppEmTeste.repintadosPor(
+        cena: Cena,
         oQue: String,
         mudar: () -> Unit,
     ): Long {
         val (quadros, pixels) = Hospedeiro.quadrosEntregues() to Hospedeiro.pixelsRepintados()
         naPrincipal(mudar)
+        esperar("o fim de \"$oQue\"") { !cena.mudando }
         esperar("um quadro para \"$oQue\"") { Hospedeiro.quadrosEntregues() > quadros }
         esperarParada(quadros + 1, SEM_QUADRO_MS)
         return (Hospedeiro.pixelsRepintados() - pixels) / (Hospedeiro.quadrosEntregues() - quadros)
@@ -406,7 +577,7 @@ object TestesDaAreaRedesenhada {
         val repintados = mutableListOf<Long>()
         while (repintados.takeLast(QUADROS_DO_PONTO).count { it <= LIMITE_DO_PONTO } < QUADROS_DO_PONTO) {
             check(repintados.size < MAXIMO_DE_QUADROS_DO_PONTO) { "os quadros do ponto repintam mais do que ele: $repintados" }
-            repintados += repintadosPor("o ponto", cena.ponto::invalidate)
+            repintados += repintadosPor(cena, "o ponto", cena.ponto::invalidate)
         }
     }
 
@@ -428,9 +599,9 @@ object TestesDaAreaRedesenhada {
         var maior = 0L
         for (vez in 1..VEZES) {
             porOsBuffersEmDia(cena, passo.alvo(cena))
-            maior = maxOf(maior, repintadosPor("${passo.nome}, vez $vez") { passo.mudar(cena, vez) })
+            maior = maxOf(maior, repintadosPor(cena, "${passo.nome}, vez $vez") { passo.mudar(cena, vez) })
             val parcial = Hospedeiro.fotografar()
-            val todos = repintadosPor("a tela inteira") { invalidarTudo(atividade.window.decorView) }
+            val todos = repintadosPor(cena, "a tela inteira") { invalidarTudo(atividade.window.decorView) }
             val inteira = Hospedeiro.fotografar()
             check(todos >= inteira.width.toLong() * inteira.height) { "o quadro de comparação repintou só $todos pixels" }
             check(parcial.sameAs(inteira)) { "${passo.nome}, vez $vez: ${primeiraDiferenca(parcial, inteira)}" }
@@ -444,7 +615,8 @@ object TestesDaAreaRedesenhada {
         AppEmTeste.rodar(File(argumentos[0])) {
             val cena = naPrincipal { Cena(atividade).also { atividade.setContentView(it.palco) } }
             esperarParada(1)
-            for (passo in PASSOS) conferir(passo, cena)
+            val falhas = PASSOS.mapNotNull { passo -> runCatching { conferir(passo, cena) }.exceptionOrNull() }
+            check(falhas.isEmpty()) { falhas.joinToString("\n") { it.message ?: it.toString() } }
             Hospedeiro.sintetizarFechar(sair = false)
             Thread.sleep(Long.MAX_VALUE)
         }

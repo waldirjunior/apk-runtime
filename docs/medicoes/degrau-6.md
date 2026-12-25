@@ -123,8 +123,15 @@ O nterp entrou na `main` durante este trabalho. Antes dele e dos patches, os mes
 
 **O que era nosso, e saiu:**
 
-- **A área redesenhada.** O hwui não sabia onde desenha uma View que não recorta os filhos, e todas as do React Native são assim. Na dúvida, redesenhava até o primeiro ancestral que recorta: a lista inteira, por causa de anéis de 20 pontos. É do AOSP, e num telefone a GPU absorve. Aqui o desenho é em CPU. A lista de desenho passou a medir onde desenha ([patch 0080](../../patches/frameworks/base/0080-area-redesenhada-pelo-conteudo.patch)), e o que não dá para medir continua como era. `scripts/teste_area_redesenhada.py` compara cada quadro com o mesmo redesenhado por inteiro, pixel a pixel, em 21 tipos de mudança.
+- **A área redesenhada.** O hwui não sabia onde desenha uma View que não recorta os filhos, e todas as do React Native são assim. Na dúvida, redesenhava até o primeiro ancestral que recorta: a lista inteira, por causa de anéis de 20 pontos. É do AOSP, e num telefone a GPU absorve. Aqui o desenho é em CPU. A lista de desenho passou a medir onde desenha ([patch 0080](../../patches/frameworks/base/0080-area-redesenhada-pelo-conteudo.patch)), e o que não dá para medir continua como era. `scripts/teste_area_redesenhada.py` compara cada quadro com o mesmo redesenhado por inteiro, pixel a pixel, em 25 tipos de mudança.
 - **A fila de camadas.** O pipeline de CPU nunca a esvaziava: cada quadro redesenhava de novo todas as camadas que já tinham mudado alguma vez, e a fila mantinha vivas as Views que já saíram da tela ([patch 0081](../../patches/frameworks/base/0081-fila-de-camadas-esvaziada-no-pipeline-de-cpu.patch)).
+
+**O que a segunda revisão achou nas camadas, e saiu no mesmo dia.** Cada passo novo do teste foi rodado antes sem a correção dele:
+
+- **A camada que encolhe parava a fila** ([patch 0083](../../patches/frameworks/base/0083-camada-sem-desenho-nao-descarta-as-outras.patch)). Com uma mudança por desenhar fora do tamanho novo, as camadas seguintes ficavam velhas, e ela mesma nunca mais se redesenhava. Uma View que muda de tamanho se grava de novo e não cai nisso. O teste chega ao caso pela API pública de `RenderNode`.
+- **`View.buildLayer()` escondia que um nó mudou de pai,** e o lugar antigo ficava na tela. A correção está no patch 0080. Um item de lista animado com `withLayer()` que recebe uma View de outro passa por ali.
+- **O desenho parado com camadas por desenhar** volta certo, sem mudança no código. Com a fila apagada de propósito a cada quadro, o passo falha.
+- **A janela que muda de tamanho com uma camada por desenhar** também sai certa. Ali todas as Views visíveis se gravam de novo e a camada é refeita inteira. Por isso esse passo não percebe a fila apagada: quem prova o dano pendente com outro tamanho é o da camada que encolhe.
 
 **O que foi tentado e não entrou.** No Android, a thread de interface só espera o desenho quando há imagem que ela pode mudar. O pipeline de CPU a faz esperar em todo quadro. Um patch que tirava a espera deu 60,4 quadros por segundo nas trocas de página, contra 60,4 sem ele, e 60,0 contra 60,0 na rolagem ([`espera-pelo-desenho.txt`](../../evidencias/degrau-6/espera-pelo-desenho.txt)). Sem ganho, ficou de fora: ele ainda teria de tratar as imagens que um shader ou um efeito guarda e que o app pode mudar durante o desenho.
 

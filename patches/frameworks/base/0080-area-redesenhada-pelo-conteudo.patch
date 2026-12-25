@@ -12,7 +12,7 @@ filhos. A área continua infinita quando não é conhecida:
 - algo que não é medido: texto, sombra, camada, projeção, efeito, VectorDrawable, ripple, WebView;
 - um filho que mudou depois do último percurso desta janela. Ele já está em outro lugar, talvez em outra
   janela, e perdeu as propriedades com que foi desenhado aqui. Para isso, o contador de percursos passa
-  a ser um só para todas as janelas;
+  a ser um só para todas as janelas, e vale também para o View.buildLayer();
 - mais de 64 nós, para o percurso não crescer com a árvore.
 
 A área ganha um pixel de folga na tela, para a borda suavizada e para o traço de menos de um pixel, que
@@ -542,21 +542,32 @@ diff --git a/libs/hwui/pipeline/skia/SkiaRecordingCanvas.cpp b/libs/hwui/pipelin
 diff --git a/libs/hwui/renderthread/CanvasContext.cpp b/libs/hwui/renderthread/CanvasContext.cpp
 --- a/libs/hwui/renderthread/CanvasContext.cpp
 +++ b/libs/hwui/renderthread/CanvasContext.cpp
-@@ -477,7 +477,12 @@
+@@ -75,6 +75,13 @@
+ };
+ 
+ CanvasContext* ScopedActiveContext::sActiveContext = nullptr;
++
++// Shared by all the windows, as a node can move from one to another. 0 is for a node that never
++// changed.
++int64_t nextDamageId() {
++    static int64_t sDamageId = 0;
++    return ++sDamageId;
++}
+ } /* namespace */
+ 
+ CanvasContext* CanvasContext::create(RenderThread& thread, bool translucent,
+@@ -477,7 +484,9 @@
  
      info.damageAccumulator = &mDamageAccumulator;
      info.layerUpdateQueue = &mLayerUpdateQueue;
 -    info.damageGenerationId = mDamageId++;
-+    // Shared by all the windows, as a node can move from one to another. 0 is for a node that never
-+    // changed.
-+    static int64_t sDamageId = 0;
-+    info.damageGenerationId = ++sDamageId;
++    info.damageGenerationId = nextDamageId();
 +    info.lastSyncedGenerationId = mLastSyncedDamageId;
 +    if (info.mode == TreeInfo::MODE_FULL) mLastSyncedDamageId = info.damageGenerationId;
      info.out.skippedFrameReason = std::nullopt;
  
      mAnimationContext->startFrame(info.mode);
-@@ -608,6 +613,7 @@
+@@ -608,6 +617,7 @@
  #endif
      SkRect dirty;
      mDamageAccumulator.finish(&dirty);
@@ -564,6 +575,14 @@ diff --git a/libs/hwui/renderthread/CanvasContext.cpp b/libs/hwui/renderthread/C
  
      // reset syncDelayDuration each time we draw
      nsecs_t syncDelayDuration = mSyncDelayDuration;
+@@ -1027,6 +1037,7 @@
+     TreeInfo info(TreeInfo::MODE_FULL, *this);
+     info.damageAccumulator = &mDamageAccumulator;
+     info.layerUpdateQueue = &mLayerUpdateQueue;
++    info.damageGenerationId = nextDamageId();
+     info.runAnimations = false;
+     node->prepareTree(info);
+     SkRect ignore;
 diff --git a/libs/hwui/renderthread/CanvasContext.h b/libs/hwui/renderthread/CanvasContext.h
 --- a/libs/hwui/renderthread/CanvasContext.h
 +++ b/libs/hwui/renderthread/CanvasContext.h
