@@ -46,7 +46,7 @@ def do_app_na_biblioteca() -> set[Path]:
     return set((Path.home() / "Library").glob(f"*/*{IDENTIFICADOR}*"))
 
 
-class Aceite(pareamento.Pareamento):
+class Aceite(pareamento.ComServidor):
     def rede(self) -> None:
         app, _ = self.abrir_e_parear(RECENTE)
         self.marcar_a_sessao(app)

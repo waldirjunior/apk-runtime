@@ -67,7 +67,7 @@ def medir(app: pareamento.App, onde: str) -> None:
     )
 
 
-class Medicao(pareamento.Pareamento):
+class Medicao(pareamento.ComServidor):
     def runTest(self) -> None:
         projeto = self.orca.projeto
         self.orca.subir()

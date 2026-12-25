@@ -8,8 +8,8 @@ cada atualização pequena da tela custa em CPU, em instruções e em quadros.
 Pareia com o servidor de teste, abre o terminal e mede o app parado e com um programa que faz o
 que um agente trabalhando faz: um indicador que gira e um contador que muda, na mesma linha, oito
 vezes por segundo. Os quadros são contados em cada camada: os que a página pede, os entregues à
-janela e as vezes em que as Views se desenharam. Leva cerca de um minuto e meio, e precisa da
-máquina quieta.
+janela e as vezes em que as Views se desenharam. Leva cerca de dois minutos, e precisa da máquina
+quieta.
 
   medir_terminal.py [VERSAO] [--janela 1200x800] [--escala 2] [--amostra ARQUIVO]"""
 
@@ -31,6 +31,9 @@ from orca_mobile import REFERENCIA, VERSOES, apk
 from teste_janela import pids_do_grupo
 
 ESTABILIZAR_S = 4
+# Nos primeiros 30 s da página, uma thread de fundo do Chromium gasta até 600 milhões de instruções
+# de uma vez, uma ou duas vezes, sem nada mudar na tela.
+AQUECER_S = 30
 MEDIR_S = 15
 POR_SEGUNDO = 8
 # Numa janela larga o app põe a lista à esquerda do terminal.
@@ -103,7 +106,7 @@ def medir(app: pareamento.App, oque: str, amostra: Path | None) -> None:
         print(f"    {cpu:5.2f}% {nome}", flush=True)
 
 
-class Medicao(pareamento.Pareamento):
+class Medicao(pareamento.ComServidor):
     def rodar_medicao(self, versao: str, amostra: Path | None) -> None:
         self.orca.subir()
         self.orca.orca("repo", "add", "--path", self.orca.projeto)
@@ -116,7 +119,7 @@ class Medicao(pareamento.Pareamento):
         app.fazer(f"escala {OPCOES.escala}", f"tamanho {OPCOES.janela}")
         time.sleep(ESTABILIZAR_S)
         self.esperar_terminal(app, MEIO_DO_TERMINAL)
-        time.sleep(ESTABILIZAR_S)
+        time.sleep(AQUECER_S)
         medir(app, "parado", None)
         (self.orca.projeto / "agente.pl").write_text(AGENTE, encoding="utf-8")
         app.fazer(f"digitar clear; perl agente.pl {4 * MEDIR_S}", "tecla enter")
