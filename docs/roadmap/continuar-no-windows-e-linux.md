@@ -51,7 +51,7 @@ O clone não tem link simbólico, nome com acento nem dois nomes que só mudem e
 
 - `./verificar`, `scripts/testar`, `scripts/integrar` e todo `scripts/compilar*`. Eles passam por `taskpolicy` e `lockf`, que são do macOS;
 - `scripts/preparar-arvore`: aplica os patches numa cópia feita com `cp -c`, do APFS. Num PC, use só o `scripts/baixar-aosp`;
-- `scripts/guardrails.py guardrails`: pede o cache do Gradle de um build completo.
+- `scripts/guardrails.py guardrails --cache-gradle`: pede o cache do Gradle de um build completo. Com `--sem-gradle` ele roda, sem conferir as licenças dos módulos Maven.
 
 ### Os crates
 
@@ -68,7 +68,7 @@ O clone não tem link simbólico, nome com acento nem dois nomes que só mudem e
 
 | O quê | Linux | Windows |
 |---|---|---|
-| `teste_aconfig`, `teste_avisos_de_licenca`, `teste_blueprint`, `teste_guardrails`, `teste_guias_nas_duas_linguas`, `teste_licencas_do_build`, `teste_medicao_do_degrau_3`, `teste_medicao_do_degrau_5`, `teste_nao_atendidos`, `teste_sysprop` | Devem passar: passaram no Mac, na cópia pública, com os programas do macOS bloqueados | Não conferido. O `teste_guardrails` usa `/bin/bash` e deve falhar |
+| `teste_aconfig`, `teste_avisos_de_licenca`, `teste_blueprint`, `teste_conferir_envio`, `teste_guardrails`, `teste_guias_nas_duas_linguas`, `teste_licencas_do_build`, `teste_nao_atendidos`, `teste_sysprop`, `teste_verificar` | Passam: a integração contínua os roda no Linux (`.github/workflows/linux.yml`). `teste_medicao_do_degrau_3` e `teste_medicao_do_degrau_5` falham no Linux, porque carregam a `libSystem` do macOS | Não conferido. O `teste_guardrails` usa `/bin/bash` e deve falhar |
 | Os outros `scripts/teste_*.py` | Não: pedem o Runtime compilado ou programas do macOS | Não |
 | `scripts/avisos_de_licenca.py` e `scripts/guias_nas_duas_linguas.py` | Devem rodar | Devem rodar, com `python` na frente |
 | `scripts/baixar-aosp` | Deve rodar: pede `bash`, `git` e `/usr/bin/python3` | Não use. A W0.1 não precisa dos fontes |

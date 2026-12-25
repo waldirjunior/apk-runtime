@@ -528,7 +528,7 @@ def secoes_toml(conteudo: str) -> dict[str, dict[str, str]]:
 
 
 def regra_licencas_das_dependencias(
-    arvore: Arvore, metadados: dict | None, cache_gradle: Path, avisos: list[str]
+    arvore: Arvore, metadados: dict | None, cache_gradle: Path | None, avisos: list[str]
 ) -> list[str]:
     problemas = []
     if metadados is not None:
@@ -555,10 +555,12 @@ def regra_licencas_das_dependencias(
             )
         else:
             coordenadas = coordenadas_do_lockfile_gradle(lockfile.read_text())
-            problemas += problemas_de_licenca_gradle(cache_gradle, coordenadas)
-            avisos.append(
-                f"varredura de licenças: {len(coordenadas)} módulos Maven nos classpaths do produto"
-            )
+            modulos = f"varredura de licenças: {len(coordenadas)} módulos Maven"
+            if cache_gradle is None:
+                avisos.append(f"{modulos} NÃO conferidos (--sem-gradle)")
+            else:
+                problemas += problemas_de_licenca_gradle(cache_gradle, coordenadas)
+                avisos.append(f"{modulos} nos classpaths do produto")
     return problemas
 
 
@@ -1308,7 +1310,7 @@ def regra_gancho(raiz: Path) -> list[str]:
 # ---------------------------------------------------------------- subcomandos
 
 
-def executar_guardrails(arvore: Arvore, cache_gradle: Path) -> int:
+def executar_guardrails(arvore: Arvore, cache_gradle: Path | None) -> int:
     arquivos = arvore.arquivos()
     avisos: list[str] = []
     metadados = metadados_cargo(arvore) if (arvore.conteudo / "Cargo.toml").is_file() else None
@@ -1514,7 +1516,13 @@ def main(argumentos: list[str] | None = None) -> int:
                 "--tipo", choices=("shell", "python", "kotlin", "cpp", "java"), required=True
             )
         else:
-            parser.add_argument("--cache-gradle", type=Path, required=True)
+            gradle = parser.add_mutually_exclusive_group(required=True)
+            gradle.add_argument("--cache-gradle", type=Path)
+            gradle.add_argument(
+                "--sem-gradle",
+                action="store_true",
+                help="sem o cache de um build: não confere as licenças dos módulos Maven",
+            )
     disco = sub.add_parser("disco")
     disco.add_argument("--raiz", type=Path, required=True)
     disco.add_argument("--teto-gb", type=float, required=True)
