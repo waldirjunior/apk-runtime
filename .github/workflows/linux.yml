@@ -1,0 +1,104 @@
+# The part of the project's checks that runs without macOS. It does NOT build or run the runtime:
+# see "What the CI does not test" in the README. A change still needs ./verificar on a Mac.
+name: Linux checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # o gitleaks lê o histórico
+          persist-credentials: false
+
+      - name: Ferramentas, conferidas por SHA-256
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          baixar() { curl -sSfL --retry 3 -o "$1" "https://github.com/$2"; }
+          baixar gitleaks.tar.gz gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          baixar shellcheck.tar.xz koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz
+          baixar shfmt mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64
+          baixar ktlint pinterest/ktlint/releases/download/2.0.0/ktlint
+          sha256sum --check <<'SOMAS'
+          551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz
+          28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754  shellcheck.tar.xz
+          f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41  shfmt
+          863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5  ktlint
+          SOMAS
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/bin" gitleaks
+          tar -xJf shellcheck.tar.xz --strip-components 1 -C "$RUNNER_TEMP/bin" shellcheck-v0.12.0/shellcheck
+          install -m 755 shfmt ktlint "$RUNNER_TEMP/bin/"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes --only-binary=:all: \
+            -r "$GITHUB_WORKSPACE/.github/ferramentas-linux.txt"
+          printf '%s\n' "$RUNNER_TEMP/bin" "$RUNNER_TEMP/venv/bin" >>"$GITHUB_PATH"
+          rustup toolchain install 1.92.0 --profile minimal --component rustfmt,clippy \
+            --target x86_64-pc-windows-msvc
+          rustup override set 1.92.0 --path "$GITHUB_WORKSPACE"
+
+      - name: Formatação e lint
+        run: |
+          listar() { python3 scripts/guardrails.py arquivos --raiz "$PWD" --tipo "$1"; }
+          cargo fmt --all --check
+          listar kotlin | xargs -0 ktlint --relative
+          listar cpp | xargs -0 clang-format --dry-run --Werror
+          listar java | xargs -0 clang-format --dry-run --Werror
+          listar shell | xargs -0 shellcheck --external-sources
+          listar shell | xargs -0 shfmt --diff --indent 2 --case-indent
+          listar python | xargs -0 ruff format --check --no-cache
+          listar python | xargs -0 ruff check --no-cache
+
+      - name: Regras do projeto, sem as licenças dos módulos Maven
+        run: python3 scripts/guardrails.py guardrails --raiz "$PWD" --sem-gradle
+
+      - name: Segredos nos arquivos e no histórico
+        run: |
+          gitleaks dir . --redact --no-banner --no-color
+          gitleaks git . --redact --no-banner --no-color
+
+      - name: Testes em Python que não pedem macOS
+        working-directory: scripts
+        run: |
+          python3 -m unittest teste_aconfig teste_avisos_de_licenca teste_blueprint \
+            teste_conferir_envio teste_guardrails teste_guias_nas_duas_linguas \
+            teste_licencas_do_build teste_nao_atendidos teste_sysprop teste_verificar
+
+      - name: Testes Rust dos crates sem macOS (exemplo e instalacao)
+        run: |
+          cargo clippy --locked -p exemplo -p instalacao --all-targets -- -D warnings
+          cargo test --locked -p exemplo -p instalacao
+
+      # Os dois cabeçalhos que o build.rs do host lê, do commit registrado em fontes.json.
+      - name: Cabeçalhos do AOSP
+        run: |
+          commit="$(jq -er '.aosp.projetos[] | select(.caminho == "frameworks/native") | .commit' fontes.json)"
+          destino=fontes/aosp/frameworks/native
+          git init --quiet "$destino"
+          git -C "$destino" remote add origin https://android.googlesource.com/platform/frameworks/native
+          git -C "$destino" sparse-checkout set --no-cone \
+            /include/android/input.h /include/android/keycodes.h
+          git -C "$destino" fetch --quiet --depth 1 --filter=blob:none origin "$commit"
+          git -C "$destino" checkout --quiet --detach FETCH_HEAD
+
+      - name: Compilação (sem testes) para Linux e Windows
+        run: |
+          CARGO_ENCODED_RUSTFLAGS="$(printf '%s\x1f' -D warnings -A)dead_code"
+          export CARGO_ENCODED_RUSTFLAGS
+          cargo check --locked -p host -p shims -p loader -p nativo \
+            --target x86_64-unknown-linux-gnu --target x86_64-pc-windows-msvc
