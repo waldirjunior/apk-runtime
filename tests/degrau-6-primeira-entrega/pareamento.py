@@ -161,9 +161,10 @@ class Pareamento(unittest.TestCase):
         self.raiz = self.pasta / "Instalacoes"
         self.chaveiro = self.pasta / "teste.keychain-db"
         criar_chaveiro(self, self.chaveiro)
+        self.lancadores = self.pasta / "Lancadores"
         self.runtime = [
             *(str(runtime_de_teste(self.pasta) / COMANDO.name), "--raiz", str(self.raiz)),
-            *("--lancadores", str(self.pasta / "Lancadores"), "--chaveiro", str(self.chaveiro)),
+            *("--lancadores", str(self.lancadores), "--chaveiro", str(self.chaveiro)),
         ]
         self.orca = servidor.ServidorDeTeste()
         self.addCleanup(self.orca.apagar)
@@ -310,9 +311,15 @@ class Pareamento(unittest.TestCase):
         self.assertEqual(*colunas)
         self.assertEqual(larguras[1], 2 * larguras[0])
 
-    def reconectar(self, app: App) -> None:
-        voltas = {}
+    def marcar_a_sessao(self, app: App) -> None:
         self.assertEqual(self.rodar(app, "MARCA=ficou; echo 1"), "1")
+
+    def conferir_a_sessao(self, app: App) -> None:
+        self.assertEqual(self.rodar(app, "echo $MARCA"), "ficou", "a sessão não é a mesma")
+
+    def cair_e_trocar_a_rede(self, app: App) -> dict[str, float]:
+        """Em quantos segundos o terminal responde de novo depois de cada mudança."""
+        voltas = {}
         app.fazer("rede cai")
         time.sleep(PARADO_S / 4)
         app.fazer("digitar echo perdido > perdido", "tecla enter")
@@ -321,10 +328,15 @@ class Pareamento(unittest.TestCase):
         voltas["a rede cair e voltar"] = self.esperar_terminal(app)
         app.fazer("rede troca")
         voltas["a rede dar lugar a outra"] = self.esperar_terminal(app)
+        return voltas
+
+    def reconectar(self, app: App) -> None:
+        self.marcar_a_sessao(app)
+        voltas = self.cair_e_trocar_a_rede(app)
         self.orca.cair()
         self.orca.subir()
         voltas["o servidor reiniciar"] = self.esperar_terminal(app)
-        self.assertEqual(self.rodar(app, "echo $MARCA"), "ficou", "a sessão não é a mesma")
+        self.conferir_a_sessao(app)
         for quem, pids in (
             ("o servidor", self.orca.processos()),
             ("o app", pids_do_grupo(app.grupo)),
@@ -333,6 +345,10 @@ class Pareamento(unittest.TestCase):
             time.sleep(PARADO_S)
             self.sinalizar(pids, signal.SIGCONT)
             voltas[f"{quem} ficar parado {PARADO_S} s"] = self.esperar_terminal(app)
+        self.mostrar_as_voltas(voltas)
+
+    @staticmethod
+    def mostrar_as_voltas(voltas: dict[str, float]) -> None:
         for oque, segundos in voltas.items():
             print(f"medida: terminal de volta depois de {oque}: {segundos:.1f} s", flush=True)
 
@@ -366,11 +382,11 @@ class Pareamento(unittest.TestCase):
         app.fazer(f"tocar Open {socket.gethostname().partition('.')[0]}")
         app.fazer("tocar-na-pagina main")
         self.esperar_terminal(app)
-        self.assertEqual(self.rodar(app, "echo $MARCA"), "ficou", "a sessão não é a mesma")
+        self.conferir_a_sessao(app)
         return app
 
-    def do_pareamento_ao_uso(self, versao: str) -> str:
-        """Instala, pareia, usa o terminal, fecha e abre de novo; devolve a credencial."""
+    def abrir_e_parear(self, versao: str) -> tuple[App, str]:
+        """Instala, abre, pareia e abre um terminal; devolve o app e a credencial."""
         self.orca.subir()
         self.assertEqual(self.orca.conferir(), [], "o servidor de teste não está isolado")
         self.orca.orca("repo", "add", "--path", self.orca.projeto)
@@ -383,6 +399,11 @@ class Pareamento(unittest.TestCase):
         app.fazer("tocar-na-pagina main", "tocar-na-pagina New tab", "tocar-na-pagina Terminal")
         self.esperar_terminal(app)
         print("ok terminal aberto", flush=True)
+        return app, segredo
+
+    def do_pareamento_ao_uso(self, versao: str) -> str:
+        """Instala, pareia, usa o terminal, fecha e abre de novo; devolve a credencial."""
+        app, segredo = self.abrir_e_parear(versao)
         self.usar(app)
         app.fechar()
         self.conferir_segredo(segredo)
