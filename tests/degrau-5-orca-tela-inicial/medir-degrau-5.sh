@@ -21,8 +21,8 @@ EVIDENCIA="$RAIZ/evidencias/degrau-5/medicoes-$1.txt"
 mkdir -p "$(dirname "$EVIDENCIA")"
 {
   printf 'Orca Mobile android-v0.0.78 (Degrau 5, %s), %s\n' "$1" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-  printf 'Máquina: %s, macOS %s; commit %s; carga antes:%s\n' "$(sysctl -n machdep.cpu.brand_string)" \
-    "$(sw_vers -productVersion)" "$(git -C "$RAIZ" rev-parse --short HEAD)" \
+  printf 'Máquina: %s, macOS %s; pacote de %s; carga antes:%s\n' "$(sysctl -n machdep.cpu.brand_string)" \
+    "$(sw_vers -productVersion)" "$(cut -c1-7 "$SAIDA/pacote/commit")" \
     "$(uptime | sed 's/.*averages*://')"
   /usr/bin/python3 -B "$RAIZ/tests/degrau-5-orca-tela-inicial/medir_degrau_5.py" tudo
   printf 'Carga depois:%s\n' "$(uptime | sed 's/.*averages*://')"

@@ -6,7 +6,7 @@
 oficial, sem pareamento, na janela nativa de teste, pelo mesmo caminho das do Degrau 3
 (tests/degrau-3-react-native/medir_degrau_3.py).
 
-  medir_degrau_5.py abertura EXECUCOES [--copia-nova]
+  medir_degrau_5.py abertura EXECUCOES [--copia-nova | --raiz PASTA]
   medir_degrau_5.py uso
   medir_degrau_5.py tudo
 

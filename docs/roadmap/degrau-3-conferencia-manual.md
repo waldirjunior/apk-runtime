@@ -13,13 +13,13 @@ Anotar o commit: a conferência vale para ele. Leva cerca de 15 minutos, mais as
 
 ## A abertura a frio
 
-Depois de reiniciar o Mac, antes de abrir qualquer coisa do Runtime:
+Uma vez, antes de reiniciar, e depois de cada uma de três reinicializações, antes de abrir qualquer coisa do Runtime:
 
 ```sh
 tests/degrau-3-react-native/medir-abertura-a-frio.sh
 ```
 
-O script roda sozinho, espera a carga da inicialização baixar, abre e fecha o app sem tomar o foco e acrescenta o resultado a `evidencias/degrau-3/abertura-a-frio.txt`. Repetir em três reinicializações: a medida é a mediana. Esperado: até 3 s.
+O script roda sozinho e não toma o foco. A primeira execução instala o Orca Mobile e o `rn-template` numa pasta de `saida/` e pede para reiniciar. As outras esperam a carga da inicialização baixar, abrem e fecham os dois apps e acrescentam o resultado a `evidencias/degrau-6/abertura-a-frio.txt`, com a mediana. Esperado: até 3 s no Orca Mobile, que é o primeiro a abrir. O `rn-template` abre em seguida, já com o Runtime na memória.
 
 ## Os passos
 

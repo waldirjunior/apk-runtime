@@ -5,10 +5,11 @@
 """Medições do Degrau 3 (medir-degrau-3.sh, medir-abertura-a-frio.sh): os cinco campos de
 docs/qualidade.md com o rn-template, na janela nativa de teste.
 
-  medir_degrau_3.py abertura EXECUCOES [--copia-nova]   da linha de comando ao primeiro quadro com o
-      React Native, com o tempo de cada fase, pelo caminho do produto, sem código de teste no
-      processo; com --copia-nova, cada execução é a primeira de uma cópia do pacote e da
-      Instalação, cujos arquivos o sistema ainda não leu nem conferiu
+  medir_degrau_3.py abertura EXECUCOES [--copia-nova | --raiz PASTA]   da linha de comando ao
+      primeiro quadro com o React Native, com o tempo de cada fase, pelo caminho do produto, sem
+      código de teste no processo; com --copia-nova, cada execução é a primeira de uma cópia do
+      pacote e da Instalação, cujos arquivos o sistema ainda não leu nem conferiu; com --raiz, a
+      Instalação fica em PASTA, e instalar não aquece a execução seguinte
   medir_degrau_3.py uso     só a fluidez, e a CPU e os temporizadores com a janela coberta
   medir_degrau_3.py tudo    a abertura dos dois jeitos, a memória, a CPU parado (à vista e com a
       janela coberta), a fluidez e os processos residuais. A abertura do campo é a da cópia nova: a
@@ -202,11 +203,13 @@ def abrir(app: App, pacote: Path, raiz: Path, log: Path) -> list[float]:
     return fases_do_log(log.read_text(encoding="utf-8", errors="replace"), inicio, app.fases)
 
 
-def medir_abertura(app: App, execucoes: int, copia_nova: bool) -> float:
+def medir_abertura(
+    app: App, execucoes: int, copia_nova: bool, instalacoes: Path | None = None
+) -> float:
     medidas = []
     with tempfile.TemporaryDirectory() as pasta:
         for vez in range(1, execucoes + 1):
-            pacote, raiz = PACOTE_DO_RUNTIME, Path(pasta) / "Instalacoes"
+            pacote, raiz = PACOTE_DO_RUNTIME, instalacoes or Path(pasta) / "Instalacoes"
             if copia_nova:
                 pacote, raiz = Path(pasta) / f"pacote-{vez}", Path(pasta) / f"instalacoes-{vez}"
                 subprocess.run(["cp", "-cR", str(PACOTE_DO_RUNTIME), str(pacote)], check=True)
@@ -330,7 +333,8 @@ def medir_tudo(app: App, em_uso: Callable[[Path, Path], dict[str, float]]) -> No
 def principal(app: App, em_uso: Callable[[Path, Path], dict[str, float]], ajuda: str) -> None:
     signal.signal(signal.SIGQUIT, signal.SIG_DFL)
     if len(sys.argv) >= 3 and sys.argv[1] == "abertura":
-        medir_abertura(app, int(sys.argv[2]), "--copia-nova" in sys.argv)
+        raiz = Path(sys.argv[4]).resolve() if sys.argv[3:4] == ["--raiz"] else None
+        medir_abertura(app, int(sys.argv[2]), "--copia-nova" in sys.argv, raiz)
     elif sys.argv[1:] == ["tudo"]:
         medir_tudo(app, em_uso)
     elif sys.argv[1:] == ["uso"]:
