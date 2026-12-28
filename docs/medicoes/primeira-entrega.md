@@ -1,53 +1,72 @@
 # Medições finais da Primeira entrega
 
-O que a meta D6.12 do [Degrau 6](../roadmap/degrau-6-primeira-entrega.md) pede: o orçamento de [`plano.md`](../plano.md#5-orçamento-de-desempenho), medido com o Orca Mobile oficial, sem modificação. Num MacBook com Apple M4, 10 núcleos, 16 GB e macOS 26.7.5, no pacote de `b697bb9`, que tem o mesmo conteúdo do `main` de `2e619ff`, com o nterp e sem o JIT, em 2026-12-24.
+O que a meta D6.12 do [Degrau 6](../roadmap/degrau-6-primeira-entrega.md) pede: o orçamento de [`plano.md`](../plano.md#5-orçamento-de-desempenho), medido com o Orca Mobile oficial, sem modificação. Num MacBook com Apple M4, 10 núcleos, 16 GB e macOS 26.7.5, na tomada, no pacote final, de `b3485a1` (versão `b3485a1321c6-f23a2a1fe792`), com o JIT, em 2026-12-28. O que é de outra data está dito no lugar.
 
 ## O orçamento
 
 | Medida | Meta | Medido | Bate | Onde |
 |---|---|---|---|---|
-| Memória com um terminal aberto, somando o app e os auxiliares | até 700 MB | 496 MB, 30 s depois de dez minutos de uso intenso | Sim | [abaixo](#o-app-em-uso) |
-| CPU parado na tela inicial, janela à vista | até 25 milhões de instruções por segundo | 16,9 milhões | Sim | [Degrau 5](degrau-5.md#2026-12-24-com-o-nterp) |
+| Memória com um terminal aberto, somando o app e os auxiliares | até 700 MB | 524 e 509 MB, 30 s depois de dez minutos de uso intenso, em duas rodadas | Sim | [abaixo](#o-app-em-uso) |
+| CPU parado na tela inicial, janela à vista | até 25 milhões de instruções por segundo | 8,7 milhões | Sim | [Degrau 5](degrau-5.md#2026-12-28-com-o-jit) |
 | Abertura a frio, depois de reiniciar o Mac | até 3 s | **não medida**: pede três reinicializações | | [roteiro](../roadmap/aceite-da-primeira-entrega.md#3-o-que-precisa-reiniciar) |
-| Rolagem | 60 quadros por segundo | 60,0 | Sim | [Degrau 5](degrau-5.md#2026-12-24-com-o-nterp) |
-| Trocas de página | 60 quadros por segundo | 59,2 | **Não** | [Degrau 5](degrau-5.md#2026-12-24-com-o-nterp) |
+| Rolagem | 60 quadros por segundo | 60,0 | Sim | [Degrau 5](degrau-5.md#2026-12-28-com-o-jit) |
+| Trocas de página | 60 quadros por segundo | 59,3 | **Não** | [Degrau 5](degrau-5.md#2026-12-28-com-o-jit) |
 | Processos com o app fechado | zero | 0 | Sim | [abaixo](#os-passos-do-aceite) |
 
-**O que falta:** a abertura a frio e os dez minutos de uso de verdade, no Mac do dono do projeto. O desvio nas trocas de página espera a decisão dele. O JIT, em andamento no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md), pode mudar os dois.
+**O que falta:** a abertura a frio e os dez minutos de uso de verdade, no Mac do dono do projeto. O desvio nas trocas de página espera a decisão dele: o JIT não o resolveu.
 
 ## O app em uso
 
-Por `aceite.py uso`, com a 0.0.82 pareada com o servidor de teste isolado: digita, enche o terminal com 400 linhas de cor e muda a largura da janela entre 360 e 1.000 pontos, sem parar.
+Por `aceite.py uso`, com a 0.0.82 pareada com o servidor de teste isolado: digita, enche o terminal com 400 linhas de cor e muda a largura da janela entre 360 e 1.000 pontos, sem parar, por dez minutos ([saída](../../evidencias/degrau-6/aceite-pacote-final-b3485a1.txt)).
 
-| Duração | Memória durante o uso | Mediana | 30 s depois | Instruções por segundo | CPU, de um núcleo |
+| Rodada | Memória durante o uso | Mediana | 30 s depois | Instruções por segundo | CPU, de um núcleo |
 |---|---|---|---|---|---|
-| 1 minuto, no `aceite.sh` | 563 a 667 MB | 623 MB | 467 MB | 928 milhões | 19,5% |
-| **10 minutos** | 583 a 737 MB | 668 MB | **496 MB** | 964 milhões | 18,2% |
+| **Com o JIT, no `aceite.sh 10`** | 564 a 754 MB | 681 MB | **524 MB** | 779 milhões | 21,8% |
+| Com o JIT, no par | 581 a 726 MB | 667 MB | 509 MB | 801 milhões | 18,1% |
+| Sem o JIT, no par | 601 a 742 MB | 674 MB | 532 MB | 888 milhões | 20,4% |
+| Sem o JIT, em 2026-12-24, no pacote de `b697bb9` | 583 a 737 MB | 668 MB | 496 MB | 964 milhões | 18,2% |
 
-- **Durante o uso há picos acima de 700 MB.** Em que momento eles aparecem não foi separado. No mais alto, o processo do app tinha 493 MB, e o da página, 224. A meta é a do app estabilizado, e trinta segundos depois do uso ela é cumprida com folga.
-- **A mediana sobe 45 MB de um para dez minutos.** São duas rodadas só: isso não separa crescimento de variação entre rodadas. Um uso de horas não foi medido aqui.
+- **Durante o uso há picos acima de 700 MB,** e a mediana fica perto disso. No mais alto, o processo do app tinha 505 MB, e o da página, 229. A meta é a do app estabilizado, e trinta segundos depois do uso ela é cumprida com folga.
+- **O JIT não explica os 681 MB contra os 668 de antes.** No par, feito em seguida no mesmo pacote, a mediana foi de 667 MB com ele e de 674 sem ele. As duas rodadas com o JIT diferem entre si em 14 MB, mais do que isso.
 - **É um uso mais duro que o de uma pessoa,** e não o substitui. Quem mede o uso de verdade é `acompanhar_uso.py`, no [roteiro](../roadmap/aceite-da-primeira-entrega.md#2-o-que-precisa-de-alguém-no-mac).
+
+**Uma hora de uso.** Com a 0.0.78 pareada, o terminal recebendo saída sem parar e a janela mudando de largura a cada minuto, o app passou uma hora sem queda e sem deixar processo. A memória não cresceu sem parar: a mediana foi de 444 MB nos primeiros 20 minutos e de 470 nos últimos 30, com 494 no máximo. A comparação com e sem o JIT está no [Degrau J](degrau-j.md#2026-12-28-uma-hora-de-uso-e-a-memória-com-e-sem-o-jit).
 
 ## O terminal e as listas
 
 | Uso, com a 0.0.78 | Milhões de instruções por segundo no app |
 |---|---|
-| Parado na tela inicial, sem parear | 16,9 |
-| Terminal aberto e parado | 34, e 2 na página ([série](../../evidencias/degrau-6/terminal-com-o-nterp.txt)) |
-| Terminal com um agente que atualiza uma linha 8 vezes por segundo | 89, e 43 na página |
-| Feed com 3 agentes trabalhando | 331 |
-| Lista com 10 agentes trabalhando | 832 |
+| Parado na tela inicial, sem parear | 8,7 |
+| Terminal aberto e parado | 22 |
+| Terminal com um agente que atualiza uma linha 8 vezes por segundo | 84, e 80 na página |
+| Feed com 3 agentes trabalhando | 231 |
+| Lista com 10 agentes trabalhando | 492 |
 
-As duas últimas são de antes, já com o nterp e com a área redesenhada corrigida ([Degrau 6](degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando)). A lista é o uso mais caro do app, e a maior parte do gasto é do React Native.
+A primeira linha é do pacote final. As outras são do mesmo dia, numa janela de 1200 x 800 pontos em 2x, com o JIT ligado por opção no pacote de antes, em que ele ainda vinha desligado ([Degrau J](degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit)). A lista é o uso mais caro do app, e a maior parte do gasto é do React Native.
 
 ## Os passos do aceite
 
-Por `aceite.sh` ([`aceite.txt`](../../evidencias/degrau-6/aceite.txt)), cada um numa Instalação temporária e contra o servidor de teste isolado. Os quadros por segundo da saída contínua são do `medir-saida-continua.sh`, três vezes seguidas, no pacote com as correções do desenho que vieram depois do `2e619ff`.
+Os quatro passos, rodados um de cada vez no pacote final, passaram duas vezes cada, 8 de 8 ([saída](../../evidencias/degrau-6/aceite-pacote-final-b3485a1.txt)). Cada um usa uma Instalação temporária e o servidor de teste isolado.
+
+**Juntos, como o `aceite.sh` os roda, eles não passam sempre.** Em 68 execuções de um passo, 18 falharam:
+
+| Como os quatro rodaram juntos | Falharam |
+|---|---|
+| `aceite.sh 10`, no pacote final | 1 de 4, o `atualizar` |
+| Repetidos, com o JIT | 8 de 32 |
+| Repetidos, sem o JIT | 7 de 16 |
+| Repetidos, com o JIT e a cópia do Runtime já conferida pelo macOS | 2 de 16 |
+
+- **Não é o JIT:** sem ele a falha também aparece.
+- **A causa das 16 primeiras** é a cópia nova do Runtime que cada passo faz. O macOS confere cada arquivo de código novo na primeira carga, e com quatro cópias ao mesmo tempo o app passa mais de dez segundos parado nisso. O teste desiste antes de a página mostrar o projeto. Uma amostra do processo mostrou as threads presas nessa conferência, e com a cópia conferida antes essa falha não apareceu em 16 execuções. Quem instala por `runtime instalar` não passa por isso: o comando faz a conferência antes.
+- **A causa das duas últimas não está provada.** Numa, o terminal não respondeu, e na foto o projeto estava recolhido, como se um toque tivesse caído nele. Na outra, "New tab" não apareceu. Falta separar se o erro é do roteiro do teste ou do app.
+
+Os tempos da rede são das duas rodadas um a um. Os quadros por segundo da saída contínua são de 2026-12-24, sem o JIT, por `medir-saida-continua.sh`, três vezes seguidas.
 
 | Passo | Resultado |
 |---|---|
-| A rede cai e volta | O terminal responde em 2,1 s, na mesma sessão |
-| A rede dá lugar a outra, com outro endereço | 0,7 s, na mesma sessão |
+| A rede cai e volta | O terminal responde em 0,3 e 1,7 s, na mesma sessão |
+| A rede dá lugar a outra, com outro endereço | 1,8 e 3,1 s, na mesma sessão |
 | Fechar e abrir, duas vezes | Nenhum processo fica; abre pareado, na mesma sessão |
 | APK de outro app | Recusado: "é o APK de apkruntime.hello, e não de dev.orca.app" |
 | Atualizar da 0.0.78 para a 0.0.82, e voltar | Pareado, na mesma sessão, nas duas direções |
@@ -59,14 +78,16 @@ Por `aceite.sh` ([`aceite.txt`](../../evidencias/degrau-6/aceite.txt)), cada um 
 - A queda do Wi-Fi de verdade, o sono do Mac e uma VPN. Os testes mudam a rede por dentro do app.
 - Uma tela Retina nas medidas de fluidez, que são em escala 1, e telas acima de 60 Hz.
 - Outro Mac.
-- O JIT.
+- A saída contínua no terminal com o JIT, e uma lista de agentes no pacote final.
 
 ## Como repetir
 
 ```sh
 tests/degrau-5-orca-tela-inicial/medir-degrau-5.sh ROTULO     # cerca de 5 minutos
 tests/degrau-6-primeira-entrega/aceite.sh                     # cerca de 4 minutos; com 10, os dez de uso
+tests/degrau-6-primeira-entrega/aceite.py PASSO               # um passo só, cerca de 1 minuto
 tests/degrau-6-primeira-entrega/medir_terminal.py             # cerca de 2 minutos
 tests/degrau-6-primeira-entrega/medir-saida-continua.sh       # menos de 1 minuto
+tests/degrau-j-java-mais-rapido/uso_longo.py 60               # uma hora; com -Xusejit:false no fim, sem o JIT
 tests/degrau-3-react-native/medir-abertura-a-frio.sh          # uma vez antes, e depois de cada reinicialização
 ```

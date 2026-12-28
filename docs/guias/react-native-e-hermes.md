@@ -125,19 +125,19 @@ A verificação de classes também custava. O Android verifica as classes do sis
 
 ## Números medidos
 
-Os números são de um MacBook com Apple M4 e macOS 26.7.5, com o nterp, antes de o JIT vir ligado.
+Os números são de um MacBook com Apple M4 e macOS 26.7.5, com o JIT, no pacote de `b3485a1`.
 
 | O que | Valor | Onde foi medido |
 |---|---|---|
-| Abertura do template, arquivos já na memória, até o quadro do React Native | 0,64 s | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md)) |
-| Abertura do Orca Mobile, arquivos já na memória, até a tela inicial | 0,97 s | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md)) |
-| Primeira execução de uma cópia nova do Orca Mobile | 4,88 s | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md)) |
-| Memória 30 s depois de abrir: template e Orca Mobile | 129 MB e 179 MB | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md), [Degrau 5](../medicoes/degrau-5.md)) |
-| Parado, à vista: template e Orca Mobile | 12,4 e 16,9 milhões de instruções por segundo; a meta é de até 25 milhões | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md), [Degrau 5](../medicoes/degrau-5.md)) |
-| Rolagem: Orca Mobile e template | 60,0 e 59,4 quadros por segundo | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md), [Degrau 3](../medicoes/degrau-3.md)) |
-| Trocas de página no Orca Mobile | 59,2 quadros por segundo | 2026-12-24 ([Degrau 5](../medicoes/degrau-5.md)) |
-| Thread de interface por quadro do template, mediana: rolagem e animação | 1,1 ms e 0,7 ms | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md)) |
-| Atraso de um `setTimeout` de 1 s com a janela coberta | 56 a 67 ms | 2026-12-24 ([Degrau 3](../medicoes/degrau-3.md)) |
+| Abertura do template, arquivos já na memória, até o quadro do React Native | 0,63 s | 2026-12-28 ([Degrau 3](../medicoes/degrau-3.md)) |
+| Abertura do Orca Mobile, arquivos já na memória, até a tela inicial | 0,85 s | 2026-12-28 ([Degrau 5](../medicoes/degrau-5.md)) |
+| Primeira execução de uma cópia nova do Orca Mobile | 5,00 s | 2026-12-28 ([Degrau 5](../medicoes/degrau-5.md)) |
+| Memória 30 s depois de abrir: template e Orca Mobile | 137 MB e 181 MB | 2026-12-28 ([Degrau 3](../medicoes/degrau-3.md), [Degrau 5](../medicoes/degrau-5.md)) |
+| Parado, à vista: template e Orca Mobile | 6,6 e 8,7 milhões de instruções por segundo; a meta é de até 25 milhões | 2026-12-28 ([Degrau 3](../medicoes/degrau-3.md), [Degrau 5](../medicoes/degrau-5.md)) |
+| Rolagem: Orca Mobile e template | 60,0 e 59,4 quadros por segundo | 2026-12-28 ([Degrau 5](../medicoes/degrau-5.md), [Degrau 3](../medicoes/degrau-3.md)) |
+| Trocas de página no Orca Mobile | 59,3 quadros por segundo | 2026-12-28 ([Degrau 5](../medicoes/degrau-5.md)) |
+| Thread de interface por quadro do template, mediana: rolagem e animação | 1,5 ms e 0,9 ms | 2026-12-28 ([Degrau 3](../medicoes/degrau-3.md)) |
+| Atraso de um `setTimeout` de 1 s com a janela coberta | 56 a 74 ms | 2026-12-28 ([Degrau 3](../medicoes/degrau-3.md)) |
 
 ## Sem resposta ainda
 

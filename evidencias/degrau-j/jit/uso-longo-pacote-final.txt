@@ -1,0 +1,128 @@
+O Orca Mobile (android-v0.0.78) pareado, com o terminal recebendo saída: tests/degrau-j-java-mais-rapido/uso_longo.py
+2026-12-28, pacote final b3485a1, MacBook M4, macOS 26.7.5, na tomada, com prioridade baixa. Código e dados em KB.
+A janela de teste ficou à vista. Entre 12:13 e 12:27, outra frente compilou nesta máquina, com até 4 núcleos.
+
+## Uma hora com o JIT, o padrão do pacote: 12:10 a 13:11
+ciclo 1: código 614, dados 248, métodos 517, limpezas 0, pegada 420 MB, 115 milhões de instruções/s, 747 linhas
+ciclo 2: código 648, dados 303, métodos 574, limpezas 0, pegada 433 MB, 116 milhões de instruções/s, 1508 linhas
+ciclo 3: código 674, dados 300, métodos 614, limpezas 0, pegada 449 MB, 119 milhões de instruções/s, 2273 linhas
+ciclo 4: código 718, dados 310, métodos 664, limpezas 0, pegada 471 MB, 117 milhões de instruções/s, 3066 linhas
+ciclo 5: código 733, dados 330, métodos 683, limpezas 0, pegada 467 MB, 116 milhões de instruções/s, 3847 linhas
+ciclo 6: código 750, dados 316, métodos 712, limpezas 0, pegada 456 MB, 125 milhões de instruções/s, 4598 linhas
+ciclo 7: código 763, dados 330, métodos 725, limpezas 0, pegada 416 MB, 108 milhões de instruções/s, 5256 linhas
+ciclo 8: código 783, dados 351, métodos 744, limpezas 0, pegada 440 MB, 75 milhões de instruções/s, 5670 linhas
+ciclo 9: código 797, dados 370, métodos 764, limpezas 0, pegada 429 MB, 79 milhões de instruções/s, 6080 linhas
+ciclo 10: código 805, dados 344, métodos 781, limpezas 0, pegada 452 MB, 76 milhões de instruções/s, 6510 linhas
+ciclo 11: código 813, dados 359, métodos 797, limpezas 0, pegada 405 MB, 77 milhões de instruções/s, 6928 linhas
+ciclo 12: código 821, dados 374, métodos 813, limpezas 0, pegada 470 MB, 76 milhões de instruções/s, 7346 linhas
+ciclo 13: código 841, dados 394, métodos 831, limpezas 0, pegada 431 MB, 88 milhões de instruções/s, 7756 linhas
+ciclo 14: código 848, dados 362, métodos 840, limpezas 0, pegada 449 MB, 75 milhões de instruções/s, 8184 linhas
+ciclo 15: código 862, dados 371, métodos 847, limpezas 0, pegada 392 MB, 80 milhões de instruções/s, 8648 linhas
+ciclo 16: código 870, dados 383, métodos 859, limpezas 0, pegada 456 MB, 80 milhões de instruções/s, 9124 linhas
+ciclo 17: código 876, dados 392, métodos 870, limpezas 0, pegada 405 MB, 83 milhões de instruções/s, 9613 linhas
+ciclo 18: código 891, dados 410, métodos 885, limpezas 0, pegada 470 MB, 73 milhões de instruções/s, 10039 linhas
+ciclo 19: código 919, dados 395, métodos 907, limpezas 0, pegada 434 MB, 87 milhões de instruções/s, 10456 linhas
+ciclo 20: código 926, dados 402, métodos 914, limpezas 0, pegada 461 MB, 75 milhões de instruções/s, 10873 linhas
+ciclo 21: código 936, dados 415, métodos 926, limpezas 0, pegada 401 MB, 76 milhões de instruções/s, 11299 linhas
+ciclo 22: código 944, dados 428, métodos 939, limpezas 0, pegada 462 MB, 75 milhões de instruções/s, 11723 linhas
+ciclo 23: código 952, dados 435, métodos 946, limpezas 0, pegada 458 MB, 78 milhões de instruções/s, 12147 linhas
+ciclo 24: código 961, dados 441, métodos 951, limpezas 0, pegada 432 MB, 75 milhões de instruções/s, 12569 linhas
+ciclo 25: código 968, dados 449, métodos 958, limpezas 0, pegada 464 MB, 76 milhões de instruções/s, 12991 linhas
+ciclo 26: código 974, dados 418, métodos 969, limpezas 0, pegada 485 MB, 74 milhões de instruções/s, 13414 linhas
+ciclo 27: código 980, dados 428, métodos 980, limpezas 0, pegada 406 MB, 86 milhões de instruções/s, 13853 linhas
+ciclo 28: código 988, dados 438, métodos 990, limpezas 0, pegada 463 MB, 74 milhões de instruções/s, 14284 linhas
+ciclo 29: código 1002, dados 452, métodos 1002, limpezas 0, pegada 460 MB, 76 milhões de instruções/s, 14715 linhas
+ciclo 30: código 1011, dados 464, métodos 1013, limpezas 0, pegada 478 MB, 76 milhões de instruções/s, 15156 linhas
+ciclo 31: código 1028, dados 477, métodos 1022, limpezas 0, pegada 464 MB, 75 milhões de instruções/s, 15580 linhas
+ciclo 32: código 1032, dados 441, métodos 1028, limpezas 0, pegada 481 MB, 73 milhões de instruções/s, 16010 linhas
+ciclo 33: código 1046, dados 452, métodos 1037, limpezas 0, pegada 432 MB, 75 milhões de instruções/s, 16433 linhas
+ciclo 34: código 1048, dados 456, métodos 1041, limpezas 0, pegada 468 MB, 85 milhões de instruções/s, 16863 linhas
+ciclo 35: código 1053, dados 463, métodos 1048, limpezas 0, pegada 458 MB, 75 milhões de instruções/s, 17287 linhas
+ciclo 36: código 1060, dados 471, métodos 1055, limpezas 0, pegada 476 MB, 72 milhões de instruções/s, 17699 linhas
+ciclo 37: código 1064, dados 478, métodos 1063, limpezas 0, pegada 423 MB, 76 milhões de instruções/s, 18123 linhas
+ciclo 38: código 1068, dados 486, métodos 1071, limpezas 0, pegada 480 MB, 74 milhões de instruções/s, 18555 linhas
+ciclo 39: código 1078, dados 493, métodos 1076, limpezas 0, pegada 472 MB, 77 milhões de instruções/s, 18980 linhas
+ciclo 40: código 1082, dados 500, métodos 1083, limpezas 0, pegada 494 MB, 73 milhões de instruções/s, 19404 linhas
+ciclo 41: código 1091, dados 467, métodos 1091, limpezas 0, pegada 483 MB, 77 milhões de instruções/s, 19840 linhas
+ciclo 42: código 1093, dados 472, métodos 1096, limpezas 0, pegada 468 MB, 83 milhões de instruções/s, 20266 linhas
+ciclo 43: código 1093, dados 473, métodos 1098, limpezas 0, pegada 453 MB, 77 milhões de instruções/s, 20694 linhas
+ciclo 44: código 1095, dados 477, métodos 1102, limpezas 0, pegada 469 MB, 74 milhões de instruções/s, 21130 linhas
+ciclo 45: código 1106, dados 489, métodos 1113, limpezas 0, pegada 420 MB, 75 milhões de instruções/s, 21561 linhas
+ciclo 46: código 1111, dados 496, métodos 1121, limpezas 0, pegada 479 MB, 75 milhões de instruções/s, 22005 linhas
+ciclo 47: código 1113, dados 500, métodos 1125, limpezas 0, pegada 472 MB, 74 milhões de instruções/s, 22429 linhas
+ciclo 48: código 1115, dados 504, métodos 1129, limpezas 0, pegada 490 MB, 73 milhões de instruções/s, 22849 linhas
+ciclo 49: código 1122, dados 512, métodos 1137, limpezas 0, pegada 455 MB, 87 milhões de instruções/s, 23276 linhas
+ciclo 50: código 1133, dados 519, métodos 1142, limpezas 0, pegada 472 MB, 75 milhões de instruções/s, 23709 linhas
+ciclo 51: código 1136, dados 523, métodos 1146, limpezas 0, pegada 413 MB, 75 milhões de instruções/s, 24144 linhas
+ciclo 52: código 1144, dados 489, métodos 1152, limpezas 0, pegada 476 MB, 76 milhões de instruções/s, 24588 linhas
+ciclo 53: código 1150, dados 498, métodos 1161, limpezas 0, pegada 423 MB, 76 milhões de instruções/s, 25026 linhas
+ciclo 54: código 1155, dados 506, métodos 1170, limpezas 0, pegada 485 MB, 75 milhões de instruções/s, 25462 linhas
+ciclo 55: código 1162, dados 514, métodos 1178, limpezas 0, pegada 475 MB, 76 milhões de instruções/s, 25897 linhas
+ciclo 56: código 1166, dados 521, métodos 1186, limpezas 0, pegada 494 MB, 76 milhões de instruções/s, 26327 linhas
+ciclo 57: código 1174, dados 530, métodos 1194, limpezas 0, pegada 458 MB, 87 milhões de instruções/s, 26761 linhas
+ciclo 58: código 1180, dados 536, métodos 1200, limpezas 0, pegada 470 MB, 73 milhões de instruções/s, 27190 linhas
+ciclo 59: código 1183, dados 541, métodos 1204, limpezas 0, pegada 425 MB, 76 milhões de instruções/s, 27625 linhas
+OK: 59 ciclos, sem queda e sem processo sobrando
+
+## 20 minutos com -Xusejit:false: 13:11 a 13:32
+ciclo 1: sem JIT, pegada 373 MB, 98 milhões de instruções/s, 437 linhas
+ciclo 2: sem JIT, pegada 451 MB, 106 milhões de instruções/s, 872 linhas
+ciclo 3: sem JIT, pegada 435 MB, 108 milhões de instruções/s, 1321 linhas
+ciclo 4: sem JIT, pegada 461 MB, 105 milhões de instruções/s, 1769 linhas
+ciclo 5: sem JIT, pegada 450 MB, 107 milhões de instruções/s, 2223 linhas
+ciclo 6: sem JIT, pegada 475 MB, 105 milhões de instruções/s, 2679 linhas
+ciclo 7: sem JIT, pegada 468 MB, 104 milhões de instruções/s, 3117 linhas
+ciclo 8: sem JIT, pegada 460 MB, 118 milhões de instruções/s, 3570 linhas
+ciclo 9: sem JIT, pegada 446 MB, 106 milhões de instruções/s, 4020 linhas
+ciclo 10: sem JIT, pegada 472 MB, 104 milhões de instruções/s, 4475 linhas
+ciclo 11: sem JIT, pegada 465 MB, 104 milhões de instruções/s, 4918 linhas
+ciclo 12: sem JIT, pegada 477 MB, 105 milhões de instruções/s, 5373 linhas
+ciclo 13: sem JIT, pegada 468 MB, 105 milhões de instruções/s, 5800 linhas
+ciclo 14: sem JIT, pegada 463 MB, 118 milhões de instruções/s, 6246 linhas
+ciclo 15: sem JIT, pegada 451 MB, 107 milhões de instruções/s, 6706 linhas
+ciclo 16: sem JIT, pegada 468 MB, 104 milhões de instruções/s, 7151 linhas
+ciclo 17: sem JIT, pegada 463 MB, 105 milhões de instruções/s, 7594 linhas
+ciclo 18: sem JIT, pegada 485 MB, 104 milhões de instruções/s, 8046 linhas
+ciclo 19: sem JIT, pegada 476 MB, 106 milhões de instruções/s, 8506 linhas
+ciclo 20: sem JIT, pegada 496 MB, 105 milhões de instruções/s, 8957 linhas
+OK
+
+## 20 minutos com o JIT: 13:36 a 13:57
+ciclo 1: código 597, dados 267, métodos 495, limpezas 0, pegada 424 MB, 79 milhões de instruções/s, 456 linhas
+ciclo 2: código 641, dados 283, métodos 551, limpezas 0, pegada 437 MB, 79 milhões de instruções/s, 894 linhas
+ciclo 3: código 662, dados 280, métodos 592, limpezas 0, pegada 454 MB, 85 milhões de instruções/s, 1338 linhas
+ciclo 4: código 693, dados 322, métodos 634, limpezas 0, pegada 473 MB, 79 milhões de instruções/s, 1775 linhas
+ciclo 5: código 724, dados 320, métodos 674, limpezas 0, pegada 461 MB, 90 milhões de instruções/s, 2226 linhas
+ciclo 6: código 738, dados 343, métodos 697, limpezas 0, pegada 464 MB, 79 milhões de instruções/s, 2677 linhas
+ciclo 7: código 755, dados 318, métodos 713, limpezas 0, pegada 449 MB, 79 milhões de instruções/s, 3117 linhas
+ciclo 8: código 770, dados 337, métodos 730, limpezas 0, pegada 466 MB, 77 milhões de instruções/s, 3550 linhas
+ciclo 9: código 781, dados 353, métodos 746, limpezas 0, pegada 461 MB, 80 milhões de instruções/s, 4001 linhas
+ciclo 10: código 804, dados 373, métodos 764, limpezas 0, pegada 493 MB, 78 milhões de instruções/s, 4441 linhas
+ciclo 11: código 813, dados 354, métodos 788, limpezas 0, pegada 453 MB, 87 milhões de instruções/s, 4884 linhas
+ciclo 12: código 821, dados 368, métodos 804, limpezas 0, pegada 467 MB, 76 milhões de instruções/s, 5311 linhas
+ciclo 13: código 837, dados 384, métodos 820, limpezas 0, pegada 459 MB, 78 milhões de instruções/s, 5751 linhas
+ciclo 14: código 843, dados 395, métodos 831, limpezas 0, pegada 478 MB, 78 milhões de instruções/s, 6192 linhas
+ciclo 15: código 859, dados 367, métodos 843, limpezas 0, pegada 426 MB, 78 milhões de instruções/s, 6635 linhas
+ciclo 16: código 863, dados 372, métodos 848, limpezas 0, pegada 494 MB, 76 milhões de instruções/s, 7075 linhas
+ciclo 17: código 872, dados 384, métodos 860, limpezas 0, pegada 489 MB, 78 milhões de instruções/s, 7518 linhas
+ciclo 18: código 887, dados 404, métodos 878, limpezas 0, pegada 478 MB, 87 milhões de instruções/s, 7964 linhas
+ciclo 19: código 909, dados 384, métodos 897, limpezas 0, pegada 428 MB, 78 milhões de instruções/s, 8406 linhas
+ciclo 20: código 916, dados 394, métodos 906, limpezas 0, pegada 484 MB, 78 milhões de instruções/s, 8855 linhas
+OK
+
+## Interrompida, e não conta como hora de uso: 11:51 a 12:07, com o JIT
+ciclo 1: código 603, dados 270, métodos 496, limpezas 0, pegada 422 MB, 80 milhões de instruções/s, 442 linhas
+ciclo 2: código 645, dados 291, métodos 560, limpezas 0, pegada 466 MB, 112 milhões de instruções/s, 1151 linhas
+ciclo 3: código 669, dados 295, métodos 608, limpezas 0, pegada 448 MB, 120 milhões de instruções/s, 1950 linhas
+ciclo 4: código 713, dados 304, métodos 656, limpezas 0, pegada 474 MB, 117 milhões de instruções/s, 2743 linhas
+ciclo 5: código 732, dados 334, métodos 688, limpezas 0, pegada 466 MB, 128 milhões de instruções/s, 3524 linhas
+ciclo 6: código 751, dados 314, métodos 710, limpezas 0, pegada 463 MB, 117 milhões de instruções/s, 4317 linhas
+ciclo 7: código 761, dados 326, métodos 721, limpezas 0, pegada 447 MB, 118 milhões de instruções/s, 5104 linhas
+ciclo 8: código 782, dados 349, métodos 742, limpezas 0, pegada 479 MB, 115 milhões de instruções/s, 5894 linhas
+ciclo 9: código 804, dados 337, métodos 770, limpezas 0, pegada 464 MB, 114 milhões de instruções/s, 6667 linhas
+ciclo 10: código 811, dados 349, métodos 783, limpezas 0, pegada 500 MB, 115 milhões de instruções/s, 7452 linhas
+ciclo 11: código 823, dados 372, métodos 808, limpezas 0, pegada 456 MB, 128 milhões de instruções/s, 8250 linhas
+ciclo 12: código 837, dados 388, métodos 824, limpezas 0, pegada 443 MB, 115 milhões de instruções/s, 9063 linhas
+ciclo 13: código 847, dados 358, métodos 835, limpezas 0, pegada 435 MB, 113 milhões de instruções/s, 9811 linhas
+ciclo 14: código 850, dados 367, métodos 845, limpezas 0, pegada 457 MB, 116 milhões de instruções/s, 10586 linhas
+No ciclo 15 o app terminou em ordem: a Activity destruída e System.exit 0, como quando alguém fecha a janela. O log não diz quem pediu.

@@ -1,0 +1,133 @@
+O aceite da Primeira entrega no pacote final, b3485a1 (versão b3485a1321c6-f23a2a1fe792), em 2026-12-28.
+MacBook M4, macOS 26.7.5, na tomada, sob a trava de trabalho pesado. Só as linhas de resultado de cada saída.
+
+## 1. aceite.sh 10, sem mudança: os quatro passos juntos, e depois o uso de 10 minutos
+
+Aceite da Primeira entrega, 2026-12-28 14:00:02 UTC; macOS 26.7.5; pacote b3485a1
+rede: passou
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+medida: terminal de volta depois de a rede cair e voltar: 2.0 s
+medida: terminal de volta depois de a rede dar lugar a outra: 0.7 s
+ok a rede caiu, voltou e trocou: a mesma sessão de terminal
+ok rede, em 85 s
+reabrir: passou
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+ok fechado: nenhum processo do app nem dos auxiliares
+ok aberto: ainda pareado, na mesma sessão de terminal
+ok fechado: nenhum processo do app nem dos auxiliares
+ok aberto: ainda pareado, na mesma sessão de terminal
+ok reabrir, em 93 s
+atualizar: FALHOU
+remover: passou
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+ok removido: sem Instalação, Lançador, credencial, processo nem sobra
+ok remover, em 74 s
+uso, 10 min, carga antes: 13.76 8.58 8.78
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+medida: 103 voltas de uso, 601 s, memória de 564 a 754 MB, com mediana de 681 e 684 no fim, 779 milhões de instruções por segundo, 21.8% de um núcleo
+medida: na leitura mais alta, lancador 505 MB, renderer 229 MB, utility 19 MB, apk-runtime 1 MB
+medida: 524 MB 30 s depois do uso
+ok fechado: nenhum processo do app nem dos auxiliares
+ok uso, em 662 s
+No passo atualizar: falhou "projeto" não apareceu na página; na tela: [Opening workspace]
+
+## 2. Os quatro passos juntos, de novo, quatro rodadas de cada modo
+
+Cada rodada é um passo de cada: rede, reabrir, atualizar e remover. A coluna diz quais falharam em cada rodada.
+
+Primeira série, 11:13 a 11:26:
+  com o JIT, o padrão: 5 de 16 falharam; rodada 1: reabrir, atualizar; rodada 2: atualizar; rodada 3: atualizar; rodada 4: rede
+  com -Xusejit:false: 7 de 16 falharam; rodada 1: reabrir, atualizar; rodada 2: reabrir; rodada 3: rede, atualizar, remover; rodada 4: atualizar
+Segunda série, 11:26 a 11:41, com o JIT:
+  cópia do Runtime como o teste a faz: 3 de 16 falharam; rodada 1: reabrir, atualizar; rodada 2: nenhum; rodada 3: nenhum; rodada 4: atualizar
+  cópia já conferida pelo macOS antes de abrir (26 a 36 s de preparo): 2 de 16 falharam; rodada 1: reabrir; rodada 2: atualizar; rodada 3: nenhum; rodada 4: nenhum
+
+Todas as falhas da cópia sem preparo foram "projeto" não apareceu na página. As duas da cópia preparada foram outras:
+"New tab" não apareceu na página, e o terminal que não respondeu, com o projeto recolhido na foto. A causa destas não está provada.
+
+Na rodada 1 da primeira série, com o JIT, uma amostra do processo do app mostrou a thread de interface por cerca de 13,5 s,
+e a principal por cerca de 10,6 s, dentro de dlopen, mapSegments e fcntl: o macOS conferindo cada arquivo de código novo.
+
+## 3. Os mesmos passos sem mudança, um de cada vez, duas rodadas: 8 de 8 passaram
+
+rodada 1, rede
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  medida: terminal de volta depois de a rede cair e voltar: 0.3 s
+  medida: terminal de volta depois de a rede dar lugar a outra: 1.8 s
+  ok a rede caiu, voltou e trocou: a mesma sessão de terminal
+  ok rede, em 40 s
+rodada 1, reabrir
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  ok fechado: nenhum processo do app nem dos auxiliares
+  ok aberto: ainda pareado, na mesma sessão de terminal
+  ok fechado: nenhum processo do app nem dos auxiliares
+  ok aberto: ainda pareado, na mesma sessão de terminal
+  ok reabrir, em 45 s
+rodada 1, atualizar
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  ok atualizar recusado: apk-runtime: saida/apps/hello-kotlin/hello-kotlin.apk: é o APK de apkruntime.hello, e não de dev.orca.app
+  ok voltar recusado: apk-runtime: dev.orca.app não tem versão anterior guardada
+  ok na 0.0.78: ainda pareado, na mesma sessão de terminal
+  ok na 0.0.82: ainda pareado, na mesma sessão de terminal
+  ok na 0.0.78: ainda pareado, na mesma sessão de terminal
+  ok atualizar, em 57 s
+rodada 1, remover
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  ok removido: sem Instalação, Lançador, credencial, processo nem sobra
+  ok remover, em 28 s
+rodada 2, rede
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  medida: terminal de volta depois de a rede cair e voltar: 1.7 s
+  medida: terminal de volta depois de a rede dar lugar a outra: 3.1 s
+  ok a rede caiu, voltou e trocou: a mesma sessão de terminal
+  ok rede, em 41 s
+rodada 2, reabrir
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  ok fechado: nenhum processo do app nem dos auxiliares
+  ok aberto: ainda pareado, na mesma sessão de terminal
+  ok fechado: nenhum processo do app nem dos auxiliares
+  ok aberto: ainda pareado, na mesma sessão de terminal
+  ok reabrir, em 43 s
+rodada 2, atualizar
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  ok atualizar recusado: apk-runtime: saida/apps/hello-kotlin/hello-kotlin.apk: é o APK de apkruntime.hello, e não de dev.orca.app
+  ok voltar recusado: apk-runtime: dev.orca.app não tem versão anterior guardada
+  ok na 0.0.78: ainda pareado, na mesma sessão de terminal
+  ok na 0.0.82: ainda pareado, na mesma sessão de terminal
+  ok na 0.0.78: ainda pareado, na mesma sessão de terminal
+  ok atualizar, em 50 s
+rodada 2, remover
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  ok removido: sem Instalação, Lançador, credencial, processo nem sobra
+  ok remover, em 27 s
+
+## 4. O uso de 10 minutos sem e com o JIT, um em seguida do outro
+
+com -Xusejit:false, 13:57
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  medida: 106 voltas de uso, 600 s, memória de 601 a 742 MB, com mediana de 674 e 685 no fim, 888 milhões de instruções por segundo, 20.4% de um núcleo
+  medida: na leitura mais alta, lancador 506 MB, renderer 216 MB, utility 19 MB, apk-runtime 1 MB
+  medida: 532 MB 30 s depois do uso
+  ok fechado: nenhum processo do app nem dos auxiliares
+  ok uso, em 666 s
+com o JIT, o padrão, 14:09
+  ok pareado colando o código, e a página do servidor no WebView
+  ok terminal aberto
+  medida: 107 voltas de uso, 605 s, memória de 581 a 726 MB, com mediana de 667 e 684 no fim, 801 milhões de instruções por segundo, 18.1% de um núcleo
+  medida: na leitura mais alta, lancador 484 MB, renderer 222 MB, utility 19 MB, apk-runtime 1 MB
+  medida: 509 MB 30 s depois do uso
+  ok fechado: nenhum processo do app nem dos auxiliares
+  ok uso, em 668 s

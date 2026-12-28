@@ -1,0 +1,49 @@
+rn-template (Degrau 3, pacote-final-b3485a1), 2026-12-28 14:47:40 UTC
+Máquina: Apple M4, macOS 26.7.5; pacote de b3485a1; carga antes: 4.76 7.50 9.45
+Abertura com os arquivos na memória do sistema, 5 execuções:
+  execução 1: 4.60 s
+  execução 2: 0.63 s
+  execução 3: 0.60 s
+  execução 4: 0.63 s
+  execução 5: 0.68 s
+     162 ms  +  162  lançador e opções da VM
+     358 ms  +  196  VM criada
+     438 ms  +   80  serviços falsos e leitura do APK
+     506 ms  +   68  Application até o SoLoader
+     519 ms  +   13  bibliotecas do React Native e onCreate
+     545 ms  +   26  Activity até pedir a tela
+     553 ms  +    9  ReactInstance e Hermes
+     555 ms  +    1  bundle
+     629 ms  +   74  Fabric, layout e desenho: primeiro quadro
+  mediana até o primeiro quadro com o React Native: 0.63 s
+Primeira execução de uma cópia nova do Runtime e da Instalação, 3 execuções:
+  execução 1: 4.65 s
+  execução 2: 4.63 s
+  execução 3: 4.89 s
+    2163 ms  + 2163  lançador e opções da VM
+    3531 ms  + 1369  VM criada
+    4229 ms  +  698  serviços falsos e leitura do APK
+    4504 ms  +  275  Application até o SoLoader
+    4524 ms  +   20  bibliotecas do React Native e onCreate
+    4552 ms  +   28  Activity até pedir a tela
+    4561 ms  +    9  ReactInstance e Hermes
+    4562 ms  +    1  bundle
+    4646 ms  +   84  Fabric, layout e desenho: primeiro quadro
+  mediana até o primeiro quadro com o React Native: 4.65 s
+Parado, à vista:
+  CPU à vista por thread: apkruntime.rntemplate com 837 de 868 ms
+Em uso, e parado com a janela coberta:
+  rolagem: 59.4 quadros por segundo em 10 s, maior intervalo de 43 ms, 5 de mais de um período e meio
+    594 quadros: thread de interface 1.5 ms (percentil 95: 7.5; 1 acima do período), RenderThread 0.8 ms (percentil 95: 0.9; 0 acima do período)
+  animacao: 59.5 quadros por segundo em 10 s, maior intervalo de 34 ms, 5 de mais de um período e meio
+    595 quadros: thread de interface 0.9 ms (percentil 95: 1.1; 0 acima do período), RenderThread 0.3 ms (percentil 95: 0.3; 0 acima do período)
+  temporizador de 1000 ms com a janela coberta, 12 vezes: atraso mediano de 65 ms, de 56 a 74 ms
+  CPU parado com a janela coberta: 0.13% de um núcleo
+  abertura quente: 0.63 s
+Campos (docs/qualidade.md):
+  Memória: 137 MB (meta: até 700 MB; bate)
+  CPU parado: 6.6 milhões de instruções por segundo (1.45% de um núcleo) (meta: até 25 milhões; bate)
+  Abertura a frio, por uma cópia nova: 4.65 s (meta: até 3 s; NÃO BATE)
+  Fluidez: 59.4 quadros por segundo (meta: 60; NÃO BATE)
+  Processos residuais: 0 (meta: 0; bate)
+Carga depois: 3.36 5.39 8.07

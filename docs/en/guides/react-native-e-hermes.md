@@ -125,19 +125,19 @@ Class verification was costly too. Android verifies the system classes when it b
 
 ## Measured numbers
 
-The numbers are from a MacBook with an Apple M4 and macOS 26.7.5, with nterp, before the JIT was on by default.
+The numbers are from a MacBook with an Apple M4 and macOS 26.7.5, with the JIT, on the package from `b3485a1`.
 
 | What | Value | Where it was measured |
 |---|---|---|
-| Opening the template, files already in memory, to React Native's frame | 0.64 s | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md)) |
-| Opening Orca Mobile, files already in memory, to the home screen | 0.97 s | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md)) |
-| First run of a fresh copy of Orca Mobile | 4.88 s | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md)) |
-| Memory 30 s after opening: template and Orca Mobile | 129 MB and 179 MB | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md), [Step 5](../../medicoes/degrau-5.md)) |
-| Idle, in view: template and Orca Mobile | 12.4 and 16.9 million instructions per second; the goal is at most 25 million | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md), [Step 5](../../medicoes/degrau-5.md)) |
-| Scrolling: Orca Mobile and template | 60.0 and 59.4 frames per second | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md), [Step 3](../../medicoes/degrau-3.md)) |
-| Page transitions in Orca Mobile | 59.2 frames per second | 2026-12-24 ([Step 5](../../medicoes/degrau-5.md)) |
-| UI thread per frame in the template, median: scrolling and animation | 1.1 ms and 0.7 ms | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md)) |
-| Delay of a 1 s `setTimeout` with the window covered | 56 to 67 ms | 2026-12-24 ([Step 3](../../medicoes/degrau-3.md)) |
+| Opening the template, files already in memory, to React Native's frame | 0.63 s | 2026-12-28 ([Step 3](../../medicoes/degrau-3.md)) |
+| Opening Orca Mobile, files already in memory, to the home screen | 0.85 s | 2026-12-28 ([Step 5](../../medicoes/degrau-5.md)) |
+| First run of a fresh copy of Orca Mobile | 5.00 s | 2026-12-28 ([Step 5](../../medicoes/degrau-5.md)) |
+| Memory 30 s after opening: template and Orca Mobile | 137 MB and 181 MB | 2026-12-28 ([Step 3](../../medicoes/degrau-3.md), [Step 5](../../medicoes/degrau-5.md)) |
+| Idle, in view: template and Orca Mobile | 6.6 and 8.7 million instructions per second; the goal is at most 25 million | 2026-12-28 ([Step 3](../../medicoes/degrau-3.md), [Step 5](../../medicoes/degrau-5.md)) |
+| Scrolling: Orca Mobile and template | 60.0 and 59.4 frames per second | 2026-12-28 ([Step 5](../../medicoes/degrau-5.md), [Step 3](../../medicoes/degrau-3.md)) |
+| Page transitions in Orca Mobile | 59.3 frames per second | 2026-12-28 ([Step 5](../../medicoes/degrau-5.md)) |
+| UI thread per frame in the template, median: scrolling and animation | 1.5 ms and 0.9 ms | 2026-12-28 ([Step 3](../../medicoes/degrau-3.md)) |
+| Delay of a 1 s `setTimeout` with the window covered | 56 to 74 ms | 2026-12-28 ([Step 3](../../medicoes/degrau-3.md)) |
 
 ## Still unanswered
 
