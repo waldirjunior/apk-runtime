@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Window
 import android.widget.EditText
 import apkruntime.servicos.Hospedeiro.Modificadora
@@ -300,9 +301,23 @@ object TestesDoTexto {
         return mudou
     }
 
+    /**
+     * Um clique no campo, esperado até o fim. Com o foco já no campo, o foco não diz que o clique
+     * terminou, e o soltar do botão que chega depois põe o cursor no ponto do clique e desfaz a seleção
+     * que o teste fizer.
+     */
     private fun AppEmTeste.focarOCampo(campo: EditText) {
+        var soltou = false
+        naPrincipal {
+            campo.setOnTouchListener { _, evento ->
+                if (evento.actionMasked == MotionEvent.ACTION_UP) soltou = true
+                false
+            }
+        }
         clicar(caixa(campo))
-        esperar("o campo com o foco") { campo.isFocused }
+        // A condição roda noutra mensagem da thread de interface: o campo já tratou o soltar por inteiro.
+        esperar("o clique terminado, com o foco no campo") { soltou && campo.isFocused }
+        naPrincipal { campo.setOnTouchListener(null) }
     }
 
     private fun AppEmTeste.conferirSemEditor() {
