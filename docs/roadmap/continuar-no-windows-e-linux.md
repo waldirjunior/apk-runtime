@@ -57,23 +57,23 @@ O clone não tem link simbólico, nome com acento nem dois nomes que só mudem e
 
 | Crate | Linux x86_64 | Windows x86_64 |
 |---|---|---|
-| `exemplo`, `instalacao` | Compilam, com os testes. Os 2 e os 6 testes não chamam nada do macOS | O mesmo |
-| `instalador` | Compila, com os testes. Com os programas do macOS bloqueados, passaram 48. Falharam 19, do Lançador e das credenciais, e um não termina: `com_o_app_aberto_nao_abre_de_novo_nem_remove` | Compila, com os testes. Vários chamam `/bin/chmod` e `/bin/ln`: conte com mais falhas |
-| `host` | Compila. O que falta está nos arquivos `linux.rs` e **para com o nome** quando é chamado ([ADR 0050](../adr/0050-host-em-parte-comum-e-uma-por-sistema.md)). Os testes não compilam: 16 erros em 5 arquivos | O mesmo, nos `windows.rs`. Os testes têm 78 erros em 12 arquivos |
-| `shims`, `loader`, `nativo` | Compilam. O que depende do processador está nos `x86_64.rs` e para com o nome. Os testes dos `shims` têm montagem de arm64 | O mesmo |
+| `exemplo`, `instalacao` | Compilam e passam no WSL 2: 2 de 2 e 7 de 7 testes (`cargo clippy --all-targets` também passa) | O mesmo |
+| `instalador` | Compila e roda no WSL 2. `painel::` passa (18 de 18). Pulando `com_o_app_aberto_nao_abre_de_novo_nem_remove` (trava por chamar `/usr/bin/lockf`), passam 79 e falham 21 (Lançador e credenciais do macOS) | Compila, com os testes. Vários chamam `/bin/chmod` e `/bin/ln`: conte com mais falhas |
+| `host` | Compila no WSL 2 (com `fontes/aosp/frameworks/native` presente). O que falta está nos arquivos `linux.rs` e **para com o nome** quando é chamado ([ADR 0050](../adr/0050-host-em-parte-comum-e-uma-por-sistema.md)). Os testes não compilam: 17 erros em 6 arquivos | O mesmo, nos `windows.rs`. Os testes têm 78 erros em 12 arquivos |
+| `shims`, `loader`, `nativo` | Compilam no WSL 2. O que depende do processador está nos `x86_64.rs` e para com o nome. Os testes dos `shims` falham ao compilar em 1 erro (`std::arch::aarch64` em `variadicas/testes.rs`). Os do `loader` compilam: na lib passam 13 e 1 para com o nome em `sistema::processo::aleatorios`; os de integração pedem o NDK no caminho do macOS. `nativo` passa (0 testes) | O mesmo |
 
-"Compila" quer dizer `cargo check` para aquele alvo, feito no Mac. Nenhum teste rodou nos dois sistemas.
+No Linux x86_64 a coluna acima foi conferida no WSL 2 ([`l0.1-art-em-elf.txt`](../../evidencias/linux/l0.1-art-em-elf.txt)). No Windows x86_64, "compila" ainda quer dizer `cargo check` feito no Mac, sem teste rodado lá.
 
 ### Os testes em Python e as ferramentas
 
 | O quê | Linux | Windows |
 |---|---|---|
-| `teste_aconfig`, `teste_avisos_de_licenca`, `teste_blueprint`, `teste_conferir_envio`, `teste_guardrails`, `teste_guias_nas_duas_linguas`, `teste_licencas_do_build`, `teste_nao_atendidos`, `teste_sysprop`, `teste_verificar` | Passam: a integração contínua os roda no Linux (`.github/workflows/linux.yml`). `teste_medicao_do_degrau_3` e `teste_medicao_do_degrau_5` falham no Linux, porque carregam a `libSystem` do macOS | Não conferido. O `teste_guardrails` usa `/bin/bash` e deve falhar |
+| `teste_aconfig`, `teste_avisos_de_licenca`, `teste_blueprint`, `teste_conferir_envio`, `teste_guardrails`, `teste_guias_nas_duas_linguas`, `teste_licencas_do_build`, `teste_nao_atendidos`, `teste_sysprop`, `teste_verificar` | Passam no WSL 2 (173 testes) e na integração contínua (`.github/workflows/linux.yml`). `teste_medicao_do_degrau_3` e `teste_medicao_do_degrau_5` falham no Linux ao carregar `/usr/lib/libSystem.B.dylib` | Não conferido. O `teste_guardrails` usa `/bin/bash` e deve falhar |
 | Os outros `scripts/teste_*.py` | Não: pedem o Runtime compilado ou programas do macOS | Não |
-| `scripts/avisos_de_licenca.py` e `scripts/guias_nas_duas_linguas.py` | Devem rodar | Devem rodar, com `python` na frente |
-| `scripts/baixar-aosp` | Deve rodar: pede `bash`, `git` e `/usr/bin/python3` | Não use. A W0.1 não precisa dos fontes |
-| `ruff check` e `ruff format --check`, `cargo fmt --check` | Devem rodar | Devem rodar |
-| `evidencias/windows/art_em_elf.py` | Deve rodar, com o caminho do NDK trocado na linha que começa com `NDK =` | Não conferido |
+| `scripts/avisos_de_licenca.py` e `scripts/guias_nas_duas_linguas.py` | Passam no WSL 2 (assim como `scripts/guardrails.py guardrails --sem-gradle`) | Devem rodar, com `python` na frente |
+| `scripts/baixar-aosp` | Roda no WSL 2 (49 projetos conferidos, 2,3 GB em `fontes/`): pede `bash`, `git` e `/usr/bin/python3`; emite aviso não fatal de `LC_ALL=en_US.UTF-8` se o locale não estiver gerado | Não use. A W0.1 não precisa dos fontes |
+| `ruff check` e `ruff format --check`, `cargo fmt --check` | Passam no WSL 2 (junto com `clang-format --dry-run --Werror`) | Devem rodar |
+| `evidencias/windows/art_em_elf.py` | Roda no WSL 2 apontando `NDK` para `toolchains/llvm/prebuilt/linux-x86_64`: repete os números do estudo ([`l0.1-art-em-elf.txt`](../../evidencias/linux/l0.1-art-em-elf.txt)) | Não conferido |
 
 Se algo que "deve" não rodar, anote aqui. É o primeiro resultado útil.
 
