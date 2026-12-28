@@ -29,6 +29,7 @@ pub mod runtimes;
 mod troca;
 mod zip;
 
+use std::cmp::Ordering;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -36,13 +37,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use instalacao::uso::{concluir_troca, recusar_links, registro_em_vigor, travar};
+use instalacao::uso::{aberto, concluir_troca, recusar_links, registro_em_vigor, travar};
 use instalacao::{
     APK, APK_ANTERIOR, App, CHAVES_DO_COFRE, PASTA_DE_DADOS, PASTA_DE_DADOS_DE_APARELHO,
     PASTA_DO_COFRE, REGISTRO, Registro, TRAVA, UIDS_DE_APLICATIVO, conferir_pacote,
 };
 
-use crate::apk::Apk;
+pub use crate::apk::Apk;
 use crate::credenciais::Chaveiro;
 use crate::zip::Zip;
 
@@ -64,6 +65,80 @@ pub struct Lancadores {
     /// levado para uma.
     pub vizinhas: Vec<PathBuf>,
     pub runtime: PathBuf,
+}
+
+/// Um APK examinado, que ainda não foi instalado. A instalação sai destes bytes, e não de outra leitura do
+/// arquivo: o que a pessoa viu é o que entra.
+pub struct Exame {
+    lido: Lido,
+    pub situacao: Situacao,
+}
+
+impl Exame {
+    pub fn apk(&self) -> &Apk {
+        &self.lido.apk
+    }
+}
+
+/// O que o APK examinado é para o app instalado com o mesmo pacote, se há um.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Situacao {
+    Novo,
+    /// De versão maior que a instalada, que é a dada.
+    MaisNovo(Registro),
+    /// Da mesma versão.
+    Igual(Registro),
+    MaisAntigo(Registro),
+    /// Assinado por outra chave, com qualquer versão.
+    DeOutraChave(Registro),
+}
+
+/// Um app instalado, como a lista o mostra.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Instalado {
+    pub registro: Registro,
+    /// O app está aberto: não atualiza, não volta nem é removido.
+    pub aberto: bool,
+    /// Há uma versão anterior guardada.
+    pub tem_anterior: bool,
+    /// O PNG do ícone do Lançador dele, se ele tem um.
+    pub icone: Option<Vec<u8>>,
+}
+
+/// Os bytes de um APK e o que ele diz. É destes bytes, já conferidos, que sai a cópia da Instalação.
+struct Lido {
+    /// De onde ele veio, para as mensagens.
+    arquivo: PathBuf,
+    dados: Vec<u8>,
+    apk: Apk,
+}
+
+impl Lido {
+    fn ler(arquivo: &Path) -> Resultado<Lido> {
+        if !fs::metadata(arquivo).map_err(em(arquivo))?.is_file() {
+            return Err(format!("{}: não é um arquivo", arquivo.display()));
+        }
+        let dados = fs::read(arquivo).map_err(em(arquivo))?;
+        let apk = Apk::ler(&dados).map_err(|e| format!("{}: {e}", arquivo.display()))?;
+        Ok(Lido {
+            arquivo: arquivo.to_owned(),
+            dados,
+            apk,
+        })
+    }
+
+    /// Erro se algo impede o app de abrir. `voltar` não passa por aqui: o APK que ele repõe já foi o
+    /// instalado, e recusá-lo deixaria a pessoa sem a saída da atualização que não deu certo.
+    fn conferir_que_abre(&self) -> Resultado<()> {
+        if self.apk.impedimentos.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "{}: {}",
+            self.arquivo.display(),
+            self.apk.impedimentos.join("; ")
+        ))
+    }
 }
 
 /// A raiz das Instalações enquanto um comando mexe nela: a trava, na própria pasta, vale até este
@@ -142,30 +217,73 @@ impl Instalador {
         self
     }
 
+    /// Lê e confere um APK, sem instalar nem deixar nada no disco. Erro se ele não é um app inteiro e
+    /// assinado; o que só o impede de abrir aqui vem no exame.
+    pub fn examinar(&self, apk: &Path) -> Resultado<Exame> {
+        let lido = Lido::ler(apk)?;
+        let situacao = if self.raiz.join(&lido.apk.pacote).exists() {
+            let (instalado, _) = self
+                .instalacao(&lido.apk.pacote)
+                .map_err(|_| self.por_que_ja_existe(&lido.apk.pacote))?;
+            if lido.apk.assinatura != instalado.assinatura {
+                Situacao::DeOutraChave(instalado)
+            } else {
+                match lido.apk.codigo_da_versao.cmp(&instalado.codigo_da_versao) {
+                    Ordering::Greater => Situacao::MaisNovo(instalado),
+                    Ordering::Equal => Situacao::Igual(instalado),
+                    Ordering::Less => Situacao::MaisAntigo(instalado),
+                }
+            }
+        } else {
+            Situacao::Novo
+        };
+        Ok(Exame { lido, situacao })
+    }
+
+    /// O ícone do APK examinado, em PNG, desenhado pelo Runtime numa Instalação temporária.
+    pub fn icone(&self, exame: &Exame, lado: u32) -> Resultado<Vec<u8>> {
+        let lancadores = self.lancadores.as_ref();
+        let runtime = &lancadores
+            .ok_or("sem Runtime para desenhar o ícone")?
+            .runtime;
+        let Lido { dados, apk, .. } = &exame.lido;
+        let raiz = Raiz::travar(&self.raiz)?;
+        let pasta = raiz.temporaria();
+        let desenhado = (|| {
+            criar_pastas(&pasta)?;
+            gravar(&pasta.join(APK), dados)?;
+            let registro = registro_novo(apk, *UIDS_DE_APLICATIVO.start());
+            gravar(&pasta.join(REGISTRO), registro.escrever().as_bytes())?;
+            let pasta = pasta.canonicalize().map_err(em(&pasta))?;
+            desenhar_icones(runtime, &pasta, &apk.pacote, &pasta, &[lado])?;
+            let png = pasta.join(format!("{lado}.png"));
+            fs::read(&png).map_err(em(&png))
+        })();
+        // O que a limpeza não apagar sai no próximo comando.
+        let _ = fs::remove_dir_all(&pasta);
+        desenhado
+    }
+
     /// Cria a Instalação do APK e devolve o registro e a pasta dela. O APK que não abriria é recusado.
     pub fn instalar(&self, apk: &Path) -> Resultado<(Registro, PathBuf)> {
-        let (dados, lido) = ler_apk_que_abre(apk)?;
+        self.instalar_lido(&Lido::ler(apk)?)
+    }
+
+    /// O mesmo, com o APK já examinado.
+    pub fn instalar_examinado(&self, exame: &Exame) -> Resultado<(Registro, PathBuf)> {
+        self.instalar_lido(&exame.lido)
+    }
+
+    fn instalar_lido(&self, lido: &Lido) -> Resultado<(Registro, PathBuf)> {
+        lido.conferir_que_abre()?;
         let raiz = Raiz::travar(&self.raiz)?;
-        let destino = self.raiz.join(&lido.pacote);
+        let destino = self.raiz.join(&lido.apk.pacote);
         if destino.exists() {
-            return Err(self.por_que_ja_existe(&lido.pacote));
+            return Err(self.por_que_ja_existe(&lido.apk.pacote));
         }
-        let mut registro = Registro {
-            app: App {
-                uid: self.uid_livre()?,
-                pacote: lido.pacote,
-            },
-            rotulo: lido.rotulo,
-            nome_da_versao: lido.nome_da_versao,
-            codigo_da_versao: lido.codigo_da_versao,
-            assinatura: lido.assinatura,
-            instalado_em: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs() as i64),
-            lancador: None,
-        };
+        let mut registro = registro_novo(&lido.apk, self.uid_livre()?);
         let nova = raiz.temporaria();
-        let montada = montar(&nova, &dados, &registro)
+        let montada = montar(&nova, &lido.dados, &registro)
             .and_then(|()| fs::rename(&nova, &destino).map_err(em(&destino)));
         if let Err(erro) = montada {
             // O que importa é por que não montou. O que a limpeza não apagar sai no próximo comando.
@@ -180,37 +298,51 @@ impl Instalador {
     /// dados do app não são tocados, e o APK que sai fica guardado para `voltar`.
     pub fn atualizar(&self, pacote: &str, apk: &Path) -> Resultado<(Registro, Registro)> {
         conferir_pacote(pacote)?;
-        let (dados, lido) = ler_apk_que_abre(apk)?;
+        self.atualizar_com(pacote, &Lido::ler(apk)?)
+    }
+
+    /// O mesmo, com o APK já examinado, no app do pacote dele.
+    pub fn atualizar_examinado(&self, exame: &Exame) -> Resultado<(Registro, Registro)> {
+        self.atualizar_com(&exame.lido.apk.pacote, &exame.lido)
+    }
+
+    fn atualizar_com(&self, pacote: &str, novo: &Lido) -> Resultado<(Registro, Registro)> {
+        novo.conferir_que_abre()?;
+        let (arquivo, lido) = (novo.arquivo.display(), &novo.apk);
         let raiz = Raiz::travar(&self.raiz)?;
         let (atual, pasta, _trava) = self.fechada(pacote)?;
         recusar_links(&pasta)?;
         if lido.pacote != pacote {
             return Err(format!(
-                "{}: é o APK de {}, e não de {pacote}",
-                apk.display(),
+                "{arquivo}: é o APK de {}, e não de {pacote}",
                 lido.pacote
             ));
         }
         if lido.assinatura != atual.assinatura {
             return Err(format!(
-                "{}: assinado por outra chave, e não pela do {pacote} instalado",
-                apk.display()
+                "{arquivo}: assinado por outra chave, e não pela do {pacote} instalado"
             ));
         }
         if lido.codigo_da_versao < atual.codigo_da_versao {
             return Err(format!(
-                "{}: versão {} ({}), mais antiga que a instalada, {} ({})",
-                apk.display(),
+                "{arquivo}: versão {} ({}), mais antiga que a instalada, {} ({})",
                 lido.nome_da_versao,
                 lido.codigo_da_versao,
                 atual.nome_da_versao,
                 atual.codigo_da_versao
             ));
         }
-        let mut novo = com_o_apk(&atual, lido);
-        troca::trocar(&pasta, &dados, &novo)?;
-        self.refazer_lancador(&raiz, &pasta, &mut novo)?;
-        Ok((atual, novo))
+        let mut registro = com_o_apk(&atual, lido);
+        troca::trocar(&pasta, &novo.dados, &registro)?;
+        self.refazer_lancador(&raiz, &pasta, &mut registro)?;
+        Ok((atual, registro))
+    }
+
+    /// O APK que `voltar` poria em uso, lido e conferido.
+    pub fn anterior(&self, pacote: &str) -> Resultado<Apk> {
+        let (atual, pasta) = self.instalacao(pacote)?;
+        recusar_links(&pasta)?;
+        Ok(ler_anterior(&atual, &pasta)?.apk)
     }
 
     /// Troca o APK em uso pelo que estava antes dele e devolve o registro de antes e o novo. O que
@@ -219,16 +351,9 @@ impl Instalador {
         let raiz = Raiz::travar(&self.raiz)?;
         let (atual, pasta, _trava) = self.fechada(pacote)?;
         recusar_links(&pasta)?;
-        let anterior = pasta.join(APK_ANTERIOR);
-        if !anterior.exists() {
-            return Err(format!("{pacote} não tem versão anterior guardada"));
-        }
-        let (dados, lido) = ler_apk(&anterior)?;
-        if lido.pacote != pacote || lido.assinatura != atual.assinatura {
-            return Err(format!("{}: não é de {pacote}", anterior.display()));
-        }
-        let mut novo = com_o_apk(&atual, lido);
-        troca::trocar(&pasta, &dados, &novo)?;
+        let anterior = ler_anterior(&atual, &pasta)?;
+        let mut novo = com_o_apk(&atual, &anterior.apk);
+        troca::trocar(&pasta, &anterior.dados, &novo)?;
         self.refazer_lancador(&raiz, &pasta, &mut novo)?;
         Ok((atual, novo))
     }
@@ -248,6 +373,33 @@ impl Instalador {
         }
         registros.sort_by(|a, b| a.app.pacote.cmp(&b.app.pacote));
         Ok(registros)
+    }
+
+    /// As Instalações da raiz com o que a lista de apps mostra de cada uma.
+    pub fn instalados(&self) -> Resultado<Vec<Instalado>> {
+        let mut instalados = Vec::new();
+        for registro in self.listar()? {
+            let pasta = self.raiz.join(&registro.app.pacote);
+            // Um comando pode ter removido a pasta depois da lista: ela só fica sem ícone.
+            let lancadores = self.lancadores_de(&registro, &pasta).unwrap_or_default();
+            instalados.push(Instalado {
+                aberto: aberto(&pasta),
+                tem_anterior: pasta.join(APK_ANTERIOR).is_file(),
+                icone: lancadores.first().and_then(lancador::icone),
+                registro,
+            });
+        }
+        Ok(instalados)
+    }
+
+    /// O Lançador do app, que é o que se abre para abrir o app.
+    pub fn lancador(&self, pacote: &str) -> Resultado<PathBuf> {
+        let (registro, pasta) = self.instalacao(pacote)?;
+        let lancadores = self.lancadores_de(&registro, &pasta)?;
+        let primeiro = lancadores.into_iter().next();
+        primeiro
+            .map(|l| l.app)
+            .ok_or_else(|| format!("o Lançador de {pacote} não está mais no lugar"))
     }
 
     /// Apaga tudo do app: o Lançador, as credenciais e, por último, a Instalação, com os dados. Se
@@ -351,7 +503,9 @@ impl Instalador {
             let instalacao = pasta.canonicalize().map_err(em(pasta))?;
             let runtime = &lancadores.runtime;
             fs::create_dir(&icones).map_err(em(&icones))?;
-            desenhar_icones(runtime, &instalacao, &registro.app.pacote, &icones)?;
+            let mut lados: Vec<u32> = lancador::ICONES.iter().map(|(_, lado)| *lado).collect();
+            lados.dedup();
+            desenhar_icones(runtime, &instalacao, &registro.app.pacote, &icones, &lados)?;
             // O registro diz onde o Lançador fica antes de ele existir: se parar no meio, a remoção
             // ainda o acha.
             let app = (registro.rotulo.as_str(), registro.app.pacote.as_str());
@@ -456,14 +610,18 @@ impl Instalador {
     }
 }
 
-/// Pede ao Runtime o ícone do APK da Instalação, nos lados de que o Lançador precisa.
-fn desenhar_icones(runtime: &Path, instalacao: &Path, pacote: &str, pasta: &Path) -> Resultado<()> {
+/// Pede ao Runtime o ícone do APK da Instalação, um `<lado>.png` na pasta para cada lado.
+fn desenhar_icones(
+    runtime: &Path,
+    instalacao: &Path,
+    pacote: &str,
+    pasta: &Path,
+    lados: &[u32],
+) -> Resultado<()> {
     const NO_ANDROID: &str = "/data/local/icone";
     let executar = runtime.join("executar");
     let mut raiz = OsString::from(format!("{NO_ANDROID}="));
     raiz.push(pasta);
-    let mut lados: Vec<u32> = lancador::ICONES.iter().map(|(_, lado)| *lado).collect();
-    lados.dedup();
     let saida = Command::new(&executar)
         .arg("--instalacao")
         .arg(instalacao)
@@ -496,41 +654,55 @@ const HEAP: &str = "-Xmx128m";
 const SERVICOS: &str = "/system/framework/servicos.jar";
 const DESENHO_DO_ICONE: &str = "apkruntime.servicos.IconeDoApp";
 
-/// Os bytes do APK e o que ele diz. É destes bytes, já conferidos, que sai a cópia da Instalação.
-fn ler_apk(apk: &Path) -> Resultado<(Vec<u8>, Apk)> {
-    if !fs::metadata(apk).map_err(em(apk))?.is_file() {
-        return Err(format!("{}: não é um arquivo", apk.display()));
+/// O APK de que se atualizou, com a mesma chave do que está em uso.
+fn ler_anterior(atual: &Registro, pasta: &Path) -> Resultado<Lido> {
+    let pacote = &atual.app.pacote;
+    let anterior = pasta.join(APK_ANTERIOR);
+    if !anterior.exists() {
+        return Err(format!("{pacote} não tem versão anterior guardada"));
     }
-    let dados = fs::read(apk).map_err(em(apk))?;
-    let lido = Apk::ler(&dados).map_err(|e| format!("{}: {e}", apk.display()))?;
-    Ok((dados, lido))
+    let lido = Lido::ler(&anterior)?;
+    if lido.apk.pacote != *pacote || lido.apk.assinatura != atual.assinatura {
+        return Err(format!("{}: não é de {pacote}", anterior.display()));
+    }
+    Ok(lido)
 }
 
-/// O mesmo, com erro se algo impede o app de abrir. `voltar` não passa por aqui: o APK que ele repõe já
-/// foi o instalado, e recusá-lo deixaria a pessoa sem a saída da atualização que não deu certo.
-fn ler_apk_que_abre(apk: &Path) -> Resultado<(Vec<u8>, Apk)> {
-    let (dados, lido) = ler_apk(apk)?;
-    if lido.impedimentos.is_empty() {
-        return Ok((dados, lido));
+/// O registro de um app que ainda não estava instalado.
+fn registro_novo(apk: &Apk, uid: u32) -> Registro {
+    Registro {
+        app: App {
+            pacote: apk.pacote.clone(),
+            uid,
+        },
+        rotulo: apk.rotulo.clone(),
+        nome_da_versao: apk.nome_da_versao.clone(),
+        codigo_da_versao: apk.codigo_da_versao,
+        assinatura: apk.assinatura.clone(),
+        instalado_em: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64),
+        lancador: None,
     }
-    Err(format!(
-        "{}: {}",
-        apk.display(),
-        lido.impedimentos.join("; ")
-    ))
 }
 
 /// O registro da mesma Instalação com outro APK.
-fn com_o_apk(atual: &Registro, lido: Apk) -> Registro {
+fn com_o_apk(atual: &Registro, apk: &Apk) -> Registro {
     Registro {
-        rotulo: lido.rotulo,
-        nome_da_versao: lido.nome_da_versao,
-        codigo_da_versao: lido.codigo_da_versao,
+        rotulo: apk.rotulo.clone(),
+        nome_da_versao: apk.nome_da_versao.clone(),
+        codigo_da_versao: apk.codigo_da_versao,
         ..atual.clone()
     }
 }
 
 fn montar(pasta: &Path, apk: &[u8], registro: &Registro) -> Resultado<()> {
+    criar_pastas(pasta)?;
+    gravar_app(pasta, apk, registro)
+}
+
+/// O que há numa Instalação antes de o app rodar, fora o que vem do APK.
+fn criar_pastas(pasta: &Path) -> Resultado<()> {
     fs::create_dir(pasta).map_err(em(pasta))?;
     for dados in [PASTA_DE_DADOS, PASTA_DE_DADOS_DE_APARELHO] {
         let dados = pasta.join(dados);
@@ -538,7 +710,7 @@ fn montar(pasta: &Path, apk: &[u8], registro: &Registro) -> Resultado<()> {
     }
     let trava = pasta.join(TRAVA);
     File::create(&trava).map_err(em(&trava))?;
-    gravar_app(pasta, apk, registro)
+    Ok(())
 }
 
 /// O que muda numa Instalação quando o APK muda: o APK, as bibliotecas nativas dele e o registro.

@@ -11,6 +11,8 @@
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use crate::{REGISTRO, TRAVA};
 
@@ -49,16 +51,32 @@ pub fn recusar_links(pasta: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Quanto dura, com muita folga, a consulta de `aberto`.
+const CONSULTA: Duration = Duration::from_millis(50);
+
 /// A trava da Instalação, que o processo do app mantém enquanto roda e que vale até o arquivo ser
 /// fechado; erro se o app está aberto.
 pub fn travar(pasta: &Path, pacote: &str) -> Result<File, String> {
     let caminho = pasta.join(TRAVA);
     let trava = File::open(&caminho).map_err(em(&caminho))?;
-    match trava.try_lock() {
+    let mut tentativa = trava.try_lock();
+    if matches!(tentativa, Err(TryLockError::WouldBlock)) {
+        // Pode ser só alguém perguntando se o app está aberto: sem outra tentativa, a pergunta feita na
+        // hora em que ele abre o impediria de abrir.
+        thread::sleep(CONSULTA);
+        tentativa = trava.try_lock();
+    }
+    match tentativa {
         Ok(()) => Ok(trava),
         Err(TryLockError::WouldBlock) => Err(format!("{pacote} está aberto")),
         Err(TryLockError::Error(e)) => Err(em(&caminho)(e)),
     }
+}
+
+/// Se o app da Instalação está aberto. Prende a trava só pelo tempo da pergunta.
+pub fn aberto(pasta: &Path) -> bool {
+    File::open(pasta.join(TRAVA))
+        .is_ok_and(|trava| matches!(trava.try_lock_shared(), Err(TryLockError::WouldBlock)))
 }
 
 /// Leva para o lugar os itens de uma troca que já vale. Pode parar em qualquer ponto e recomeçar.
@@ -87,5 +105,39 @@ pub fn registro_em_vigor(pasta: &Path) -> PathBuf {
         da_troca
     } else {
         pasta.join(REGISTRO)
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn perguntar_se_o_app_esta_aberto_nao_o_impede_de_abrir() {
+        let pasta = std::env::temp_dir().join(format!("uso-{}", std::process::id()));
+        fs::create_dir(&pasta).unwrap();
+        assert!(!aberto(&pasta), "sem a trava");
+        File::create(pasta.join(TRAVA)).unwrap();
+        assert!(!aberto(&pasta));
+
+        // Uma pergunta no meio, no instante em que o app abre. Outra ao mesmo tempo não a toma pelo app.
+        let pergunta = File::open(pasta.join(TRAVA)).unwrap();
+        pergunta.try_lock_shared().unwrap();
+        assert!(!aberto(&pasta));
+        thread::scope(|escopo| {
+            escopo.spawn(|| {
+                thread::sleep(CONSULTA / 5);
+                drop(pergunta);
+            });
+            let app = travar(&pasta, "a.b").unwrap();
+            assert!(aberto(&pasta));
+            assert_eq!(
+                travar(&pasta, "a.b").map(|_| ()),
+                Err("a.b está aberto".into())
+            );
+            drop(app);
+        });
+        assert!(!aberto(&pasta));
+        fs::remove_dir_all(&pasta).unwrap();
     }
 }
