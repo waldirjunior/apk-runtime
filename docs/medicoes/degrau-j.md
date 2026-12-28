@@ -84,3 +84,27 @@ O mesmo pacote, o da entrada do JIT desligado, com e sem `-Xusejit:true`, em rod
 | Um quadro com um callback vazio (`Choreographer`) | 146.833 | 84.483 |
 
 **O código direto para chamadas JNI não compensa.** Com o Orca Mobile pareado e o terminal recebendo saída, o caminho genérico do JNI foi 0,9% das amostras em execução (8 de 860, em 30 segundos de `sample`).
+
+## 2026-12-28: a lista com agentes, o Feed e o terminal, com e sem o JIT
+
+O mesmo pacote com e sem `-Xusejit:true`, três rodadas alternadas de cada, sob a trava de trabalho pesado, com o Mac na bateria e carga entre 3 e 7. Janela de 1200 x 800 pontos em 2x, a do [Degrau 6](degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). O app está pareado com o servidor de teste. Medianas. A saída está em [`lista-e-terminal.txt`](../../evidencias/degrau-j/jit/lista-e-terminal.txt).
+
+| Orca Mobile pareado | nterp | JIT | Diferença |
+|---|---|---|---|
+| **Lista, 10 agentes trabalhando, milhões de instruções por segundo no app** | 832 | **492** | -41% |
+| **Feed, 3 agentes trabalhando, milhões de instruções por segundo no app** | 332 | **231** | -30% |
+| Feed, sem agentes, milhões de instruções por segundo no app | 23 | 21 | -9% |
+| **Terminal, com o agente, milhões de instruções por segundo no app** | 108 | **84** | -23% |
+| Terminal parado, milhões de instruções por segundo no app | 32 | 22 | -30% |
+| Terminal, com o agente, milhões de instruções por segundo na página | 82 | 80 | |
+| Lista: CPU do app, de um núcleo | 28,0% | 16,1% | |
+| Lista: thread de interface, de um núcleo | 17,4% | 6,3% | |
+| Lista: `RenderThread`, de um núcleo | 9,1% | 8,7% | |
+| Lista e Feed, quadros por segundo | 60 | 60 | |
+| Lista: pegada do app, e com os auxiliares | 342 e 407 MB | 342 e 408 MB | |
+| Terminal, com o agente: pegada do app, e com os auxiliares | 539 e 691 MB | 534 e 697 MB | |
+
+- **Na lista, o ganho é todo na thread de interface**, onde o React Native gira cada anel. O desenho e a página são código nativo, e não mudam.
+- **A memória não separa os dois** nestes usos de um a dois minutos: a diferença é menor do que a que há entre rodadas iguais. Os 30 MB a mais do [uso longo](../../evidencias/degrau-j/jit/uso-longo.txt) vêm de uma execução de cada, e não foram repetidos.
+- **A CPU em porcentagem varia com a frequência do núcleo**, que na bateria foi de 1,2 a 2,2 GHz. As instruções são o que se compara.
+- **O pacote cresce 3,9 MB**, de 484 para 487 MB. A `libart` vai de 8,1 para 12,2 MB. Vale também com o JIT desligado.
