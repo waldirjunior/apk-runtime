@@ -1,0 +1,219 @@
+A lista com agentes, o Feed e o terminal do Orca Mobile (android-v0.0.78), com o nterp e com o JIT (--vm=-Xusejit:true)
+2026-12-28, MacBook M4, macOS 26.7.5, na bateria. O mesmo pacote, em rodadas alternadas, sob a trava de trabalho
+pesado e com a prioridade normal. Janela de 1200x800 em 2x, 60 Hz. O Mac não dormiu durante nenhuma.
+
+tests/degrau-6-primeira-entrega/medir_agentes.py, 8 s por medida. O Feed mostra 3 dos 10 agentes.
+
+== agentes nterp rodada 1, carga { 5.91 5.92 6.45 }, 07:18:38
+Feed, sem agentes: 24 milhões de instruções/s, 3.0% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; pegada 326 MB, 399 MB com os auxiliares; dev.orca.app 2.5%, ThreadPoolForegroundWorker 0.1%, (libdispatch) 0.1%, CrBrowserMain 0.1%
+Feed, com 10 agentes: 330 milhões de instruções/s, 16.5% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 11 mil pixels por quadro; pegada 339 MB, 412 MB com os auxiliares; dev.orca.app 10.5%, RenderThread 4.9%, CrBrowserMain 0.9%, ThreadPoolForegroundWorker 0.1%
+Agents, com 10 agentes: 808 milhões de instruções/s, 27.2% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 45 mil pixels por quadro; pegada 361 MB, 428 MB com os auxiliares; dev.orca.app 17.0%, RenderThread 8.7%, CrBrowserMain 0.8%, mqt_v_js 0.4%
+== agentes jit rodada 1, carga { 3.15 5.08 6.07 }, 07:20:11
+Feed, sem agentes: 20 milhões de instruções/s, 2.6% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; pegada 312 MB, 383 MB com os auxiliares; dev.orca.app 2.1%, Jit thread pool worker thread 0 0.1%, ThreadPoolForegroundWorker 0.1%, CrBrowserMain 0.1%
+Feed, com 10 agentes: 230 milhões de instruções/s, 14.5% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 11 mil pixels por quadro; pegada 324 MB, 396 MB com os auxiliares; dev.orca.app 6.7%, RenderThread 5.6%, CrBrowserMain 1.0%, Jit thread pool worker thread 0 0.9%
+Agents, com 10 agentes: 492 milhões de instruções/s, 16.1% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 45 mil pixels por quadro; pegada 342 MB, 408 MB com os auxiliares; RenderThread 8.7%, dev.orca.app 5.7%, CrBrowserMain 0.8%, mqt_v_js 0.4%
+== agentes nterp rodada 2, carga { 4.00 4.93 5.92 }, 07:21:33
+Feed, sem agentes: 23 milhões de instruções/s, 2.7% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; pegada 314 MB, 385 MB com os auxiliares; dev.orca.app 2.3%, ThreadPoolForegroundWorker 0.1%, CrBrowserMain 0.1%, AsyncTask #2 0.0%
+Feed, com 10 agentes: 336 milhões de instruções/s, 19.7% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 11 mil pixels por quadro; pegada 326 MB, 397 MB com os auxiliares; dev.orca.app 12.7%, RenderThread 5.6%, CrBrowserMain 1.1%, (libdispatch) 0.1%
+Agents, com 10 agentes: 837 milhões de instruções/s, 28.0% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 45 mil pixels por quadro; pegada 341 MB, 407 MB com os auxiliares; dev.orca.app 17.4%, RenderThread 9.1%, CrBrowserMain 0.8%, mqt_v_js 0.4%
+== agentes jit rodada 2, carga { 2.75 4.36 5.61 }, 07:22:56
+Feed, sem agentes: 22 milhões de instruções/s, 2.5% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; pegada 314 MB, 385 MB com os auxiliares; dev.orca.app 1.9%, Jit thread pool worker thread 0 0.1%, ThreadPoolForegroundWorker 0.1%, CrBrowserMain 0.1%
+Feed, com 10 agentes: 231 milhões de instruções/s, 8.5% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 11 mil pixels por quadro; pegada 326 MB, 398 MB com os auxiliares; dev.orca.app 4.1%, RenderThread 3.0%, CrBrowserMain 0.7%, Jit thread pool worker thread 0 0.5%
+Agents, com 10 agentes: 500 milhões de instruções/s, 15.9% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 45 mil pixels por quadro; pegada 342 MB, 408 MB com os auxiliares; RenderThread 7.8%, dev.orca.app 6.3%, CrBrowserMain 0.9%, mqt_v_js 0.4%
+== agentes nterp rodada 3, carga { 3.29 4.12 5.40 }, 07:24:20
+Feed, sem agentes: 23 milhões de instruções/s, 2.9% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; pegada 314 MB, 386 MB com os auxiliares; dev.orca.app 2.5%, ThreadPoolForegroundWorker 0.1%, (libdispatch) 0.1%, CrBrowserMain 0.1%
+Feed, com 10 agentes: 332 milhões de instruções/s, 18.5% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 11 mil pixels por quadro; pegada 325 MB, 398 MB com os auxiliares; dev.orca.app 11.8%, RenderThread 5.4%, CrBrowserMain 1.0%, (libdispatch) 0.1%
+Agents, com 10 agentes: 832 milhões de instruções/s, 28.4% de um núcleo; 61 quadros e 61 desenhos das Views por segundo, 46 mil pixels por quadro; pegada 342 MB, 407 MB com os auxiliares; dev.orca.app 17.7%, RenderThread 9.2%, CrBrowserMain 0.9%, mqt_v_js 0.4%
+== agentes jit rodada 3, carga { 3.24 3.95 5.21 }, 07:25:49
+Feed, sem agentes: 21 milhões de instruções/s, 2.8% de um núcleo; 0 quadros e 0 desenhos das Views por segundo, 0 mil pixels por quadro; pegada 313 MB, 386 MB com os auxiliares; dev.orca.app 2.4%, Jit thread pool worker thread 0 0.1%, ThreadPoolForegroundWorker 0.1%, (libdispatch) 0.1%
+Feed, com 10 agentes: 231 milhões de instruções/s, 14.8% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 11 mil pixels por quadro; pegada 327 MB, 399 MB com os auxiliares; dev.orca.app 6.8%, RenderThread 5.8%, CrBrowserMain 1.0%, Jit thread pool worker thread 0 0.9%
+Agents, com 10 agentes: 484 milhões de instruções/s, 19.6% de um núcleo; 60 quadros e 61 desenhos das Views por segundo, 45 mil pixels por quadro; pegada 345 MB, 410 MB com os auxiliares; RenderThread 10.8%, dev.orca.app 6.8%, CrBrowserMain 1.0%, mqt_v_js 0.4%
+
+tests/degrau-6-primeira-entrega/medir_terminal.py, 15 s por medida.
+
+== terminal nterp rodada 1, carga { 3.36 3.65 4.85 }, 07:28:34
+
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         2.9% a 2.02 GHz,   31.5 milhões de instruções/s, pegada 538 MB
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         0.3% a 1.93 GHz,    2.2 milhões de instruções/s, pegada 136 MB
+     1.95% dev.orca.app
+     0.23% VizCompositorThread
+     0.18% Chrome_InProcGpuThread
+     0.16% (libdispatch)
+     0.16% (libdispatch)
+     0.10% CrBrowserMain
+     0.04% Chrome_IOThread
+     0.03% mqt_v_js
+     0.02% AsyncTask #4
+
+agente, 8 atualizações por segundo: 24.4 quadros pedidos pela página, 9.8 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         5.5% a 2.16 GHz,  108.3 milhões de instruções/s, pegada 541 MB
+  utility          0.0% a 2.52 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         2.8% a 2.17 GHz,   81.9 milhões de instruções/s, pegada 130 MB
+     1.84% dev.orca.app
+     0.85% mqt_v_js
+     0.63% VizCompositorThread
+     0.61% Chrome_InProcGpuThread
+     0.48% CrBrowserMain
+     0.28% OkHttp http://127.0.0.1:56118/...
+     0.20% (libdispatch)
+     0.19% (libdispatch)
+     0.14% Chrome_IOThread
+== terminal jit rodada 1, carga { 5.91 4.29 4.94 }, 07:30:31
+
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         1.2% a 2.10 GHz,   22.0 milhões de instruções/s, pegada 550 MB
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         0.2% a 2.06 GHz,    2.4 milhões de instruções/s, pegada 135 MB
+     0.55% dev.orca.app
+     0.15% VizCompositorThread
+     0.13% (libdispatch)
+     0.11% Chrome_InProcGpuThread
+     0.09% (libdispatch)
+     0.08% CrBrowserMain
+     0.03% Chrome_IOThread
+     0.03% Jit thread pool worker thread 0
+     0.02% AsyncTask #3
+
+agente, 8 atualizações por segundo: 24.2 quadros pedidos pela página, 9.8 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         5.2% a 2.13 GHz,   87.1 milhões de instruções/s, pegada 519 MB
+  utility          0.0% a 1.91 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         3.1% a 2.19 GHz,   80.0 milhões de instruções/s, pegada 131 MB
+     1.30% dev.orca.app
+     0.85% mqt_v_js
+     0.68% Chrome_InProcGpuThread
+     0.68% VizCompositorThread
+     0.53% CrBrowserMain
+     0.21% (libdispatch)
+     0.20% OkHttp http://127.0.0.1:56247/...
+     0.15% Chrome_IOThread
+     0.12% (libdispatch)
+== terminal nterp rodada 2, carga { 7.18 5.18 5.19 }, 07:32:31
+
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         1.8% a 2.10 GHz,   32.1 milhões de instruções/s, pegada 542 MB
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         0.2% a 2.05 GHz,    2.3 milhões de instruções/s, pegada 133 MB
+     1.18% dev.orca.app
+     0.15% VizCompositorThread
+     0.11% Chrome_InProcGpuThread
+     0.10% (libdispatch)
+     0.09% (libdispatch)
+     0.07% CrBrowserMain
+     0.03% Chrome_IOThread
+     0.02% AsyncTask #4
+     0.02% mqt_v_js
+
+agente, 8 atualizações por segundo: 23.8 quadros pedidos pela página, 9.6 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         9.9% a 2.03 GHz,  123.3 milhões de instruções/s, pegada 526 MB
+  utility          0.0% a 2.48 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         5.0% a 2.16 GHz,   85.1 milhões de instruções/s, pegada 130 MB
+     3.16% dev.orca.app
+     1.66% mqt_v_js
+     1.15% Chrome_InProcGpuThread
+     1.08% VizCompositorThread
+     0.86% CrBrowserMain
+     0.48% OkHttp http://127.0.0.1:56340/...
+     0.23% (libdispatch)
+     0.22% (libdispatch)
+     0.22% Chrome_IOThread
+== terminal jit rodada 2, carga { 6.06 5.66 5.40 }, 07:34:27
+
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         2.9% a 1.68 GHz,   24.1 milhões de instruções/s, pegada 528 MB
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         0.4% a 1.52 GHz,    2.4 milhões de instruções/s, pegada 146 MB
+     1.53% dev.orca.app
+     0.30% VizCompositorThread
+     0.22% Chrome_InProcGpuThread
+     0.20% (libdispatch)
+     0.14% (libdispatch)
+     0.14% CrBrowserMain
+     0.05% Jit thread pool worker thread 0
+     0.05% Chrome_IOThread
+     0.05% mqt_v_js
+
+agente, 8 atualizações por segundo: 23.6 quadros pedidos pela página, 9.7 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         8.3% a 1.70 GHz,   83.7 milhões de instruções/s, pegada 534 MB
+  utility          0.0% a 1.19 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         4.9% a 1.88 GHz,   81.8 milhões de instruções/s, pegada 143 MB
+     2.06% dev.orca.app
+     1.39% mqt_v_js
+     1.17% Chrome_InProcGpuThread
+     1.08% VizCompositorThread
+     0.80% CrBrowserMain
+     0.33% OkHttp http://127.0.0.1:56566/...
+     0.26% (libdispatch)
+     0.22% (libdispatch)
+     0.22% Chrome_IOThread
+== terminal nterp rodada 3, carga { 4.42 5.43 5.36 }, 07:36:27
+
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         2.9% a 1.36 GHz,   29.6 milhões de instruções/s, pegada 530 MB
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         0.4% a 1.24 GHz,    2.2 milhões de instruções/s, pegada 149 MB
+     1.70% dev.orca.app
+     0.28% VizCompositorThread
+     0.21% Chrome_InProcGpuThread
+     0.20% (libdispatch)
+     0.13% CrBrowserMain
+     0.07% (libdispatch)
+     0.06% AsyncTask #4
+     0.05% Chrome_IOThread
+     0.04% mqt_v_js
+
+agente, 8 atualizações por segundo: 23.8 quadros pedidos pela página, 9.5 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         9.4% a 1.85 GHz,  103.5 milhões de instruções/s, pegada 539 MB
+  utility          0.0% a 1.35 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         4.8% a 1.98 GHz,   80.8 milhões de instruções/s, pegada 145 MB
+     2.84% dev.orca.app
+     1.60% mqt_v_js
+     1.13% Chrome_InProcGpuThread
+     1.04% VizCompositorThread
+     0.86% CrBrowserMain
+     0.49% OkHttp http://127.0.0.1:56658/...
+     0.38% (libdispatch)
+     0.22% Chrome_IOThread
+     0.08% ec3 TaskRunner
+== terminal jit rodada 3, carga { 3.15 4.69 5.07 }, 07:38:27
+
+parado: 0.0 quadros pedidos pela página, 2.0 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         2.1% a 1.33 GHz,   21.5 milhões de instruções/s, pegada 546 MB
+  utility          0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         0.4% a 1.18 GHz,    2.2 milhões de instruções/s, pegada 133 MB
+     0.85% dev.orca.app
+     0.28% VizCompositorThread
+     0.22% (libdispatch)
+     0.21% Chrome_InProcGpuThread
+     0.13% CrBrowserMain
+     0.09% (libdispatch)
+     0.06% Jit thread pool worker thread 0
+     0.06% AsyncTask #1
+     0.05% Chrome_IOThread
+
+agente, 8 atualizações por segundo: 23.6 quadros pedidos pela página, 9.7 entregues à janela e 0.0 desenhos das Views por segundo; animações: ""
+  apk-runtime      0.0% a 0.00 GHz,    0.0 milhões de instruções/s, pegada 1 MB
+  lancador         8.1% a 1.68 GHz,   82.2 milhões de instruções/s, pegada 552 MB
+  utility          0.0% a 1.19 GHz,    0.0 milhões de instruções/s, pegada 19 MB
+  renderer         5.0% a 1.84 GHz,   79.7 milhões de instruções/s, pegada 129 MB
+     1.72% dev.orca.app
+     1.47% mqt_v_js
+     1.18% Chrome_InProcGpuThread
+     1.00% VizCompositorThread
+     0.80% CrBrowserMain
+     0.34% OkHttp http://127.0.0.1:56773/...
+     0.21% Chrome_IOThread
+     0.19% (libdispatch)
+     0.17% Jit thread pool worker thread 0

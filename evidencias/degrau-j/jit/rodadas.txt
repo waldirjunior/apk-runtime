@@ -54,3 +54,11 @@ tudo-gcstress  639/639
 nterp          641/641
 
 CadaInstrucao, EscritasComColeta e PilhaCheia nos modos do JIT, três vezes cada: 36 execuções, 36 passam.
+
+Em 2026-12-28, uma rodada de cada modo no pacote com o main do dia, depois do rebase:
+
+jit            642/642
+tudo           642/642
+jit-gcstress   639/639
+tudo-gcstress  639/639
+nterp          641/641

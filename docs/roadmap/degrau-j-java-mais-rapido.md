@@ -52,6 +52,7 @@ DJ.6 vem antes das outras. DJ.7 a DJ.9 podem andar juntas.
 - **A revisão independente achou uma queda, corrigida no mesmo dia.** Com o nterp, uma recursão sem fim fora da thread principal derrubava o app com `SIGBUS` em vez de lançar `StackOverflowError`. O pacote de `a923e0d` tem esse defeito. A correção, os testes dela e os outros pontos da revisão estão na [auditoria](../../evidencias/degrau-j/auditoria-das-referencias.md#a-revisão-independente).
 - **DJ.5, pronta em 2026-12-24.** A abertura do Orca Mobile foi de 1,38 para 1,00 s, e as trocas de página, de 58,1 para 59,1 quadros por segundo. A rolagem não mudou.
 - **DJ.6 a DJ.10, prontas em 2026-12-24, com o JIT desligado por padrão.** Dez rodadas seguidas sem falha em cada modo do JIT ([rodadas](../../evidencias/degrau-j/jit/rodadas.txt)), uma hora de uso do Orca Mobile pareado sem queda ([uso longo](../../evidencias/degrau-j/jit/uso-longo.txt)), e o app parado com 45% menos instruções que com o nterp ([medição](../medicoes/degrau-j.md)). A DJ.11 é a decisão do dono do projeto.
+- **O que o JIT muda com agentes trabalhando, medido em 2026-12-28.** A lista com 10 agentes gasta 41% menos instruções, o Feed com 3, 30% menos, e o terminal com um agente, 23% menos, sem diferença de memória ([medição](../medicoes/degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit)). A verificação local não roda nenhum teste com o JIT ligado: se ele vier ligado por padrão, um conjunto de run-tests dele precisa entrar nela.
 
 ## Descobertas
 
