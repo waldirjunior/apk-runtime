@@ -100,9 +100,9 @@ O Play Services, o conjunto de serviços do Google, responde como ausente. O Run
 
 Dois casos pedem cuidado. A biblioteca `libexpo-modules-v2.so` só carrega pelo código do app: o `JNI_OnLoad` dela procura uma classe que pede uma biblioteca embutida, e um `System.load` direto encerra o processo, como faria no Android ([descobertas](../roadmap/degrau-2-biblioteca-nativa.md#o-loader)). E o `expo-secure-store` apaga o valor quando o framework responde que a chave não existe. Por isso um cofre que não abre lança outra exceção ([ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md)).
 
-## O que custa: o Java é interpretado
+## O que custa: o Java não vem compilado
 
-Em `main`, o ART usa o nterp, o interpretador rápido dele, e não compila Java. O compilador JIT está sendo feito fora de `main` ([estudo](../pesquisa/desempenho-do-java.md), [desempenho](desempenho.md)). O código C++ do React Native e o Hermes não dependem disso.
+O Java começa no nterp, o interpretador rápido do ART, e o JIT compila durante a execução o que mais roda ([estudo](../pesquisa/desempenho-do-java.md), [desempenho](desempenho.md)). Nada vem compilado da instalação, como viria no Android. O código C++ do React Native e o Hermes não dependem disso.
 
 Duas consequências aparecem num app React Native parado:
 
@@ -125,7 +125,7 @@ A verificação de classes também custava. O Android verifica as classes do sis
 
 ## Números medidos
 
-Os números são de um MacBook com Apple M4 e macOS 26.7.5, com o nterp, o interpretador de hoje.
+Os números são de um MacBook com Apple M4 e macOS 26.7.5, com o nterp, antes de o JIT vir ligado.
 
 | O que | Valor | Onde foi medido |
 |---|---|---|

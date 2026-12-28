@@ -34,7 +34,7 @@
 
 ### O que foi medido
 
-Apple M4, 10 núcleos, 16 GB, macOS 26.7.5. Janela de teste de 360 x 640 pontos, a 60 Hz e em escala 1, sem os dois auxiliares. Uma janela em Retina tem quatro vezes os pixels. O runtime agora usa o `nterp`, o interpretador rápido do ART. As linhas dos dois últimos apps foram medidas com ele. As outras são do interpretador mais lento, que ele substituiu.
+Apple M4, 10 núcleos, 16 GB, macOS 26.7.5. Janela de teste de 360 x 640 pontos, a 60 Hz e em escala 1, sem os dois auxiliares. Uma janela em Retina tem quatro vezes os pixels. Desde 2026-12-28, o runtime também compila durante a execução os métodos Java mais usados, com o JIT do ART. Esta tabela é de antes dele: os dois últimos apps foram medidos com o `nterp`, o interpretador rápido do ART, e os outros com o mais lento, que ele substituiu.
 
 **As leituras de uma coluna não são todas iguais.** O texto pequeno embaixo de cada número diz quando ele foi lido e o que soma. Não compare um pico com uma leitura 30 s depois de abrir nem com uma soma em repouso.
 
@@ -48,7 +48,7 @@ Apple M4, 10 núcleos, 16 GB, macOS 26.7.5. Janela de teste de 360 x 640 pontos,
 A memória é a pegada física. A CPU é a parte de um núcleo. Cada número vem de uma rodada própria: leia a página do link antes de comparar linhas. O que a tabela não mostra:
 
 - **O uso real custa bem mais.** Pareado, o Orca Mobile ocupou [451 MB num teste e 547 MB numa leitura de uso real](docs/medicoes/degrau-6.md). Os dois somam o app e os processos auxiliares: o primeiro com um terminal aberto, o segundo logo depois de parear. Com um terminal aberto no uso real, só o processo do app gastou de 15% a 17% de um núcleo, ainda com o interpretador antigo. Num teste que usa o terminal sem parar por dez minutos, já com o `nterp`, a memória dos processos somados [chegou a 737 MB e voltou a 496 MB](docs/medicoes/primeira-entrega.md#o-app-em-uso) trinta segundos depois.
-- **A tela mais cara é a lista de agentes trabalhando**, com um indicador girando em cada um. No uso real, ela gastou cerca de 1.200 milhões de instruções por segundo, um quarto de um núcleo. Com o `nterp` e uma correção que redesenha só o que se moveu, essa lista gasta [832 milhões num teste com dez indicadores, e o Feed, com três, 331 milhões](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). O que resta é quase todo o trabalho do próprio React Native a cada quadro.
+- **A tela mais cara é a lista de agentes trabalhando**, com um indicador girando em cada um. No uso real, ela gastou cerca de 1.200 milhões de instruções por segundo, um quarto de um núcleo. Com o `nterp` e uma correção que redesenha só o que se moveu, essa lista gasta [832 milhões num teste com dez indicadores, e o Feed, com três, 331 milhões](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). Com o JIT, a mesma lista gasta [492 milhões, e o Feed, 231 milhões](docs/medicoes/degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit). O que resta é quase todo o trabalho do próprio React Native a cada quadro.
 - A nossa meta com o app parado é de [25 milhões de instruções por segundo](docs/plano.md). O Orca Mobile e o app de exemplo React Native a cumprem desde o `nterp`.
 - As trocas de página do Orca Mobile ficam em [59 quadros/s](docs/medicoes/degrau-5.md), abaixo da rolagem dele.
 - A primeira abertura depois de instalar o runtime levou [17,5 s com a máquina ocupada](docs/medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime), enquanto o macOS conferia cada biblioteca. Agora o `runtime instalar` faz essa conferência antes: a instalação levou 18,2 s, e a primeira abertura, 1,07 s. A abertura depois de reiniciar o Mac não foi medida.
@@ -218,7 +218,7 @@ O apksim é o mais próximo, e está mais adiantado. Parte do nosso loader ELF v
 
 ## Para onde vai, e como ajudar
 
-O interpretador rápido do ART, o `nterp`, entrou em 2026-12-24 e cortou [54%](docs/medicoes/degrau-j.md) das instruções do Orca Mobile parado. Os próximos passos são um JIT, o Windows e o Linux.
+O interpretador rápido do ART, o `nterp`, entrou em 2026-12-24 e cortou [54%](docs/medicoes/degrau-j.md) das instruções do Orca Mobile parado. O JIT, ligado por padrão desde 2026-12-28, cortou mais 45% do que restava. Os próximos passos são o Windows e o Linux.
 
 Se você trabalha com um agente de código, o [`AGENTS.md`](AGENTS.md) diz a ele as regras do projeto, em inglês. Bons lugares para começar:
 

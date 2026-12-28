@@ -30,7 +30,19 @@ hwui, Skia, minikin, androidfw e SQLite não usam `madvise`.
 
 ## Não rodam no Runtime
 
-Contam com zeros e ficam como no AOSP: os coletores com cópia (`MarkCompact`, `RegionSpace`, `BumpPointerSpace`), a compactação do zygote, o JIT e a imagem de app. O Runtime usa marcação e varredura, sem JIT e sem zygote. A compactação de emergência do ART, que copia o heap quando falta memória, também não roda: `Heap::SupportHomogeneousSpaceCompactAndCollectorTransitions` só a aceita com o coletor `CMS`. **Trocar de coletor ou ligar o JIT exige rever esta lista.**
+Contam com zeros e ficam como no AOSP: os coletores com cópia (`MarkCompact`, `RegionSpace`, `BumpPointerSpace`), a compactação do zygote e a imagem de app. O Runtime usa marcação e varredura, sem zygote. A compactação de emergência do ART, que copia o heap quando falta memória, também não roda: `Heap::SupportHomogeneousSpaceCompactAndCollectorTransitions` só a aceita com o coletor `CMS`. **Trocar de coletor exige rever esta lista.**
+
+## O JIT, revisto em 2026-12-28
+
+Leitura de `compiler/`, `runtime/jit` e das arenas que o compilador usa, antes de o JIT vir ligado por padrão. Nada precisou mudar.
+
+| Onde | Conta com zeros? | O que garante no macOS |
+|---|---|---|
+| Arenas do compilador (`MemMapArena::Release`, que o `TrimMaps` chama depois de compilar) | Sim | `ZeroMemory`, com o `art/0030`. A arena reaproveitada sem passar por ali é zerada por escrita (`Arena::Reset`) |
+| Perfil de cada método (`ProfilingInfo`) | Sim | O construtor zera por escrita |
+| Código, mapas de pilha e tabela de raízes (`JitMemoryRegion`) | Não | São gravados inteiros antes de alguém os ler |
+| Bitmap da coleta de código (`CodeCacheBitmap`) | Sim | `ZeroMemory`, com o `art/0030` |
+| `madvise` sobre os arquivos DEX, depois de compilar um perfil (`JitDoneCompilingProfileTask`) | Não | Não roda: ele pergunta antes ao `/proc/self/pagemap`, que o macOS não tem |
 
 ## O que apareceu no caminho
 

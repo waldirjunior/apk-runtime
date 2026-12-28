@@ -34,7 +34,7 @@ It is an experiment in giving an Android app its own window, Dock icon and sandb
 
 ### Measured
 
-Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 Hz and 1x scale, without the two helpers. A Retina window has four times the pixels. The runtime now uses `nterp`, ART's fast interpreter. The rows of the last two apps were measured with it. The others are from the slower one it replaced.
+Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 Hz and 1x scale, without the two helpers. A Retina window has four times the pixels. Since 2026-12-28 the runtime also compiles the most used Java methods while the app runs, with ART's JIT. This table is from before it: the last two apps were measured with `nterp`, ART's fast interpreter, and the others with the slower one it replaced.
 
 **The readings in a column are not all alike.** The small print under each number says when it was read and what it adds up. Do not compare a peak with a reading 30 s after opening or with an idle sum.
 
@@ -48,7 +48,7 @@ Apple M4, 10 cores, 16 GB, macOS 26.7.5. Test window of 360 x 640 points at 60 H
 Memory is the physical footprint. CPU is a share of one core. Each number comes from its own run, so read the linked page before comparing rows. What the table does not show:
 
 - **Real use costs much more.** Paired, Orca Mobile took [451 MB in a test and 547 MB in one reading of real use](docs/medicoes/degrau-6.md). Both add up the app and its auxiliary processes: the first with a terminal open, the second right after pairing. With a terminal open in real use, the app process alone took 15% to 17% of a core, still on the old interpreter. In a test that uses the terminal without a break for ten minutes, now on `nterp`, the memory of all the processes [reached 737 MB and went back to 496 MB](docs/medicoes/primeira-entrega.md#o-app-em-uso) thirty seconds later.
-- **The most expensive screen is a list of agents at work**, with an indicator spinning on each one. In real use it took about 1,200 million instructions per second, a quarter of a core. Since `nterp` and a fix that redraws only what moved, that list takes [832 million in a test with ten indicators, and the Feed, with three, 331 million](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). Most of what is left is React Native's own work on each frame.
+- **The most expensive screen is a list of agents at work**, with an indicator spinning on each one. In real use it took about 1,200 million instructions per second, a quarter of a core. Since `nterp` and a fix that redraws only what moved, that list takes [832 million in a test with ten indicators, and the Feed, with three, 331 million](docs/medicoes/degrau-6.md#2026-12-24-a-lista-com-agentes-trabalhando). With the JIT, the same list takes [492 million, and the Feed, 231 million](docs/medicoes/degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit). Most of what is left is React Native's own work on each frame.
 - Our idle target is [25 million instructions per second](docs/plano.md). Orca Mobile and the React Native sample meet it since `nterp`.
 - Orca Mobile's page transitions run at [59 fps](docs/medicoes/degrau-5.md), below its scrolling.
 - The first launch after installing the runtime took [17.5 s on a busy machine](docs/medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime), while macOS checked every library. `runtime instalar` now has that check done beforehand: installing took 18.2 s, and the first launch, 1.07 s. Launch after a reboot has not been measured.
@@ -218,7 +218,7 @@ apksim is the closest one, and it is further along. Part of our ELF loader comes
 
 ## Where it is going, and how to help
 
-ART's fast interpreter, `nterp`, came in on 2026-12-24 and cut the instructions an idle Orca Mobile runs [by 54%](docs/medicoes/degrau-j.md). Next are a JIT, Windows and Linux.
+ART's fast interpreter, `nterp`, came in on 2026-12-24 and cut the instructions an idle Orca Mobile runs [by 54%](docs/medicoes/degrau-j.md). The JIT, on by default since 2026-12-28, cut what was left by another 45%. Next are Windows and Linux.
 
 If you work with a coding agent, [`AGENTS.md`](AGENTS.md) tells it the rules of the project. Good places to start:
 

@@ -179,13 +179,13 @@ def rodar(pacote: Path, pasta: Path, *argumentos: str) -> str | None:
 def provar(mutacao: Mutacao, linhas: list[str], programas: Path) -> tuple[bool, str] | None:
     classpath = ("-cp", f"{TESTE}/nterp.jar")
     roteiros = {
-        "CadaInstrucao": ("-Xmx64m", *classpath, "j.CadaInstrucao"),
+        "CadaInstrucao": ("-Xmx64m", *MODOS["nterp"], *classpath, "j.CadaInstrucao"),
         "CadaInstrucao com gcstress": (
             *(*MODOS["nterp-gcstress"], *classpath),
             "j.CadaInstrucao",
         ),
         "EscritasComColeta": (
-            *(*OPCOES_DAS_ESCRITAS, *classpath),
+            *(*OPCOES_DAS_ESCRITAS, *MODOS["nterp"], *classpath),
             *("j.EscritasComColeta", str(VOLTAS)),
         ),
     }

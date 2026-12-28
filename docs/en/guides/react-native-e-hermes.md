@@ -100,9 +100,9 @@ Play Services, Google's set of services, is reported as absent. The Runtime does
 
 Two cases call for care. The `libexpo-modules-v2.so` library only loads through the app's code: its `JNI_OnLoad` looks up a class that asks for a merged library, and a direct `System.load` kills the process, as it would on Android ([findings](../../roadmap/degrau-2-biblioteca-nativa.md#o-loader)). And `expo-secure-store` deletes the value when the framework answers that the key doesn't exist. That is why a vault that won't open throws a different exception ([ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md)).
 
-## What it costs: Java is interpreted
+## What it costs: Java doesn't come compiled
 
-In `main`, ART uses nterp, its fast interpreter, and doesn't compile Java. The JIT compiler is being built outside `main` ([study](../../pesquisa/desempenho-do-java.md), [performance](desempenho.md)). React Native's C++ code and Hermes don't depend on that.
+Java starts in nterp, ART's fast interpreter, and the JIT compiles what runs most while the app runs ([study](../../pesquisa/desempenho-do-java.md), [performance](desempenho.md)). Nothing comes compiled from installation, as it would on Android. React Native's C++ code and Hermes don't depend on that.
 
 Two consequences show up in an idle React Native app:
 
@@ -125,7 +125,7 @@ Class verification was costly too. Android verifies the system classes when it b
 
 ## Measured numbers
 
-The numbers are from a MacBook with an Apple M4 and macOS 26.7.5, with nterp, today's interpreter.
+The numbers are from a MacBook with an Apple M4 and macOS 26.7.5, with nterp, before the JIT was on by default.
 
 | What | Value | Where it was measured |
 |---|---|---|

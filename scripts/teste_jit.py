@@ -2,8 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Teste do JIT do ART no macOS (Degrau J), que vale com ele ligado ou desligado por padrão: o
-compilador vai em todo pacote.
+"""Teste do JIT do ART no macOS (Degrau J), que vem ligado por padrão.
 
 - No modo que compila tudo na primeira chamada, a lista fechada inteira
   (tests/degrau-j-java-mais-rapido/jit/conjunto.txt).

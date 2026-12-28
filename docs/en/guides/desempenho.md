@@ -2,11 +2,11 @@
 
 This guide explains what it costs to run an Android app on this Runtime, how each number was measured, where the time goes, and which measurement mistakes the project made.
 
-Status: in `main`, Java is interpreted by nterp, ART's fast interpreter, and memory, leftover processes and CPU with Orca Mobile idle meet their goals; the JIT compiler is in progress outside `main`.
+Status: in `main`, Java starts in nterp, ART's fast interpreter, and the JIT compiles the most used methods; memory, leftover processes and CPU with Orca Mobile idle meet their goals.
 
 ## The problem
 
-The Runtime runs ART, Android's Java virtual machine, in an ordinary macOS process. On Android, ART compiles the system's code at the factory and the app's on the device. Here, everything that is Java goes through an interpreter, nterp ([how](art-no-macos.md#nterp-with-the-c-interpreter-in-reserve)). The C++ code of the app, of React Native and of the JavaScript engine runs directly on the processor.
+The Runtime runs ART, Android's Java virtual machine, in an ordinary macOS process. On Android, ART compiles the system's code at the factory and the app's on the device. Here, everything that is Java starts in an interpreter, nterp ([how](art-no-macos.md#nterp-with-the-c-interpreter-in-reserve)), and what runs most is compiled at run time, by the [JIT](art-no-macos.md#the-jit). The C++ code of the app, of React Native and of the JavaScript engine runs directly on the processor.
 
 The project owner set two conditions at the start: don't make the computer slow, and leave room to grow with performance. They became a budget, with a goal per measure ([plan](../../plano.md#5-orçamento-de-desempenho)):
 
@@ -22,17 +22,17 @@ The project owner set two conditions at the start: don't make the computer slow,
 
 ## Today's numbers
 
-This is the table to update when the JIT lands in `main`. All of them are from a MacBook with an Apple M4 and macOS 26.7.5. All of them are with nterp.
+All of them are from a MacBook with an Apple M4 and macOS 26.7.5. Instructions, launch, scrolling and transitions are with the JIT. Memory and processes are from before it, with nterp: on the home screen, the JIT didn't change the memory.
 
 | What | Value | Meets the goal? | Where it was measured |
 |---|---|---|---|
 | Memory with one terminal open | 496 MB, 30 s after ten minutes of heavy use; during it, peaks of up to 737 MB | Yes | [First release](../../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-24 |
 | Memory on the home screen, unpaired | 179 MB | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
-| Idle on the home screen | 16.9 million instructions per second; with `switch`, 37.7 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
-| Launch, with the files already in memory | 0.97 s; with `switch`, 1.38 | Not what the goal measures | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
+| Idle on the home screen | 9.2 million instructions per second; with nterp, 16.9 | Yes | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
+| Launch, with the files already in memory | 0.88 s; with nterp, 1.01 | Not what the goal measures | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
 | Cold launch | not measured | | |
-| Scrolling | 60.0 frames per second | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
-| Page transitions | 59.2 frames per second; with `switch`, 58.1 | **No** | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
+| Scrolling | 60.0 frames per second | Yes | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
+| Page transitions | 59.3 frames per second; with nterp, 59.1 | **No** | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
 | Processes 5 s after closing | 0 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
 
 A minimal Kotlin app, without React Native, costs far less: 0.77 s from the command line to the first frame, 71 MB idle and 0.00% CPU ([Step 1](../../medicoes/degrau-1.md)). What Orca Mobile costs while idle comes from what the app asks for, as the next section shows.
@@ -43,16 +43,16 @@ A minimal Kotlin app, without React Native, costs far less: 0.77 s from the comm
 
 React Native asks for a notice on every beat of the screen while the app is in front, whether or not there is something to draw. Orca Mobile adds an animation library that does the same. That makes 60 rounds a second, without a single new pixel. The bill by owner: 28% for the animation library, 22% for React Native, 13% for the timers and the rest of the app, and 37% for the framework, which delivers the beat ([report](../../../evidencias/degrau-6/relatorio-do-pareamento.md#a-cpu-parada)).
 
-The same happens on Android. The difference is the price of each round, because here every Java instruction is interpreted:
+The same happens on Android. The difference is the price of each round, which depends on what runs the Java:
 
-| Operation, in machine instructions | `switch`, until 2026-12-24 | nterp, today |
-|---|---|---|
-| Calling a virtual method | 1,095 | 216 |
-| A call from Java to native code (ordinary JNI) | 2,079 | 786 |
-| One message in Android's queue | 94,351 | 44,632 |
-| One frame with an empty notice | 391,761 | 149,960 |
+| Operation, in machine instructions | `switch`, until 2026-12-24 | nterp | JIT |
+|---|---|---|---|
+| Calling a virtual method | 1,095 | 216 | 62 |
+| A call from Java to native code (ordinary JNI) | 2,079 | 786 | 809 |
+| One message in Android's queue | 94,351 | 44,632 | 7,529 |
+| One frame with an empty notice | 391,761 | 149,960 | 84,483 |
 
-The `switch` values are from the [study](../../pesquisa/desempenho-do-java.md#para-onde-vão-as-700-mil-instruções), and the nterp ones from [Step J](../../medicoes/degrau-j.md#custo-de-cada-operação). The `switch` frame was measured before tracing was removed, as described below.
+The `switch` values are from the [study](../../pesquisa/desempenho-do-java.md#para-onde-vão-as-700-mil-instruções), and the nterp and JIT ones from [Step J](../../medicoes/degrau-j.md#custo-de-cada-operação). The `switch` frame was measured before tracing was removed, as described below.
 
 ### Drawing isn't the bottleneck
 
@@ -70,13 +70,22 @@ Each row is a change in `main`. Unless the row names another source, the before 
 | Android 16's tracing, turned off but still called, is taken out of the message queue ([record](../../../patches/frameworks/rastreamento-fora-da-fila-de-mensagens.md)) | 154,850 instructions per message | 94,351 |
 | The system classes aren't verified again on every launch ([patch](../../../patches/art/0066-verificar-so-as-classes-do-app.patch)) | 1.42 s to launch | 1.32 s |
 | Java runs on nterp instead of `switch` ([ADR 0033](../../adr/0033-nterp-com-a-base-da-janela-no-x20.md), [measurement](../../medicoes/degrau-j.md)) | 37.7 million instructions per second with the app idle | 17.5 million |
+| The JIT compiles the most used methods ([ADR 0034](../../adr/0034-codigo-compilado-com-a-referencia-inteira-no-registrador.md), [measurement](../../medicoes/degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit)) | 832 million instructions per second on the list with 10 agents at work | 492 million |
 | With the window covered, the clock ticks every 250 ms ([ADR 0032](../../adr/0032-relogio-de-quadros-lento-com-a-janela-coberta.md)) | 1.1% to 1.4% of a core, in the React Native template | 0.10% |
 
 A memory change counts too. macOS wasn't giving back the memory ART freed, and the whole heap stayed resident. The fix took the test set's peak from 261 to 124 MB ([Step 0](../../medicoes/degrau-0.md), [patch](../../../patches/art/0030-zerar-e-devolver-memoria-no-macos.patch)).
 
-## What is missing: the JIT
+## The JIT
 
-ART has three modes. `switch` is the C++ interpreter, the slowest. **nterp**, today's, is an interpreter written in assembly, which generates no code. The **JIT** compiles the most used methods while the app runs. A prototype measured all three with Orca Mobile, before nterp landed ([study](../../pesquisa/desempenho-do-java.md#recomendação)):
+ART has three modes. `switch` is the C++ interpreter, the slowest. **nterp** is an interpreter written in assembly, which generates no code. The **JIT** compiles the most used methods while the app runs, and has been on since 2026-12-28. Orca Mobile, paired, on the same package, without the JIT and with it ([measurement](../../medicoes/degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit)):
+
+| Instructions per second in the app | nterp | JIT |
+|---|---|---|
+| List, with 10 agents at work | 832 million | 492 million |
+| Feed, with 3 agents at work | 332 million | 231 million |
+| Terminal, with an agent writing | 108 million | 84 million |
+
+Memory didn't change in those uses. The package grew by 3.9 MB. A prototype measured all three with Orca Mobile, before nterp landed ([study](../../pesquisa/desempenho-do-java.md#recomendação)):
 
 | | `switch` | nterp, prototype | nterp and JIT, prototype |
 |---|---|---|---|
@@ -84,7 +93,7 @@ ART has three modes. `switch` is the C++ interpreter, the slowest. **nterp**, to
 | Idle, instructions per second | 42 million | 19 million | 13 million |
 | Page transitions, frames per second | 57.4 | 58.7 | 59.0 |
 
-nterp delivered close to three quarters of the gain. The JIT carries a bigger risk: a compiler bug gives a wrong result, not just slowness. In the prototype, compiling everything, one of ART's 90 tests failed in four runs out of five ([detail](../../pesquisa/desempenho-do-java.md#o-nterp-e-o-jit-no-macos)). The project owner decided to do both. nterp is in `main`, the JIT is going on outside it, and these numbers belong to the prototype, not to the product.
+nterp delivered close to three quarters of the gain. The JIT carries a bigger risk: a compiler bug gives a wrong result, not just slowness. In the prototype, compiling everything, one of ART's 90 tests failed in four runs out of five ([detail](../../pesquisa/desempenho-do-java.md#o-nterp-e-o-jit-no-macos)). The project owner decided to do both. The failure came from what calls the compiled code, not from the compiler ([proof](../../../evidencias/degrau-j/jit/queda-conhecida.txt)). Today the full check runs the compiler's tests, and turns red when a defect is planted in it ([proof](../../../evidencias/degrau-j/jit/defeitos-plantados.txt)).
 
 ## How to measure
 
@@ -135,7 +144,7 @@ Two rules helped. The first is to record the machine's load along with the numbe
 - **The cold launch.** It means restarting the Mac three times, and that hasn't been done yet in any mode.
 - **Continuous use.** With the terminal open and in use, a one-off reading gave 15% to 17% of a core for the app alone ([Step 6](../../medicoes/degrau-6.md)). No scripted test covers that case.
 - **A truly idle machine.** Several measurements were made with other work in progress, and the documents say which.
-- **Why the drawing thread gets slower** with nterp and, in the prototype, with the JIT.
+- **Why the drawing thread gets slower** in page transitions, with nterp and again with the JIT.
 - **Compiling at install time.** It has only been studied on paper. macOS doesn't execute code from an unsigned file, and that changes the design ([study](../../pesquisa/desempenho-do-java.md#compilar-na-instalação-aot)).
 - **Other Macs.** All the measurements are from a single machine.
 
