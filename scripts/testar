@@ -30,6 +30,8 @@ compilacao() {
   "$RAIZ/scripts/compilar-dex-testes"
   "$RAIZ/scripts/compilar-art"
   "$RAIZ/scripts/compilar-boot-classpath"
+  etapa "Run-tests do ART: javac, d8 e smali"
+  limitado /usr/bin/python3 "$RAIZ/scripts/run_tests_do_art.py" --compilar
   "$RAIZ/scripts/compilar-framework"
 
   etapa "Kotlin: gradle test"

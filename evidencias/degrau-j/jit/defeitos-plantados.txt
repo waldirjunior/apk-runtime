@@ -1,0 +1,60 @@
+A verificação fica vermelha quando o JIT quebra: tests/degrau-j-java-mais-rapido/jit/defeitos.py
+2026-12-28, MacBook M4, macOS 26.7.5. Cada caso troca um ponto do gerador de código, liga a libart com ele numa
+cópia do pacote e roda scripts/rodar_testes.py teste_jit teste_jit_programas, os módulos que ./verificar roda.
+O código de saída do rodar_testes.py é o que deixa o ./verificar vermelho. O primeiro caso é o controle: a mesma
+religação, sem defeito, fica verde. "casos" são os testes ou modos em que cada teste do módulo acusou.
+
+nenhum, só a libart ligada de novo: verde
+    ok    teste_jit_programas: 3 de 3 testes em 57.8 s, 46.2 s de CPU (0.8 núcleos)
+    ok    teste_jit: 4 de 4 testes em 192.9 s, 471.2 s de CPU (2.4 núcleos)
+referência: o campo lido fica pela metade: VERMELHA
+    FALHA teste_jit: 4 de 4 testes em 116.9 s, 199.8 s de CPU (1.7 núcleos)
+    FALHA teste_jit_programas: 3 de 3 testes em 613.6 s, 7.3 s de CPU (0.0 núcleos)
+    FALHA: teste_jit, teste_jit_programas
+    acusou: test_a_lista_inteira_compilando_tudo, 640 casos
+    acusou: test_a_parte_que_depende_da_hora_da_coleta, 71 casos
+    acusou: test_a_parte_que_depende_da_hora_da_compilacao, 14 casos
+    acusou: test_cada_instrucao, 4 casos
+    acusou: test_escritas_com_coleta, 8 casos
+    acusou: test_o_codigo_gerado_completa_toda_referencia, 12 casos
+    acusou: test_pilha_cheia_em_cada_tipo_de_thread, 4 casos
+referência: o retorno de uma chamada fica como veio: VERMELHA
+    FALHA teste_jit_programas: 3 de 3 testes em 23.4 s, 14.2 s de CPU (0.6 núcleos)
+    FALHA teste_jit: 4 de 4 testes em 92.5 s, 149.9 s de CPU (1.6 núcleos)
+    FALHA: teste_jit, teste_jit_programas
+    acusou: test_a_lista_inteira_compilando_tudo, 637 casos
+    acusou: test_a_parte_que_depende_da_hora_da_coleta, 34 casos
+    acusou: test_a_parte_que_depende_da_hora_da_compilacao, 1 casos
+    acusou: test_cada_instrucao, 3 casos
+    acusou: test_escritas_com_coleta, 8 casos
+    acusou: test_o_codigo_gerado_completa_toda_referencia, 12 casos
+    acusou: test_pilha_cheia_em_cada_tipo_de_thread, 2 casos
+cartão: calculado pela metade baixa do endereço do dono: VERMELHA
+    FALHA teste_jit: 4 de 4 testes em 125.6 s, 308.1 s de CPU (2.5 núcleos)
+    FALHA teste_jit_programas: 3 de 3 testes em 319.3 s, 20.2 s de CPU (0.1 núcleos)
+    FALHA: teste_jit, teste_jit_programas
+    acusou: test_a_lista_inteira_compilando_tudo, 482 casos
+    acusou: test_a_parte_que_depende_da_hora_da_coleta, 37 casos
+    acusou: test_a_parte_que_depende_da_hora_da_compilacao, 8 casos
+    acusou: test_cada_instrucao, 1 casos
+    acusou: test_escritas_com_coleta, 8 casos
+    acusou: test_o_codigo_gerado_completa_toda_referencia, 12 casos
+cartão: o do valor, e não o do dono: VERMELHA
+    FALHA teste_jit_programas: 3 de 3 testes em 26.1 s, 15.1 s de CPU (0.6 núcleos)
+    FALHA teste_jit: 4 de 4 testes em 180.2 s, 432.1 s de CPU (2.4 núcleos)
+    FALHA: teste_jit, teste_jit_programas
+    acusou: test_a_lista_inteira_compilando_tudo, 10 casos
+    acusou: test_a_parte_que_depende_da_hora_da_coleta, 35 casos
+    acusou: test_cada_instrucao, 1 casos
+    acusou: test_escritas_com_coleta, 6 casos
+cartão: nenhum ao escrever em Object[]: VERMELHA
+    FALHA teste_jit_programas: 3 de 3 testes em 35.2 s, 25.2 s de CPU (0.7 núcleos)
+    FALHA teste_jit: 4 de 4 testes em 235.3 s, 520.0 s de CPU (2.2 núcleos)
+    FALHA: teste_jit, teste_jit_programas
+    acusou: test_a_lista_inteira_compilando_tudo, 6 casos
+    acusou: test_a_parte_que_depende_da_hora_da_coleta, 7 casos
+    acusou: test_cada_instrucao, 1 casos
+    acusou: test_escritas_com_coleta, 6 casos
+    acusou: test_o_codigo_gerado_completa_toda_referencia, 1 casos
+
+6 casos, nenhum com a cor errada.

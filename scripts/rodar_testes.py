@@ -56,12 +56,14 @@ POR_TESTE = (
     "teste_idioma",
     "teste_runtime",
 )
-NUCLEOS = {"teste_subconjunto_art": 4, "teste_janela": 0}
+NUCLEOS = {"teste_jit": 4, "teste_subconjunto_art": 4, "teste_janela": 0}
 # Tempo de parede aproximado, em segundos, das unidades demoradas: começam antes das outras.
 DURACAO = {
+    "teste_jit": 285,
     "teste_subconjunto_art": 150,
     "teste_area_redesenhada": 115,
     "teste_nterp": 60,
+    "teste_jit_programas": 60,
     "teste_nativos_do_framework": 38,
     "teste_janela": 25,
     "teste_pacote": 16,

@@ -134,13 +134,17 @@ def compilar(fontes: Sequence[Path], destino: Path, pasta: Path) -> None:
 
 
 def executar_art(
-    argumentos: list[str], prazo_s: int, quem_chama: Sequence[str] = ()
+    argumentos: list[str],
+    prazo_s: int,
+    quem_chama: Sequence[str] = (),
+    script: Path = RAIZ / "scripts" / "executar-art",
 ) -> subprocess.CompletedProcess[str]:
-    """Roda scripts/executar-art num grupo de processos próprio e, vencido o prazo, mata o grupo
-    inteiro: executar-art roda o dalvikvm como processo filho, que sobreviveria a um sinal só no
-    pai. `quem_chama` é um comando que roda o script, dado depois dele."""
+    """Roda scripts/executar-art, ou o lançador de outro pacote em `script`, num grupo de processos
+    próprio e, vencido o prazo, mata o grupo inteiro: ele roda o dalvikvm como processo filho, que
+    sobreviveria a um sinal só no pai. `quem_chama` é um comando que roda o script, dado depois
+    dele."""
     with subprocess.Popen(
-        [*quem_chama, str(RAIZ / "scripts" / "executar-art"), *argumentos],
+        [*quem_chama, str(script), *argumentos],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         stdin=subprocess.DEVNULL,
