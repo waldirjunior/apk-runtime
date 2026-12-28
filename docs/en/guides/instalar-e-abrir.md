@@ -52,6 +52,17 @@ The Installer checks the signature against the contents, in Rust, with no system
 
 The copy that goes into the Installation comes from the very bytes that were checked, not from a second read of the file.
 
+## An APK that wouldn't open is refused
+
+Android refuses to install an app that wouldn't work on the device. The Installer does the same, from the manifest and without starting the VM ([`apk.rs`](../../../crates/instalador/src/apk.rs)):
+
+- **Part of a split app.** Many apps are published in pieces: a main APK and others with the libraries, the images and the languages. A piece on its own is not the app. The files that bundle the pieces (`.apks`, `.xapk`, `.apkm`) are refused too.
+- **Native libraries only for another architecture.**
+- **An Android newer than 16**, going by the minimum version the app asks for. The version it was tested against doesn't get in the way.
+- **A device library the app says is required.** The Runtime has none. The ones Android 16 itself ignores, such as the old Google maps one, don't count.
+
+The message says what to look for instead. `voltar` skips this check: the APK it puts back was already installed.
+
 ## Updating: one rename makes it take effect
 
 A **manual update** replaces the APK with a newer one the user supplies. The rules are Android's: same package, same key, same or higher version. With the app open, it is refused.
@@ -115,6 +126,7 @@ The name is the APK's label. If a Mac app already uses it, the Launcher is calle
 
 At first, the Launcher opened the Runtime in the build folder. A new build, or a deleted project folder, broke the installed apps. Today `apk-runtime runtime instalar` copies the Runtime into the user's `Application Support`, in one folder per version ([ADR 0047](../../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md), [`runtimes.rs`](../../../crates/instalador/src/runtimes.rs)).
 
+- The copy comes out without the quarantine mark, which it would inherit from a package downloaded from the internet. With the mark, macOS may refuse each of the Runtime's libraries.
 - The version's name is the package's commit plus a digest of the contents. The digest tells apart two builds of the same commit, and shows whether the folder was tampered with after installation.
 - A link called `atual` ("current") says which version is in force. The Launchers point to the link. Renaming a new link over the old one switches them all at once.
 - Before the version comes into force, the command makes macOS check its code, without running any of it. macOS checks each file the first time it is loaded, and without this it was the user who waited: the first opening of Orca Mobile drops from 17.5 s to 1.1 s ([measurements](../../medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime)).

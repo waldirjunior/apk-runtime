@@ -51,6 +51,7 @@ fazer x86 "package='a.x86' $V" "$S$A android:label='X86'/>" x86_64
 fazer v7 "package='a.v7' $V" "$S$A android:label='V7'/>" armeabi-v7a
 fazer google "package='a.google' $V" "$S<uses-permission android:name='com.google.android.c2dm.permission.RECEIVE'/>$A android:label='Google'><meta-data android:name='com.google.android.gms.version' android:value='12451000'/></application>"
 fazer mapas "package='a.mapas' $V" "$S$A android:label='Mapas'><uses-library android:name='com.google.android.maps' android:required='true'/></application>"
+fazer biblioteca "package='a.biblioteca' $V" "$S$A android:label='Biblioteca'><uses-library android:name='org.apache.http.legacy'/></application>"
 fazer futuro "package='a.futuro' $V" "<uses-sdk android:minSdkVersion='37' android:targetSdkVersion='37'/>$A android:label='Futuro'/>"
 rm -f app.apks app.xapk
 zip -q -j app.apks base.apk config.apk
@@ -59,7 +60,7 @@ zip -q -j app.xapk base.apk config.apk manifest.json
 printf texto >texto.apk
 
 cp "$PACOTE/apk-runtime" ./apk-runtime
-for f in base.apk config.apk app.apks app.xapk x86.apk v7.apk google.apk mapas.apk futuro.apk texto.apk; do
+for f in base.apk config.apk app.apks app.xapk x86.apk v7.apk google.apk mapas.apk biblioteca.apk futuro.apk texto.apk; do
   rm -rf raiz
   echo "## $f"
   ./apk-runtime --raiz raiz instalar "$f" >saida.txt 2>&1

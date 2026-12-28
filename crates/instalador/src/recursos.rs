@@ -216,9 +216,11 @@ pub fn ler_xml(dados: &[u8]) -> Resultado<Vec<Elemento>> {
                     atributos.push(Atributo {
                         id: id_do_nome(nome)?,
                         nome: textos.texto(nome)?,
-                        valor: match cru {
-                            NENHUM => valor(dados, p + 12, &textos)?,
-                            cru => Some(Valor::Texto(textos.texto(cru)?)),
+                        // Como no Android, vale o valor com tipo; o texto cru, que algumas ferramentas
+                        // gravam ao lado de um número, só serve onde não há outro.
+                        valor: match valor(dados, p + 12, &textos)? {
+                            None if cru != NENHUM => Some(Valor::Texto(textos.texto(cru)?)),
+                            lido => lido,
                         },
                     });
                 }
@@ -236,16 +238,14 @@ pub fn ler_xml(dados: &[u8]) -> Resultado<Vec<Elemento>> {
     Ok(elementos)
 }
 
-/// O texto do recurso na configuração padrão do app ou, sem ela, na primeira que o tiver; segue as
-/// referências dentro da tabela. Nulo se a tabela não tem o recurso (os do sistema, `0x01`), ou se
-/// ele não é texto.
-pub fn texto_do_recurso(tabela: &[u8], recurso: u32) -> Resultado<Option<String>> {
+/// O valor do recurso na configuração padrão do app ou, sem ela, na primeira que o tiver; segue as
+/// referências dentro da tabela. Nulo se a tabela não tem o recurso (os do sistema, `0x01`).
+pub fn valor_do_recurso(tabela: &[u8], recurso: u32) -> Resultado<Option<Valor>> {
     let mut recurso = recurso;
     for _ in 0..10 {
-        match valor_do_recurso(tabela, recurso)? {
-            Some(Valor::Texto(texto)) => return Ok(Some(texto)),
+        match valor_na_tabela(tabela, recurso)? {
             Some(Valor::Referencia(outro)) => recurso = outro,
-            _ => return Ok(None),
+            achado => return Ok(achado),
         }
     }
     Err(format!(
@@ -253,7 +253,7 @@ pub fn texto_do_recurso(tabela: &[u8], recurso: u32) -> Resultado<Option<String>
     ))
 }
 
-fn valor_do_recurso(tabela: &[u8], recurso: u32) -> Resultado<Option<Valor>> {
+fn valor_na_tabela(tabela: &[u8], recurso: u32) -> Resultado<Option<Valor>> {
     let raiz = bloco(tabela, 0)?;
     if raiz.tipo != TABELA {
         return Err("resources.arsc não é uma tabela de recursos".into());
@@ -410,10 +410,13 @@ pub mod testes {
         com_cabecalho(TEXTOS, &cabecalho, &[u32s(&indice), corpo].concat())
     }
 
+    #[derive(Clone, Copy)]
     pub enum Dado<'a> {
         Texto(&'a str),
         Referencia(u32),
         Inteiro(u32),
+        /// Um número com o texto dele ao lado, como algumas ferramentas gravam.
+        InteiroEscrito(u32, &'a str),
     }
 
     /// Um elemento de teste: o nome, os atributos (id, nome, valor) e os filhos.
@@ -434,7 +437,7 @@ pub mod testes {
                 } else if !ids.contains(&(*id, nome)) {
                     ids.push((*id, nome));
                 }
-                if let Dado::Texto(t) = dado {
+                if let Dado::Texto(t) | Dado::InteiroEscrito(_, t) = dado {
                     nomes.push(t);
                 }
             }
@@ -456,6 +459,7 @@ pub mod testes {
                     Dado::Texto(t) => (sem_id(t), 0x03, sem_id(t)),
                     Dado::Referencia(r) => (NENHUM, 0x01, *r),
                     Dado::Inteiro(i) => (NENHUM, 0x10, *i),
+                    Dado::InteiroEscrito(i, t) => (sem_id(t), 0x10, *i),
                 };
                 corpo.extend(u32s(&[NENHUM, nome, cru, 8 | tipo << 24, valor]));
             }
@@ -494,7 +498,7 @@ pub mod testes {
                         (0x03, lista.len() as u32 - 1)
                     }
                     Some(Dado::Referencia(r)) => (0x01, *r),
-                    Some(Dado::Inteiro(i)) => (0x10, *i),
+                    Some(Dado::Inteiro(i) | Dado::InteiroEscrito(i, _)) => (0x10, *i),
                 };
                 indice.push(entradas.len() as u32);
                 entradas.extend(u32s(&[8, 0, 8 | tipo << 24, dado]));
@@ -531,6 +535,7 @@ pub mod testes {
                 &[
                     (0x0101_0001, "label", Dado::Referencia(0x7f01_0000)),
                     (0x0101_0003, "name", Dado::Inteiro(7)),
+                    (0x0101_020c, "minSdkVersion", Dado::InteiroEscrito(37, "37")),
                 ],
                 &[],
             )],
@@ -553,6 +558,7 @@ pub mod testes {
             Some(Valor::Referencia(0x7f01_0000))
         );
         assert_eq!(elementos[1].atributos[1].valor, Some(Valor::Inteiro(7)));
+        assert_eq!(elementos[1].atributos[2].valor, Some(Valor::Inteiro(37)));
         for tamanho in 0..dados.len() {
             assert!(ler_xml(&dados[..tamanho]).is_err(), "{tamanho} bytes");
         }
@@ -574,12 +580,12 @@ pub mod testes {
             assert_eq!(de_utf8_modificado(invalido), esperado, "{invalido:x?}");
         }
         let dados = tabela(&[("", &[Some(Dado::Texto("Olá 😀"))])]);
-        let lido = texto_do_recurso(&dados, 0x7f01_0000);
-        assert_eq!(lido.unwrap().as_deref(), Some("Olá 😀"));
+        let lido = valor_do_recurso(&dados, 0x7f01_0000);
+        assert_eq!(lido, Ok(Some(Valor::Texto("Olá 😀".into()))));
     }
 
     #[test]
-    fn texto_de_recurso_na_configuracao_padrao_com_referencia() {
+    fn valor_de_recurso_na_configuracao_padrao_com_referencia() {
         let longo = "ação ".repeat(50);
         let dados = tabela(&[
             ("pt", &[Some(Dado::Texto("Olá")), None, None]),
@@ -593,13 +599,19 @@ pub mod testes {
             ),
             ("en", &[None, None, Some(Dado::Texto("só inglês"))]),
         ]);
-        let texto = |id| texto_do_recurso(&dados, id).unwrap();
-        assert_eq!(texto(0x7f01_0000), Some(longo.clone()));
-        assert_eq!(texto(0x7f01_0001), Some(longo.clone()));
-        assert_eq!(texto(0x7f01_0002).as_deref(), Some("só inglês"));
-        assert_eq!(texto(0x7f01_0003), None);
-        assert_eq!(texto(0x0104_0000), None, "recurso do sistema");
+        let valor = |id| valor_do_recurso(&dados, id).unwrap();
+        let texto = |t: &str| Some(Valor::Texto(t.to_owned()));
+        assert_eq!(valor(0x7f01_0000), texto(&longo));
+        assert_eq!(valor(0x7f01_0001), texto(&longo));
+        assert_eq!(valor(0x7f01_0002), texto("só inglês"));
+        assert_eq!(valor(0x7f01_0003), None);
+        assert_eq!(valor(0x0104_0000), None, "recurso do sistema");
         let circular = tabela(&[("", &[Some(Dado::Referencia(0x7f01_0000))])]);
-        assert!(texto_do_recurso(&circular, 0x7f01_0000).is_err());
+        assert!(valor_do_recurso(&circular, 0x7f01_0000).is_err());
+        let logico = tabela(&[("", &[Some(Dado::Inteiro(1))])]);
+        assert_eq!(
+            valor_do_recurso(&logico, 0x7f01_0000),
+            Ok(Some(Valor::Inteiro(1)))
+        );
     }
 }

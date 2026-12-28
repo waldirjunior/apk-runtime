@@ -142,9 +142,9 @@ impl Instalador {
         self
     }
 
-    /// Cria a Instalação do APK e devolve o registro e a pasta dela.
+    /// Cria a Instalação do APK e devolve o registro e a pasta dela. O APK que não abriria é recusado.
     pub fn instalar(&self, apk: &Path) -> Resultado<(Registro, PathBuf)> {
-        let (dados, lido) = ler_apk(apk)?;
+        let (dados, lido) = ler_apk_que_abre(apk)?;
         let raiz = Raiz::travar(&self.raiz)?;
         let destino = self.raiz.join(&lido.pacote);
         if destino.exists() {
@@ -180,7 +180,7 @@ impl Instalador {
     /// dados do app não são tocados, e o APK que sai fica guardado para `voltar`.
     pub fn atualizar(&self, pacote: &str, apk: &Path) -> Resultado<(Registro, Registro)> {
         conferir_pacote(pacote)?;
-        let (dados, lido) = ler_apk(apk)?;
+        let (dados, lido) = ler_apk_que_abre(apk)?;
         let raiz = Raiz::travar(&self.raiz)?;
         let (atual, pasta, _trava) = self.fechada(pacote)?;
         recusar_links(&pasta)?;
@@ -504,6 +504,20 @@ fn ler_apk(apk: &Path) -> Resultado<(Vec<u8>, Apk)> {
     let dados = fs::read(apk).map_err(em(apk))?;
     let lido = Apk::ler(&dados).map_err(|e| format!("{}: {e}", apk.display()))?;
     Ok((dados, lido))
+}
+
+/// O mesmo, com erro se algo impede o app de abrir. `voltar` não passa por aqui: o APK que ele repõe já
+/// foi o instalado, e recusá-lo deixaria a pessoa sem a saída da atualização que não deu certo.
+fn ler_apk_que_abre(apk: &Path) -> Resultado<(Vec<u8>, Apk)> {
+    let (dados, lido) = ler_apk(apk)?;
+    if lido.impedimentos.is_empty() {
+        return Ok((dados, lido));
+    }
+    Err(format!(
+        "{}: {}",
+        apk.display(),
+        lido.impedimentos.join("; ")
+    ))
 }
 
 /// O registro da mesma Instalação com outro APK.

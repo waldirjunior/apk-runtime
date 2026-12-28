@@ -31,24 +31,37 @@ fn biblioteca(entrada: &str) -> Option<(&str, &str)> {
     valido.then_some((abi, nome))
 }
 
-/// Extrai as bibliotecas do APK para a pasta delas em `instalacao`, que só nasce se houver alguma.
-/// APK que só tem as de outra arquitetura é recusado, como no Android.
-pub fn extrair(apk: &Zip, instalacao: &Path) -> Resultado<()> {
-    let todas: Vec<(&str, &str, &str)> = apk
-        .nomes()
+/// Cada biblioteca do APK: a entrada, a ABI e o nome do arquivo.
+fn todas<'a>(apk: &'a Zip) -> Vec<(&'a str, &'a str, &'a str)> {
+    apk.nomes()
         .filter_map(|entrada| biblioteca(entrada).map(|(abi, nome)| (entrada, abi, nome)))
-        .collect();
+        .collect()
+}
+
+/// Por que as bibliotecas do APK não servem aqui: ele só tem as de outra arquitetura, o que o Android
+/// também recusa. APK sem nenhuma serve.
+pub fn impedimento(apk: &Zip) -> Option<String> {
+    let mut abis: Vec<&str> = todas(apk).into_iter().map(|(_, abi, _)| abi).collect();
+    if abis.is_empty() || abis.contains(&ABI) {
+        return None;
+    }
+    abis.sort_unstable();
+    abis.dedup();
+    Some(format!(
+        "as bibliotecas nativas dele são para {}, e neste computador só rodam as de {ABI}: procure o APK \
+         para {ABI} ou o universal",
+        abis.join(", ")
+    ))
+}
+
+/// Extrai as bibliotecas do APK para a pasta delas em `instalacao`, que só nasce se houver alguma.
+pub fn extrair(apk: &Zip, instalacao: &Path) -> Resultado<()> {
+    if let Some(motivo) = impedimento(apk) {
+        return Err(motivo);
+    }
+    let todas = todas(apk);
     if todas.is_empty() {
         return Ok(());
-    }
-    if !todas.iter().any(|(_, abi, _)| *abi == ABI) {
-        let mut abis: Vec<&str> = todas.iter().map(|(_, abi, _)| *abi).collect();
-        abis.sort_unstable();
-        abis.dedup();
-        return Err(format!(
-            "as bibliotecas nativas do APK são para {}, e o Runtime só carrega as de {ABI}",
-            abis.join(", ")
-        ));
     }
     let pasta = instalacao.join(PASTA_DE_BIBLIOTECAS);
     fs::create_dir_all(&pasta).map_err(em(&pasta))?;

@@ -25,7 +25,7 @@ const ESQUEMA_3: u32 = 0xf053_68c0;
 const ESQUEMA_3_1: u32 = 0x1b93_ad61;
 
 /// O nível de API do Runtime, que escolhe o signatário nos esquemas 3 e 3.1.
-const API: u32 = 36;
+pub const API: u32 = 36;
 
 /// Atributo assinado do esquema 2: o APK também foi assinado por este outro esquema.
 const TAMBEM_ASSINADO_POR: u32 = 0xbeef_f00d;

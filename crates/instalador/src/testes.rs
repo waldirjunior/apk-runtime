@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::*;
-use crate::apk::testes::{apk, apk_com, apk_com_rotulo, apk_de};
+use crate::apk::testes::{apk, apk_com, apk_com_rotulo, apk_de, apk_dividido};
 use crate::assinatura::testes::Chave;
 
 const PACOTE: &str = "br.com.exemplo";
@@ -177,6 +177,29 @@ fn apk_invalido_nao_deixa_nada() {
     );
     assert_eq!(c.na_raiz(), Vec::<String>::new());
     assert!(!c.pasta.join("fora.daqui").exists());
+}
+
+#[test]
+fn apk_que_nao_abriria_nao_instala_nem_atualiza_mas_volta() {
+    let c = Cenario::novo();
+    let dividido = c.arquivo("dividido.apk", &apk_dividido(PACOTE));
+    let erro = c.instalador.instalar(&dividido).unwrap_err();
+    assert!(
+        erro.starts_with(&format!("{}: é só a parte principal", dividido.display())),
+        "{erro}"
+    );
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+
+    let pasta = com_dados(&c);
+    let antes = retrato(&pasta);
+    let erro = c.instalador.atualizar(PACOTE, &dividido).unwrap_err();
+    assert!(erro.contains("app publicado em pedaços"), "{erro}");
+    assert_eq!(retrato(&pasta), antes);
+
+    // Instalado antes de o Instalador o recusar, ele ainda é a volta de quem atualizou.
+    fs::write(pasta.join("anterior.apk"), apk_dividido(PACOTE)).unwrap();
+    let (_, voltou) = c.instalador.voltar(PACOTE).unwrap();
+    assert_eq!(voltou.codigo_da_versao, 9);
 }
 
 #[test]

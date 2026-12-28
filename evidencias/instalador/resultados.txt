@@ -80,3 +80,30 @@ Tudo em pastas temporárias. Nenhum app foi instalado para o usuário, e nenhum 
    fonte do Chromium 158.0.8127.108: 4246775340 bytes; variante lite: 991071312
    pacote minimal do CEF 158.0.7: macosarm64 140860980; windows64 181219954; linux64 339832832
    android-all 16-robolectric-13921718-2: 203450935
+
+DEPOIS DA CORREÇÃO, NO MESMO DIA (DI.2 e a quarentena da DI.9), com o comando compilado desta mudança
+
+1b. O mesmo apks.sh. O biblioteca.apk é novo e exige org.apache.http.legacy
+
+   base.apk         saída 1   é só a parte principal de um app publicado em pedaços, e falta o resto dele: ...
+   config.apk       saída 1   é só uma parte de um app (config.arm64_v8a), e não o app: ...
+   app.apks, .xapk  saída 1   é um arquivo com vários APKs dentro (.apks, .xapk ou .apkm), que o APK Runtime não instala: ...
+                              nos três, o fim é: procure com quem publica o app um APK único, às vezes chamado de universal
+   x86.apk          saída 1   as bibliotecas nativas dele são para x86_64, e neste computador só rodam as de arm64-v8a:
+                              procure o APK para arm64-v8a ou o universal
+   v7.apk           saída 1   o mesmo, para armeabi-v7a
+   google.apk       saída 0   instalado: citar o Play Services não impede
+   mapas.apk        saída 0   instalado: o Android 16 também deixa de lado a biblioteca de mapas
+   biblioteca.apk   saída 1   precisa de uma biblioteca do aparelho que o APK Runtime não tem: org.apache.http.legacy
+   futuro.apk       saída 1   pede um Android mais novo (a API 37), e o APK Runtime é o Android 16 (a API 36): procure uma
+                              versão mais antiga do app
+   texto.apk        saída 1   não é um arquivo ZIP
+
+   Continuam a instalar: hello-jni, hello-kotlin, hello-rede, hello-webview, rn-template e o Orca Mobile
+   0.0.78 e 0.0.82.
+
+2b. O Runtime instalado a partir de um pacote marcado (o de 4da699a, com o comando novo)
+
+   arquivos com a marca no pacote: 92. No Runtime instalado: 0.
+
+   Cada teste foi visto falhar com a correção dele retirada: 11 mudanças, uma por vez.
