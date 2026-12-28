@@ -190,7 +190,7 @@ Esses passos deixam a pasta com 8 GB. Com todos os apps de exemplo e testes comp
 
 ## O que a integração contínua não testa
 
-As verificações em Linux de cada pull request rodam formatação e lint, a maior parte das regras do projeto, a procura de segredos, um conjunto de testes em Python, os testes em Rust de dois crates pequenos e a compilação de quatro crates para Linux e Windows. Elas **não** compilam nem rodam o runtime: nada de ART, framework, janela ou sandbox, nenhum teste do instalador ou do loader, nenhum teste em Kotlin ou C++, nenhum teste de integração e nenhuma conferência das licenças dos módulos Maven. O verde delas não diz que funciona num Mac. Isso pede `./verificar` num Mac.
+As verificações em Linux de cada pull request rodam formatação e lint, a maior parte das regras do projeto, a procura de segredos, um conjunto de testes em Python, os testes em Rust de dois crates pequenos e da lógica da janela do instalador, e a compilação de quatro crates para Linux e Windows, e do instalador para Windows. Elas **não** compilam nem rodam o runtime: nada de ART, framework, janela ou sandbox, nenhum outro teste do instalador, nenhum do loader, nenhum teste em Kotlin ou C++, nenhum teste de integração e nenhuma conferência das licenças dos módulos Maven. O verde delas não diz que funciona num Mac. Isso pede `./verificar` num Mac.
 
 ## Alternativas
 

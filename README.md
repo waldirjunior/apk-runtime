@@ -190,7 +190,7 @@ These steps leave the folder at 8 GB. With every sample app and test built, it t
 
 ## What the CI does not test
 
-The Linux checks on each pull request run formatting and lint, most of the project's rules, a secret scan, a set of Python tests, the Rust tests of two small crates, and a compile check of four crates for Linux and Windows. They do **not** build or run the runtime: no ART, framework, window or sandbox, no tests of the installer or the loader, no Kotlin or C++ tests, no integration test and no license check of the Maven modules. A green check there does not mean it works on a Mac. That takes `./verificar` on a Mac.
+The Linux checks on each pull request run formatting and lint, most of the project's rules, a secret scan, a set of Python tests, the Rust tests of two small crates and of the installer's window logic, and a compile check of four crates for Linux and Windows, and of the installer for Windows. They do **not** build or run the runtime: no ART, framework, window or sandbox, no other tests of the installer, none of the loader, no Kotlin or C++ tests, no integration test and no license check of the Maven modules. A green check there does not mean it works on a Mac. That takes `./verificar` on a Mac.
 
 ## Alternatives
 

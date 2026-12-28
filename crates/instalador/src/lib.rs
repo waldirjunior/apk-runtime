@@ -23,6 +23,7 @@ mod bibliotecas;
 pub mod credenciais;
 mod lancador;
 mod leitura;
+pub mod painel;
 mod quarentena;
 mod recursos;
 pub mod runtimes;
@@ -31,7 +32,7 @@ mod zip;
 
 use std::cmp::Ordering;
 use std::ffi::OsString;
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -373,6 +374,20 @@ impl Instalador {
         }
         registros.sort_by(|a, b| a.app.pacote.cmp(&b.app.pacote));
         Ok(registros)
+    }
+
+    /// Se outro comando está mexendo nas Instalações.
+    pub fn ocupado(&self) -> bool {
+        File::open(&self.raiz)
+            .is_ok_and(|raiz| matches!(raiz.try_lock(), Err(TryLockError::WouldBlock)))
+    }
+
+    /// Espera o comando que está mexendo nas Instalações terminar.
+    pub fn esperar_a_vez(&self) {
+        if let Ok(raiz) = File::open(&self.raiz) {
+            // Sem a trava, quem vem depois a pede e diz o motivo.
+            let _ = raiz.lock();
+        }
     }
 
     /// As Instalações da raiz com o que a lista de apps mostra de cada uma.
