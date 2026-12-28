@@ -37,7 +37,7 @@ _Avoid_: auto-update, reinstalação, upgrade
 ### Execução do projeto
 
 **Verificação local**:
-O comando único que roda formatação, lint, testes, guardrails automáticos e testes de integração neste MacBook. Faz o papel que uma integração contínua faria.
+O comando único que roda formatação, lint, testes, guardrails automáticos e testes de integração neste MacBook. É a conferência que vale: a integração contínua do projeto roda em Linux e não compila nem roda o Runtime.
 _Avoid_: CI, pipeline, build
 
 **App âncora**:
