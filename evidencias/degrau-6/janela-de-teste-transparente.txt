@@ -1,0 +1,68 @@
+A janela de teste transparente contra a de antes, em 2026-12-28. MacBook M4, macOS 26.7.5, tela de 60 Hz.
+
+## O que o macOS considera visível, num programa mínimo, 50 s por linha (20 s nas duas "por cima")
+Uma NSWindow de 360 x 640 e um temporizador de 16,67 ms. "Visível" é o occlusionState em cada batida.
+
+como antes, atrás das outras                          visível em   0%   intervalo médio 16,68 ms
+transparente, atrás das outras                        visível em   0%   intervalo médio 16,67 ms
+transparente, com o processo sem App Nap              visível em   0%   intervalo médio 16,67 ms
+opacidade de 0,4%, atrás das outras                   visível em   0%   intervalo médio 16,68 ms
+transparente, por cima das outras                     visível em  99%   intervalo médio 16,67 ms
+transparente, por cima, sem App Nap                   visível em  99%   intervalo médio 16,67 ms
+mandada para fora da tela, em (-5000, -5000)          visível em  99%   intervalo médio 16,68 ms; o macOS a pôs em (-320, -550), com 40 pontos à vista
+criada e não mostrada                                 visível em   0%   intervalo médio 16,68 ms
+
+## O Orca Mobile 0.0.78, por comparar.py, em rodadas alternadas
+"visivel" é o pacote b3485a1, com a janela de antes. "transparente" é o pacote com esta mudança.
+
+== trocas, 15:35:11, carga { 7.58 9.64 11.04 }
+orca, trocas, visivel:
+     59.27 quadros por segundo (59.02 59.12 59.41 59.42)
+     18.00 intervalos longos (18.00 19.00 18.00 16.00)
+      1.38 ms na interface, mediana (1.36 1.37 1.41 1.39)
+      4.00 ms na interface, p95 (3.51 3.64 4.35 4.40)
+      1.57 ms na RenderThread, mediana (1.51 1.56 1.59 1.58)
+      2.72 ms na RenderThread, p95 (2.67 2.65 2.78 2.86)
+orca, trocas, transparente:
+     59.12 quadros por segundo (59.45 59.08 59.01 59.16)
+     18.50 intervalos longos (19.00 18.00 20.00 18.00)
+      1.41 ms na interface, mediana (1.41 1.41 1.40 1.41)
+      3.88 ms na interface, p95 (3.92 3.92 3.85 3.81)
+      1.58 ms na RenderThread, mediana (1.54 1.57 1.59 1.60)
+      2.75 ms na RenderThread, p95 (2.59 2.74 2.77 2.84)
+== rolagem, 15:42:20, carga { 5.04 5.99 8.55 }
+orca, rolagem, visivel:
+     60.00 quadros por segundo (60.00 59.90 60.00 60.00)
+      0.00 intervalos longos (0.00 2.00 0.00 0.00)
+      1.00 ms na interface, mediana (1.04 0.99 1.00 1.01)
+      1.46 ms na interface, p95 (1.42 1.45 1.48 1.48)
+      1.32 ms na RenderThread, mediana (1.36 1.32 1.25 1.32)
+      1.75 ms na RenderThread, p95 (1.76 1.76 1.75 1.74)
+orca, rolagem, transparente:
+     59.95 quadros por segundo (59.90 60.00 60.00 59.90)
+      0.50 intervalos longos (1.00 0.00 0.00 1.00)
+      1.04 ms na interface, mediana (1.04 1.05 1.01 1.03)
+      1.44 ms na interface, p95 (1.41 1.45 1.45 1.44)
+      1.33 ms na RenderThread, mediana (1.33 1.33 1.27 1.33)
+      1.75 ms na RenderThread, p95 (1.74 1.77 1.74 1.75)
+== parado, 15:44:10, carga { 4.67 5.62 8.10 }
+orca, parado, visivel:
+      9.64 milhões de instruções/s (9.64 9.67 9.58)
+      1.76 mW (1.92 1.76 1.75)
+     60.21 despertares/s (60.21 60.09 60.27)
+      2.38 % de um núcleo (2.06 2.47 2.38)
+    181.60 pegada em MB (181.41 182.14 181.60)
+orca, parado, transparente:
+      9.63 milhões de instruções/s (9.73 9.63 9.51)
+      1.74 mW (1.88 1.65 1.74)
+     60.24 despertares/s (60.21 60.24 60.28)
+      2.45 % de um núcleo (2.11 2.46 2.45)
+    180.91 pegada em MB (183.14 161.13 180.91)
+== abertura, 15:52:24, carga { 6.41 5.30 6.71 }
+orca, abertura, visivel:
+      0.98 segundos (1.25 1.10 0.97 0.94 0.98)
+     11.40 bilhões de instruções (11.64 11.49 11.39 11.40 11.39)
+orca, abertura, transparente:
+      0.96 segundos (0.98 0.96 0.96 0.96 0.99)
+     11.37 bilhões de instruções (11.38 11.36 11.36 11.37 11.38)
+fim 15:52:42, carga { 6.38 5.35 6.70 }

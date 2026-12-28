@@ -300,9 +300,10 @@ class Janela(unittest.TestCase):
             execucao,
             log,
             saida_esperada(
-                r'ok janela: janela do macOS: título "Hello Kotlin", ícone de 256x256 pontos, '
-                r"conteúdo de 360x640 pontos \(mínimo de 240x320\), escala \d+(\.\d+)?, "
-                r"fundo #ff[0-9a-f]{6}, visível",
+                r'ok janela: janela do macOS: título "Teste do APK Runtime: Hello Kotlin", '
+                r"ícone de 256x256 pontos, conteúdo de 360x640 pontos \(mínimo de 240x320\), "
+                r"escala \d+(\.\d+)?, fundo #ff[0-9a-f]{6}, visível, opacidade 0, "
+                r"sem o mouse do usuário",
                 25,
             ),
         )
