@@ -1,0 +1,115 @@
+# Proposta: Degrau do Instalador para baixar
+
+**Estado:** Proposta de 2026-12-28, para decisão do dono do projeto. Nada começou. · **Prazo:** a fechar depois da DI.3 · **Critério de parada:** o dobro do prazo · **Ordem:** depois do portão P6 para publicar; a janela pode andar antes
+
+As escolhas e os motivos estão no [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md), e o que foi conferido, no [estudo](../pesquisa/instalador-para-baixar.md).
+
+## Objetivo
+
+Uma pessoa que nunca abriu um terminal baixa o APK Runtime do GitHub num Mac, instala um APK, usa o app e o mantém atualizado.
+
+## Depende de
+
+- **Para a janela (DI.2 a DI.6):** o aceite do ADR 0049, pelo menos nas decisões 1 e 6. A DI.7 pede a decisão 2, e a DI.8, a 3.
+- **Para publicar (DI.9 a DI.12):** o [Degrau 6](degrau-6-primeira-entrega.md) concluído, com o portão P6, e as decisões 4 e 5. A D6.10, adiada, é retomada aqui pela DI.10.
+
+## App do Degrau
+
+O `hello-kotlin`, compilado aqui, em todos os testes. O Orca Mobile oficial na conferência.
+
+## Metas
+
+| Meta | Resultado | Verificação |
+|---|---|---|
+| DI.1 | Sabe-se o que a pessoa vê ao abrir um app nosso baixado, sem conta da Apple, no macOS 26 e no 27 | Os [passos abaixo](#a-prova-da-quarentena), com alguém no Mac: o texto de cada aviso, e o que a sonda gravou. Entrada da decisão 4 |
+| DI.2 | O Instalador recusa o APK que não abriria: parte de app dividido, conjunto, outra arquitetura, biblioteca obrigatória ausente e Android mais novo | Teste por caso, visto falhar antes nos quatro que hoje instalam. Cada mensagem diz o que a pessoa pode fazer |
+| DI.3 | O exame de um APK, sem instalar: pacote, nome, ícone, versão, chave, impedimentos, avisos e o que ele é em relação ao instalado (novo, atualização, a mesma, mais antigo, de outra chave) | Teste por situação. Depois do exame não sobra arquivo. O arquivo trocado entre o exame e a instalação não é instalado |
+| DI.4 | A lógica da janela, sem janela: a lista, as telas, os textos e o que cada botão pode em cada estado, com o trabalho demorado fora da thread da janela | Testes de unidade que rodam nos três sistemas. App aberto, falha no meio e pedido repetido entre os casos |
+| DI.5 | A janela no macOS: escolher ou arrastar um APK, conferir, instalar, listar, abrir, atualizar por arquivo, voltar e remover com confirmação | Teste de integração com a janela fora da vista, em pastas e chaveiro temporários: cada ação pela janela, e o resultado no disco. Captura das duas telas |
+| DI.6 | A janela usável só com o teclado e pelo VoiceOver, no claro e no escuro | O nome e o papel de cada elemento, lidos pela acessibilidade no teste. Conferência manual |
+| DI.7 | A origem de versões: ligar um endereço do GitHub, avisar, baixar a pedido e atualizar | Contra um servidor local: prévia, tags de outros produtos, `0.0.100` contra `0.0.75`, resumo errado, outra chave, outro pacote, mais antiga, rede que cai no meio e limite de pedidos. Sem clique, nada é baixado. Com a janela fechada, nenhuma conexão |
+| DI.8 | O Runtime se atualiza pela janela, com a lista de arquivos assinada pelo projeto e um número de versão | Lista adulterada, chave errada, arquivo trocado, disco cheio e parada no meio: o Runtime em vigor não muda. Com um app aberto, ele segue na versão dele |
+| DI.9 | O pacote do macOS: o `APK Runtime.app` num DMG, com o Runtime dentro, sem quarentena depois de instalado | Um Runtime instalado a partir de um pacote marcado não tem a marca em nenhum arquivo. Instala num Mac limpo, ou numa conta nova, sem ferramentas de desenvolvedor. O SHA-256 do Lançador é o registrado |
+| DI.10 | Assinado com Developer ID e notarizado, se houver conta. O Lançador confere quem assinou a `libhost` | `spctl` aceita o pacote baixado. Uma `libhost` de outra assinatura é recusada. Um app instalado antes mantém as senhas |
+| DI.11 | Os avisos e os fontes: a licença de cada peça do framework, o arquivo de avisos do produto, o fonte da biblioteca Java e o do CEF | Um programa confere que todo arquivo do pacote tem licença e aviso, e que os fontes vão na mesma página. Revisão do dono do projeto |
+| DI.12 | A primeira versão publicada, com um roteiro de instalação no README | Uma pessoa de fora instala e abre um app só com o README, e o que a travou é anotado |
+
+DI.1 e DI.2 não dependem da janela e vêm primeiro. A DI.2 corrige um sucesso falso que existe hoje. DI.3, DI.4 e DI.5 vão em ordem. DI.6, DI.7, DI.8 e DI.9 andam em paralelo depois da DI.5. DI.10 e DI.11 antes da DI.12.
+
+**O protótipo** é a DI.3, a DI.4 e a DI.5 sem o ícone de alta fidelidade, sem `voltar` e sem baixar nada.
+
+## A prova da quarentena
+
+Dez minutos, por alguém na frente do Mac. Mostra avisos na tela. Não muda configuração nenhuma: o botão autoriza só a Sonda. Repetir num macOS 27.
+
+```sh
+evidencias/instalador/quarentena.sh sonda ~/Downloads/sonda-da-quarentena
+```
+
+| # | O que fazer | O que anotar |
+|---|---|---|
+| 1 | No Finder, abrir o `Sonda.zip` e dar dois cliques na Sonda | O texto do aviso e os botões. Clicar no que não é Lixo |
+| 2 | Ajustes do Sistema, Privacidade e Segurança, Segurança | Se há **Abrir Mesmo Assim**. Clicar, com a senha |
+| 3 | Confirmar o segundo aviso | O texto. A Sonda não tem janela: abre e termina |
+| 4 | `cat "$TMPDIR/sonda-da-quarentena.txt"` | Se a biblioteca de dentro carregou, e a cópia dela em outra pasta também. A segunda linha é o caso do Runtime instalado com a marca |
+| 5 | Apagar a pasta | |
+
+## Windows e Linux
+
+As metas DI.2, DI.3, DI.4, DI.7 e a lista assinada da DI.8 valem iguais, com os mesmos testes. O resto entra nos roteiros de cada um:
+
+| O que o instalador pede | Windows | Linux |
+|---|---|---|
+| O Runtime rodar um app em janela | W1 a W3 | L0.1 a L0.4, e as metas seguintes, por escrever |
+| Um app por atalho, e o Runtime por versão | W3.5 | Por escrever |
+| Sandbox e cofre | W3.6 a W3.8 | Por escrever |
+| A arquitetura do APK pela máquina | W4.3 | A mesma regra |
+| A janela do Instalador | Meta nova, depois da W3.1 | Meta nova, com a escolha da biblioteca |
+| Pacote, assinatura e atualização | W6.6 e W6.7 | Por escrever |
+
+## Fora do escopo
+
+- Procurar apps, ter uma lista deles ou instalar direto de um endereço.
+- Atualizar sem a pessoa pedir.
+- Instalar app dividido, `.apks` e `.xapk`. Vira meta quando um app pedir.
+- Uma loja, a da Apple e a da Microsoft incluídas.
+- Vários usuários do mesmo computador, ou instalação para todos.
+
+## Testes unitários
+
+Os da coluna "Verificação", e:
+
+- O endereço colado: com e sem `https`, de uma versão, do repositório, de outro site, com caracteres estranhos.
+- A escolha do arquivo quando a versão tem mais de um APK.
+- O que a janela diz quando outro comando está mexendo nas Instalações.
+
+## Validação
+
+- **Automática:** a janela inteira sobre pastas e chaveiro temporários, fora da vista, com o `hello-kotlin` e um servidor local no lugar do GitHub.
+- **Manual:** o roteiro da DI.12, num Mac que nunca teve o projeto.
+
+## Guardrails do Degrau
+
+- Nada é baixado sem clique, e nada é procurado com a janela fechada.
+- A chave privada das versões e a da Apple ficam no chaveiro de quem publica (G5).
+- Nenhum teste toca `~/Applications`, o `Application Support` nem o chaveiro do usuário.
+- Nenhum código específico para o pacote `dev.orca.app`.
+- Nenhuma versão é publicada sem o dono do projeto pedir aquela versão.
+
+## Definição de concluído
+
+Além da comum, em [`qualidade.md`](../qualidade.md):
+
+- [ ] DI.1 a DI.12 concluídas, ou a DI.10 adiada por decisão registrada.
+- [ ] O ADR 0049 aceito, e o G4 e o G5 mudados pelo dono do projeto.
+- [ ] O guia [instalar e abrir](../guias/instalar-e-abrir.md) e o README, nas duas línguas, contam o caminho pela janela.
+
+## Riscos e saída
+
+| Risco | Saída |
+|---|---|
+| Sem conta, o macOS não oferece o botão para um app ad hoc | A DI.1 responde antes de qualquer pacote. Se não oferecer, a conta passa a ser condição para publicar, e até lá vale o caminho pelo terminal |
+| O inventário acha no framework uma licença fora do G1 | A peça sai do jar, ou a primeira versão espera o framework compilado do fonte |
+| O programa do Lançador precisa mudar depois da primeira versão | A migração das chaves entra antes da mudança, com teste |
+| O GitHub muda ou limita a API | A janela diz que não conseguiu procurar, e o arquivo escolhido à mão continua a valer |
+| Uma versão nova do app não roda no Runtime | `voltar`, na mesma tela. A janela lembra disso depois de atualizar |
