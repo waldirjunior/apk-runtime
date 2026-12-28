@@ -408,6 +408,22 @@ pub fn executavel(lancador: &Atual) -> PathBuf {
     lancador.app.join("Contents/MacOS").join(EXECUTAVEL)
 }
 
+/// O ícone do Lançador, num tamanho que serve à lista de apps, em PNG.
+pub fn icone(lancador: &Atual) -> Option<Vec<u8>> {
+    const DA_LISTA: &[u8] = b"ic07";
+    let icones = fs::read(lancador.app.join("Contents/Resources").join(ICONE)).ok()?;
+    let mut resto = icones.strip_prefix(b"icns")?.get(4..)?;
+    while let Some((cabecalho, imagens)) = resto.split_at_checked(8) {
+        let tamanho = u32::from_be_bytes(cabecalho[4..].try_into().ok()?) as usize;
+        let (imagem, seguintes) = imagens.split_at_checked(tamanho.checked_sub(8)?)?;
+        if &cabecalho[..4] == DA_LISTA {
+            return Some(imagem.to_vec());
+        }
+        resto = seguintes;
+    }
+    None
+}
+
 /// Se não há nada ali, ou só a pasta vazia que uma troca de conteúdo interrompida deixa.
 fn vago(app: &Path) -> bool {
     match fs::read_dir(app) {

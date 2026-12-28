@@ -47,6 +47,25 @@ const SEM_EFEITO: [&str; 5] = [
     "wear-sdk",
 ];
 
+/// O que só está no manifesto de um app com código do Google Play Services, e onde.
+const DO_GOOGLE: [(&[&str], &[&str]); 3] = [
+    (
+        &["manifest", "uses-permission"],
+        &[
+            "com.google.android.c2dm.permission.RECEIVE",
+            "com.android.vending.BILLING",
+        ],
+    ),
+    (
+        &["manifest", "application", "meta-data"],
+        &["com.google.android.gms.version"],
+    ),
+    (
+        &["manifest", "application", "uses-library"],
+        &["com.google.android.maps"],
+    ),
+];
+
 /// A partir de que alvo o Android confere as bibliotecas nativas do aparelho que o app pede.
 const API_DAS_NATIVAS: u32 = 31;
 
@@ -60,8 +79,12 @@ pub struct Apk {
     pub nome_da_versao: String,
     pub codigo_da_versao: i64,
     pub assinatura: Impressao,
+    /// O nome que o certificado diz ter quem assinou. Ninguém o confere.
+    pub nome_no_certificado: String,
     /// Por que o app não abriria neste Runtime, com o que a pessoa pode fazer. Vazio se nada impede.
     pub impedimentos: Vec<String>,
+    /// O que não impede, mas a pessoa precisa saber antes de instalar.
+    pub avisos: Vec<String>,
 }
 
 impl Apk {
@@ -105,7 +128,7 @@ impl Apk {
             _ => return Err("manifesto sem o nome do pacote".into()),
         };
         conferir_pacote(&pacote)?;
-        let assinatura = assinatura::conferir(dados, &zip)?;
+        let assinado = assinatura::conferir(dados, &zip)?;
         let tabela = zip.conteudo("resources.arsc")?;
         let leitor = Leitor {
             tabela: tabela.as_deref(),
@@ -118,8 +141,10 @@ impl Apk {
             nome_da_versao: leitor.texto(raiz, VERSION_NAME)?.unwrap_or_default(),
             codigo_da_versao: versao(VERSION_CODE_MAJOR)? << 32 | versao(VERSION_CODE)?,
             pacote,
-            assinatura,
+            assinatura: assinado.impressao,
+            nome_no_certificado: assinado.nome,
             impedimentos: leitor.impedimentos(raiz, &elementos, &zip)?,
+            avisos: leitor.avisos(&elementos)?,
         })
     }
 }
@@ -180,6 +205,25 @@ impl Leitor<'_> {
             ));
         }
         Ok(impedimentos)
+    }
+
+    /// O app que cita o Google Play Services pode depender dele ou só o aproveitar, e o manifesto não diz
+    /// qual dos dois: o Orca Mobile o cita e funciona sem ele.
+    fn avisos(&self, elementos: &[Elemento]) -> Resultado<Vec<String>> {
+        for (caminho, nomes) in DO_GOOGLE {
+            for elemento in filhos(elementos, caminho) {
+                if let Some(nome) = self.texto(elemento, NAME)?
+                    && nomes.contains(&nome.as_str())
+                {
+                    return Ok(vec![
+                        "usa serviços do Google, que o APK Runtime não tem: notificações, login com o \
+                         Google, mapas e compras podem não funcionar"
+                            .into(),
+                    ]);
+                }
+            }
+        }
+        Ok(Vec::new())
     }
 
     /// Se o APK diz que só instala com outras partes.
@@ -348,12 +392,8 @@ pub mod testes {
     const SIM: Dado = Dado::Inteiro(u32::MAX);
     const NAO: Dado = Dado::Inteiro(0);
 
-    /// O que impede de abrir um APK com isto a mais no manifesto. Os recursos 0 e 1 da tabela são sim e não.
-    fn impedimentos(
-        raiz: &[(u32, &str, Dado)],
-        filhos: &[No],
-        mais: &[(&str, &[u8])],
-    ) -> Vec<String> {
+    /// Um APK com isto a mais no manifesto. Os recursos 0 e 1 da tabela são sim e não.
+    fn lido(raiz: &[(u32, &str, Dado)], filhos: &[No], mais: &[(&str, &[u8])]) -> Apk {
         let atributos = [&[(0, "package", Dado::Texto("a.b"))], raiz].concat();
         let manifesto = xml(&No("manifest", &atributos, filhos));
         let recursos = tabela(&[("", &[Some(SIM), Some(NAO)])]);
@@ -362,8 +402,15 @@ pub mod testes {
             ("resources.arsc", &recursos),
         ];
         entradas.extend(mais);
-        let lido = Apk::ler(&assinado(&entradas, &Chave(1)));
-        lido.unwrap().impedimentos
+        Apk::ler(&assinado(&entradas, &Chave(1))).unwrap()
+    }
+
+    fn impedimentos(
+        raiz: &[(u32, &str, Dado)],
+        filhos: &[No],
+        mais: &[(&str, &[u8])],
+    ) -> Vec<String> {
+        lido(raiz, filhos, mais).impedimentos
     }
 
     const APLICACAO: No = No("application", &[], &[]);
@@ -540,6 +587,28 @@ pub mod testes {
     }
 
     #[test]
+    fn app_com_servicos_do_google_avisa_e_nao_impede() {
+        let nome = |nome| [(NAME, "name", Dado::Texto(nome))];
+        let permissao = nome("com.google.android.c2dm.permission.RECEIVE");
+        let dado = nome("com.google.android.gms.version");
+        let mapas = nome("com.google.android.maps");
+        let dado = [No("meta-data", &dado, &[])];
+        let mapas = [No("uses-library", &mapas, &[])];
+        for filhos in [
+            &[No("uses-permission", &permissao, &[]), APLICACAO][..],
+            &[No("application", &[], &dado)],
+            &[No("application", &[], &mapas)],
+        ] {
+            let apk = lido(&[], filhos, &[]);
+            um_so(apk.avisos, &["serviços do Google", "podem não funcionar"]);
+            assert_eq!(apk.impedimentos, Vec::<String>::new());
+        }
+        let internet = nome("android.permission.INTERNET");
+        let filhos = [No("uses-permission", &internet, &[]), APLICACAO];
+        assert_eq!(lido(&[], &filhos, &[]).avisos, Vec::<String>::new());
+    }
+
+    #[test]
     fn todos_os_impedimentos_saem_juntos() {
         let versoes = [(MIN_SDK_VERSION, "minSdkVersion", Dado::Inteiro(API + 1))];
         let todos = impedimentos(
@@ -562,7 +631,9 @@ pub mod testes {
                 nome_da_versao: "1.7".into(),
                 codigo_da_versao: (1 << 32) + 7,
                 assinatura: Chave(1).impressao(),
+                nome_no_certificado: "CN=Chave 1".into(),
                 impedimentos: Vec::new(),
+                avisos: Vec::new(),
             })
         );
     }

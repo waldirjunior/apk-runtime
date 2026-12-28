@@ -8,6 +8,8 @@
 //! inteiro, e o Android 11 em diante não o aceita sozinho em app com alvo na API 30 ou acima: APK só
 //! com ele é recusado.
 
+use std::fmt::Write;
+
 use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{DerSignature, VerifyingKey as ChaveEc};
 use p256::pkcs8::DecodePublicKey;
@@ -36,9 +38,16 @@ const TAMANHO_DO_PEDACO: usize = 1024 * 1024;
 /// signatário, as impressões em ordem, separadas por vírgula.
 pub type Impressao = String;
 
-/// Confere a assinatura de `dados` pelo esquema mais novo que ele tem e devolve a impressão digital
-/// de quem assinou.
-pub fn conferir(dados: &[u8], zip: &Zip) -> Resultado<Impressao> {
+/// Quem assinou um APK.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signatarios {
+    pub impressao: Impressao,
+    /// O nome escrito no certificado. É quem o fez que o escreve, e ninguém o confere.
+    pub nome: String,
+}
+
+/// Confere a assinatura de `dados` pelo esquema mais novo que ele tem e devolve quem assinou.
+pub fn conferir(dados: &[u8], zip: &Zip) -> Resultado<Signatarios> {
     let Some(bloco) = Bloco::ler(dados, zip.diretorio)? else {
         return Err(if tem_esquema_1(zip) {
             "APK assinado só pelo esquema 1, do JAR, que não protege o arquivo inteiro".into()
@@ -70,19 +79,24 @@ pub fn conferir(dados: &[u8], zip: &Zip) -> Resultado<Impressao> {
     let Some(valor) = bloco.valor(ESQUEMA_2) else {
         return Err("APK sem assinatura dos esquemas 2 ou 3".into());
     };
-    let mut impressoes = Vec::new();
+    let mut conferidos = Vec::new();
     for signatario in signatarios(valor, false)? {
         if signatario.atributo(TAMBEM_ASSINADO_POR)?.is_some() {
             return Err("a assinatura do esquema 3 foi retirada do APK".into());
         }
-        impressoes.push(signatario.conferir(&conteudo)?);
+        let conferido = signatario.conferir(&conteudo)?;
+        conferidos.push((conferido.impressao, conferido.nome));
     }
-    if impressoes.is_empty() {
+    if conferidos.is_empty() {
         return Err("assinatura sem signatário".into());
     }
-    impressoes.sort();
-    impressoes.dedup();
-    Ok(impressoes.join(","))
+    conferidos.sort();
+    conferidos.dedup();
+    let (impressoes, nomes): (Vec<_>, Vec<_>) = conferidos.into_iter().unzip();
+    Ok(Signatarios {
+        impressao: impressoes.join(","),
+        nome: nomes.join("; "),
+    })
 }
 
 fn tem_esquema_1(zip: &Zip) -> bool {
@@ -250,7 +264,7 @@ impl Signatario<'_> {
     }
 
     /// Confere que a chave do certificado assinou os resumos e que os resumos são os do conteúdo.
-    fn conferir(&self, conteudo: &Conteudo) -> Resultado<Impressao> {
+    fn conferir(&self, conteudo: &Conteudo) -> Resultado<Signatarios> {
         let ids = |lista: &[(u32, &[u8])]| lista.iter().map(|(id, _)| *id).collect::<Vec<_>>();
         if ids(&self.assinaturas) != ids(&self.resumos) {
             return Err("assinatura com algoritmos diferentes dos resumos".into());
@@ -288,7 +302,15 @@ impl Signatario<'_> {
         if conteudo.resumo(algoritmo) != self.resumos[posicao].1 {
             return Err("o conteúdo do APK não é o que foi assinado".into());
         }
-        Ok(hexadecimal(&Sha256::digest(self.certificado)))
+        let mut nome = String::new();
+        // O nome vem de quem fez o APK. Um que não dá para escrever não muda quem assinou.
+        if write!(nome, "{}", certificado.tbs_certificate().subject()).is_err() {
+            nome.clear();
+        }
+        Ok(Signatarios {
+            impressao: hexadecimal(&Sha256::digest(self.certificado)),
+            nome,
+        })
     }
 }
 
@@ -404,14 +426,18 @@ pub mod testes {
         /// O menor certificado X.509 com a chave; a assinatura do próprio certificado não importa.
         fn certificado(&self) -> Vec<u8> {
             let ecdsa = der(0x30, &[&der(0x06, &[b"\x2a\x86\x48\xce\x3d\x04\x03\x02"])]);
-            let nome = der(0x30, &[]);
+            let emissor = der(0x30, &[]);
+            // O atributo CN, 2.5.4.3.
+            let nome = format!("Chave {}", self.0);
+            let nome = [der(0x06, &[b"\x55\x04\x03"]), der(0x0c, &[nome.as_bytes()])].concat();
+            let nome = der(0x30, &[&der(0x31, &[&der(0x30, &[&nome])])]);
             let data = der(0x17, &[b"260101000000Z"]);
             let corpo = der(
                 0x30,
                 &[
                     &der(0x02, &[&[self.0]]),
                     &ecdsa,
-                    &nome,
+                    &emissor,
                     &der(0x30, &[&data, &data]),
                     &nome,
                     &self.publica(),
@@ -520,7 +546,7 @@ pub mod testes {
     }
 
     fn resultado(dados: &[u8]) -> Resultado<Impressao> {
-        conferir(dados, &Zip::ler(dados)?)
+        Ok(conferir(dados, &Zip::ler(dados)?)?.impressao)
     }
 
     const A: Chave = Chave(1);
@@ -533,6 +559,14 @@ pub mod testes {
             let dados = assinar(&zip, &[(forma, &[&A])]);
             assert_eq!(resultado(&dados), Ok(A.impressao()));
         }
+        let dados = assinar(&zip, &[(V2, &[&A, &B])]);
+        let dois = conferir(&dados, &Zip::ler(&dados).unwrap()).unwrap();
+        assert_eq!(dois.impressao.split(',').count(), 2);
+        assert!(
+            dois.nome.contains("CN=Chave 1") && dois.nome.contains("CN=Chave 2"),
+            "{}",
+            dois.nome
+        );
         assert_ne!(A.impressao(), B.impressao());
         assert_eq!(A.impressao().len(), 64);
     }

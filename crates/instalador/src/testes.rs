@@ -203,6 +203,125 @@ fn apk_que_nao_abriria_nao_instala_nem_atualiza_mas_volta() {
 }
 
 #[test]
+fn o_exame_diz_o_que_o_apk_e_para_o_instalado_e_nao_deixa_nada() {
+    let c = Cenario::novo();
+    let examinar = |versao, chave: &Chave| {
+        let arquivo = c.arquivo("a.apk", &apk_de(PACOTE, versao, chave));
+        c.instalador.examinar(&arquivo).unwrap()
+    };
+    let exame = examinar(7, &MINHA);
+    assert_eq!(exame.situacao, Situacao::Novo);
+    assert_eq!(exame.apk().assinatura, MINHA.impressao());
+    assert!(!c.pasta.join("Instalacoes").exists());
+
+    let pasta = com_dados(&c);
+    let antes = retrato(&c.pasta.join("Instalacoes"));
+    let atual = c.instalador.listar().unwrap().remove(0);
+    for (versao, chave, situacao) in [
+        (8, &MINHA, Situacao::MaisNovo(atual.clone())),
+        (7, &MINHA, Situacao::Igual(atual.clone())),
+        (6, &MINHA, Situacao::MaisAntigo(atual.clone())),
+        (6, &OUTRA, Situacao::DeOutraChave(atual.clone())),
+        (8, &OUTRA, Situacao::DeOutraChave(atual)),
+    ] {
+        assert_eq!(examinar(versao, chave).situacao, situacao);
+    }
+    // O que impede vem no exame, e o que não é um app é erro.
+    let exame = c
+        .instalador
+        .examinar(&c.arquivo("b.apk", &apk_dividido("a.b")));
+    let exame = exame.unwrap();
+    assert_eq!(exame.apk().impedimentos.len(), 1);
+    let erro = c.instalador.instalar_examinado(&exame).unwrap_err();
+    assert!(erro.contains("publicado em pedaços"), "{erro}");
+    let texto = c.arquivo("texto.apk", b"nada");
+    let erro = c.instalador.examinar(&texto).map(|_| ()).unwrap_err();
+    assert!(
+        erro.starts_with(&format!("{}: ", texto.display())),
+        "{erro}"
+    );
+    assert_eq!(retrato(&c.pasta.join("Instalacoes")), antes);
+
+    fs::remove_file(pasta.join("instalacao.json")).unwrap();
+    let apk = c.arquivo("a.apk", &apk(PACOTE));
+    let erro = c.instalador.examinar(&apk).map(|_| ()).unwrap_err();
+    assert!(erro.contains("não é uma Instalação"), "{erro}");
+}
+
+#[test]
+fn o_que_entra_e_o_que_foi_examinado_e_nao_o_arquivo_de_agora() {
+    let c = Cenario::novo();
+    let arquivo = c.arquivo("a.apk", &apk_de(PACOTE, 7, &MINHA));
+    let trocar_depois = |versao| {
+        fs::write(&arquivo, apk_de(PACOTE, versao, &MINHA)).unwrap();
+        let exame = c.instalador.examinar(&arquivo).unwrap();
+        fs::write(&arquivo, apk_de(PACOTE, 99, &OUTRA)).unwrap();
+        exame
+    };
+    let exame = trocar_depois(7);
+    let (_, pasta) = c.instalador.instalar_examinado(&exame).unwrap();
+    let instalado = || fs::read(pasta.join("base.apk")).unwrap();
+    assert_eq!(instalado(), apk_de(PACOTE, 7, &MINHA));
+    let exame = trocar_depois(8);
+    c.instalador.atualizar_examinado(&exame).unwrap();
+    assert_eq!(instalado(), apk_de(PACOTE, 8, &MINHA));
+
+    // Entre o exame e a instalação, outro comando pode ter mexido no app: a regra vale na hora.
+    let exame = trocar_depois(9);
+    c.atualizar(10, &MINHA).unwrap();
+    let erro = c.instalador.atualizar_examinado(&exame).unwrap_err();
+    assert!(erro.contains("mais antiga que a instalada"), "{erro}");
+    c.instalador.remover(PACOTE).unwrap();
+    let erro = c.instalador.atualizar_examinado(&exame).unwrap_err();
+    assert_eq!(erro, format!("{PACOTE} não está instalado"));
+}
+
+#[test]
+fn o_icone_sai_antes_de_instalar_e_nada_fica() {
+    let (c, lancadores) = com_lancadores();
+    let exame = c
+        .instalador
+        .examinar(&c.arquivo("a.apk", &apk(PACOTE)))
+        .unwrap();
+    assert_eq!(c.instalador.icone(&exame, 256).unwrap(), b"png 256");
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+    assert!(!lancadores.exists());
+    let quebrado = "#!/bin/bash\necho 'java.lang.Error: sem ícone' >&2\nexit 3\n";
+    fs::write(c.pasta.join("runtime/executar"), quebrado).unwrap();
+    let erro = c.instalador.icone(&exame, 256).unwrap_err();
+    assert!(erro.contains("sem ícone"), "{erro}");
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+    assert!(Cenario::novo().instalador.icone(&exame, 256).is_err());
+}
+
+#[test]
+fn a_lista_diz_o_que_da_para_fazer_com_cada_app() {
+    let (c, lancadores) = com_lancadores();
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    let unico = || c.instalador.instalados().unwrap().remove(0);
+    let app = unico();
+    assert_eq!((app.aberto, app.tem_anterior), (false, false));
+    assert_eq!(app.icone.as_deref(), Some(&b"png 128"[..]));
+    let lancador = lancadores.join("Olá.app");
+    assert_eq!(c.instalador.lancador(PACOTE), Ok(lancador.clone()));
+    let erro = c.instalador.anterior(PACOTE).unwrap_err();
+    assert!(erro.contains("não tem versão anterior"), "{erro}");
+
+    c.atualizar(8, &MINHA).unwrap();
+    assert!(unico().tem_anterior);
+    let anterior = c.instalador.anterior(PACOTE).unwrap();
+    assert_eq!(anterior.codigo_da_versao & 0xffff, 7);
+    let aberto = travar(&pasta, PACOTE).unwrap();
+    assert!(unico().aberto);
+    drop(aberto);
+    fs::remove_dir_all(&lancador).unwrap();
+    let app = unico();
+    assert_eq!((app.aberto, app.icone), (false, None));
+    let erro = c.instalador.lancador(PACOTE).unwrap_err();
+    assert!(erro.contains("não está mais no lugar"), "{erro}");
+}
+
+#[test]
 fn remover_apaga_a_instalacao_com_os_dados() {
     let c = Cenario::novo();
     let (_, pasta) = c.instalar(PACOTE).unwrap();
