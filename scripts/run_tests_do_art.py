@@ -66,13 +66,14 @@ SMALI = (
     "com.google.guava/guava-31.1-android.jar",
 )
 # As opções da VM de cada modo. As do teste vêm depois e valem sobre estas, como no run-test.
+# O JIT é o padrão da VM, e nenhum modo dele o liga: é assim que todo app roda.
 MODOS = {
-    "switch": ("-Xusejit:false", "-Xint"),
-    "nterp": ("-Xusejit:false",),
-    "jit": ("-Xusejit:true",),
-    "tudo": ("-Xusejit:true", "-Xjitthreshold:0"),
-    "jit-gcstress": ("-Xusejit:true", *base.MODOS["nterp-gcstress"]),
-    "tudo-gcstress": ("-Xusejit:true", "-Xjitthreshold:0", *base.MODOS["nterp-gcstress"]),
+    "switch": base.MODOS["switch"],
+    "nterp": base.MODOS["nterp"],
+    "jit": (),
+    "tudo": ("-Xjitthreshold:0",),
+    "jit-gcstress": base.COM_GCSTRESS,
+    "tudo-gcstress": ("-Xjitthreshold:0", *base.COM_GCSTRESS),
 }
 SEM_JIT = ("switch", "nterp")
 OPCOES_DO_RUN_TEST = (

@@ -2,7 +2,7 @@
 
 This guide explains how ART, the Android virtual machine that executes Java and Kotlin code, was built and made to run as an ordinary macOS process on Apple Silicon.
 
-Status: Android 16's ART runs in `main` on arm64 macOS with nterp, the assembly interpreter, with no JIT, no compiled code, and a mark-sweep collector.
+Status: Android 16's ART runs in `main` on arm64 macOS with nterp, the assembly interpreter, and with the JIT, which compiles the most used methods while the app runs. Nothing is compiled at install time, and the collector is mark-sweep.
 
 ## The problem
 
@@ -10,7 +10,7 @@ AOSP, Android's open source code, hasn't built on macOS since Android 11, and `l
 
 The project started from [`tiann/art-darwin`](../../pesquisa/inventario-art-darwin.md), a public port of Android 13's ART. It served as a reference, and the changes were redone as the project's own patches on top of Android 16 ([ADR 0003](../../adr/0003-art-portado-em-vez-de-hotspot.md)).
 
-In `main` there are 38 patches in [`patches/art/`](../../../patches/art) and 13 in [`patches/libcore/`](../../../patches/libcore) (`libcore` is Android's Java class library). Not all of them are about porting, and each one gives its reason in the header ([rule](../../../patches/README.md)).
+In `main` there are 45 patches in [`patches/art/`](../../../patches/art) and 13 in [`patches/libcore/`](../../../patches/libcore) (`libcore` is Android's Java class library). Not all of them are about porting, and each one gives its reason in the header ([rule](../../../patches/README.md)).
 
 ## The build comes from the `Android.bp` files, without Soong
 
@@ -74,13 +74,13 @@ The defect was there from day one and was only noticed much later: the anchor ap
 
 That same `madvise` had earlier caused the opposite problem. Knowing that it doesn't zero outside Linux, ART used `memset` to write zeros over everything it was about to give back, including the heap's maximum capacity at startup. Every page became resident: the process of a one-line program took 72 MB with `-Xmx64m` and 1.08 GB with `-Xmx1g`.
 
-The solution is to map fresh anonymous pages over the range, with `mmap` and `MAP_FIXED`. That zeroes and gives back in a single operation; the edges that don't fill a page are still zeroed by writing ([0030](../../../patches/art/0030-zerar-e-devolver-memoria-no-macos.patch)). `Os.madvise` called by the app and `madvise` from native libraries follow the same rule. The [audit](../../pesquisa/memoria-que-volta-zerada.md) lists who counts on zeros. Changing the collector or turning on the JIT means doing it again.
+The solution is to map fresh anonymous pages over the range, with `mmap` and `MAP_FIXED`. That zeroes and gives back in a single operation; the edges that don't fill a page are still zeroed by writing ([0030](../../../patches/art/0030-zerar-e-devolver-memoria-no-macos.patch)). `Os.madvise` called by the app and `madvise` from native libraries follow the same rule. The [audit](../../pesquisa/memoria-que-volta-zerada.md) lists who counts on zeros. It was redone for the JIT on 2026-12-28. Changing the collector means doing it once more.
 
 ## Signals: ART registers the handlers, and the app can't take them over
 
 A signal is the interruption the system delivers to a process, for example `SIGSEGV` on an invalid memory access. On Android, ART uses `SIGSEGV` on purpose to detect null references and stack overflows, and some collectors depend on memory faults.
 
-**Here, stack overflow uses signals since nterp landed, on 2026-12-24.** nterp reads an address below the stack, and, if the stack has run out, the read hits a protected page. The C++ interpreter compares the address and doesn't depend on this. In nterp, a null reference is compared with zero before use. The `MS` collector doesn't use page faults.
+**Here, stack overflow uses signals since nterp landed, on 2026-12-24.** nterp reads an address below the stack, and, if the stack has run out, the read hits a protected page. The C++ interpreter compares the address and doesn't depend on this. In nterp, a null reference is compared with zero before use. In JIT code, a signal catches it, as on Android. The `MS` collector doesn't use page faults.
 
 **The signal isn't the same as on Linux.** On macOS, an access to a protected page arrives as `SIGBUS`, except in the stack of the process's main thread, where it arrives as `SIGSEGV`. An access to an unmapped address, including null, is `SIGSEGV`. ART only expected `SIGSEGV`: endless recursion threw `StackOverflowError` on the main thread and killed the process on any other, which is where every app runs. ART's test only filled the main thread's stack. Now `SIGBUS` goes through the same handlers, and each one only accepts the fault it recognizes ([0013](../../../patches/art/0013-tratador-de-falhas-no-macos.patch)). One from a mapped file that shrank, for example, still kills the process.
 
@@ -110,7 +110,7 @@ The earlier JNI tests passed because none of them had enough arguments to reach 
 
 ## nterp, with the C++ interpreter in reserve
 
-nterp is ART's fast interpreter, written in assembly. Apps open with `-Xusejit:false` ([`lancamento.rs`](../../../crates/host/src/lancamento.rs)), and ART picks nterp. An `-Xint` after that option goes back to the `switch` interpreter, in C++, which is still in the package ([how to](../../adr/0033-nterp-com-a-base-da-janela-no-x20.md#como-voltar-ao-interpretador-em-c)). `libart` also carries the JIT compiler, which that same option keeps off ([0070](../../../patches/art/0070-referencias-no-codigo-compilado.patch)).
+nterp is ART's fast interpreter, written in assembly. Every method starts in it, and the [JIT](#the-jit) compiles the most used ones. The `switch` interpreter, in C++, is still in the package, in reserve ([how to go back](#going-back-to-nterp-or-to-the-c-interpreter)).
 
 The obstacle was the window: the assembly uses the 32-bit reference directly as an address. Three things solved it ([ADR 0033](../../adr/0033-nterp-com-a-base-da-janela-no-x20.md)):
 
@@ -120,7 +120,36 @@ The obstacle was the window: the assembly uses the 32-bit reference directly as 
 
 The biggest risk was marking the wrong card. The app doesn't crash right away: the collector frees an object in use, and the damage shows up far away. One test writes references through every path with partial collection running, and another program removes each mark, one at a time, and checks that the test notices. The first version of the test missed five of the eight, because a card covers 1 KB and one path hid the other ([audit](../../../evidencias/degrau-j/auditoria-das-referencias.md)).
 
-The JIT is in progress outside `main`. What the interpreter costs in speed is in [performance](desempenho.md).
+## The JIT
+
+The JIT is ART's compiler at run time. It has been on by default since 2026-12-28, by decision of the project owner. What it brings is in [performance](desempenho.md#the-jit). Three things change on macOS:
+
+- **In a register of compiled code, a reference is the whole address.** The collector reads registers as pointers, and half of one would be a wrong pointer ([ADR 0034](../../adr/0034-codigo-compilado-com-a-referencia-inteira-no-registrador.md), [0070](../../../patches/art/0070-referencias-no-codigo-compilado.patch)). A script checks that in the generated code, instruction by instruction ([`codigo_do_jit.py`](../../../scripts/codigo_do_jit.py)).
+- **The code runs in one view of the memory and is written through another.** The second one opens only while writing, and the app's libraries stay closed ([ADR 0035](../../adr/0035-memoria-do-codigo-do-jit-em-duas-vistas.md), [0071](../../../patches/art/0071-memoria-do-codigo-compilado-em-duas-vistas.patch)).
+- **Calls to native methods and vector loops** are left uncompiled ([ADR 0036](../../adr/0036-o-que-o-jit-do-macos-nao-compila.md)).
+
+### Going back to nterp or to the C++ interpreter
+
+The package passes no option about the JIT, because ART already has it on by default. A VM option turns it off in that process:
+
+| Option | What runs the Java |
+|---|---|
+| none | nterp, and the JIT for the most used methods |
+| `-Xusejit:false` | nterp only |
+| `-Xint` | the C++ interpreter only |
+
+```sh
+# A Java program
+saida/pacote/executar -Xusejit:false -cp FILE Class
+
+# An installed app
+saida/pacote/apk-runtime executar PACKAGE --janela -- -Xusejit:false \
+  -cp /system/framework/servicos.jar apkruntime.servicos.ProcessoDoApp /data/app/PACKAGE/base.apk
+```
+
+ART refuses `-Xusejit:true` together with `-Xint`, and ends the process. That is why the package doesn't write `-Xusejit:true`: going back through `-Xint` would stop working.
+
+## The system classes are not verified again
 
 With no boot image (system classes prepared ahead of time), every launch used to re-verify the system classes. The `-Xverify:app` option only verifies what doesn't come from the boot classpath ([0066](../../../patches/art/0066-verificar-so-as-classes-do-app.patch)).
 
@@ -150,14 +179,13 @@ With no boot image (system classes prepared ahead of time), every launch used to
 | Process memory after collecting 60 MB, before and after | 94 MB and 28 MB | same |
 | Collector pause while Orca Mobile launches, median | 4.5 ms | same |
 
-The ART tests that run are 28 gtest files (C++ tests) and 92 run-tests (Java programs with expected output). The 90 on the first list passed when the port was closed ([D0.7](../../roadmap/degrau-0-art-macos.md#d07)), and the other two came with nterp. Four cases in one gtest have their assertion changed on macOS, from "below 4 GiB" to "inside the window" ([0027](../../../patches/art/0027-mem-map-test-na-janela.patch)). How they are run is in [testing a runtime](testar-um-runtime.md).
+The ART tests that run are 28 gtest files (C++ tests) and 92 run-tests (Java programs with expected output). The 90 on the first list passed when the port was closed ([D0.7](../../roadmap/degrau-0-art-macos.md#d07)), and the other two came with nterp. With the JIT, the full check also runs the list that exercises the compiler, 642 run-tests in the mode that compiles everything on the first call ([`conjunto.txt`](../../../tests/degrau-j-java-mais-rapido/jit/conjunto.txt)). Four cases in one gtest have their assertion changed on macOS, from "below 4 GiB" to "inside the window" ([0027](../../../patches/art/0027-mem-map-test-na-janela.patch)). How they are run is in [testing a runtime](testar-um-runtime.md).
 
 ## Still unanswered
 
 - **The collectors that move objects are still not adapted.** They write an object's new address into a 32-bit field of the object itself, and that spot doesn't add the window's base ([0019](../../../patches/art/0019-referencias-comprimidas-pela-janela.patch) leaves it out). With `MS` that code doesn't run: ART's emergency compaction, which copies the heap when memory runs out, only serves the `CMS` collector. This comes from reading `Heap::SupportHomogeneousSpaceCompactAndCollectorTransitions`, and no test exercises the path. Changing collectors means adapting that spot first.
 - The concurrent `CMS` collector doesn't use `userfaultfd` either. There is no record of it having been tested, nor of why `MS` was chosen.
-- Heap dumps and deoptimisation have been neither adapted to the window nor exercised ([ADR 0009](../../adr/0009-janela-de-referencias-do-heap-alinhada-a-4-gib.md)).
-- The list of ART tests leaves out those numbered above 175, which is where the compiler's are.
+- Heap dumps have been neither adapted to the window nor exercised ([ADR 0009](../../adr/0009-janela-de-referencias-do-heap-alinhada-a-4-gib.md)).
 - NIO's `Selector` and `WatchService` have no native implementation in the build: `EPoll` and `inotify` don't exist on macOS ([D0.4](../../roadmap/degrau-0-art-macos.md#d04)). Whether something later changed that hasn't been checked.
 
 ## Read more

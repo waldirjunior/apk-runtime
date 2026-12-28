@@ -12,16 +12,16 @@
     "pt": "974edefe39ab6b8a1da00a9a8fe6298d357f0bfe7a288dc42339af7f7a27298e"
   },
   "art-no-macos.md": {
-    "en": "6bdce0936f977fe239c3b8a3505db0f62fdf360f7e2314748a1ccda04550fd18",
-    "pt": "5c5de4525d16e62ec2bf3160f4ae047f92674d83153a0cdc82a591053aa09968"
+    "en": "efcd5d7afe06497d12025b7beef3c05443f80da8578c9b2435932710d923bcdb",
+    "pt": "6d64146fd1e2dadd51e34338fdc4daee0c3a6d00e4a435a1551d4c617212e36d"
   },
   "bibliotecas-nativas.md": {
     "en": "a67b3ee39446b92a3bbc2674da8cea3444427525caaaff6ca6e9a03086ed008a",
     "pt": "c67e5e67cb7a9c07bbf1fcdc8c27f57685269cc937e2d1d770fbe37617e3d6ba"
   },
   "desempenho.md": {
-    "en": "9458030514e6cb34e04374d4f0eca28e2f11d7e63cad2480b1b82b9f5797c23e",
-    "pt": "b4f61a8622aeccf315ca9bff55c07290d750ebb5838fb0174c1a1e5a959359fa"
+    "en": "0746e91501c6a46dd7a2502fc07f151f2b2773a1e8f282217024dccbd2362b16",
+    "pt": "4129b8c194c32cb03c238373820f511649735ca1a6a8f8f7e8014d979a15496e"
   },
   "framework-sem-o-sistema.md": {
     "en": "5501f7899d2d454e49bba96cb32568b5df6a781a39f24c6293e4973c7ec6c807",
@@ -44,16 +44,16 @@
     "pt": "bc81c2a4ee19bd4313bb840fd0adc55ec26686208aad28e938d7c87a2560f8d2"
   },
   "react-native-e-hermes.md": {
-    "en": "5ea37f40c592596eb8093ef00c7b9074f55493a8429564aae66d69a6ed07bde9",
-    "pt": "12e9afa999d1d1ecda0b00a989433aae4c5fc795dbf475daf73d05f71b3c141d"
+    "en": "583b3fd02e853fccead8c902d99725b09d64d9f3ce713856fb9aa4492fc64a5c",
+    "pt": "a0049d7a392b9afe6491a244106b37dd87c1feb9dce6f38dbdc36ba1d796d0d1"
   },
   "rede-e-certificados.md": {
     "en": "24e9c940f4cd9fc96da2e80f054115b302af2a18cfe4f6d55e8c88ded838cb8b",
     "pt": "c3a6d1b3533108fc0e1b3174b2bd06a8babcb96e82fb1404830f89e6d91d42d1"
   },
   "testar-um-runtime.md": {
-    "en": "0b6c28ba58bf460c2d5b3069187b2b084d4fba93ed40ab77b695fa75fa3fcb36",
-    "pt": "be682cbd3a9b3937a6429e745bfa2187cb7cb7b1d15b5db1bef58f349c78a036"
+    "en": "5aee310d5b374e90fba196282992b581aab25768d87a078a76c4174dc8dd1495",
+    "pt": "5d15605d2d0e7103c5f6d0f8cb73e995b3fb5549b205cea63469494d65956b1b"
   },
   "visao-geral.md": {
     "en": "85a67ef743a23d3e6f7863f5ca93d88156e3b10aacef78f5145ded36df0defce",

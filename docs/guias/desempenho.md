@@ -2,11 +2,11 @@
 
 Este guia responde quanto custa rodar um app Android neste Runtime, como cada número foi medido, para onde vai o tempo e que erros de medição o projeto cometeu.
 
-Estado: em `main`, o Java é interpretado pelo nterp, o interpretador rápido do ART, e memória, processos residuais e a CPU com o Orca Mobile parado batem a meta; o compilador JIT está em andamento fora de `main`.
+Estado: em `main`, o Java começa no nterp, o interpretador rápido do ART, e o JIT compila os métodos mais usados; memória, processos residuais e a CPU com o Orca Mobile parado batem a meta.
 
 ## O problema
 
-O Runtime roda o ART, a máquina virtual Java do Android, num processo comum do macOS. No Android, o ART compila o código do sistema na fábrica e o do app no aparelho. Aqui, tudo o que é Java passa por um interpretador, o nterp ([como](art-no-macos.md#o-nterp-e-o-interpretador-em-c-de-reserva)). O código C++ do app, do React Native e do motor de JavaScript roda direto no processador.
+O Runtime roda o ART, a máquina virtual Java do Android, num processo comum do macOS. No Android, o ART compila o código do sistema na fábrica e o do app no aparelho. Aqui, tudo o que é Java começa num interpretador, o nterp ([como](art-no-macos.md#o-nterp-e-o-interpretador-em-c-de-reserva)), e o que mais roda é compilado durante a execução, pelo [JIT](art-no-macos.md#o-jit). O código C++ do app, do React Native e do motor de JavaScript roda direto no processador.
 
 O dono do projeto pôs duas condições no começo: não deixar o computador lento e poder crescer com desempenho. Elas viraram um orçamento, com uma meta por medida ([plano](../plano.md#5-orçamento-de-desempenho)):
 
@@ -22,17 +22,17 @@ O **Orca Mobile**, um app React Native público, é o App âncora: o app cujo fu
 
 ## Os números de hoje
 
-Esta é a tabela a atualizar quando o JIT entrar em `main`. Todos são de um MacBook com Apple M4 e macOS 26.7.5. Todos são com o nterp.
+Todos são de um MacBook com Apple M4 e macOS 26.7.5. Os de instruções, abertura, rolagem e trocas são com o JIT. Os de memória e de processos são de antes dele, com o nterp: na tela inicial, o JIT não mudou a memória.
 
 | O que | Valor | Bate a meta? | Onde foi medido |
 |---|---|---|---|
 | Memória com um terminal aberto | 496 MB, 30 s depois de dez minutos de uso intenso; durante ele, picos de até 737 MB | Sim | [Primeira entrega](../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-24 |
 | Memória na tela inicial, sem parear | 179 MB | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
-| Parado na tela inicial | 16,9 milhões de instruções por segundo; com o `switch`, 37,7 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
-| Abertura, com os arquivos já na memória | 0,97 s; com o `switch`, 1,38 | Não é a medida da meta | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
+| Parado na tela inicial | 9,2 milhões de instruções por segundo; com o nterp, 16,9 | Sim | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
+| Abertura, com os arquivos já na memória | 0,88 s; com o nterp, 1,01 | Não é a medida da meta | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
 | Abertura a frio | não medida | | |
-| Rolagem | 60,0 quadros por segundo | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
-| Trocas de página | 59,2 quadros por segundo; com o `switch`, 58,1 | **Não** | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
+| Rolagem | 60,0 quadros por segundo | Sim | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
+| Trocas de página | 59,3 quadros por segundo; com o nterp, 59,1 | **Não** | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
 | Processos 5 s depois de fechar | 0 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
 
 Um app Kotlin mínimo, sem React Native, gasta bem menos: 0,77 s da linha de comando ao primeiro quadro, 71 MB parado e 0,00% de CPU ([Degrau 1](../medicoes/degrau-1.md)). O custo do Orca Mobile parado vem do que o app pede, como a seção seguinte mostra.
@@ -43,16 +43,16 @@ Um app Kotlin mínimo, sem React Native, gasta bem menos: 0,77 s da linha de com
 
 O React Native pede um aviso a cada batida da tela enquanto o app está na frente, haja ou não o que desenhar. O Orca Mobile soma a isso uma biblioteca de animação que faz o mesmo. São 60 voltas por segundo, sem um pixel novo. A conta por dono: 28% da biblioteca de animação, 22% do React Native, 13% dos temporizadores e do resto do app, e 37% do framework, que entrega a batida ([relatório](../../evidencias/degrau-6/relatorio-do-pareamento.md#a-cpu-parada)).
 
-Num Android acontece o mesmo. A diferença é o preço de cada volta, porque aqui cada instrução do Java é interpretada:
+Num Android acontece o mesmo. A diferença é o preço de cada volta, que depende de quem executa o Java:
 
-| Operação, em instruções da máquina | `switch`, até 2026-12-24 | nterp, hoje |
-|---|---|---|
-| Chamar um método virtual | 1.095 | 216 |
-| Chamada de Java para código nativo (JNI comum) | 2.079 | 786 |
-| Uma mensagem na fila do Android | 94.351 | 44.632 |
-| Um quadro com um aviso vazio | 391.761 | 149.960 |
+| Operação, em instruções da máquina | `switch`, até 2026-12-24 | nterp | JIT |
+|---|---|---|---|
+| Chamar um método virtual | 1.095 | 216 | 62 |
+| Chamada de Java para código nativo (JNI comum) | 2.079 | 786 | 809 |
+| Uma mensagem na fila do Android | 94.351 | 44.632 | 7.529 |
+| Um quadro com um aviso vazio | 391.761 | 149.960 | 84.483 |
 
-Os valores do `switch` são do [estudo](../pesquisa/desempenho-do-java.md#para-onde-vão-as-700-mil-instruções), e os do nterp, do [Degrau J](../medicoes/degrau-j.md#custo-de-cada-operação). O quadro do `switch` foi medido antes da retirada do rastreamento, descrita abaixo.
+Os valores do `switch` são do [estudo](../pesquisa/desempenho-do-java.md#para-onde-vão-as-700-mil-instruções), e os do nterp e do JIT, do [Degrau J](../medicoes/degrau-j.md#custo-de-cada-operação). O quadro do `switch` foi medido antes da retirada do rastreamento, descrita abaixo.
 
 ### O desenho não é o gargalo
 
@@ -70,13 +70,22 @@ Cada linha é uma mudança em `main`. Sem outra fonte na linha, o antes e o depo
 | O rastreamento do Android 16, desligado mas ainda chamado, sai da fila de mensagens ([registro](../../patches/frameworks/rastreamento-fora-da-fila-de-mensagens.md)) | 154.850 instruções por mensagem | 94.351 |
 | As classes do sistema não são verificadas de novo a cada abertura ([patch](../../patches/art/0066-verificar-so-as-classes-do-app.patch)) | 1,42 s de abertura | 1,32 s |
 | O Java roda no nterp, no lugar do `switch` ([ADR 0033](../adr/0033-nterp-com-a-base-da-janela-no-x20.md), [medida](../medicoes/degrau-j.md)) | 37,7 milhões de instruções por segundo com o app parado | 17,5 milhões |
+| O JIT compila os métodos mais usados ([ADR 0034](../adr/0034-codigo-compilado-com-a-referencia-inteira-no-registrador.md), [medida](../medicoes/degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit)) | 832 milhões de instruções por segundo na lista com 10 agentes trabalhando | 492 milhões |
 | Com a janela coberta, o relógio bate a cada 250 ms ([ADR 0032](../adr/0032-relogio-de-quadros-lento-com-a-janela-coberta.md)) | 1,1% a 1,4% de um núcleo, no template do React Native | 0,10% |
 
 Uma mudança de memória também conta. O macOS não devolvia a memória que o ART liberava, e o heap inteiro ficava residente. O conserto levou o pico do conjunto de testes de 261 para 124 MB ([Degrau 0](../medicoes/degrau-0.md), [patch](../../patches/art/0030-zerar-e-devolver-memoria-no-macos.patch)).
 
-## O que falta: o JIT
+## O JIT
 
-O ART tem três modos. O `switch` é o interpretador em C++, o mais lento. O **nterp**, o de hoje, é um interpretador em montagem, que não gera código. O **JIT** compila os métodos mais usados durante a execução. Um protótipo mediu os três com o Orca Mobile, antes da entrada do nterp ([estudo](../pesquisa/desempenho-do-java.md#recomendação)):
+O ART tem três modos. O `switch` é o interpretador em C++, o mais lento. O **nterp** é um interpretador em montagem, que não gera código. O **JIT** compila os métodos mais usados durante a execução, e vem ligado desde 2026-12-28. O Orca Mobile pareado, no mesmo pacote, sem o JIT e com ele ([medida](../medicoes/degrau-j.md#2026-12-28-a-lista-com-agentes-o-feed-e-o-terminal-com-e-sem-o-jit)):
+
+| Instruções por segundo no app | nterp | JIT |
+|---|---|---|
+| Lista, com 10 agentes trabalhando | 832 milhões | 492 milhões |
+| Feed, com 3 agentes trabalhando | 332 milhões | 231 milhões |
+| Terminal, com um agente escrevendo | 108 milhões | 84 milhões |
+
+A memória não mudou nesses usos. O pacote cresceu 3,9 MB. Um protótipo mediu os três com o Orca Mobile, antes da entrada do nterp ([estudo](../pesquisa/desempenho-do-java.md#recomendação)):
 
 | | `switch` | nterp, protótipo | nterp e JIT, protótipo |
 |---|---|---|---|
@@ -84,7 +93,7 @@ O ART tem três modos. O `switch` é o interpretador em C++, o mais lento. O **n
 | Parado, instruções por segundo | 42 milhões | 19 milhões | 13 milhões |
 | Trocas de página, quadros por segundo | 57,4 | 58,7 | 59,0 |
 
-O nterp entregou perto de três quartos do ganho. O JIT traz um risco maior: um erro do compilador dá resultado errado, e não só lentidão. No protótipo, compilando tudo, um dos 90 testes do ART falhou em quatro de cinco rodadas ([detalhe](../pesquisa/desempenho-do-java.md#o-nterp-e-o-jit-no-macos)). O dono do projeto decidiu fazer os dois. O nterp está em `main`, o JIT corre fora dela, e estes números são do protótipo, e não do produto.
+O nterp entregou perto de três quartos do ganho. O JIT traz um risco maior: um erro do compilador dá resultado errado, e não só lentidão. No protótipo, compilando tudo, um dos 90 testes do ART falhou em quatro de cinco rodadas ([detalhe](../pesquisa/desempenho-do-java.md#o-nterp-e-o-jit-no-macos)). O dono do projeto decidiu fazer os dois. A falha vinha de quem chama o código compilado, e não do compilador ([prova](../../evidencias/degrau-j/jit/queda-conhecida.txt)). Hoje a verificação completa roda os testes do compilador, e fica vermelha com um defeito plantado nele ([prova](../../evidencias/degrau-j/jit/defeitos-plantados.txt)).
 
 ## Como medir
 
@@ -135,7 +144,7 @@ Duas regras ajudaram. A primeira é registrar a carga da máquina junto do núme
 - **A abertura a frio.** Ela pede reiniciar o Mac três vezes, e isso ainda não foi feito em nenhum modo.
 - **O uso contínuo.** Com o terminal aberto e em uso, uma leitura avulsa deu de 15% a 17% de um núcleo só no app ([Degrau 6](../medicoes/degrau-6.md)). Nenhum teste cobre esse caso com roteiro.
 - **A máquina livre de verdade.** Várias medidas foram feitas com outros trabalhos em andamento, e os documentos dizem quais.
-- **Por que a thread de desenho fica mais lenta** com o nterp, e, no protótipo, com o JIT.
+- **Por que a thread de desenho fica mais lenta** nas trocas de página, com o nterp e de novo com o JIT.
 - **Compilar na instalação.** Só foi estudado no papel. O macOS não executa código de arquivo sem assinatura, e isso muda o desenho ([estudo](../pesquisa/desempenho-do-java.md#compilar-na-instalação-aot)).
 - **Outros Macs.** Todas as medidas são de uma máquina só.
 

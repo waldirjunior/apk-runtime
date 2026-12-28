@@ -5,8 +5,8 @@
 #
 # Executa o Runtime do build (Degrau 0, Degrau B) pelo lançador do pacote de saida/pacote/
 # (scripts/empacotar), por `leve`, porque uma VM não passa de 2 núcleos e o prazo de quem chama não pode
-# contar a espera por uma trava: o dalvikvm com o JIT desligado, no nterp ou, com -Xint, no interpretador
-# em C++ (ADR 0033), no espaço de nomes do Android (ADR 0012), com as opções do lançador
+# contar a espera por uma trava: o dalvikvm com o JIT, ou sem ele com -Xusejit:false ou -Xint
+# (ADR 0033), no espaço de nomes do Android (ADR 0012), com as opções do lançador
 # (compilacao/pacote/executar: --raiz, --raiz-leitura, --instalacao, --uid e --framework) e as do
 # dalvikvm.
 #

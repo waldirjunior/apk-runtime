@@ -17,6 +17,7 @@ leva."""
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import plistlib
@@ -313,6 +314,54 @@ class Lancador(ComInstalador):
         verde = (0x2E, 0x7D, 0x32, 0xFF)
         esperado = {(0, 0): (0, 0, 0, 0), (255, 255): (0, 0, 0, 0)}
         self.assertEqual(cores, {**esperado, (128, 128): verde, (128, 51): verde})
+
+
+class JitNoApp(ComInstalador):
+    """O JIT num app instalado, dentro do sandbox. Se o macOS recusar a memória dele, o app segue no
+    nterp, mais lento, e nada mais avisa."""
+
+    PROGRAMA = ("-cp", "/system/framework/servicos.jar", "apkruntime.servicos.ProcessoDoApp")
+
+    def abrir(self, *opcoes: str) -> str:
+        """Abre o app com as opções da VM, espera a Activity e devolve o log."""
+        registro = self.pasta / "jit.txt"
+        with registro.open("w", encoding="utf-8") as erros:
+            processo = subprocess.Popen(
+                [
+                    *(str(self.apk_runtime), "--raiz", str(self.raiz)),
+                    *("--lancadores", str(self.lancadores)),
+                    *("--chaveiro", str(self.chaveiro), "executar", PACOTE, "--janela-de-teste"),
+                    *("--", "-verbose:jit", *opcoes, *self.PROGRAMA),
+                    f"/data/app/{PACOTE}/base.apk",
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=erros,
+                start_new_session=True,
+            )
+        limite = time.monotonic() + PRAZO_S
+        try:
+            while "Activity.onCreate (execução" not in (log := registro.read_text("utf-8")):
+                self.assertIsNone(processo.poll(), log[-3000:])
+                self.assertLess(time.monotonic(), limite, log[-3000:])
+                time.sleep(0.05)
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(processo.pid, signal.SIGTERM)
+            processo.wait(timeout=PRAZO_S)
+            # O comando sai antes do app, que só então solta a Instalação.
+            while pids_do_grupo(processo.pid):
+                self.assertLess(time.monotonic(), limite, "o app não saiu")
+                time.sleep(0.05)
+        return log
+
+    def test_o_app_abre_com_o_jit_e_cada_opcao_o_desliga(self) -> None:
+        self.apk_runtime = runtime_de_teste(self.pasta) / COMANDO.name
+        criar_chaveiro(self, self.chaveiro)
+        self.certo("instalar", APK)
+        for opcoes, com_jit in (((), True), (("-Xusejit:false",), False), (("-Xint",), False)):
+            with self.subTest(opcoes=opcoes):
+                self.assertEqual("Created JitMemoryRegion" in self.abrir(*opcoes), com_jit)
 
 
 class LancadorDoProduto(ComInstalador):

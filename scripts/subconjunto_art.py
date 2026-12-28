@@ -8,7 +8,7 @@
 Run-tests: cada um é compilado como o run_test_build.py do AOSP faz por padrão (javac -source e
 -target 1.8 contra o boot classpath de compilação dos run-tests, art-run-test-bootclasspath; d8
 --min-api 26 com esse boot classpath como biblioteca) e roda como o default_run.py roda no
-hospedeiro com o JIT desligado: dalvikvm, as opções de JNI e de VM do run-test, o argumento
+hospedeiro sem o JIT: dalvikvm, as opções de JNI e de VM do run-test, o argumento
 de biblioteca de teste e ANDROID_LOG_TAGS=*:i. A saída padrão e a de erro, esta sem as linhas de
 log abaixo de E (o filtro do default_run.py), são comparadas com expected-stdout.txt e
 expected-stderr.txt, como o run-test faz.
@@ -74,13 +74,14 @@ OPCOES_DO_RUN_TEST = (
     "-Xnorelocate",
     "-XX:DumpNativeStackOnSigQuit:false",
 )
-# Os modos em que cada run-test roda: o interpretador em montagem, que é o do pacote; o em C++, a
-# que o -Xint volta; e o primeiro com uma coleta em cada ponto novo de alocação (o --gcstress do
-# run-test).
+# O --gcstress do run-test: uma coleta em cada ponto novo de alocação.
+COM_GCSTRESS = ("-Xgc:gcstress,preverify", "-Xms2m", "-Xmx16m")
+# Os modos sem o JIT, a que o pacote volta por opção: o interpretador em montagem, o em C++ e o
+# primeiro com o coletor sob pressão. Os do JIT estão em run_tests_do_art.py.
 MODOS = {
-    "nterp": (),
+    "nterp": ("-Xusejit:false",),
     "switch": ("-Xint",),
-    "nterp-gcstress": ("-Xgc:gcstress,preverify", "-Xms2m", "-Xmx16m"),
+    "nterp-gcstress": ("-Xusejit:false", *COM_GCSTRESS),
 }
 # O AOSP também não o roda com gcstress (test/knownfailures.json, b/35800768): ele pede um heap
 # maior que o do modo.

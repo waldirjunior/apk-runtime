@@ -5,7 +5,7 @@
 """Teste da meta do app parado (integracao.sh): o Orca Mobile oficial, na tela inicial e com a
 janela de teste, gasta até 25 milhões de instruções por segundo, somando os processos do app. A meta
 é a do portão P4. As instruções não variam com a frequência do processador nem com a carga da
-máquina: uma rodada basta, e o teto não leva folga a mais. O nterp gasta 17 milhões."""
+máquina: uma rodada basta, e o teto não leva folga a mais. O nterp gasta 17 milhões, e o JIT, 9."""
 
 from __future__ import annotations
 

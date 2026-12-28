@@ -123,7 +123,7 @@ O método que se repete:
 3. Calcular o que as rodadas verdes provam. Depois do conserto das matrizes, 21 pareamentos sem falha não bastariam sozinhos: a prova foi o teste direto.
 4. Quando não se acha a causa, registrar. Uma abertura de terminal voltou para a lista uma vez, e não se repetiu em 281 tentativas. O relatório lista as hipóteses descartadas e o registro que o teste passou a guardar para a próxima vez ([relatório](../../evidencias/degrau-6/relatorio-do-pareamento.md#o-terminal-que-voltou-à-lista)).
 
-Outra armadilha é o resultado de uma rodada só. No protótipo do JIT (o compilador em tempo de execução, que não está em `main`), os 90 run-tests passaram numa rodada e um falhou em cada uma das quatro seguintes. A primeira versão do estudo dizia que passavam, com base na única boa ([registro](../../evidencias/desempenho/testes-do-art.txt)).
+Outra armadilha é o resultado de uma rodada só. No protótipo do JIT (o compilador em tempo de execução), os 90 run-tests passaram numa rodada e um falhou em cada uma das quatro seguintes. A primeira versão do estudo dizia que passavam, com base na única boa ([registro](../../evidencias/desempenho/testes-do-art.txt)).
 
 ## O Mac dorme no meio do teste
 

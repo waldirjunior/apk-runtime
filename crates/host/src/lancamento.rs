@@ -56,9 +56,9 @@ const BOOT_CLASSPATH: [&str; 8] = [
     "/apex/com.android.conscrypt/javalib/conscrypt.jar",
     "/system/framework/framework.jar",
 ];
-const OPCOES_DA_VM: [&str; 5] = [
-    // Sem o JIT, o ART roda no nterp. Um -Xint depois destas opções volta ao interpretador em C++.
-    "-Xusejit:false",
+// Nenhuma liga o JIT, porque o ART já o liga, e recusa -Xusejit:true junto com -Xint. Depois destas,
+// -Xusejit:false deixa só o nterp, e -Xint, só o interpretador em C++.
+const OPCOES_DA_VM: [&str; 4] = [
     // O app não escreve na pasta do Runtime, de onde vêm as classes do sistema: só as de outro DEX são
     // verificadas.
     "-Xverify:app",

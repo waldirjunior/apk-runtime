@@ -3,10 +3,11 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# Lançador do pacote do Runtime (montado por scripts/empacotar): roda a VM do pacote, com o JIT desligado,
-# no espaço de nomes do Android (ADR 0012). Ela interpreta com o nterp; um -Xint nas opções do
-# dalvikvm volta ao interpretador em C++ (ADR 0033). A VM recebe só caminhos do Android, e a
-# fachada da camada de hospedeiro os traduz pela tabela de raízes que este lançador entrega em
+# Lançador do pacote do Runtime (montado por scripts/empacotar): roda a VM do pacote no espaço
+# de nomes do Android (ADR 0012), com o nterp e o JIT. Nas opções do dalvikvm, -Xusejit:false deixa só
+# o nterp, e -Xint, só o interpretador em C++ (ADR 0033). O JIT não aparece no comando: ele é o padrão
+# do ART, que recusa -Xusejit:true junto com -Xint. A VM recebe só caminhos do Android, e a fachada
+# da camada de hospedeiro os traduz pela tabela de raízes que este lançador entrega em
 # APKRUNTIME_FACHADA, a partir da pasta onde o pacote está, que pode ser qualquer uma.
 #
 #   executar [opções do lançador] [opções do dalvikvm] -cp ARQUIVO Classe [argumentos]
@@ -145,5 +146,5 @@ ponte=(-XX:NativeBridge=libhost.dylib -Xforce-nb-testing)
 
 status=0
 env -i "${ambiente[@]}" "${vm[@]}" -Xbootclasspath:"$boot_classpath" \
-  -Xbootclasspath-locations:"$boot_classpath" -Xusejit:false -Xverify:app "${ponte[@]}" "$@" || status=$?
+  -Xbootclasspath-locations:"$boot_classpath" -Xverify:app "${ponte[@]}" "$@" || status=$?
 exit "$status"

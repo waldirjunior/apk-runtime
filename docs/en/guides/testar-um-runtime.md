@@ -123,7 +123,7 @@ The method that keeps coming back:
 3. Work out what the green runs prove. After the arrays were fixed, 21 pairings without a failure wouldn't have been enough on their own: the proof was the direct test.
 4. When the cause can't be found, record it. A terminal opening went back to the list once, and didn't recur in 281 attempts. The report lists the hypotheses ruled out and what the test now logs for the next time ([report](../../../evidencias/degrau-6/relatorio-do-pareamento.md#o-terminal-que-voltou-à-lista)).
 
-Another trap is the result of a single run. In the JIT prototype (the run-time compiler, which is not in `main`), all 90 run-tests passed in one run and one failed in each of the next four. The first version of the study said they passed, on the strength of the one good run ([record](../../../evidencias/desempenho/testes-do-art.txt)).
+Another trap is the result of a single run. In the JIT prototype (the run-time compiler), all 90 run-tests passed in one run and one failed in each of the next four. The first version of the study said they passed, on the strength of the one good run ([record](../../../evidencias/desempenho/testes-do-art.txt)).
 
 ## The Mac sleeps in the middle of the test
 

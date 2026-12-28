@@ -2,7 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Teste do nterp, o interpretador em montagem do ART, no macOS (Degrau J).
+"""Teste do nterp, o interpretador em montagem do ART, no macOS (Degrau J), com o JIT desligado por
+opção, e das opções que escolhem quem executa o Java.
 
 O nterp guarda a referência em 32 bits e completa o endereço antes de ler o objeto ou de marcar o
 cartão dele (ADR 0033). Quem lê sem completar cai na hora. Quem marca o cartão errado não falha: o
@@ -192,7 +193,20 @@ class Nterp(Programas, unittest.TestCase):
         instrucoes = set(re.findall(r"\|[0-9a-f]{4}: ([a-z0-9/-]+)", texto))
         self.assertEqual(COM_REFERENCIA - instrucoes, set())
 
-    def test_o_nterp_e_o_padrao_e_o_xint_volta_ao_interpretador_em_cpp(self) -> None:
+    def test_o_jit_e_o_padrao_e_cada_opcao_o_desliga(self) -> None:
+        for opcoes, com_jit in (
+            ((), True),
+            (("-Xusejit:false",), False),
+            (("-Xint",), False),
+            (("-Xusejit:false", "-Xint"), False),
+        ):
+            with self.subTest(opcoes=opcoes):
+                resultado = self.rodar(
+                    *("-Xmx64m", "-verbose:jit", *opcoes, "-cp", f"{TESTE}/nterp.jar", "j.Laco")
+                )
+                self.assertEqual("Created JitMemoryRegion" in resultado.stderr, com_jit)
+
+    def test_sem_o_jit_roda_o_nterp_e_o_xint_volta_ao_interpretador_em_cpp(self) -> None:
         gastos = {}
         for modo in ("nterp", "switch"):
             antes = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime
@@ -204,7 +218,8 @@ class Nterp(Programas, unittest.TestCase):
     def test_um_sigbus_que_nao_e_da_pilha_derruba_o_processo(self) -> None:
         resultado = executar_art(
             [
-                *(*raiz_de_teste(self.pasta), "-Xmx64m", "-cp", f"{TESTE}/nterp.jar"),
+                *(*raiz_de_teste(self.pasta), "-Xmx64m", *MODOS["nterp"]),
+                *("-cp", f"{TESTE}/nterp.jar"),
                 "j.ArquivoEncolhido",
             ],
             PRAZO_S,

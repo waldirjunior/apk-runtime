@@ -2,7 +2,7 @@
 
 Este guia responde como o ART, a máquina virtual do Android que executa o código Java e Kotlin, foi compilado e posto para rodar como um processo comum do macOS em Apple Silicon.
 
-Estado: o ART do Android 16 roda em `main` no macOS arm64 com o nterp, o interpretador em montagem, sem JIT, sem código compilado e com um coletor de marcação e varredura.
+Estado: o ART do Android 16 roda em `main` no macOS arm64 com o nterp, o interpretador em montagem, e com o JIT, que compila os métodos mais usados durante a execução. Nada é compilado na instalação, e o coletor é o de marcação e varredura.
 
 ## O problema
 
@@ -10,7 +10,7 @@ O AOSP, o código aberto do Android, não se compila no macOS desde o Android 11
 
 O projeto partiu do [`tiann/art-darwin`](../pesquisa/inventario-art-darwin.md), um porte público do ART do Android 13. Ele serviu de referência, e as mudanças foram refeitas como patches próprios sobre o Android 16 ([ADR 0003](../adr/0003-art-portado-em-vez-de-hotspot.md)).
 
-Em `main` há 38 patches em [`patches/art/`](../../patches/art) e 13 em [`patches/libcore/`](../../patches/libcore) (o `libcore` é a biblioteca de classes Java do Android). Nem todos são de porte, e cada um diz o motivo no cabeçalho ([regra](../../patches/README.md)).
+Em `main` há 45 patches em [`patches/art/`](../../patches/art) e 13 em [`patches/libcore/`](../../patches/libcore) (o `libcore` é a biblioteca de classes Java do Android). Nem todos são de porte, e cada um diz o motivo no cabeçalho ([regra](../../patches/README.md)).
 
 ## O build sai dos `Android.bp`, sem o Soong
 
@@ -74,13 +74,13 @@ O defeito existiu desde o primeiro dia e só foi visto muito depois: o App ânco
 
 O mesmo `madvise` tinha causado antes o problema oposto. O ART, sabendo que fora do Linux ele não zera, escrevia zeros com `memset` em tudo o que ia devolver, inclusive na capacidade máxima do heap ao iniciar. Todas as páginas ficavam residentes: o processo de um programa de uma linha ocupava 72 MB com `-Xmx64m` e 1,08 GB com `-Xmx1g`.
 
-A solução é mapear páginas anônimas novas por cima do trecho, com `mmap` e `MAP_FIXED`. Isso zera e devolve numa operação só; as bordas que não enchem uma página continuam zeradas por escrita ([0030](../../patches/art/0030-zerar-e-devolver-memoria-no-macos.patch)). O `Os.madvise` chamado pelo app e o `madvise` das bibliotecas nativas seguem a mesma regra. A [auditoria](../pesquisa/memoria-que-volta-zerada.md) lista quem conta com zeros. Trocar de coletor ou ligar o JIT exige refazê-la.
+A solução é mapear páginas anônimas novas por cima do trecho, com `mmap` e `MAP_FIXED`. Isso zera e devolve numa operação só; as bordas que não enchem uma página continuam zeradas por escrita ([0030](../../patches/art/0030-zerar-e-devolver-memoria-no-macos.patch)). O `Os.madvise` chamado pelo app e o `madvise` das bibliotecas nativas seguem a mesma regra. A [auditoria](../pesquisa/memoria-que-volta-zerada.md) lista quem conta com zeros. Para o JIT ela foi refeita em 2026-12-28. Trocar de coletor exige refazê-la de novo.
 
 ## Sinais: o ART registra os tratadores, e o app não toma os dele
 
 Um sinal é a interrupção que o sistema entrega a um processo, por exemplo `SIGSEGV` num acesso inválido à memória. No Android, o ART usa `SIGSEGV` de propósito para detectar referência nula e estouro de pilha, e certos coletores dependem de falhas de memória.
 
-**Aqui o estouro de pilha usa sinal desde a entrada do nterp, em 2026-12-24.** O nterp lê um endereço abaixo da pilha, e, se ela acabou, a leitura cai numa página protegida. O interpretador em C++ compara o endereço e não depende disso. A referência nula, no nterp, é comparada com zero antes do uso. O coletor `MS` não usa falta de página.
+**Aqui o estouro de pilha usa sinal desde a entrada do nterp, em 2026-12-24.** O nterp lê um endereço abaixo da pilha, e, se ela acabou, a leitura cai numa página protegida. O interpretador em C++ compara o endereço e não depende disso. A referência nula, no nterp, é comparada com zero antes do uso. No código do JIT, ela é percebida por sinal, como no Android. O coletor `MS` não usa falta de página.
 
 **O sinal não é o mesmo do Linux.** No macOS, um acesso a página protegida chega como `SIGBUS`, menos na pilha da thread principal do processo, em que chega como `SIGSEGV`. Um acesso a endereço sem mapa, inclusive o nulo, é `SIGSEGV`. O ART só esperava o `SIGSEGV`: a recursão sem fim lançava `StackOverflowError` na thread principal e derrubava o processo em qualquer outra, que é onde todo app roda. O teste do ART só enchia a pilha da principal. Agora o `SIGBUS` passa pelos mesmos tratadores, e cada um só aceita a falha que reconhece ([0013](../../patches/art/0013-tratador-de-falhas-no-macos.patch)). O de um arquivo mapeado que encolheu, por exemplo, continua derrubando o processo.
 
@@ -110,7 +110,7 @@ Os testes anteriores de JNI passavam, porque nenhum tinha argumentos suficientes
 
 ## O nterp, e o interpretador em C++ de reserva
 
-O nterp é o interpretador rápido do ART, escrito em montagem. Os apps abrem com `-Xusejit:false` ([`lancamento.rs`](../../crates/host/src/lancamento.rs)), e o ART escolhe o nterp. Um `-Xint` depois dessa opção volta ao interpretador `switch`, em C++, que continua no pacote ([como fazer](../adr/0033-nterp-com-a-base-da-janela-no-x20.md#como-voltar-ao-interpretador-em-c)). O `libart` traz também o compilador do JIT, que essa mesma opção deixa desligado ([0070](../../patches/art/0070-referencias-no-codigo-compilado.patch)).
+O nterp é o interpretador rápido do ART, escrito em montagem. Todo método começa nele, e o [JIT](#o-jit) compila os mais usados. O interpretador `switch`, em C++, continua no pacote, de reserva ([como voltar](#voltar-ao-nterp-ou-ao-interpretador-em-c)).
 
 O obstáculo era a janela: a montagem usa a referência de 32 bits direto como endereço. Três coisas o resolveram ([ADR 0033](../adr/0033-nterp-com-a-base-da-janela-no-x20.md)):
 
@@ -120,7 +120,36 @@ O obstáculo era a janela: a montagem usa a referência de 32 bits direto como e
 
 O risco maior era marcar o cartão errado. O app não cai na hora: o coletor libera um objeto em uso, e o estrago aparece longe. Um teste escreve referências por todos os caminhos com a coleta parcial rodando, e outro programa retira cada marca, uma por vez, e confere que o teste percebe. A primeira versão do teste não percebia cinco das oito, porque um cartão cobre 1 KB e um caminho escondia o outro ([auditoria](../../evidencias/degrau-j/auditoria-das-referencias.md)).
 
-O JIT está em andamento fora de `main`. O que o interpretador custa em desempenho está em [desempenho](desempenho.md).
+## O JIT
+
+O JIT é o compilador do ART durante a execução. Ele vem ligado desde 2026-12-28, por decisão do dono do projeto. O que ele rende está em [desempenho](desempenho.md#o-jit). Três coisas mudam no macOS:
+
+- **Num registrador do código compilado, uma referência é o endereço inteiro.** O coletor lê os registradores como ponteiros, e um deles pela metade seria um ponteiro errado ([ADR 0034](../adr/0034-codigo-compilado-com-a-referencia-inteira-no-registrador.md), [0070](../../patches/art/0070-referencias-no-codigo-compilado.patch)). Um roteiro confere isso no código gerado, instrução a instrução ([`codigo_do_jit.py`](../../scripts/codigo_do_jit.py)).
+- **O código executa numa vista da memória e é gravado por outra.** A segunda só abre durante a gravação, e as bibliotecas do app continuam fechadas ([ADR 0035](../adr/0035-memoria-do-codigo-do-jit-em-duas-vistas.md), [0071](../../patches/art/0071-memoria-do-codigo-compilado-em-duas-vistas.patch)).
+- **Ficam sem compilar** as chamadas a métodos nativos e os laços vetoriais ([ADR 0036](../adr/0036-o-que-o-jit-do-macos-nao-compila.md)).
+
+### Voltar ao nterp ou ao interpretador em C++
+
+O pacote não passa opção nenhuma sobre o JIT, porque o padrão do ART já é ligado. Uma opção da VM o desliga naquele processo:
+
+| Opção | O que executa o Java |
+|---|---|
+| nenhuma | O nterp, e o JIT nos métodos mais usados |
+| `-Xusejit:false` | Só o nterp |
+| `-Xint` | Só o interpretador em C++ |
+
+```sh
+# Um programa Java
+saida/pacote/executar -Xusejit:false -cp ARQUIVO Classe
+
+# Um app instalado
+saida/pacote/apk-runtime executar PACOTE --janela -- -Xusejit:false \
+  -cp /system/framework/servicos.jar apkruntime.servicos.ProcessoDoApp /data/app/PACOTE/base.apk
+```
+
+O ART recusa `-Xusejit:true` junto com `-Xint`, e encerra o processo. Por isso o pacote não escreve `-Xusejit:true`: a volta por `-Xint` deixaria de funcionar.
+
+## As classes do sistema não são verificadas de novo
 
 Sem imagem de boot (classes do sistema preparadas de antemão), cada abertura verificava essas classes de novo. A opção `-Xverify:app` verifica só o que não vem do boot classpath ([0066](../../patches/art/0066-verificar-so-as-classes-do-app.patch)).
 
@@ -150,14 +179,13 @@ Sem imagem de boot (classes do sistema preparadas de antemão), cada abertura ve
 | Memória do processo depois de coletar 60 MB, antes e depois | 94 MB e 28 MB | idem |
 | Pausa do coletor na abertura do Orca Mobile, mediana | 4,5 ms | idem |
 
-Os testes do ART que rodam são 28 arquivos de gtest (testes em C++) e 92 run-tests (programas Java com saída esperada). Os 90 da primeira lista passavam no fechamento do porte ([D0.7](../roadmap/degrau-0-art-macos.md#d07)), e os outros dois entraram com o nterp. Quatro casos de um gtest têm a afirmação trocada no macOS, de "abaixo de 4 GiB" para "dentro da janela" ([0027](../../patches/art/0027-mem-map-test-na-janela.patch)). Como eles rodam está em [testar um runtime](testar-um-runtime.md).
+Os testes do ART que rodam são 28 arquivos de gtest (testes em C++) e 92 run-tests (programas Java com saída esperada). Os 90 da primeira lista passavam no fechamento do porte ([D0.7](../roadmap/degrau-0-art-macos.md#d07)), e os outros dois entraram com o nterp. Com o JIT, a verificação completa roda também a lista que confere o compilador, 642 run-tests no modo que compila tudo na primeira chamada ([`conjunto.txt`](../../tests/degrau-j-java-mais-rapido/jit/conjunto.txt)). Quatro casos de um gtest têm a afirmação trocada no macOS, de "abaixo de 4 GiB" para "dentro da janela" ([0027](../../patches/art/0027-mem-map-test-na-janela.patch)). Como eles rodam está em [testar um runtime](testar-um-runtime.md).
 
 ## Sem resposta ainda
 
 - **Os coletores que movem objetos continuam sem adaptação.** Eles gravam o endereço novo de um objeto num campo de 32 bits do próprio objeto, e esse ponto não soma a base da janela ([0019](../../patches/art/0019-referencias-comprimidas-pela-janela.patch) o deixa de fora). Com o `MS` esse código não roda: a compactação de emergência do ART, que copia o heap quando falta memória, só atende o coletor `CMS`. Isto vem da leitura de `Heap::SupportHomogeneousSpaceCompactAndCollectorTransitions`, e nenhum teste provoca o caminho. Trocar de coletor exige adaptar esse ponto primeiro.
 - O coletor concorrente `CMS` também não usa `userfaultfd`. Não há registro de que ele tenha sido testado, nem do motivo da escolha do `MS`.
-- Despejo de heap e desotimização não foram adaptados à janela nem exercitados ([ADR 0009](../adr/0009-janela-de-referencias-do-heap-alinhada-a-4-gib.md)).
-- A lista de testes do ART não inclui os de número acima de 175, onde estão os do compilador.
+- O despejo de heap não foi adaptado à janela nem exercitado ([ADR 0009](../adr/0009-janela-de-referencias-do-heap-alinhada-a-4-gib.md)).
 - `Selector` e `WatchService` do NIO não têm implementação nativa no build: `EPoll` e `inotify` não existem no macOS ([D0.4](../roadmap/degrau-0-art-macos.md#d04)). Não foi conferido se algo posterior mudou isso.
 
 ## Onde ler mais

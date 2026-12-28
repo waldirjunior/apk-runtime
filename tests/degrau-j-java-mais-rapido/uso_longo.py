@@ -83,7 +83,7 @@ class UsoLongo(pareamento.ComServidor):
 
     def memoria_do_jit(self, app: pareamento.App, vm: int) -> str:
         """Pede o estado à VM e lê o tamanho do código. Com o JIT desligado, a VM não o escreve."""
-        if "-Xusejit:true" not in self.OPCOES_DA_VM:
+        if {"-Xusejit:false", "-Xint"} & set(self.OPCOES_DA_VM):
             return "sem JIT"
         lido = app.log.stat().st_size
         subprocess.run(["kill", "-QUIT", str(vm)], check=True)
