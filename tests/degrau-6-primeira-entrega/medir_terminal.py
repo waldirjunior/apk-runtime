@@ -3,7 +3,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Medição do terminal do Orca Mobile com uma sessão de agente (docs/medicoes/degrau-6.md): o que
-cada atualização pequena da tela custa em CPU, em instruções e em quadros.
+cada atualização pequena da tela custa em CPU, em instruções e em quadros, e a pegada.
 
 Pareia com o servidor de teste, abre o terminal e mede o app parado e com um programa que faz o
 que um agente trabalhando faz: um indicador que gira e um contador que muda, na mesma linha, oito
@@ -11,7 +11,8 @@ vezes por segundo. Os quadros são contados em cada camada: os que a página ped
 janela e as vezes em que as Views se desenharam. Leva cerca de dois minutos, e precisa da máquina
 quieta.
 
-  medir_terminal.py [VERSAO] [--janela 1200x800] [--escala 2] [--amostra ARQUIVO]"""
+  medir_terminal.py [VERSAO] [--janela 1200x800] [--escala 2] [--amostra ARQUIVO]
+                    [--vm=OPCAO_DA_VM]..."""
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "desempenho-do-java"))
 
 import pareamento
-from comparar import ler
+from comparar import MB, ler
 from memoria_e_repouso import cpu_por_thread
 from orca_mobile import REFERENCIA, VERSOES, apk
 from teste_janela import pids_do_grupo
@@ -97,7 +98,10 @@ def medir(app: pareamento.App, oque: str, amostra: Path | None) -> None:
         gasto = {campo: depois[pid][campo] - antes[pid][campo] for campo in antes[pid]}
         cpu, milhoes = gasto["cpu"] / durou / 1e7, gasto["instrucoes"] / durou / 1e6
         ghz = gasto["ciclos"] / max(gasto["cpu"], 1)
-        print(f"  {nome:14} {cpu:5.1f}% a {ghz:.2f} GHz, {milhoes:6.1f} milhões de instruções/s")
+        print(
+            f"  {nome:14} {cpu:5.1f}% a {ghz:.2f} GHz, {milhoes:6.1f} milhões de instruções/s, "
+            f"pegada {depois[pid]['pegada'] / MB:.0f} MB"
+        )
     por_thread = [
         (100 * (cpu - antes_threads.get(chave, 0)) / durou / 1e9, chave[1])
         for chave, cpu in depois_threads.items()
@@ -141,7 +145,9 @@ if __name__ == "__main__":
     leitor.add_argument("--janela", default="1200x800")
     leitor.add_argument("--escala", type=int, default=2)
     leitor.add_argument("--amostra", type=Path)
+    leitor.add_argument("--vm", action="append", default=[], help="opção da VM; pode repetir")
     OPCOES = leitor.parse_args()
+    Medicao.OPCOES_DA_VM = tuple(OPCOES.vm)
     resultado = Medicao().run()
     for _, erro in (*resultado.failures, *resultado.errors, *resultado.skipped):
         raise SystemExit(erro)
