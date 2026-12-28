@@ -18,6 +18,7 @@ Relatórios que sustentam o plano. São registros da data em que foram feitos; q
 | [`memoria-que-volta-zerada.md`](memoria-que-volta-zerada.md) | 2026-12-23 | Quem, no que o Runtime compila, conta com memória zerada depois de um `madvise`, o que a garante no macOS e o teste de cada caso; o custo do patch `art/0086` |
 | [`desempenho-do-java.md`](desempenho-do-java.md) | 2026-12-24 | Estudo para o portão P4: para onde vai a CPU do Java interpretado, um protótipo do nterp e do JIT do ART no macOS medido contra o de hoje, o que o AOT pede, Skia sobre Metal, as batidas espaçadas e a recomendação |
 | [`windows.md`](windows.md) | 2026-12-24 | Estudo do porte para o Windows: o que já serve, o ART em ELF contra código nativo do Windows, as bibliotecas x86_64 do APK, isolamento, assinatura, riscos e o primeiro experimento. A proposta de Degraus está em [`roadmap/windows-proposta.md`](../roadmap/windows-proposta.md) |
+| [`instalador-para-baixar.md`](instalador-para-baixar.md) | 2026-12-28 | O que sustenta o ADR 0049, proposto: os APKs que o Instalador aceita sem poder, a quarentena do macOS, a identidade do Lançador com e sem conta da Apple, as interfaces comparadas, as licenças do binário e o tamanho do download |
 | [`traducao-arm64-x86_64-windows.md`](traducao-arm64-x86_64-windows.md) | 2026-12-17 | Opções de tradução de ARM64 para x86_64 e suas licenças. Vale para a fase Windows |
 
 ## Caminhos descartados

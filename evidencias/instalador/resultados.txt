@@ -1,0 +1,82 @@
+O Instalador para baixar: o que foi conferido em 2026-12-28 (ADR 0049).
+Mac com Apple Silicon, macOS 26.7.5. Pacote de b3485a1, já pronto: nada foi compilado para isto, menos o item 5.
+Tudo em pastas temporárias. Nenhum app foi instalado para o usuário, e nenhum aviso apareceu na tela.
+
+1. O que o Instalador faz com o APK que ele não espera      apks.sh PASTA PACOTE
+
+   base.apk     saída 0   a.dividido instalado: Dividido, versão 1
+   config.apk   saída 0   a.dividido instalado: a.dividido, versão (vazia)
+   app.apks     saída 1   app.apks: sem AndroidManifest.xml
+   app.xapk     saída 1   app.xapk: sem AndroidManifest.xml
+   x86.apk      saída 1   as bibliotecas nativas do APK são para x86_64, e o Runtime só carrega as de arm64-v8a
+   v7.apk       saída 1   as bibliotecas nativas do APK são para armeabi-v7a, e o Runtime só carrega as de arm64-v8a
+   google.apk   saída 0   a.google instalado: Google, versão 1
+   mapas.apk    saída 0   a.mapas instalado: Mapas, versão 1
+   futuro.apk   saída 0   a.futuro instalado: Futuro, versão 1
+   texto.apk    saída 1   texto.apk: não é um arquivo ZIP
+
+2. A quarentena, sem abrir nenhum aviso                      quarentena.sh conferir PASTA
+
+   sem a marca, o app ad hoc roda, e carrega uma biblioteca do pacote e uma de fora
+   a política do sistema (spctl -a -t execute): rejected, com e sem a marca
+   syspolicy_check distribution: "Adhoc Signed App" (aviso) e "Notary Ticket Missing" (fatal)
+   a marca passa do zip para o que sai por ditto, unzip e tar
+   a marca passa para a cópia por cp, por clone do APFS e por std::fs::copy do Rust
+   um arquivo baixado pelo curl não tem a marca
+
+   O Runtime instalado a partir de um pacote marcado. O pacote é um clone com a marca em tudo, menos no
+   apk-runtime, que precisava rodar. O preparar-codigo ficou sem permissão de execução, para nada marcado
+   ser executado nem carregado:
+     apk-runtime --raiz TEMPORÁRIA --runtimes TEMPORÁRIA runtime instalar
+     Runtime b3485a1321c6-f23a2a1fe792 em vigor
+     arquivos com a marca na versão instalada: 93 de 94 (libhost, lancador e o framework do CEF entre eles)
+
+   NÃO CONFERIDO: o que a pessoa vê ao abrir. Pede alguém no Mac: quarentena.sh sonda PASTA
+
+3. A identidade do Lançador (CDHash)
+
+   O system/bin/lancador do pacote, assinado de novo com codesign --force --sign - --options runtime,
+   o mesmo identificador e os mesmos direitos:
+     molde com a assinatura do pacote          c134f995e9ef2f715bb0abd8ebbb14e1facdf163
+     molde com assinatura de 30.000 bytes      c134f995e9ef2f715bb0abd8ebbb14e1facdf163
+     molde sem assinatura                      c134f995e9ef2f715bb0abd8ebbb14e1facdf163
+     com DEVELOPER_DIR numa pasta que não há   c134f995e9ef2f715bb0abd8ebbb14e1facdf163
+   O dos pacotes de b3485a1, 320198e, 4da699a e 2d1608f, todos do mesmo compilador: o mesmo valor.
+
+4. O tamanho, em bytes                                       taskpolicy -b tamanho.sh PACOTE
+
+   cef          aberto 293659253   tar.xz  97188808   zip 135569541
+   framework    aberto  98199494   tar.xz  25928032   zip  36253912
+   recursos     aberto  36899887   tar.xz  17640168   zip  19673650
+   resto        aberto  82164987   tar.xz  24424452   zip  33977099
+   soma         aberto 510923621   tar.xz 165181460   zip 225474202
+   DMG (hdiutil makehybrid -hfs e convert -format ULMO)   175141581
+
+   O tamanho.sh levou 6 minutos em segundo plano, com outra medição no Mac.
+
+5. Uma interface comum em Rust: eframe 0.35.0 (glow, accesskit, fontes) e rfd 0.18.0
+
+   cargo tree, pacotes diferentes: macOS 153, Windows 139, Linux 228. O instalador de hoje: 50. O host: 11
+   licenças fora do G1: BSL-1.0 (2 pacotes); OFL-1.1 e Ubuntu-font-1.0 (as fontes embutidas)
+   programa com um botão, macOS, release, sem símbolos: 6743984 bytes
+
+6. A assinatura das peças do pacote (codesign -dv)
+
+   com hardened runtime: dalvikvm, processo-do-app, cef/auxiliar-do-cef
+   sem: apk-runtime, acompanhante, lancador, preferencias-do-mac, preparar-codigo e as 35 bibliotecas
+   Chromium Embedded Framework.framework: adhoc,linker-signed
+     codesign --verify --strict: code has no resources but signature indicates they must be present
+
+7. As versões do Orca no GitHub (API pública, sem conta)
+
+   releases/latest: v1.4.325, a de computador
+   nas 100 mais recentes: 22 com a tag android-v e 1 com mobile-android-v, todas com prerelease true
+   git/matching-refs/tags/android-v: 22 tags, de 0.0.65 a 0.0.86, numa resposta
+   de 0.0.75 (2026-12-09) a 0.0.86 (2026-12-28): 12 versões
+   app-release.apk da 0.0.86: 135496743 bytes, com digest sha256 na resposta
+
+8. Tamanhos lidos do servidor de origem
+
+   fonte do Chromium 158.0.8127.108: 4246775340 bytes; variante lite: 991071312
+   pacote minimal do CEF 158.0.7: macosarm64 140860980; windows64 181219954; linux64 339832832
+   android-all 16-robolectric-13921718-2: 203450935
