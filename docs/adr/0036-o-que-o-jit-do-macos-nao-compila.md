@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # O JIT do macOS não compila stubs de JNI nem vetoriza laços
 
-No macOS, o JIT compila os métodos do DEX com o compilador otimizador do ART, na variante rápida e na completa. Ficam fora os stubs de JNI, a vetorização de laços e o compilador rápido (`FastCompiler`). Proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md).
+No macOS, o JIT compila os métodos do DEX com o compilador otimizador do ART, na variante rápida e na completa. Ficam fora os stubs de JNI, a vetorização de laços e o compilador rápido (`FastCompiler`). Aceito pelo dono do projeto em 2026-12-28; proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md).
 
 ## Por quê
 
