@@ -33,4 +33,4 @@ por vez, nos métodos de até 400 instruções: 2.311 trocas, 1.620 percebidas. 
 metade baixa dentro do método: comparar, guardar na memória, testar o nulo, devolver ou passar a outro
 método. Nelas a conferência não vê um risco que existe: o registrador incompleto vivo durante uma
 coleta, que o coletor lê como ponteiro. Quem cobre esse caso é a regra do gerador e os testes com
-gcstress, que ainda não rodaram com o JIT.
+gcstress, que passaram com o JIT (rodadas.txt).

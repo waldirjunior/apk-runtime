@@ -8,9 +8,11 @@ cada agente tem um indicador que gira, e a janela se redesenha a cada batida da 
 Pareia com o servidor de teste, em que cada agente é um terminal que se declara trabalhando pelo
 protocolo do Orca (OSC 7501), sem nenhum agente de verdade. Fecha, abre já pareado e mede o Feed sem
 agentes e, com eles, o Feed e a lista de agentes: instruções, CPU, quadros por segundo, desenhos das
-Views e pixels repintados por quadro. Leva cerca de um minuto e meio, e precisa da máquina quieta.
+Views, pixels repintados por quadro e a pegada, a do processo do app e a soma com os auxiliares.
+Leva cerca de um minuto e meio, e precisa da máquina quieta.
 
-  medir_agentes.py [VERSAO] [--agentes 10] [--janela 1200x800] [--escala 2] [--pacote PASTA]"""
+  medir_agentes.py [VERSAO] [--agentes 10] [--janela 1200x800] [--escala 2] [--pacote PASTA]
+                   [--vm=OPCAO_DA_VM]..."""
 
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "desempenho-do-j
 
 import pareamento
 import teste_lancador
-from comparar import ler
+from comparar import MB, ler, somar
 from memoria_e_repouso import cpu_por_thread
 from orca_mobile import RECENTE, REFERENCIA, VERSOES, apk
 from teste_janela import pids_do_grupo
@@ -54,6 +56,7 @@ def medir(app: pareamento.App, onde: str) -> None:
         int(n) - m for n, m in zip(app.fazer("quadros").split(), quadros)
     )
     gasto = {campo: (depois[campo] - antes[campo]) / durou for campo in antes}
+    total = somar(sorted(pids_do_grupo(app.grupo)))["pegada"]
     maiores = sorted(
         ((cpu - threads.get(t, 0)) / durou / 1e7, t[1]) for t, cpu in threads_depois.items()
     )
@@ -62,6 +65,7 @@ def medir(app: pareamento.App, onde: str) -> None:
         f"{gasto['cpu'] / 1e7:.1f}% de um núcleo; {entregues / durou:.0f} quadros e "
         f"{desenhos / durou:.0f} desenhos das Views por segundo, "
         f"{pixels / max(entregues, 1) / 1000:.0f} mil pixels por quadro; "
+        f"pegada {depois['pegada'] / MB:.0f} MB, {total / MB:.0f} MB com os auxiliares; "
         + ", ".join(f"{nome} {cpu:.1f}%" for cpu, nome in maiores[: -THREADS - 1 : -1]),
         flush=True,
     )
@@ -106,7 +110,9 @@ if __name__ == "__main__":
     leitor.add_argument("--janela", default="1200x800")
     leitor.add_argument("--escala", type=int, default=2)
     leitor.add_argument("--pacote", type=Path, help="outro pacote do Runtime, para comparar")
+    leitor.add_argument("--vm", action="append", default=[], help="opção da VM; pode repetir")
     OPCOES = leitor.parse_args()
+    Medicao.OPCOES_DA_VM = tuple(OPCOES.vm)
     if OPCOES.pacote:
         teste_lancador.COMANDO = OPCOES.pacote.resolve() / teste_lancador.COMANDO.name
     resultado = Medicao().run()
