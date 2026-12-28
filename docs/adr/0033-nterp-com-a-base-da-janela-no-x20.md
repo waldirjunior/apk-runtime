@@ -52,3 +52,7 @@ Os run-tests do ART rodam nos dois interpretadores a cada verificação local, p
 - Cada versão nova do Android traz mudanças na montagem, e a revisão é ponto a ponto. A [auditoria](../../evidencias/degrau-j/auditoria-das-referencias.md) lista os pontos, e `tests/degrau-j-java-mais-rapido/nterp/mutacoes.py` retira um de cada vez e mostra se os testes percebem.
 - `-Xgc:gcstress` passa a coletar em cada ponto novo de alocação. Antes do `art/0069`, um teste com ele passava sem ter testado nada. Sozinho, ele não percebe um cartão que falta; com `preverify`, o ART confere os cartões antes de cada coleta, e é assim que os testes rodam.
 - A regra e o registrador só valem no macOS (`ART_HEAP_REFERENCE_WINDOW`). No Linux e no Android a montagem é a do AOSP.
+
+## Nota de 2026-12-28, depois do aceite
+
+O JIT vem ligado por padrão desde esta data, por decisão do dono do projeto (DJ.11), e o pacote não abre mais os apps com `-Xusejit:false`. O nterp continua a ser onde todo método começa. Só com ele, sem o JIT, o app roda com `-Xusejit:false`. Os comandos com `-Xint`, acima, continuam a valer.

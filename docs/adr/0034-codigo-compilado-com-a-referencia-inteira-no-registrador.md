@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # No código do JIT, uma referência num registrador é o endereço inteiro
 
-O compilador do ART passa a gerar código para o macOS em que toda referência que um método produz fica num registrador já como endereço, com a base da janela do heap que o registrador `x20` guarda ([ADR 0033](0033-nterp-com-a-base-da-janela-no-x20.md)). A que vem de outro método, como argumento ou retorno, é completada ao chegar. Proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md).
+O compilador do ART passa a gerar código para o macOS em que toda referência que um método produz fica num registrador já como endereço, com a base da janela do heap que o registrador `x20` guarda ([ADR 0033](0033-nterp-com-a-base-da-janela-no-x20.md)). A que vem de outro método, como argumento ou retorno, é completada ao chegar. Aceito pelo dono do projeto em 2026-12-28; proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md).
 
 ## O problema
 

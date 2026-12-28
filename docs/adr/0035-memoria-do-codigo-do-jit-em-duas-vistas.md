@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # O código do JIT executa numa vista da memória e é gravado por outra
 
-A memória do código do JIT é uma região `MAP_JIT`, que só executa, e uma segunda vista das mesmas páginas, que só lê e grava. A segunda fica fechada e abre só durante cada gravação. Nenhuma permissão nova entra no pacote. Proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md).
+A memória do código do JIT é uma região `MAP_JIT`, que só executa, e uma segunda vista das mesmas páginas, que só lê e grava. A segunda fica fechada e abre só durante cada gravação. Nenhuma permissão nova entra no pacote. Aceito pelo dono do projeto em 2026-12-28; proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md).
 
 ## O problema
 

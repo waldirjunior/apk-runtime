@@ -108,3 +108,5 @@ O mesmo pacote com e sem `-Xusejit:true`, três rodadas alternadas de cada, sob 
 - **A memória não separa os dois** nestes usos de um a dois minutos: a diferença é menor do que a que há entre rodadas iguais. Os 30 MB a mais do [uso longo](../../evidencias/degrau-j/jit/uso-longo.txt) vêm de uma execução de cada, e não foram repetidos.
 - **A CPU em porcentagem varia com a frequência do núcleo**, que na bateria foi de 1,2 a 2,2 GHz. As instruções são o que se compara.
 - **O pacote cresce 3,9 MB**, de 484 para 487 MB. A `libart` vai de 8,1 para 12,2 MB. Vale também com o JIT desligado.
+
+**A decisão.** Com estas medidas e as de 2026-12-24, o dono do projeto decidiu em 2026-12-28 que o JIT vem ligado por padrão (DJ.11, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md#andamento)).

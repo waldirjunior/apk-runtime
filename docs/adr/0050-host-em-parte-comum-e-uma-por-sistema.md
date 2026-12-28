@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # O `host` tem uma parte comum e uma implementação por sistema
 
-Cada área do `crates/host` passa a ter um arquivo comum, com a interface e a lógica, e um arquivo por sistema, com as chamadas a ele. O que um sistema ainda não tem compila e falha com o nome da função quando é chamado. O comportamento no macOS não muda. É a W1.1 da [proposta do Windows](../roadmap/windows-proposta.md#w1-o-art-no-windows), e a parte do Linux depende dela.
+Cada área do `crates/host` passa a ter um arquivo comum, com a interface e a lógica, e um arquivo por sistema, com as chamadas a ele. O que um sistema ainda não tem compila e falha com o nome da função quando é chamado. O comportamento no macOS não muda. É a W1.1 da [proposta do Windows](../roadmap/windows-proposta.md#w1-o-art-no-windows), e a parte do Linux depende dela. Aceito pelo dono do projeto em 2026-12-28.
 
 Antes dela, o `cargo check` do `host` dava 160 erros em 19 arquivos para `x86_64-unknown-linux-gnu` e 463 em 30 para `x86_64-pc-windows-gnullvm` (medido em `d597bb9`, com o Rust 1.92.0). Com a separação, os dois dão zero, também nos `shims`, no `loader` e no `nativo` ([medida](../../evidencias/linux/separacao-do-host.txt)).
 
