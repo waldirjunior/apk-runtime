@@ -48,7 +48,7 @@ As versões de React Native e Hermes são as mesmas do Orca Mobile `android-v0.0
 | D3.6 | Pronta | "ação é útil", apagar, selecionar com Shift e setas e trocar a seleção; mesmo teste e `TestesDoTexto` |
 | D3.7 | Pronta | O texto copiado por outro app chega ao campo pelo botão, e Cmd+A, C, X e V funcionam; mesmo teste e `TestesDaJanela`; [descobertas](#d37-área-de-transferência) |
 | D3.8 | Pronta, com ressalva | Quadros com a animação ligada e nenhum com ela desligada; mesmo teste. A CPU parado não chega a 0%, e bate a meta: [descobertas](#cpu-parado) |
-| D3.9 | Pronta, menos a abertura a frio | [`medicoes/degrau-3.md`](../medicoes/degrau-3.md), refeita com o nterp em 2026-12-24. Memória, CPU parado e processos residuais batem a meta. A rolagem fica em 59,4 quadros por segundo. A abertura depois de reiniciar o Mac espera três reinicializações, com `medir-abertura-a-frio.sh` |
+| D3.9 | Pronta, menos a abertura a frio | [`medicoes/degrau-3.md`](../medicoes/degrau-3.md), refeita com o JIT em 2026-12-28. Memória, CPU parado e processos residuais batem a meta. A rolagem fica em 59,4 quadros por segundo. A abertura depois de reiniciar o Mac espera três reinicializações, com `medir-abertura-a-frio.sh` |
 | D3.10 | Pronta | Decidido pelo dono do projeto em 2026-12-24: [seguir, com o nterp e o JIT agora](#portão-p4) |
 
 ## Descobertas
@@ -108,7 +108,7 @@ Com a janela toda coberta ou minimizada, o relógio de quadros bate devagar e o 
 
 ### CPU parado
 
-Com o app visível e nada mudando, 12,4 milhões de instruções por segundo com o nterp, cerca de 1,1% de um núcleo, todo na thread de interface; nenhum quadro é desenhado. A meta é de até 25 milhões. Antes do nterp eram [34 milhões](../../evidencias/desempenho/medicoes.txt). A causa é do React Native: `FabricUIManager.DispatchUIFrameCallback` (`ReactAndroid/src/main/java/com/facebook/react/fabric/FabricUIManager.java`, no método `schedule`) pede um callback a cada quadro enquanto a Activity está retomada, haja ou não o que montar. No Android é igual; aqui cada volta passa pelo interpretador. Os `setTimeout` do JavaScript também dependem de um callback por quadro (`JavaTimerManager.TimerFrameCallback`). Com a janela à vista, o portão P4 decidiu baixar o preço de cada volta, com o Java mais rápido, e o nterp já o fez; com ela coberta, ele cai com o [relógio lento](#janela-coberta).
+Com o app visível e nada mudando, 6,6 milhões de instruções por segundo com o JIT, quase tudo na thread de interface, e 12,4 com o nterp; nenhum quadro é desenhado. A meta é de até 25 milhões. Antes do nterp eram [34 milhões](../../evidencias/desempenho/medicoes.txt). A causa é do React Native: `FabricUIManager.DispatchUIFrameCallback` (`ReactAndroid/src/main/java/com/facebook/react/fabric/FabricUIManager.java`, no método `schedule`) pede um callback a cada quadro enquanto a Activity está retomada, haja ou não o que montar. No Android é igual; aqui cada volta passava pelo interpretador. Os `setTimeout` do JavaScript também dependem de um callback por quadro (`JavaTimerManager.TimerFrameCallback`). Com a janela à vista, o portão P4 decidiu baixar o preço de cada volta, com o Java mais rápido, e o nterp já o fez; com ela coberta, ele cai com o [relógio lento](#janela-coberta).
 
 ### Portão P4
 
@@ -176,7 +176,7 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. O código e as metas do Degrau 
 | O que falta | De quem depende |
 |---|---|
 | A abertura a frio, em três reinicializações do Mac, com `medir-abertura-a-frio.sh` | Medida, com alguém para reiniciar |
-| A rolagem do `rn-template` fica em 59,4 quadros por segundo, para a meta de 60 | Decisão do dono do projeto: aceitar o desvio ou esperar o JIT ([Degrau J](degrau-j-java-mais-rapido.md)) |
+| A rolagem do `rn-template` fica em 59,4 quadros por segundo, com e sem o JIT, para a meta de 60 ([medida](../medicoes/degrau-3.md#2026-12-28-com-o-jit)) | Decisão do dono do projeto: aceitar o desvio |
 | O roteiro de conferência, agora no [aceite da Primeira entrega](aceite-da-primeira-entrega.md) | Conferência do coordenador |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só roda o teste de um Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 52 s |
 

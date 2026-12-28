@@ -1,0 +1,48 @@
+Orca Mobile android-v0.0.78 (Degrau 5, pacote-final-b3485a1), 2026-12-28 16:32:53 UTC
+Máquina: Apple M4, macOS 26.7.5; pacote de b3485a1; carga antes: 3.35 3.09 2.72
+Abertura com os arquivos na memória do sistema, 5 execuções:
+  execução 1: 1.10 s
+  execução 2: 0.86 s
+  execução 3: 0.84 s
+  execução 4: 0.85 s
+  execução 5: 0.85 s
+     152 ms  +  152  lançador e opções da VM
+     346 ms  +  194  VM criada
+     423 ms  +   77  serviços falsos e leitura do APK
+     493 ms  +   70  provedores: Firebase
+     504 ms  +   11  Application até o SoLoader
+     550 ms  +   46  bibliotecas do React Native e Activity
+     593 ms  +   43  módulos do Expo e Hermes
+     679 ms  +   86  bundle
+     851 ms  +  172  telas, layout e desenho: tela inicial completa
+  mediana até a tela inicial completa: 0.85 s
+Primeira execução de uma cópia nova do Runtime e da Instalação, 3 execuções:
+  execução 1: 9.57 s
+  execução 2: 5.00 s
+  execução 3: 4.92 s
+    2198 ms  + 2198  lançador e opções da VM
+    3539 ms  + 1341  VM criada
+    4336 ms  +  797  serviços falsos e leitura do APK
+    4630 ms  +  294  provedores: Firebase
+    4642 ms  +   12  Application até o SoLoader
+    4694 ms  +   52  bibliotecas do React Native e Activity
+    4736 ms  +   42  módulos do Expo e Hermes
+    4825 ms  +   89  bundle
+    5002 ms  +  177  telas, layout e desenho: tela inicial completa
+  mediana até a tela inicial completa: 5.00 s
+Parado, à vista:
+  CPU à vista por thread: dev.orca.app com 1174 de 1237 ms
+Em uso, e parado com a janela coberta:
+  rolagem de Settings: 60.0 quadros por segundo, maior intervalo de 18 ms, 0 de mais de um período e meio
+  20 trocas de página: 59.3 quadros por segundo, maior intervalo de 51 ms, 18 de mais de um período e meio
+    rolagem, 600 quadros: thread de interface 1.1 ms (percentil 95: 1.4; 0 acima do período), RenderThread 1.4 ms (percentil 95: 1.6; 0 acima do período)
+    transicao, 620 quadros: thread de interface 1.4 ms (percentil 95: 3.4; 2 acima do período), RenderThread 1.7 ms (percentil 95: 3.4; 0 acima do período)
+  CPU parado com a janela coberta: 0.25% de um núcleo
+  abertura quente: 0.85 s
+Campos (docs/qualidade.md):
+  Memória: 181 MB (meta: até 700 MB; bate)
+  CPU parado: 8.7 milhões de instruções por segundo (2.06% de um núcleo) (meta: até 25 milhões; bate)
+  Abertura a frio, por uma cópia nova: 5.00 s (meta: até 3 s; NÃO BATE)
+  Fluidez: 59.3 quadros por segundo (meta: 60; NÃO BATE)
+  Processos residuais: 0 (meta: 0; bate)
+Carga depois: 3.30 3.33 2.93

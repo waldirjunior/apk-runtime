@@ -22,18 +22,18 @@ O **Orca Mobile**, um app React Native público, é o App âncora: o app cujo fu
 
 ## Os números de hoje
 
-Todos são de um MacBook com Apple M4 e macOS 26.7.5. Os de instruções, abertura, rolagem e trocas são com o JIT. Os de memória e de processos são de antes dele, com o nterp: na tela inicial, o JIT não mudou a memória.
+Todos são de um MacBook com Apple M4 e macOS 26.7.5. Todos são com o JIT, no pacote de `b3485a1`, e os que o texto dá com o nterp são de 2026-12-24.
 
 | O que | Valor | Bate a meta? | Onde foi medido |
 |---|---|---|---|
-| Memória com um terminal aberto | 496 MB, 30 s depois de dez minutos de uso intenso; durante ele, picos de até 737 MB | Sim | [Primeira entrega](../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-24 |
-| Memória na tela inicial, sem parear | 179 MB | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
-| Parado na tela inicial | 9,2 milhões de instruções por segundo; com o nterp, 16,9 | Sim | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
-| Abertura, com os arquivos já na memória | 0,88 s; com o nterp, 1,01 | Não é a medida da meta | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
+| Memória com um terminal aberto | 524 e 509 MB, 30 s depois de dez minutos de uso intenso, em duas rodadas; durante ele, picos de até 754 MB | Sim | [Primeira entrega](../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-28 |
+| Memória na tela inicial, sem parear | 181 MB | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
+| Parado na tela inicial | 8,7 milhões de instruções por segundo; com o nterp, 16,9 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
+| Abertura, com os arquivos já na memória | 0,85 s; com o nterp, 0,97 | Não é a medida da meta | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
 | Abertura a frio | não medida | | |
-| Rolagem | 60,0 quadros por segundo | Sim | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
-| Trocas de página | 59,3 quadros por segundo; com o nterp, 59,1 | **Não** | [Degrau J](../medicoes/degrau-j.md), 2026-12-24 |
-| Processos 5 s depois de fechar | 0 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
+| Rolagem | 60,0 quadros por segundo | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
+| Trocas de página | 59,3 quadros por segundo; com o nterp, 59,2 | **Não** | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
+| Processos 5 s depois de fechar | 0 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
 
 Um app Kotlin mínimo, sem React Native, gasta bem menos: 0,77 s da linha de comando ao primeiro quadro, 71 MB parado e 0,00% de CPU ([Degrau 1](../medicoes/degrau-1.md)). O custo do Orca Mobile parado vem do que o app pede, como a seção seguinte mostra.
 
@@ -85,7 +85,7 @@ O ART tem três modos. O `switch` é o interpretador em C++, o mais lento. O **n
 | Feed, com 3 agentes trabalhando | 332 milhões | 231 milhões |
 | Terminal, com um agente escrevendo | 108 milhões | 84 milhões |
 
-A memória não mudou nesses usos. O pacote cresceu 3,9 MB. Um protótipo mediu os três com o Orca Mobile, antes da entrada do nterp ([estudo](../pesquisa/desempenho-do-java.md#recomendação)):
+A memória não mudou nesses usos, nem em [20 minutos de terminal](../medicoes/degrau-j.md#2026-12-28-uma-hora-de-uso-e-a-memória-com-e-sem-o-jit). O pacote cresceu 3,9 MB. Um protótipo mediu os três com o Orca Mobile, antes da entrada do nterp ([estudo](../pesquisa/desempenho-do-java.md#recomendação)):
 
 | | `switch` | nterp, protótipo | nterp e JIT, protótipo |
 |---|---|---|---|

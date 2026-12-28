@@ -2,9 +2,36 @@
 
 O `rn-template` (React Native 0.88.1, New Architecture, Hermes, release arm64) na janela nativa de teste, 360 x 640 pontos em escala 1, num MacBook com Apple M4 e macOS 26.7.5. As metas são as de [`plano.md`](../plano.md), e as definições, as de [`qualidade.md`](../qualidade.md#medições).
 
+## 2026-12-28, com o JIT
+
+A medida que vale. No pacote de `b3485a1`, o primeiro com o JIT ligado por padrão, por `tests/degrau-3-react-native/medir-degrau-3.sh` ([`medicoes-pacote-final-b3485a1.txt`](../../evidencias/degrau-3/medicoes-pacote-final-b3485a1.txt)), sob a trava de trabalho pesado, com a prioridade normal e na tomada. A carga caiu de 4,8 no começo para 3,4 no fim.
+
+| Campo | Medido | Meta | Bate |
+|---|---|---|---|
+| Memória (pegada física, 30 s depois de abrir) | 137 MB | até 700 MB | Sim |
+| CPU parado, janela à vista, 60 s | 6,6 milhões de instruções por segundo (1,45% de um núcleo) | até 25 milhões | Sim |
+| Abertura a frio, depois de reiniciar o Mac | **não medida** | até 3 s | |
+| Fluidez, rolagem de 10 s | 59,4 quadros por segundo | 60 | **Não**, por meio quadro |
+| Fluidez, animação de 10 s | 59,5 quadros por segundo | 60 | Sim: o teto dela é 59,5 ([abaixo](#fluidez)) |
+| Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |
+
+| Outras medidas | Com o nterp, em 2026-12-24 | Agora |
+|---|---|---|
+| Memória, 30 s depois de abrir | 129 MB | 137 MB |
+| CPU parado, em milhões de instruções por segundo | 12,4 | 6,6 |
+| Abertura, arquivos já na memória, mediana de 5 | 0,64 s | 0,63 s |
+| Primeira execução de uma cópia nova, mediana de 3 | 4,56 s | 4,65 s |
+| CPU com a janela coberta | 0,17% | 0,13% |
+| Atraso de um `setTimeout` de 1 s com a janela coberta | 56 a 67 ms | 56 a 74 ms |
+| Rolagem, thread de interface, percentil 95 | 6,6 ms | 7,5 ms |
+| Rolagem, quadros em que uma das duas threads passou dos 16,7 ms | 1, de 594 | 1, de 594 |
+
+- **Só o gasto parado mudou com folga:** caiu quase à metade. As outras diferenças são de uma rodada de cada, em pacotes e dias diferentes, e não provam nada sobre o JIT. O par no mesmo pacote está no [Degrau J](degrau-j.md#2026-12-24-o-jit-contra-o-nterp).
+- **A porcentagem de CPU subiu com o trabalho caindo,** porque ela depende da frequência do núcleo em que o macOS põe o app ([medida](degrau-5.md#cpu-parado)). As instruções são o que se compara.
+
 ## 2026-12-24, com o nterp e o sandbox
 
-A medida que vale. No pacote de `b697bb9`, que tem o mesmo conteúdo do `main` de `2e619ff`, por `tests/degrau-3-react-native/medir-degrau-3.sh` ([`medicoes-main-2e619ff.txt`](../../evidencias/degrau-3/medicoes-main-2e619ff.txt)), sob a trava de trabalho pesado e com a prioridade normal. A carga caiu de 10,3 no começo para 1,8 no fim: a memória, a CPU e a fluidez foram medidas com a máquina quieta, e a abertura, não.
+Fica como registro: é de antes do JIT. No pacote de `b697bb9`, que tem o mesmo conteúdo do `main` de `2e619ff`, por `tests/degrau-3-react-native/medir-degrau-3.sh` ([`medicoes-main-2e619ff.txt`](../../evidencias/degrau-3/medicoes-main-2e619ff.txt)), sob a trava de trabalho pesado e com a prioridade normal. A carga caiu de 10,3 no começo para 1,8 no fim: a memória, a CPU e a fluidez foram medidas com a máquina quieta, e a abertura, não.
 
 | Campo | Medido | Meta | Bate |
 |---|---|---|---|

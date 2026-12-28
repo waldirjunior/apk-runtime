@@ -2,9 +2,38 @@
 
 O Orca Mobile oficial (`android-v0.0.78`), sem modificação e sem pareamento, na janela nativa de teste, 360 x 640 pontos em escala 1 e 60 Hz, num MacBook com Apple M4 e macOS 26.7.5. As metas são as de [`plano.md`](../plano.md), e as definições, as de [`qualidade.md`](../qualidade.md#medições).
 
+## 2026-12-28, com o JIT
+
+A medida que vale. No pacote de `b3485a1`, o primeiro com o JIT ligado por padrão, por `tests/degrau-5-orca-tela-inicial/medir-degrau-5.sh` ([`medicoes-pacote-final-b3485a1.txt`](../../evidencias/degrau-5/medicoes-pacote-final-b3485a1.txt)), sob a trava de trabalho pesado, com a prioridade normal e na tomada. A carga ficou em 3,3 do começo ao fim.
+
+| Campo | Medido | Meta | Bate |
+|---|---|---|---|
+| Memória (pegada física, 30 s depois de abrir) | 181 MB | até 700 MB | Sim |
+| CPU parado, janela à vista, 60 s | 8,7 milhões de instruções por segundo (2,06% de um núcleo) | até 25 milhões | Sim |
+| Abertura a frio, depois de reiniciar o Mac | **não medida** | até 3 s | |
+| Fluidez, rolagem de Settings | 60,0 quadros por segundo | 60 | Sim |
+| Fluidez, 20 trocas de página | 59,3 quadros por segundo | 60 | **Não** |
+| Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |
+
+| Outras medidas | Com o nterp, em 2026-12-24 | Agora |
+|---|---|---|
+| Memória, 30 s depois de abrir | 179 MB | 181 MB |
+| CPU parado, em milhões de instruções por segundo | 16,9 | 8,7 |
+| Abertura, arquivos já na memória, mediana de 5 | 0,97 s | 0,85 s |
+| Primeira execução de uma cópia nova, mediana de 3 | 4,88 s | 5,00 s |
+| CPU com a janela coberta | 0,31% | 0,25% |
+| Rolagem, thread de interface, percentil 95 | 1,2 ms | 1,4 ms |
+| Trocas, thread de interface, percentil 95 | 4,4 ms | 3,4 ms |
+| Trocas, `RenderThread`, percentil 95 | 1,7 ms | 3,4 ms |
+| Trocas, intervalos longos, e o maior | 20, de 50 ms | 18, de 51 ms |
+
+- **O app parado gasta metade, e a abertura cai 0,12 s.** O mesmo aparece no par feito num pacote só, com e sem o JIT ([Degrau J](degrau-j.md#2026-12-24-o-jit-contra-o-nterp)).
+- **O JIT não resolve as trocas de página.** Continua faltando perto de um quadro por página: 18 intervalos longos em 20 trocas. De onde vem não foi separado.
+- **A `RenderThread` ficou mais lenta nas trocas,** como no par do Degrau J, e continua dentro do período de 16,7 ms. A causa não foi investigada.
+
 ## 2026-12-24, com o nterp
 
-A medida que vale. No pacote de `b697bb9`, que tem o mesmo conteúdo do `main` de `2e619ff`, por `tests/degrau-5-orca-tela-inicial/medir-degrau-5.sh` ([`medicoes-main-2e619ff.txt`](../../evidencias/degrau-5/medicoes-main-2e619ff.txt)), sob a trava de trabalho pesado e com a prioridade normal. A carga era de 6,7 no começo e de 1,5 no fim.
+Fica como registro: é de antes do JIT. No pacote de `b697bb9`, que tem o mesmo conteúdo do `main` de `2e619ff`, por `tests/degrau-5-orca-tela-inicial/medir-degrau-5.sh` ([`medicoes-main-2e619ff.txt`](../../evidencias/degrau-5/medicoes-main-2e619ff.txt)), sob a trava de trabalho pesado e com a prioridade normal. A carga era de 6,7 no começo e de 1,5 no fim.
 
 | Campo | Medido | Meta | Bate |
 |---|---|---|---|

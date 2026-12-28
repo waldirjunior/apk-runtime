@@ -22,18 +22,18 @@ The project owner set two conditions at the start: don't make the computer slow,
 
 ## Today's numbers
 
-All of them are from a MacBook with an Apple M4 and macOS 26.7.5. Instructions, launch, scrolling and transitions are with the JIT. Memory and processes are from before it, with nterp: on the home screen, the JIT didn't change the memory.
+All of them are from a MacBook with an Apple M4 and macOS 26.7.5. All are with the JIT, on the package from `b3485a1`, and the ones given with nterp are from 2026-12-24.
 
 | What | Value | Meets the goal? | Where it was measured |
 |---|---|---|---|
-| Memory with one terminal open | 496 MB, 30 s after ten minutes of heavy use; during it, peaks of up to 737 MB | Yes | [First release](../../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-24 |
-| Memory on the home screen, unpaired | 179 MB | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
-| Idle on the home screen | 9.2 million instructions per second; with nterp, 16.9 | Yes | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
-| Launch, with the files already in memory | 0.88 s; with nterp, 1.01 | Not what the goal measures | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
+| Memory with one terminal open | 524 and 509 MB, 30 s after ten minutes of heavy use, in two runs; during it, peaks of up to 754 MB | Yes | [First release](../../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-28 |
+| Memory on the home screen, unpaired | 181 MB | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
+| Idle on the home screen | 8.7 million instructions per second; with nterp, 16.9 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
+| Launch, with the files already in memory | 0.85 s; with nterp, 0.97 | Not what the goal measures | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
 | Cold launch | not measured | | |
-| Scrolling | 60.0 frames per second | Yes | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
-| Page transitions | 59.3 frames per second; with nterp, 59.1 | **No** | [Step J](../../medicoes/degrau-j.md), 2026-12-24 |
-| Processes 5 s after closing | 0 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
+| Scrolling | 60.0 frames per second | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
+| Page transitions | 59.3 frames per second; with nterp, 59.2 | **No** | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
+| Processes 5 s after closing | 0 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
 
 A minimal Kotlin app, without React Native, costs far less: 0.77 s from the command line to the first frame, 71 MB idle and 0.00% CPU ([Step 1](../../medicoes/degrau-1.md)). What Orca Mobile costs while idle comes from what the app asks for, as the next section shows.
 
@@ -85,7 +85,7 @@ ART has three modes. `switch` is the C++ interpreter, the slowest. **nterp** is 
 | Feed, with 3 agents at work | 332 million | 231 million |
 | Terminal, with an agent writing | 108 million | 84 million |
 
-Memory didn't change in those uses. The package grew by 3.9 MB. A prototype measured all three with Orca Mobile, before nterp landed ([study](../../pesquisa/desempenho-do-java.md#recomendação)):
+Memory didn't change in those uses, nor in [20 minutes of terminal](../../medicoes/degrau-j.md#2026-12-28-uma-hora-de-uso-e-a-memória-com-e-sem-o-jit). The package grew by 3.9 MB. A prototype measured all three with Orca Mobile, before nterp landed ([study](../../pesquisa/desempenho-do-java.md#recomendação)):
 
 | | `switch` | nterp, prototype | nterp and JIT, prototype |
 |---|---|---|---|
