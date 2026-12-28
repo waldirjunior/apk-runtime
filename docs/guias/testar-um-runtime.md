@@ -70,13 +70,15 @@ Entrada sintética é o clique, a tecla ou a mudança de janela que o próprio p
 
 O preço é uma parte sem teste automático. Uma janela sem foco guarda o primeiro clique para se ativar, então o evento vai direto à vista. O caminho entre o servidor de janelas e a vista só é exercitado num roteiro manual ([Degrau 4](../roadmap/degrau-4-conferencia-manual.md)). Os detalhes da janela estão em [janela e quadros](janela-e-quadros.md).
 
+Numa página, o alvo pode se mover entre a leitura da posição e o toque. O teste só aceita uma posição que se repetiu com um quadro desenhado no meio, e depois confere em que elemento o clique caiu ([`AppPorComandos.kt`](../../services/src/testeNoRuntime/kotlin/apkruntime/servicos/AppPorComandos.kt)). Antes disso, um toque na linha errada aparecia como "o terminal não respondeu" ([prova](../../evidencias/degrau-6/toque-na-lista-que-se-move.txt)).
+
 A escala da tela também é sintética. Os testes de WebView só rodavam num monitor de escala 1, e numa tela Retina o app via a página rolada em dobro. Agora rodam nas escalas 1 e 2, qualquer que seja o monitor ([Degrau 4](../roadmap/degrau-4-webview.md)).
 
 ## Servidor de teste isolado
 
 Um teste de rede não deve depender da internet nem mudar a confiança do Mac. [`servidor_de_teste.py`](../../scripts/servidor_de_teste.py) gera na hora as autoridades certificadoras e os certificados (um certo, um vencido, um com outro nome e outros) e sobe um servidor local. O Runtime recebe essa pasta no lugar da confiança do sistema, e nada vai para o chaveiro ([rede e certificados](rede-e-certificados.md)).
 
-O teste de ponta a ponta precisa de um programa real do outro lado: o Orca, com que o app público Orca Mobile se pareia. Quem desenvolve usa o Orca no mesmo Mac. Por isso o teste clona o servidor instalado para uma pasta temporária, com `HOME` e dados próprios, sob um perfil de sandbox que nega os arquivos do usuário, o chaveiro, os outros processos e qualquer porta que não seja a dele ([`servidor.py`](../../tests/degrau-6-primeira-entrega/orca/servidor.py), [perfil](../../tests/degrau-6-primeira-entrega/orca/isolamento.sb)). Sem o Orca instalado, o teste é pulado com aviso. Ele pertence a um Degrau ainda não concluído, e por isso a Verificação local não o roda.
+O teste de ponta a ponta precisa de um programa real do outro lado: o Orca, com que o app público Orca Mobile se pareia. Quem desenvolve usa o Orca no mesmo Mac. Por isso o teste clona o servidor instalado para uma pasta temporária, com `HOME` e dados próprios, sob um perfil de sandbox que nega os arquivos do usuário, o que ele instalou em `/opt` e `/usr/local`, o chaveiro, os outros processos e qualquer porta que não seja a dele ([`servidor.py`](../../tests/degrau-6-primeira-entrega/orca/servidor.py), [perfil](../../tests/degrau-6-primeira-entrega/orca/isolamento.sb)). Sem o Orca instalado, o teste é pulado com aviso. Ele pertence a um Degrau ainda não concluído, e por isso a Verificação local não o roda.
 
 Com o chaveiro, o mesmo cuidado. O chaveiro de teste trancava em 5 minutos ou quando o Mac dormia, e o comando seguinte abriria um diálogo na tela. Agora ele nasce sem tranca, e um chaveiro trancado faz o teste falhar antes do comando ([`chaveiro_de_teste.py`](../../scripts/chaveiro_de_teste.py)).
 

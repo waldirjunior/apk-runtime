@@ -70,13 +70,15 @@ Synthetic input is the click, key or window change that the app process itself m
 
 The price is a part with no automated test. A window without focus keeps the first click for activating itself, so the event goes straight to the view. The path between the window server and the view is only exercised in a manual script ([Step 4](../../roadmap/degrau-4-conferencia-manual.md)). The details of the window are in [window and frames](janela-e-quadros.md).
 
+On a page, the target can move between reading its position and tapping it. The test only accepts a position that repeated with a frame drawn in between, and then checks which element the click landed on ([`AppPorComandos.kt`](../../../services/src/testeNoRuntime/kotlin/apkruntime/servicos/AppPorComandos.kt)). Before that, a tap on the wrong row showed up as "the terminal didn't respond" ([proof](../../../evidencias/degrau-6/toque-na-lista-que-se-move.txt)).
+
 The screen's scale is synthetic too. The WebView tests only ran on a scale-1 monitor, and on a Retina display the app saw the page scrolled twice as far. They now run at scales 1 and 2, whatever the monitor ([Step 4](../../roadmap/degrau-4-webview.md)).
 
 ## An isolated test server
 
 A network test shouldn't depend on the internet or change what the Mac trusts. [`servidor_de_teste.py`](../../../scripts/servidor_de_teste.py) generates the certificate authorities and certificates on the spot (a good one, an expired one, one with another name, and others) and brings up a local server. The Runtime takes that folder in place of the system's trust settings, and nothing goes into the keychain ([network and certificates](rede-e-certificados.md)).
 
-The end-to-end test needs a real program on the other side: Orca, which the public app Orca Mobile pairs with. The developer uses Orca on that same Mac. So the test clones the installed server into a temporary folder, with its own `HOME` and data, under a sandbox profile that denies the user's files, the keychain, other processes and any port but its own ([`servidor.py`](../../../tests/degrau-6-primeira-entrega/orca/servidor.py), [profile](../../../tests/degrau-6-primeira-entrega/orca/isolamento.sb)). Without Orca installed, the test is skipped with a notice. It belongs to a Step not yet completed, so the local check doesn't run it.
+The end-to-end test needs a real program on the other side: Orca, which the public app Orca Mobile pairs with. The developer uses Orca on that same Mac. So the test clones the installed server into a temporary folder, with its own `HOME` and data, under a sandbox profile that denies the user's files, what they installed in `/opt` and `/usr/local`, the keychain, other processes and any port but its own ([`servidor.py`](../../../tests/degrau-6-primeira-entrega/orca/servidor.py), [profile](../../../tests/degrau-6-primeira-entrega/orca/isolamento.sb)). Without Orca installed, the test is skipped with a notice. It belongs to a Step not yet completed, so the local check doesn't run it.
 
 The keychain gets the same care. The test keychain locked itself after 5 minutes or when the Mac slept, and the next command would open a dialog on the screen. Now it is created without a lock, and a locked keychain makes the test fail before the command ([`chaveiro_de_teste.py`](../../../scripts/chaveiro_de_teste.py)).
 

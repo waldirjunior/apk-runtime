@@ -163,8 +163,12 @@ class ComServidor(unittest.TestCase):
         self.chaveiro = self.pasta / "teste.keychain-db"
         criar_chaveiro(self, self.chaveiro)
         self.lancadores = self.pasta / "Lancadores"
+        runtime = runtime_de_teste(self.pasta)
+        # Como o `runtime instalar`: o macOS confere cada arquivo de código novo antes de o app
+        # abrir. Com os passos do aceite juntos, o app passava mais de dez segundos parado nisso.
+        subprocess.run([str(runtime / "system/bin/preparar-codigo"), str(runtime)], check=True)
         self.runtime = [
-            *(str(runtime_de_teste(self.pasta) / COMANDO.name), "--raiz", str(self.raiz)),
+            *(str(runtime / COMANDO.name), "--raiz", str(self.raiz)),
             *("--lancadores", str(self.lancadores), "--chaveiro", str(self.chaveiro)),
         ]
         self.orca = servidor.ServidorDeTeste()
@@ -228,6 +232,12 @@ class ComServidor(unittest.TestCase):
         app.fazer("tocar Open sessions in the terminal", "tocar Skip notifications for now")
         oferta = json.loads(base64.urlsafe_b64decode(codigo.partition("code=")[2] + "=="))
         return oferta["deviceToken"]
+
+    @staticmethod
+    def abrir_o_projeto(app: App) -> None:
+        """Toca no projeto com a lista já inteira: a página mostra os projetos antes de o servidor
+        dizer que não há bots, e essa resposta põe a seção deles em cima e empurra o resto."""
+        app.fazer("esperar-na-pagina No bots yet.", "tocar-na-pagina main")
 
     def digitar(self, app: App) -> None:
         self.assertEqual(self.rodar(app, "echo ação, ç e €"), "ação, ç e €")
@@ -383,7 +393,7 @@ class ComServidor(unittest.TestCase):
         app = self.abrir(vez)
         app.fazer("esperar Computers")
         app.fazer(f"tocar Open {socket.gethostname().partition('.')[0]}")
-        app.fazer("tocar-na-pagina main")
+        self.abrir_o_projeto(app)
         self.esperar_terminal(app)
         self.conferir_a_sessao(app)
         return app
@@ -399,7 +409,8 @@ class ComServidor(unittest.TestCase):
         segredo = self.parear(app)
         app.fazer("esperar-na-pagina projeto")
         print("ok pareado colando o código, e a página do servidor no WebView", flush=True)
-        app.fazer("tocar-na-pagina main", "tocar-na-pagina New tab", "tocar-na-pagina Terminal")
+        self.abrir_o_projeto(app)
+        app.fazer("tocar-na-pagina New tab", "tocar-na-pagina Terminal")
         self.esperar_terminal(app)
         print("ok terminal aberto", flush=True)
         return app, segredo

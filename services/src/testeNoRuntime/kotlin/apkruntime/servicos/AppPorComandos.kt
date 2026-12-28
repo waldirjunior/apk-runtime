@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object AppPorComandos {
     private const val PARADA_MS = 300L
+    private const val INTERVALO_MS = 20L
 
     /** As teclas que não escrevem: o código virtual do macOS e o texto que ele dá com elas. */
     private val TECLAS =
@@ -52,9 +53,24 @@ object AppPorComandos {
     /** O código virtual das letras dos atalhos, no teclado americano. */
     private val LETRAS = mapOf('a' to 0x00, 'c' to 0x08, 'd' to 0x02, 'v' to 0x09, 'z' to 0x06)
 
-    /** O elemento de cima com o texto ou o rótulo, e o meio dele em frações da página; nulo se não há. */
+    /**
+     * O elemento de cima com o texto ou o rótulo: o meio dele, em frações da página, e se ela desenhou um
+     * quadro inteiro desde a leitura anterior; nulo se não há. Guarda o que está nesse ponto, e o próximo
+     * clique diz em `caiuNoTeste` se foi nele ou, se não, onde.
+     */
     private const val ACHAR_NA_PAGINA = """
         (function (texto) {
+          const rotulo = (e) => e.getAttribute('aria-label') || e.textContent.trim();
+          if (!('caiuNoTeste' in window)) {
+            addEventListener('click', ({ target }) => {
+              const lido = window.lidoNoTeste;
+              window.caiuNoTeste = target === lido || rotulo(target) === rotulo(lido) || rotulo(target);
+            }, true);
+          }
+          window.caiuNoTeste = null;
+          const desenhou = window.leituraNoTeste?.desenhou === true;
+          const leitura = (window.leituraNoTeste = { desenhou: false });
+          requestAnimationFrame(() => requestAnimationFrame(() => (leitura.desenhou = true)));
           const achados = [...document.querySelectorAll('*')].filter((e) =>
             e.getAttribute('aria-label') === texto ||
             (e.childElementCount === 0 && e.textContent.trim() === texto));
@@ -62,7 +78,10 @@ object AppPorComandos {
             const r = e.getBoundingClientRect();
             const x = r.left + r.width / 2, y = r.top + r.height / 2;
             const visto = document.elementFromPoint(x, y);
-            if (visto && (e.contains(visto) || visto.contains(e))) return [x / innerWidth, y / innerHeight];
+            if (visto && (e.contains(visto) || visto.contains(e))) {
+              window.lidoNoTeste = visto;
+              return [x / innerWidth, y / innerHeight, desenhou];
+            }
           }
           return null;
         })"""
@@ -89,22 +108,39 @@ object AppPorComandos {
         return resposta.poll(AppEmTeste.PRAZO_MS, TimeUnit.MILLISECONDS)?.let { pagina to it }
     }
 
-    /** O meio do elemento na janela, quando ele para de mudar de lugar: a página ainda pode estar chegando. */
+    /**
+     * O meio do elemento na janela, quando ele para de mudar de lugar: a página ainda pode estar chegando. Sem
+     * um quadro entre duas leituras, a posição igual não diz nada: a página ocupada para no meio da animação.
+     */
     private fun AppEmTeste.areaNaPagina(texto: String): Rect {
-        var anterior = "null"
+        var anterior: Pair<Double, Double>? = null
         val limite = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(AppEmTeste.PRAZO_MS)
         while (true) {
             val (pagina, onde) = naPagina("$ACHAR_NA_PAGINA(${JSONObject.quote(texto)})") ?: (null to "null")
-            if (pagina != null && onde != "null" && onde == anterior) {
-                val meio = JSONArray(onde)
+            val lido = if (onde == "null") null else JSONArray(onde)
+            val meio = lido?.let { it.getDouble(0) to it.getDouble(1) }
+            if (pagina != null && meio != null && meio == anterior && lido.getBoolean(2)) {
                 val area = caixa(pagina)
-                val x = area.left + (meio.getDouble(0) * area.width()).toInt()
-                val y = area.top + (meio.getDouble(1) * area.height()).toInt()
+                val x = area.left + (meio.first * area.width()).toInt()
+                val y = area.top + (meio.second * area.height()).toInt()
                 return Rect(x, y, x, y)
             }
-            anterior = onde
+            anterior = meio
             check(System.nanoTime() < limite) { "\"$texto\" não apareceu na página" }
             Thread.sleep(PARADA_MS)
+        }
+    }
+
+    /** Toca no elemento e confere que o toque caiu nele: a página pode se mover entre a leitura e o toque. */
+    private fun AppEmTeste.tocarNaPagina(texto: String) {
+        clicar(areaNaPagina(texto))
+        val limite = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(AppEmTeste.PRAZO_MS)
+        while (true) {
+            val caiu = naPagina("window.caiuNoTeste")?.second ?: "null"
+            if (caiu == "true") return
+            check(caiu == "null") { "o toque em \"$texto\" caiu em $caiu" }
+            check(System.nanoTime() < limite) { "o toque em \"$texto\" não chegou à página" }
+            Thread.sleep(INTERVALO_MS)
         }
     }
 
@@ -141,7 +177,7 @@ object AppPorComandos {
             "tocar" -> clicar(areaDe(valor))
             "tocar-animada" -> clicar(areaComAJanelaAnimada(valor))
             "esperar-na-pagina" -> areaNaPagina(valor)
-            "tocar-na-pagina" -> clicar(areaNaPagina(valor))
+            "tocar-na-pagina" -> tocarNaPagina(valor)
             "tocar-no-meio" -> clicar(Tela.larguraPx * valor.toInt() / 100, Tela.alturaPx / 2)
             "tocar-no-campo" -> clicar(caixa(naPrincipal { visiveis(EditText::class.java).last() }))
             "copiar" -> Hospedeiro.sintetizarCopiado(File(pasta, valor).readText())

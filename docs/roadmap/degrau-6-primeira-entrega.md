@@ -145,7 +145,6 @@ Conferido em 2026-12-24, no `main` de `2e619ff`, e em 2026-12-28 no de `b3485a1`
 | O [roteiro de aceite](aceite-da-primeira-entrega.md), sem repetir o que um programa já confere: a queda do Wi-Fi, o sono do Mac, a VPN e o app aberto pelo Finder | Conferência do coordenador |
 | O [Degrau 5](degrau-5-orca-tela-inicial.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só o roda com o Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 7 minutos e meio |
-| Os quatro passos do `aceite.sh` juntos, que falham às vezes: [18 de 68 execuções](../medicoes/primeira-entrega.md#os-passos-do-aceite). Um de cada vez, passam | Conserto do teste, e a causa de duas das falhas |
 | Fechar o Degrau com a D6.10 adiada, e o portão P6 | Decisão do dono do projeto |
 
 ## Riscos e saída

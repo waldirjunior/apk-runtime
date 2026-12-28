@@ -178,6 +178,7 @@ class ServidorDeTeste:
                 ("lê a pasta do usuário", "/bin/ls", casa),
                 ("lê os dados do Orca", "/bin/ls", casa / "Library/Application Support/orca"),
                 ("lê os chaveiros", "/bin/ls", casa / "Library/Keychains"),
+                ("vê o que o usuário instalou", "/bin/ls", "/usr/local"),
                 ("escreve fora da pasta", "/usr/bin/touch", f"{fora}/arquivo"),
                 ("usa o security", "/usr/bin/security", "list-keychains"),
                 ("usa o launchctl", "/bin/launchctl", "list"),

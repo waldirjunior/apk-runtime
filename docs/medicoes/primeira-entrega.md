@@ -48,18 +48,22 @@ A primeira linha é do pacote final. As outras são do mesmo dia, numa janela de
 
 Os quatro passos, rodados um de cada vez no pacote final, passaram duas vezes cada, 8 de 8 ([saída](../../evidencias/degrau-6/aceite-pacote-final-b3485a1.txt)). Cada um usa uma Instalação temporária e o servidor de teste isolado.
 
-**Juntos, como o `aceite.sh` os roda, eles não passam sempre.** Em 68 execuções de um passo, 18 falharam:
+**Juntos, como o `aceite.sh` os roda, passaram em 40 execuções seguidas,** em dez rodadas, com os testes consertados em 2026-12-28 ([saída](../../evidencias/degrau-6/aceite-juntos-40-execucoes.txt)). Antes, 18 de 68 execuções tinham falhado:
 
-| Como os quatro rodaram juntos | Falharam |
+| Como os quatro rodaram juntos, antes do conserto | Falharam |
 |---|---|
 | `aceite.sh 10`, no pacote final | 1 de 4, o `atualizar` |
 | Repetidos, com o JIT | 8 de 32 |
 | Repetidos, sem o JIT | 7 de 16 |
 | Repetidos, com o JIT e a cópia do Runtime já conferida pelo macOS | 2 de 16 |
 
-- **Não é o JIT:** sem ele a falha também aparece.
-- **A causa das 16 primeiras** é a cópia nova do Runtime que cada passo faz. O macOS confere cada arquivo de código novo na primeira carga, e com quatro cópias ao mesmo tempo o app passa mais de dez segundos parado nisso. O teste desiste antes de a página mostrar o projeto. Uma amostra do processo mostrou as threads presas nessa conferência, e com a cópia conferida antes essa falha não apareceu em 16 execuções. Quem instala por `runtime instalar` não passa por isso: o comando faz a conferência antes.
-- **A causa das duas últimas não está provada.** Numa, o terminal não respondeu, e na foto o projeto estava recolhido, como se um toque tivesse caído nele. Na outra, "New tab" não apareceu. Falta separar se o erro é do roteiro do teste ou do app.
+Nenhuma das causas era do Runtime, e o pacote final continua o mesmo:
+
+- **A cópia nova do Runtime que cada passo faz,** nas 16 primeiras. O macOS confere cada arquivo de código novo na primeira carga, e com quatro cópias ao mesmo tempo o app passava mais de dez segundos parado nisso. Agora o teste pede essa conferência antes de abrir o app, com o mesmo programa do `runtime instalar`.
+- **A lista de projetos, que se move,** nas outras duas. A página do Orca mostra os projetos antes de o servidor dizer que não há bots, e a resposta põe a seção "Bots" em cima. O teste lia a posição, a lista descia, e o toque caía em "projeto", que recolhe, ou em "No bots yet.", que não faz nada. Uma gravação de dentro da página pegou o primeiro caso ([prova](../../evidencias/degrau-6/toque-na-lista-que-se-move.txt)). O segundo não foi gravado: é o que o mesmo movimento explica. Agora o teste espera a lista inteira.
+- **O menu de aba nova, que cresce depois de aberto,** apareceu na sexta rodada com os dois primeiros consertos. O servidor de teste enxergava os agentes instalados neste Mac, e um deles entrava no menu enquanto o teste lia a posição. Agora o sandbox dele esconde `/opt` e `/usr/local`. E duas posições iguais só valem se a página desenhou um quadro entre elas: ocupada, ela para no meio da animação.
+
+O teste passou a conferir em que o toque caiu, e falha com o nome do que ele acertou.
 
 Os tempos da rede são das duas rodadas um a um. Os quadros por segundo da saída contínua são de 2026-12-24, sem o JIT, por `medir-saida-continua.sh`, três vezes seguidas.
 
