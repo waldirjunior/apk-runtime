@@ -1,5 +1,7 @@
 # Degrau 6: conferência manual da rede
 
+**O que ainda falta conferir está num roteiro só, o do [aceite da Primeira entrega](aceite-da-primeira-entrega.md).** Este fica como referência de cada passo.
+
 O que os testes automáticos não podem provar das metas D6.1 e D6.2 do [Degrau 6](degrau-6-primeira-entrega.md): a internet de verdade, a rede do Mac caindo e o aviso de rede local. Nenhum teste automático sai do computador.
 
 Os comandos rodam na raiz do repositório, com o Runtime já compilado por `./verificar`. O passo 2 desliga o Wi-Fi por alguns segundos.

@@ -1,6 +1,6 @@
 # Medições do Degrau 6
 
-No MacBook do projeto (Apple M4, 10 núcleos, macOS 26). As medições finais da Primeira entrega (D6.12) entram aqui.
+No MacBook do projeto (Apple M4, 10 núcleos, macOS 26). As medições finais da Primeira entrega (D6.12) estão em [`primeira-entrega.md`](primeira-entrega.md).
 
 ## 2026-12-23, a rede (D6.1 e D6.2)
 

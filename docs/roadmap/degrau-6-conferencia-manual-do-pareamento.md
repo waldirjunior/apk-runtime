@@ -1,5 +1,7 @@
 # Degrau 6: conferência manual do pareamento e do terminal
 
+**O que ainda falta conferir está num roteiro só, o do [aceite da Primeira entrega](aceite-da-primeira-entrega.md).** Este fica como referência de cada passo.
+
 As metas D6.3 a D6.6 do [Degrau 6](degrau-6-primeira-entrega.md) com o Orca desktop de verdade. O teste automático (`tests/degrau-6-primeira-entrega/pareamento.sh`) faz os mesmos passos contra um servidor de teste isolado; aqui entram o que ele não alcança: o Orca em uso, o endereço da rede local e o app aberto pelo Finder.
 
 Os comandos rodam na raiz do repositório, com o Runtime já compilado por `./verificar`. O código de pareamento dá acesso ao terminal deste Mac: não o cole em conversa, nota ou captura de tela.

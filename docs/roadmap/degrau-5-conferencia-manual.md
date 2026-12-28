@@ -1,5 +1,7 @@
 # Degrau 5: conferência manual
 
+**O que ainda falta conferir está num roteiro só, o do [aceite da Primeira entrega](aceite-da-primeira-entrega.md).** Este fica como referência de cada passo.
+
 Roteiro para conferir no MacBook a validação manual do [Degrau 5](degrau-5-orca-tela-inicial.md), com o comando exato de cada passo e o que se espera ver.
 
 Os comandos rodam na raiz do repositório, com o Runtime já compilado por `./verificar`. O passo 2 abre a janela de verdade, que vem para a frente, e ocupa o terminal enquanto o app estiver aberto: os passos 6 a 8 pedem **um segundo terminal**. A Instalação fica no lugar padrão, `~/Library/Application Support/APK Runtime/Instalacoes`. O app abre sem pareamento e com a rede do Mac ([ADR 0042](../adr/0042-rede-do-app-pela-libc-de-fachada-e-pelo-estado-do-mac.md)): na abertura ele procura versão nova em `api.github.com`, e o aviso dela pode aparecer na tela inicial. Nada pede permissão ao macOS. O app abre no idioma do Mac, e os nomes abaixo são os do português.

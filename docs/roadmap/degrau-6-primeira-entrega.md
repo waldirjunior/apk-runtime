@@ -65,7 +65,7 @@ Na frente Rede, em 2026-12-23:
 
 Com o Orca Mobile 0.0.82, em 2026-12-24:
 
-- **D6.12, a passada feita nos testes; faltam as medições finais e o roteiro manual.** A 0.0.82 roda sem mudança para ela, e a 0.0.78 continua sendo a referência. O que mudou no app e as duas respostas do Android que faltavam estão no [relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md).
+- **D6.12, a passada feita nos testes e as medições finais em [`primeira-entrega.md`](../medicoes/primeira-entrega.md), menos as que pedem alguém no Mac; falta o [roteiro de aceite](aceite-da-primeira-entrega.md).** A 0.0.82 roda sem mudança para ela, e a 0.0.78 continua sendo a referência. O que mudou no app e as duas respostas do Android que faltavam estão no [relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md).
 - **D6.7, com o pareamento mantido.** Pareado na 0.0.78 e atualizado para a 0.0.82, o app abre pareado e na mesma sessão de terminal. Teste: `tests/degrau-6-primeira-entrega/pareamento.py`.
 - **A primeira abertura depois de `runtime instalar`** cai de 17,5 s para 1,1 s, porque o comando faz o macOS conferir o código antes ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#nota-de-2026-12-24-depois-do-aceite)).
 - **O terminal com um agente trabalhando** gasta 89 milhões de instruções por segundo no app e 43 milhões na página, com um quadro por atualização e só a linha que mudou redesenhada. Antes do nterp eram 134 e 48 ([medidas](../medicoes/degrau-6.md#o-mesmo-uso-medido-nos-testes)).
@@ -73,7 +73,7 @@ Com o Orca Mobile 0.0.82, em 2026-12-24:
 
 No pareamento, em 2026-12-23, com o Orca Mobile oficial contra um servidor de teste:
 
-- **D6.3, D6.4, D6.5 e D6.6, aceitas pelo dono do projeto em 2026-12-24** com o Orca dele, no commit `f9dd045`, pelo endereço da rede local. Tudo o que o roteiro pedia funcionou: digitar, copiar, colar e mudar o tamanho da janela. **Seguem abertos para o aceite do Degrau**, porque o roteiro não os pedia: a queda do Wi-Fi, o sono do Mac, uma VPN e reabrir o app já pareado ([conferência manual](degrau-6-conferencia-manual-do-pareamento.md)).
+- **D6.3, D6.4, D6.5 e D6.6, aceitas pelo dono do projeto em 2026-12-24** com o Orca dele, no commit `f9dd045`, pelo endereço da rede local. Tudo o que o roteiro pedia funcionou: digitar, copiar, colar e mudar o tamanho da janela. **Seguem abertos para o aceite do Degrau**, porque o roteiro não os pedia: a queda do Wi-Fi, o sono do Mac, uma VPN e reabrir o app já pareado ([roteiro de aceite](aceite-da-primeira-entrega.md)).
 - **O teste delas**, contra o servidor de teste: `tests/degrau-6-primeira-entrega/pareamento.sh`. O app pareia colando o código, abre a página que o servidor manda e um terminal; recebe acento, Ctrl+C, Tab, setas, Cmd+V e um programa de tela cheia; desenha uma saída contínua a 60 quadros por segundo; e muda as colunas com a janela (43, 82 e 107), igual em 1x e em 2x.
 - **Cair e voltar.** O terminal responde de novo, na mesma sessão, depois de a rede cair com a conexão derrubada e de o servidor ou o app ficarem parados por 20 s. Fechado e aberto, o app continua pareado, com a credencial no cofre de chaves.
 - **O servidor de teste é o do Orca instalado, isolado** (`orca/servidor.py` e `orca/isolamento.sb`): o orcad clonado para uma pasta temporária, em loopback, sob um perfil de sandbox que recusa a pasta do usuário, o chaveiro, o launchd, os outros processos e qualquer porta que não a dele. Cada sonda do isolamento também roda fora do sandbox, onde tem de funcionar. Sem o Orca instalado, o teste é pulado com aviso.
@@ -104,7 +104,7 @@ D6.1 e D6.2 vêm antes de D6.3. D6.7 a D6.11 podem andar em paralelo com D6.3 a 
 ## Validação
 
 - **Automática, verificação local:** tudo que não precisa de um Orca desktop real: rede contra servidor local de teste, Instalador e Atualização manual, sandbox, geração do Lançador, remoção, e o app até a tela de pareamento. O terminal é exercitado com uma página de teste servida do mesmo jeito que a real.
-- **Manual, com o Orca desktop real.** É a validação de aceite da Primeira entrega:
+- **Manual, com o Orca desktop real.** É a validação de aceite da Primeira entrega. O que dela ainda falta, com o que um programa já faz sozinho, está no [roteiro de aceite](aceite-da-primeira-entrega.md):
   1. Instalar o APK `android-v0.0.78` e abrir pelo Lançador. Esperado: sem aviso do macOS; tela inicial em até 3 s.
   2. No Orca desktop, gerar o código de pareamento, copiar e colar no app. Esperado: desktop pareado.
   3. Abrir uma sessão de terminal. Esperado: prompt visível.
@@ -141,8 +141,8 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. As metas D6.1 a D6.9 e D6.11 es
 
 | O que falta | De quem depende |
 |---|---|
-| D6.12: o documento das medições finais, com a abertura a frio e os dez minutos de uso no Mac do dono | Medida, com alguém no Mac |
-| O [roteiro de aceite](#validação): a queda do Wi-Fi, o sono do Mac, a VPN e o app aberto pelo Finder | Conferência do coordenador |
+| D6.12: a abertura a frio e os dez minutos de uso no Mac do dono. As outras medições finais estão em [`primeira-entrega.md`](../medicoes/primeira-entrega.md) | Medida, com alguém no Mac |
+| O [roteiro de aceite](aceite-da-primeira-entrega.md), sem repetir o que um programa já confere: a queda do Wi-Fi, o sono do Mac, a VPN e o app aberto pelo Finder | Conferência do coordenador |
 | O [Degrau 5](degrau-5-orca-tela-inicial.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só o roda com o Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 7 minutos e meio |
 | O [Degrau J](degrau-j-java-mais-rapido.md): o JIT no pacote ou fora dele, e o [ADR 0033](../adr/0033-nterp-com-a-base-da-janela-no-x20.md), que ainda está proposto | Decisão do dono do projeto, com a medida da frente do JIT |
@@ -165,6 +165,6 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. As metas D6.1 a D6.9 e D6.11 es
 | Data | |
 | Commit | |
 | Saída da verificação local | |
-| Medições finais | |
+| Medições finais | [`docs/medicoes/primeira-entrega.md`](../medicoes/primeira-entrega.md), sem a abertura a frio |
 | Versão mais recente do Orca Mobile testada | 0.0.82, de 2026-12-22 ([relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md)) |
 | Aceite do dono do projeto | |

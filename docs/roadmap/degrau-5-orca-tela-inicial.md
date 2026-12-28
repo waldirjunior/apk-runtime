@@ -165,7 +165,7 @@ Os testes usam valores sintéticos (`scripts/teste_fuso.py`, `scripts/teste_idio
 ## Validação
 
 - **Automática, verificação local:** baixa o APK oficial, confere o SHA-256, instala, executa, confere marcadores, captura de tela da tela inicial e navegação. A captura não contém dado pessoal: o app está sem pareamento.
-- **Manual:** com os comandos em [`degrau-5-conferencia-manual.md`](degrau-5-conferencia-manual.md).
+- **Manual:** com os comandos em [`degrau-5-conferencia-manual.md`](degrau-5-conferencia-manual.md); o que ainda falta conferir está no [aceite da Primeira entrega](aceite-da-primeira-entrega.md).
   1. Baixar o APK `android-v0.0.78` do release oficial e instalar pelo comando. Esperado: Instalação criada.
   2. Abrir. Esperado: tela inicial em até 3 s, visual igual ao do app no celular.
   3. Percorrer as telas alcançáveis sem pareamento. Esperado: nenhuma tela em branco, nenhum diálogo de erro.
@@ -199,7 +199,7 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. Nada disto é código do Degrau
 | A abertura a frio (D5.10), em três reinicializações do Mac, com `medir-abertura-a-frio.sh`. A meta é de 3 s | Medida, com alguém para reiniciar |
 | As trocas de página ficam em 59,2 quadros por segundo, para a meta de 60 | Decisão do dono do projeto: aceitar o desvio ou esperar o JIT ([Degrau J](degrau-j-java-mais-rapido.md)) |
 | O [Degrau 3](degrau-3-react-native.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
-| O [roteiro de conferência](degrau-5-conferencia-manual.md) | Conferência do coordenador |
+| O roteiro de conferência, agora no [aceite da Primeira entrega](aceite-da-primeira-entrega.md) | Conferência do coordenador |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só roda o teste de um Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa com a 0.0.78 e com a 0.0.82, em cerca de 4 minutos |
 
 O dono do projeto decidiu o portão P5 e aceitou em 2026-12-24 os ADRs [0037](../adr/0037-sqlite-do-aosp-no-libandroid-runtime.md), [0038](../adr/0038-permissoes-decididas-pelo-manifesto-sem-perguntar.md), [0040](../adr/0040-modo-noturno-pela-aparencia-do-hospedeiro.md) e [0041](../adr/0041-fuso-idioma-e-hora-pelo-hospedeiro.md) e a ressalva da D5.8.
