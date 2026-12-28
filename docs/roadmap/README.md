@@ -9,7 +9,7 @@ Preparação ─▶ Degrau 0 ─▶ Degrau B ─▶ Degrau 1 ─▶ Degrau 2 ─
                                           └──────▶ Degrau 4 (WebView) ────────────────────┘
 ```
 
-O build, os testes e a execução no macOS acontecem num Mac, e os do Windows e do Linux, num PC. O código entra em `main` por pull request, depois da verificação num Mac. Não há integração contínua.
+O build, os testes e a execução no macOS acontecem num Mac, e os do Windows e do Linux, num PC. O código entra em `main` por pull request, depois da verificação num Mac. Há uma integração contínua em Linux, que não compila nem roda o Runtime: a conferência que vale é a do Mac.
 
 | Degrau | Arquivo | App | Prazo | Estado |
 |---|---|---|---|---|

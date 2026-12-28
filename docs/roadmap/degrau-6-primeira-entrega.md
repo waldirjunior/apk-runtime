@@ -145,7 +145,7 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. As metas D6.1 a D6.9 e D6.11 es
 | O [roteiro de aceite](aceite-da-primeira-entrega.md), sem repetir o que um programa já confere: a queda do Wi-Fi, o sono do Mac, a VPN e o app aberto pelo Finder | Conferência do coordenador |
 | O [Degrau 5](degrau-5-orca-tela-inicial.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só o roda com o Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 7 minutos e meio |
-| O [Degrau J](degrau-j-java-mais-rapido.md): o JIT no pacote ou fora dele, e o [ADR 0033](../adr/0033-nterp-com-a-base-da-janela-no-x20.md), que ainda está proposto | Decisão do dono do projeto, com a medida da frente do JIT |
+| O [Degrau J](degrau-j-java-mais-rapido.md): o JIT no pacote ou fora dele | Decisão do dono do projeto, com a medida da frente do JIT |
 | Fechar o Degrau com a D6.10 adiada, e o portão P6 | Decisão do dono do projeto |
 
 ## Riscos e saída

@@ -90,7 +90,7 @@ Além da lista comum em [`qualidade.md`](../qualidade.md):
 
 - [ ] DJ.1 a DJ.5 concluídas.
 - [ ] DJ.6 a DJ.11 concluídas, ou o JIT fora do pacote por decisão registrada.
-- [ ] ADR 0033 aceito pelo dono do projeto.
+- [x] ADR 0033 aceito pelo dono do projeto.
 
 ## Riscos e saída
 

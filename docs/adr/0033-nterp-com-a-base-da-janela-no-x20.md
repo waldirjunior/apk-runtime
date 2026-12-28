@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # O nterp roda no macOS com a base da janela de referências no registrador `x20`
 
-O Runtime passa a interpretar com o nterp, o interpretador em montagem do ART, no lugar do interpretador em C++. No macOS, o registrador `x20` guarda a base da janela em que os objetos ficam, e todo código que lê um objeto ou marca o cartão dele completa o endereço antes. O interpretador em C++ continua no pacote e volta com uma opção da VM. Proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md), depois de o dono do projeto decidir no portão P4 fazer o nterp e o JIT.
+O Runtime passa a interpretar com o nterp, o interpretador em montagem do ART, no lugar do interpretador em C++. No macOS, o registrador `x20` guarda a base da janela em que os objetos ficam, e todo código que lê um objeto ou marca o cartão dele completa o endereço antes. O interpretador em C++ continua no pacote e volta com uma opção da VM. Aceito pelo dono do projeto em 2026-12-28; proposto em 2026-12-24, no [Degrau J](../roadmap/degrau-j-java-mais-rapido.md), depois de o dono do projeto decidir no portão P4 fazer o nterp e o JIT.
 
 ## O problema
 
