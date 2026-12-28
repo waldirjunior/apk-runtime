@@ -448,7 +448,7 @@ fn eh_de(app: &Path, instalacao: &Path) -> bool {
 
 /// O texto sem o que não se vê: os caracteres de controle e os de formatação, com que dois nomes
 /// diferentes parecem o mesmo ou um aparece ao contrário, e os espaços a mais.
-fn so_o_visivel(texto: &str) -> String {
+pub fn so_o_visivel(texto: &str) -> String {
     let visivel: String = texto
         .chars()
         .map(|c| if c.is_whitespace() { ' ' } else { c })

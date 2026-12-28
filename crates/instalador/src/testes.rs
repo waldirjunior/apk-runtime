@@ -322,6 +322,23 @@ fn a_lista_diz_o_que_da_para_fazer_com_cada_app() {
 }
 
 #[test]
+fn da_para_saber_que_outro_comando_esta_mexendo() {
+    let c = Cenario::novo();
+    assert!(!c.instalador.ocupado(), "ainda sem a raiz");
+    c.instalador.esperar_a_vez();
+    let pasta = c.pasta.join("Instalacoes");
+    let raiz = Raiz::travar(&pasta).unwrap();
+    assert!(c.instalador.ocupado());
+    std::thread::scope(|escopo| {
+        let espera = escopo.spawn(|| c.instalador.esperar_a_vez());
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!espera.is_finished());
+        drop(raiz);
+    });
+    assert!(!c.instalador.ocupado());
+}
+
+#[test]
 fn remover_apaga_a_instalacao_com_os_dados() {
     let c = Cenario::novo();
     let (_, pasta) = c.instalar(PACOTE).unwrap();

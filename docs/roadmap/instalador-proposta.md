@@ -1,6 +1,6 @@
 # Proposta: Degrau do Instalador para baixar
 
-**Estado:** Proposta de 2026-12-28, para decisão do dono do projeto. A DI.2 e a parte da quarentena da DI.9 estão feitas, porque corrigem defeitos que já havia. · **Prazo:** a fechar depois da DI.3 · **Critério de parada:** o dobro do prazo · **Ordem:** depois do portão P6 para publicar; a janela pode andar antes
+**Estado:** Proposta de 2026-12-28, para decisão do dono do projeto. A DI.2 e a parte da quarentena da DI.9 estão feitas, porque corrigem defeitos que já havia. A DI.3 e a DI.4 também, porque não dependem da escolha da janela. · **Prazo:** a fechar depois da DI.3 · **Critério de parada:** o dobro do prazo · **Ordem:** depois do portão P6 para publicar; a janela pode andar antes
 
 As escolhas e os motivos estão no [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md), e o que foi conferido, no [estudo](../pesquisa/instalador-para-baixar.md).
 
@@ -35,6 +35,10 @@ O `hello-kotlin`, compilado aqui, em todos os testes. O Orca Mobile oficial na c
 | DI.12 | A primeira versão publicada, com um roteiro de instalação no README | Uma pessoa de fora instala e abre um app só com o README, e o que a travou é anotado |
 
 DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em ordem. DI.6, DI.7, DI.8 e DI.9 andam em paralelo depois da DI.5. DI.10 e DI.11 antes da DI.12.
+
+**Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
+
+**O exame de um APK (DI.3)** leva 0,14 s no Orca Mobile 0.0.78, com a assinatura conferida, e o ícone, que abre a VM, 0,7 s. No `hello-kotlin`, 3 ms e 1,4 s. É uma leitura só de cada, neste MacBook, em 2026-12-28. Por isso a folha do APK aparece antes, e o ícone entra depois.
 
 **O protótipo** é a DI.3, a DI.4 e a DI.5 sem o ícone de alta fidelidade, sem `voltar` e sem baixar nada.
 
