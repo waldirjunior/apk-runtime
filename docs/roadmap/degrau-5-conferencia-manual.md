@@ -15,12 +15,12 @@ Anotar o commit: a conferência vale para ele. Leva cerca de 5 minutos.
 ## 1. Instalar
 
 ```sh
-scripts/baixar-binarios
+scripts/baixar-binarios --com-opcionais
 saida/pacote/apk-runtime runtime instalar
 saida/pacote/apk-runtime instalar fontes/aplicativos/orca-mobile-android-v0.0.78.apk
 ```
 
-Esperado: `scripts/baixar-binarios` confere o SHA-256 do APK oficial, o segundo comando põe em vigor o Runtime deste build para todos os apps instalados ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)), e o terceiro diz `dev.orca.app instalado: Orca, versão 0.0.78, em …`.
+Esperado: `scripts/baixar-binarios --com-opcionais` confere o SHA-256 do APK oficial, o segundo comando põe em vigor o Runtime deste build para todos os apps instalados ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)), e o terceiro diz `dev.orca.app instalado: Orca, versão 0.0.78, em …`.
 
 ## 2. Abrir
 

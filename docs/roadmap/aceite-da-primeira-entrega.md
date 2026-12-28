@@ -11,8 +11,8 @@ Ele junta o que estava espalhado pelas conferências manuais desses Degraus e te
 Na raiz do repositório, no commit a aceitar, com o build feito por `./verificar`:
 
 ```sh
-cut -c1-7 saida/pacote/commit     # anotar: o aceite vale para este pacote
-scripts/baixar-binarios           # os dois APKs oficiais, conferidos por SHA-256
+cut -c1-7 saida/pacote/commit             # anotar: o aceite vale para este pacote
+scripts/baixar-binarios --com-opcionais   # os dois APKs oficiais, conferidos por SHA-256
 ```
 
 ## 1. O que um programa faz sozinho

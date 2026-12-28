@@ -9,7 +9,7 @@ Os comandos rodam na raiz do repositório, com o Runtime já compilado por `./ve
 ## 1. Instalar e abrir
 
 ```sh
-scripts/baixar-binarios
+scripts/baixar-binarios --com-opcionais
 saida/pacote/apk-runtime runtime instalar
 saida/pacote/apk-runtime instalar fontes/aplicativos/orca-mobile-android-v0.0.78.apk
 ```
