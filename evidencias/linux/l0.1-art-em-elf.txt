@@ -1,0 +1,201 @@
+Meta L0.1 no Linux x86_64 (WSL 2), medida em 2026-12-28 sobre o commit db84e32.
+A verificação do macOS (./verificar) não rodou.
+
+== Ambiente (WSL 2)
+Sistema:      Linux x86_64 sob WSL 2 (não é Linux instalado direto no hardware)
+Kernel:       6.18.58.1-microsoft-standard-WSL2 (saída de uname -r)
+Distribuição: Ubuntu 24.04.5 LTS (Noble Numbat)
+Processador:  13th Gen Intel(R) Core(TM) i5-13450HX, 10 núcleos lógicos (flag ibt presente em /proc/cpuinfo)
+Memória:      9,7 GiB RAM (3,1–4,0 GiB disponíveis antes dos builds), 37 GiB swap
+Disco livre:  775 GiB no sistema de arquivos do WSL (/), 114 GiB no disco C: do Windows
+Ferramentas:  Rust 1.92.0 (ded5c06cf 2025-12-08), cargo 1.92.0 (344c4567c 2025-10-21),
+              Android NDK r30 (30.0.16248370, clang 21.0.0, SHA-1 conferido em /opt/android-ndk),
+              Python 3.12.3, git 2.43.0, gcc/g++ 13.3.0 (build-essential 12.10ubuntu1),
+              curl 8.5.0, jq 1.7.1, ruff 0.17.7, clang-format 23.1.8
+
+== Download do AOSP (scripts/baixar-aosp)
+49 projetos baixados e conferidos no commit registrado em fontes.json (saída 0; 2 min 49 s com
+download dos cabeçalhos do bionic e geração do aconfig).
+Tamanho em disco: 2,3 GB em fontes/ (138 MB em saida/ após os builds ELF e Rust).
+Segunda execução (idempotência): saída 0, 49 projetos conferidos sem baixar de novo.
+Observação no WSL 2: scripts/lib/ambiente.sh:44 emite aviso não fatal de locale
+("warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8): No such file or directory")
+no Ubuntu 24.04 WSL 2 sem en_US.UTF-8 gerado (a imagem traz C.UTF-8).
+
+== O ART e o libcore em ELF x86_64, objetos, sem patch (art_em_elf.py, 6 processos)
+Executado com evidencias/windows/art_em_elf.py sem alteração no arquivo, apontando NDK em tempo de
+execução para /opt/android-ndk/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64, usando
+evidencias/windows/inclusoes.json, os cabeçalhos do bionic (tag android-16.0.0_r4) e os arquivos
+gerados pelo compilacao/ferramentas/aconfig.py.
+
+Tempo de compilação (6 processos): 345 s.
+elf libart-runtime: 273 de 273
+elf libart-compiler: 95 de 95
+elf libartbase: 33 de 33
+elf libdexfile: 21 de 21
+elf libdexfile_support: 1 de 1
+elf libprofile: 2 de 2
+elf libelffile: 5 de 5
+elf libartpalette: 1 de 1
+elf libnativebridge: 1 de 1
+elf libnativeloader: 1 de 1
+elf libsigchain: 1 de 1
+elf libodrstatslog: 1 de 1
+elf libunwindstack: 31 de 32
+elf libbase: 17 de 17
+elf liblog: 8 de 8
+elf libziparchive: 5 de 5
+elf libz: 19 de 19
+elf liblz4: 4 de 4
+elf liblzma: 38 de 38
+elf libzstd: 40 de 40
+elf libtinyxml2: 1 de 1
+elf fmtlib: 1 de 1
+elf libcpu_features: 1 de 1
+elf libcpu_features-utils: 3 de 3
+elf libcpu_features-hwcaps: 1 de 1
+elf libnativehelper: 3 de 3
+elf libjavacore: 17 de 17
+elf libopenjdk: 59 de 59
+elf libopenjdkjvm: 1 de 1
+elf dalvikvm: 1 de 1
+elf aconfig: 3 de 3
+elf libart: 607 de 608
+elf libcore nativo: 81 de 81
+libunwindstack: Demangle.cpp: 2 erros; Demangle.cpp:22:10: fatal error: 'rustc_demangle.h' file not found
+
+== Ligação do libart.so (elf)
+objetos: 607; ligação completa: não
+símbolos que faltam: 3
+  async_safe_format_log_va_list
+  create_disassembler
+  unwindstack::DemangleNameIfNeeded(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&)
+outros erros do ligador: 1
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+aceitando os que faltam, a biblioteca sai: sim
+tamanho sem símbolos de depuração: 24.1 MB
+LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x311c58 0x311c58 R   0x10000
+LOAD           0x311c80 0x0000000000321c80 0x0000000000321c80 0xabee90 0xabee90 R E 0x10000
+LOAD           0xdd0b10 0x0000000000df0b10 0x0000000000df0b10 0x0301a0 0x0304f0 RW  0x10000
+LOAD           0xe00cb0 0x0000000000e30cb0 0x0000000000e30cb0 0x0036a0 0x01a4d0 RW  0x10000
+TLS            0xdd0b10 0x0000000000de0b10 0x0000000000de0b10 0x000000 0x000008 R   0x8
+pede de fora 334 símbolos, e aceita sem 6 deles (fracos):
+  __hwasan_tag_pointer
+  android_fdsan_close_with_tag@LIBC_Q
+  android_fdsan_create_owner_tag@LIBC_Q
+  android_fdsan_exchange_owner_tag@LIBC_Q
+  android_handle_signal
+  qsort_r
+
+== O que o ART e o libcore pedem da libc (elf)
+da libc, libm e libdl: 352; os shims têm 172
+faltam 180: __cmsg_nxthdr __libc_current_sigrtmin __system_property_area_serial __system_property_find __system_property_read_callback __system_property_serial __system_property_set __system_property_wait __tls_get_addr accept android_fdsan_close_with_tag android_fdsan_create_owner_tag android_fdsan_exchange_owner_tag android_fdsan_get_owner_tag android_fdsan_get_tag_type android_fdsan_get_tag_value android_get_device_api_level arc4random arc4random_buf basename bind capget capset chmod chown clock connect creat dup2 endmntent environ epoll_create1 epoll_ctl epoll_wait execv execve execvp fallocate fchown fdatasync ferror fgetc fork fpathconf fputs freeaddrinfo freeifaddrs fstat64 fstatfs fstatvfs ftruncate64 gai_strerror getegid geteuid getgid getgrgid_r getgrnam_r gethostname getifaddrs getline getmntent_r getnameinfo getpeername getpgid getppid getpriority getprogname getpwnam_r getpwuid_r getrlimit getsockname getsockopt getxattr if_indextoname if_nametoindex inet_pton inotify_add_watch inotify_init inotify_rm_watch kill lchown listen listxattr lstat64 mallinfo mincore mkdtemp mkfifo mknod mkstemp mmap64 msync nftw open64 pidfd_open pipe pipe2 posix_fallocate64 pread64 process_vm_readv pthread_attr_setdetachstate pthread_getcpuclockid pthread_getname_np pthread_sigmask64 ptrace putchar puts pwrite pwrite64 rand readdir64 readv recv recvfrom recvmsg removexattr rewind rmdir sched_getparam sched_getscheduler send sendfile64 sendmsg sendto setegid setenv seteuid setgid setmntent setpgid setpriority setregid setreuid setsid setsockopt setuid setvbuf setxattr shutdown sigaddset sigaddset64 sigaltstack sigdelset sigemptyset64 sigfillset64 sigismember sigwaitinfo64 sleep socket socketpair splice srand stat64 statvfs64 stdin stdout strcat strcpy strcspn strftime strlcpy strncasecmp strsignal strtok_r tcdrain tcgetattr tcsendbreak tcsetattr tgkill tzname umask unsetenv unshare usleep utimes vfork vprintf waitid waitpid writev
+
+== %fs e %gs no código compilado (elf)
+objetos: 688
+  22828 %fs canário
+   1615 %fs espaços da thread
+   1545 %gs
+      2 relocação TLSLD
+      2 relocação DTPOFF32
+%gs por arquivo:
+   1361 libart-runtime/quick_entrypoints_x86_64.S.1.o
+    168 libart-runtime/mterp_x86_64ng.S.1.o
+     13 libart-runtime/jni_entrypoints_x86_64.S.1.o
+      2 libart-runtime/thread_x86_64.cc.1.o
+      1 libart-runtime/native_entrypoints_x86_64.S.1.o
+
+== Variante sem-fs (tls/bionic/tls.h, -femulated-tls, sem canário, 6 processos)
+Tempo de compilação (6 processos): 274 s.
+elf libart: 607 de 608
+elf libcore nativo: 81 de 81
+libunwindstack: Demangle.cpp: 2 erros; Demangle.cpp:22:10: fatal error: 'rustc_demangle.h' file not found
+objetos: 607; ligação completa: não
+símbolos que faltam: 3
+  async_safe_format_log_va_list
+  create_disassembler
+  unwindstack::DemangleNameIfNeeded(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&)
+aceitando os que faltam, a biblioteca sai: sim
+tamanho sem símbolos de depuração: 23.6 MB
+LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x30e888 0x30e888 R   0x10000
+LOAD           0x30e900 0x000000000031e900 0x000000000031e900 0xa4c150 0xa4c150 R E 0x10000
+LOAD           0xd5aa50 0x0000000000d7aa50 0x0000000000d7aa50 0x030188 0x0305b0 RW  0x10000
+LOAD           0xd8abe0 0x0000000000dbabe0 0x0000000000dbabe0 0x0036c0 0x01a4e0 RW  0x10000
+segmento TLS: nenhum
+pede de fora 333 símbolos, e aceita sem 6 deles (fracos):
+  __hwasan_tag_pointer
+  android_fdsan_close_with_tag@LIBC_Q
+  android_fdsan_create_owner_tag@LIBC_Q
+  android_fdsan_exchange_owner_tag@LIBC_Q
+  android_handle_signal
+  qsort_r
+objetos: 688
+   3160 %gs
+      2 __emutls_get_address
+
+== Comparação com a referência (evidencias/windows/resultados.txt e ponto-de-partida.txt)
+Métrica                            Referência (Mac)    WSL 2 (Linux x86_64)
+elf libart                         607 de 608          607 de 608
+elf libcore nativo                 81 de 81            81 de 81
+objetos ligados em libart.so       607                 607
+símbolos faltando na ligação       3 (os mesmos)       3 (os mesmos)
+libart.so (elf / sem-fs)           24.1 MB / 23.6 MB   24.1 MB / 23.6 MB
+segmento TLS (elf / sem-fs)        8 bytes / nenhum    8 bytes / nenhum
+símbolos externos (elf / sem-fs)   334 (6) / 333 (6)   334 (6) / 333 (6)
+libc/libm/libdl pedidos / shims    352 / 172 (180)     352 / 172 (180)
+%fs canário / espaços / %gs (elf)  22828 / 1615 / 1545 22828 / 1615 / 1545
+%gs / __emutls_get_address (sem-fs) 3160 / 2           3160 / 2
+
+Diferença observada nos cabeçalhos LOAD: o primeiro segmento R ficou 0x100 bytes maior
+(0x311c58 contra 0x311b58 no elf; 0x30e888 contra 0x30e788 no sem-fs), sem alterar os
+tamanhos arredondados (24.1 MB e 23.6 MB) nem os símbolos.
+
+== Tabela "O que roda num PC" conferida no WSL 2 (Linux x86_64)
+-- Crates Rust (Rust 1.92.0, com fontes/aosp presente)
+exemplo:    cargo clippy --all-targets (-D warnings) passa; cargo test: 2 de 2 passam
+instalacao: cargo clippy --all-targets (-D warnings) passa; cargo test: 7 de 7 passam
+instalador: cargo test --lib painel:: passa (18 de 18)
+            cargo test -- --skip com_o_app_aberto_nao_abre_de_novo_nem_remove:
+              79 passam, 21 falham (Lançador e credenciais do macOS, Os Error 2 NotFound em
+              crates/instalador/src/testes.rs:799 e 1263; 4 testes que passam registram aviso de
+              /usr/bin/lockf ausente em stderr)
+            testes::com_o_app_aberto_nao_abre_de_novo_nem_remove: trava (timeout 10 s, saída 124)
+              por depender de /usr/bin/lockf
+host:       cargo check (-D warnings -A dead_code): passa (0 erros)
+            cargo check --tests: falha com 17 erros em 6 arquivos
+              (codigo.rs 1, idioma/testes.rs 1, rede/testes.rs 4, constantes/testes.rs 2,
+              sistema/testes.rs 5, exportacoes_da_rede.rs 4)
+shims:      cargo check (-D warnings -A dead_code): passa (0 erros)
+            cargo check --tests: falha com 1 erro em 1 arquivo
+              (variadicas/testes.rs: unresolved import std::arch::aarch64)
+loader:     cargo check (-D warnings -A dead_code): passa (0 erros)
+            cargo check --tests: passa (0 erros)
+            cargo test --no-fail-fast:
+              lib: 13 passam, 1 falha (canario::testes::o_bloco_traz_o_canario_do_processo_na_posicao_do_bionic
+              para com o nome: "sistema::processo::aleatorios: não existe no Linux nesta versão do Runtime")
+              integração (bibliotecas: 1 passa, 32 falham; hardened_runtime: falha):
+              pedem o NDK no caminho padrão do macOS (crates/loader/tests/comum/mod.rs:34)
+nativo:     cargo check (-D warnings -A dead_code): passa (0 erros)
+            cargo check --tests e cargo test: passam (0 testes)
+
+-- Testes em Python (scripts/, Python 3.12.3)
+10 módulos da integração contínua: todos passam (173 testes em 1,28 s):
+  teste_aconfig 9, teste_avisos_de_licenca 5, teste_blueprint 16, teste_conferir_envio 9,
+  teste_guardrails 100, teste_guias_nas_duas_linguas 7, teste_licencas_do_build 9,
+  teste_nao_atendidos 9, teste_sysprop 5, teste_verificar 4
+teste_medicao_do_degrau_3 e teste_medicao_do_degrau_5: falham na importação
+  (OSError: /usr/lib/libSystem.B.dylib: cannot open shared object file)
+
+-- Ferramentas e scripts
+scripts/guardrails.py guardrails --raiz "$PWD" --sem-gradle: passa (saída 0, sem pasta target/ na raiz;
+  como .gitignore ignora /saida/ e não /target/, recomenda-se rodar cargo com CARGO_TARGET_DIR=saida/cargo/target)
+scripts/guardrails.py guardrails --raiz "$PWD": saída 2 (exige --cache-gradle ou --sem-gradle)
+scripts/avisos_de_licenca.py: passa (saída 0)
+scripts/guias_nas_duas_linguas.py: passa (saída 0)
+ruff check --no-cache (0.17.7, sobre arquivos python): passa (saída 0)
+ruff format --check --no-cache (0.17.7, sobre arquivos python): passa (saída 0)
+clang-format --dry-run --Werror (23.1.8, sobre cpp e java): passa (saída 0)
+cargo fmt --all --check: passa (saída 0)
+scripts/baixar-aosp: passa (saída 0; aviso não fatal de LC_ALL=en_US.UTF-8)
+evidencias/windows/art_em_elf.py: passa com o caminho do NDK do Linux
+Processos residuais ao final dos testes: nenhum.
