@@ -10,19 +10,6 @@ Apple, e o Runtime não precisa delas (docs/pesquisa/desempenho-do-java.md).
 
 Origem: própria (Degrau J, ADR 0036).
 
-diff --git a/compiler/optimizing/intrinsics_arm64.cc b/compiler/optimizing/intrinsics_arm64.cc
-index 627ec63..574deb6 100644
---- a/compiler/optimizing/intrinsics_arm64.cc
-+++ b/compiler/optimizing/intrinsics_arm64.cc
-@@ -203,7 +203,7 @@ class InvokePolymorphicSlowPathARM64 : public SlowPathCodeARM64 {
- #undef __
- 
- bool IntrinsicLocationsBuilderARM64::TryDispatch(HInvoke* invoke) {
--#ifdef ART_USE_RESTRICTED_MODE
-+#if defined(ART_USE_RESTRICTED_MODE) || defined(__APPLE__)
-   // TODO(Simulator): support intrinsics.
-   USE(invoke);
-   return false;
 diff --git a/compiler/optimizing/loop_optimization.cc b/compiler/optimizing/loop_optimization.cc
 index 5b4f429..6328634 100644
 --- a/compiler/optimizing/loop_optimization.cc

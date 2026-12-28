@@ -22,18 +22,9 @@ index 2f8a93d..f96fd59 100644
  }
  
 diff --git a/compiler/optimizing/intrinsics_arm64.cc b/compiler/optimizing/intrinsics_arm64.cc
-index 574deb6..c73083a 100644
+index 627ec63..c73083a 100644
 --- a/compiler/optimizing/intrinsics_arm64.cc
 +++ b/compiler/optimizing/intrinsics_arm64.cc
-@@ -203,7 +203,7 @@ class InvokePolymorphicSlowPathARM64 : public SlowPathCodeARM64 {
- #undef __
- 
- bool IntrinsicLocationsBuilderARM64::TryDispatch(HInvoke* invoke) {
--#if defined(ART_USE_RESTRICTED_MODE) || defined(__APPLE__)
-+#ifdef ART_USE_RESTRICTED_MODE
-   // TODO(Simulator): support intrinsics.
-   USE(invoke);
-   return false;
 @@ -737,6 +737,7 @@ void IntrinsicCodeGeneratorARM64::VisitThreadCurrentThread(HInvoke* invoke) {
    codegen_->Load(DataType::Type::kReference,
                   WRegisterFrom(invoke->GetLocations()->Out()),
