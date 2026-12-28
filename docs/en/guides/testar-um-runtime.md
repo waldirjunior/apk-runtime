@@ -52,11 +52,12 @@ There are two layers of tests:
 
 For defects in the port, the habit is to watch the test fail without the fix, taking the patch out and putting it back ([D0.3](../../roadmap/degrau-0-art-macos.md#d03)).
 
-## The test window doesn't take focus
+## The test window doesn't show up or take focus
 
 The host layer (the only part that talks to macOS) has three modes: user window, test window and no window ([`hospedeiro.rs`](../../../crates/host/src/hospedeiro.rs)). With no window, frames go to ordinary memory, which is enough for many things. The test window exists to exercise the real path through AppKit, macOS's interface library. This is how it behaves ([`macos.rs`](../../../crates/host/src/hospedeiro/macos.rs)):
 
 - the process comes in as an accessory, and the window is placed behind the others;
+- the window is transparent, doesn't receive the user's mouse and has "Teste do APK Runtime" in its title, because it used to show up on the desktop of whoever was using the Mac, and one measurement stopped halfway with the app closed in an orderly way;
 - the clipboard is one private to the process, so as not to touch the user's;
 - the appearance is fixed to light, so that the image doesn't depend on the Mac's theme;
 - it is the test, not the system, that reports the window as covered.

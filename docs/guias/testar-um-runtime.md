@@ -52,11 +52,12 @@ São duas camadas de teste:
 
 Para os defeitos do porte, o hábito é ver o teste falhar sem a correção, tirando e repondo o patch ([D0.3](../roadmap/degrau-0-art-macos.md#d03)).
 
-## A janela de teste não toma o foco
+## A janela de teste não aparece nem toma o foco
 
 A camada de hospedeiro (a única parte que fala com o macOS) tem três modos: janela do usuário, janela de teste e sem janela ([`hospedeiro.rs`](../../crates/host/src/hospedeiro.rs)). Sem janela, os Quadros vão para memória comum, o que basta para muita coisa. A janela de teste existe para exercitar o caminho real do AppKit, a biblioteca de interface do macOS. Ela se comporta assim ([`macos.rs`](../../crates/host/src/hospedeiro/macos.rs)):
 
 - o processo entra como acessório, e a janela é posta atrás das outras;
+- a janela é transparente, não recebe o mouse do usuário e tem "Teste do APK Runtime" no título, porque ela já apareceu na mesa de quem usava o Mac, e uma medida parou no meio com o app fechado em ordem;
 - a área de transferência é uma própria do processo, para não tocar na do usuário;
 - a aparência é fixada em clara, para a imagem não depender do tema do Mac;
 - quem avisa que a janela foi coberta é o teste, e não o sistema.

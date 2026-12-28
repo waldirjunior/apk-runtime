@@ -33,8 +33,8 @@ use objc2_app_kit::{
     NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply,
     NSBackingStoreType, NSColor, NSEvent, NSEventModifierFlags, NSEventType, NSImage, NSMenu,
     NSMenuItem, NSPasteboard, NSPasteboardTypeString, NSScreen, NSTextInputClient, NSView,
-    NSWindow, NSWindowDelegate, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
-    NSWindowOcclusionState, NSWindowStyleMask,
+    NSWindow, NSWindowCollectionBehavior, NSWindowDelegate, NSWindowDidBecomeKeyNotification,
+    NSWindowDidResignKeyNotification, NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSActivityOptions, NSArray, NSAttributedString, NSAttributedStringKey, NSBundle, NSData,
@@ -1248,12 +1248,27 @@ impl Macos {
     }
 }
 
+/// Tira da vista e do alcance do usuário a janela que só o teste usa: transparente, sem receber o mouse
+/// dele e fora do Mission Control. A transparência não muda o que o macOS considera visível nem o ritmo
+/// dos quadros, e a foto do teste é da camada, que continua opaca. Fora da tela o macOS a traria de volta.
+fn esconder_do_usuario(janela: &NSWindow, titulo: &str) {
+    janela.setTitle(&NSString::from_str(&format!(
+        "Teste do APK Runtime: {titulo}"
+    )));
+    janela.setAlphaValue(0.0);
+    janela.setIgnoresMouseEvents(true);
+    janela.setCollectionBehavior(
+        NSWindowCollectionBehavior::Transient | NSWindowCollectionBehavior::IgnoresCycle,
+    );
+}
+
 fn abrir_na_principal(
     mtm: MainThreadMarker,
     titulo: &str,
     icone_png: Option<&[u8]>,
     anunciada: Tela,
     eventos: Arc<FilaDeEventos>,
+    de_teste: bool,
 ) {
     let retangulo = NSRect::new(
         NSPoint::new(0.0, 0.0),
@@ -1276,6 +1291,9 @@ fn abrir_na_principal(
     // SAFETY: a janela é retida pelo Runtime, que não depende de ela se liberar ao fechar.
     unsafe { janela.setReleasedWhenClosed(false) };
     janela.setTitle(&NSString::from_str(titulo));
+    if de_teste {
+        esconder_do_usuario(&janela, titulo);
+    }
     criar_menus(mtm, titulo);
     janela.setContentMinSize(NSSize::new(
         f64::from(LARGURA_MINIMA_PT),
@@ -1692,8 +1710,9 @@ impl Implementacao for Macos {
         let eventos = Arc::clone(&self.eventos);
         self.aberta.store(true, Ordering::Release);
         let anunciada = self.tela();
+        let de_teste = self.de_teste;
         na_principal(move |mtm| {
-            abrir_na_principal(mtm, &titulo, icone.as_deref(), anunciada, eventos);
+            abrir_na_principal(mtm, &titulo, icone.as_deref(), anunciada, eventos, de_teste);
         });
     }
 
@@ -1709,7 +1728,7 @@ impl Implementacao for Macos {
                     let minimo = principal.janela.contentMinSize();
                     format!(
                         "janela do macOS: título \"{}\", ícone {}, conteúdo de {}x{} pontos (mínimo \
-                         de {}x{}), escala {}, fundo {}, {}",
+                         de {}x{}), escala {}, fundo {}, {}, opacidade {}, {}",
                         principal.janela.title(),
                         icone.map_or("padrão".to_owned(), |t| format!(
                             "de {}x{} pontos",
@@ -1727,6 +1746,12 @@ impl Implementacao for Macos {
                             "visível"
                         } else {
                             "ainda sem quadro"
+                        },
+                        principal.janela.alphaValue(),
+                        if principal.janela.ignoresMouseEvents() {
+                            "sem o mouse do usuário"
+                        } else {
+                            "com o mouse do usuário"
                         }
                     )
                 }
