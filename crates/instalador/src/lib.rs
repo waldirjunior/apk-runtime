@@ -23,6 +23,7 @@ mod bibliotecas;
 pub mod credenciais;
 mod lancador;
 mod leitura;
+mod quarentena;
 mod recursos;
 pub mod runtimes;
 mod troca;
@@ -103,6 +104,20 @@ impl Raiz<'_> {
 /// O erro de arquivo com o caminho.
 fn em(caminho: &Path) -> impl Fn(io::Error) -> String + '_ {
     move |e| format!("{}: {e}", caminho.display())
+}
+
+/// Roda uma ferramenta do sistema; na falha, o erro é o que ela disse.
+fn rodar(comando: &mut Command) -> Resultado<()> {
+    let programa = comando.get_program().to_string_lossy().into_owned();
+    let saida = comando.output().map_err(|e| format!("{programa}: {e}"))?;
+    if saida.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{programa}: {}",
+            String::from_utf8_lossy(&saida.stderr).trim()
+        ))
+    }
 }
 
 impl Instalador {

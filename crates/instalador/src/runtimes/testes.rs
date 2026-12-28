@@ -268,3 +268,40 @@ fn cada_versao_nova_e_preparada_uma_vez_antes_de_entrar_em_vigor() {
     c.runtimes.instalar(&pacote).unwrap();
     assert_eq!(c.em_vigor(), "3");
 }
+
+/// Um pacote baixado pelo navegador traz a marca, e a cópia dele a herda. Ela sai antes de o macOS conferir
+/// o código. O preparador do teste não a tem: rodar um programa marcado abriria um aviso na tela.
+#[cfg(target_os = "macos")]
+#[test]
+fn o_runtime_de_um_pacote_baixado_fica_sem_a_quarentena() {
+    let c = Cenario::novo();
+    let pacote = c.pacote(COMMIT_A, "1");
+    let no_preparo = c.pasta.join("marcas");
+    let roteiro = format!(
+        "#!/bin/sh\n/usr/bin/xattr -r \"$1\" >'{}'\n",
+        no_preparo.display()
+    );
+    fs::write(pacote.join(PREPARADOR), roteiro).unwrap();
+    let marcados = [
+        "system/lib64/libhost.dylib",
+        "system/framework/framework.jar",
+    ];
+    for arquivo in marcados {
+        let marcar = Command::new("/usr/bin/xattr")
+            .args(["-w", "com.apple.quarantine", "0083;00000000;teste;"])
+            .arg(pacote.join(arquivo))
+            .status();
+        assert!(marcar.unwrap().success());
+    }
+    c.runtimes.instalar(&pacote).unwrap();
+    let marcas = |pasta: &Path| {
+        let saida = Command::new("/usr/bin/xattr").arg("-r").arg(pasta).output();
+        String::from_utf8(saida.unwrap().stdout).unwrap()
+    };
+    let instalado = c.runtimes.em_vigor().unwrap().canonicalize().unwrap();
+    for vistas in [fs::read_to_string(&no_preparo).unwrap(), marcas(&instalado)] {
+        assert!(!vistas.contains("quarantine"), "{vistas}");
+    }
+    // O pacote é da pessoa, e fica como estava.
+    assert!(marcas(&pacote).contains("quarantine"));
+}

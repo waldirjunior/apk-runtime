@@ -16,7 +16,7 @@ use std::process::Command;
 use instalacao::runtime::{conferir, tomar};
 use sha2::{Digest, Sha256};
 
-use crate::{Resultado, TEMPORARIA, em, gravar};
+use crate::{Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
 
 /// O link para a versão em vigor.
 const ATUAL: &str = "atual";
@@ -85,6 +85,7 @@ impl Runtimes {
                 if versao_do(&nova)? != versao {
                     return Err(format!("{}: mudou durante a cópia", pacote.display()));
                 }
+                quarentena::tirar(&nova)?;
                 preparar(&nova);
                 fs::rename(&nova, &destino).map_err(em(&destino))
             });
@@ -163,17 +164,7 @@ impl Runtimes {
         let anotacao = format!("{}\n{entra}\n", sai.as_deref().unwrap_or_default());
         self.gravar_inteiro(TROCA, &anotacao)?;
         let novo = self.pasta.join(format!("{TEMPORARIA}{ATUAL}"));
-        let ln = Command::new("/bin/ln")
-            .args(["-s", entra])
-            .arg(&novo)
-            .output()
-            .map_err(|e| format!("/bin/ln: {e}"))?;
-        if !ln.status.success() {
-            return Err(format!(
-                "/bin/ln: {}",
-                String::from_utf8_lossy(&ln.stderr).trim()
-            ));
-        }
+        rodar(Command::new("/bin/ln").args(["-s", entra]).arg(&novo))?;
         let atual = self.pasta.join(ATUAL);
         fs::rename(&novo, &atual).map_err(em(&atual))?;
         self.sincronizar()?;

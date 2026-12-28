@@ -20,7 +20,7 @@ use std::process::Command;
 use instalacao::identificador_do_lancador;
 use sha2::{Digest, Sha256};
 
-use crate::{Lancadores, Resultado, apps_do_mac, em, gravar};
+use crate::{Lancadores, Resultado, apps_do_mac, em, gravar, quarentena, rodar};
 
 /// Os ícones de um arquivo ICNS: o tipo e o lado, em pixels, da imagem PNG dele.
 pub const ICONES: [(&[u8; 4], u32); 8] = [
@@ -284,13 +284,7 @@ fn montar(app: &Path, descricao: &Descricao, assinado: Option<&Path>) -> Resulta
     gravar(ABERTURA, lista_de_propriedades(&abertura).as_bytes())?;
     let icone = format!("Contents/Resources/{ICONE}");
     gravar(&icone, &icns(descricao.icones)?)?;
-    // O Runtime baixado da internet traz a marca de quarentena, que a cópia herda e que faria o
-    // macOS recusar o Lançador, sem notarização.
-    rodar(
-        Command::new("/usr/bin/xattr")
-            .args(["-r", "-d", "com.apple.quarantine"])
-            .arg(app),
-    )
+    quarentena::tirar(app)
 }
 
 /// Põe no executável o UUID do app, sempre o mesmo para o mesmo app. O macOS guarda por ele, além da
@@ -345,20 +339,6 @@ fn assinar(app: &Path, identificador: &str) -> Resultado<()> {
     );
     fs::remove_file(&direitos).map_err(em(&direitos))?;
     assinado
-}
-
-/// Roda uma ferramenta do macOS; na falha, o erro é o que ela disse.
-fn rodar(comando: &mut Command) -> Resultado<()> {
-    let programa = comando.get_program().to_string_lossy().into_owned();
-    let saida = comando.output().map_err(|e| format!("{programa}: {e}"))?;
-    if saida.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{programa}: {}",
-            String::from_utf8_lossy(&saida.stderr).trim()
-        ))
-    }
 }
 
 enum Valor<'a> {
