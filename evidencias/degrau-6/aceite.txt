@@ -1,0 +1,54 @@
+Aceite da Primeira entrega, 2026-12-25 01:14:13 UTC; macOS 26.7.5; pacote b697bb9
+
+rede: passou
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+medida: terminal de volta depois de a rede cair e voltar: 2.1 s
+medida: terminal de volta depois de a rede dar lugar a outra: 0.7 s
+ok a rede caiu, voltou e trocou: a mesma sessão de terminal
+ok rede, em 78 s
+
+reabrir: passou
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+ok fechado: nenhum processo do app nem dos auxiliares
+ok aberto: ainda pareado, na mesma sessão de terminal
+ok fechado: nenhum processo do app nem dos auxiliares
+ok aberto: ainda pareado, na mesma sessão de terminal
+ok reabrir, em 86 s
+
+atualizar: passou
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+ok atualizar recusado: apk-runtime: <raiz>/saida/apps/hello-kotlin/hello-kotlin.apk: é o APK de apkruntime.hello, e não de dev.orca.app
+ok voltar recusado: apk-runtime: dev.orca.app não tem versão anterior guardada
+ok na 0.0.78: ainda pareado, na mesma sessão de terminal
+ok na 0.0.82: ainda pareado, na mesma sessão de terminal
+ok na 0.0.78: ainda pareado, na mesma sessão de terminal
+ok atualizar, em 99 s
+
+remover: passou
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+ok removido: sem Instalação, Lançador, credencial, processo nem sobra
+ok remover, em 71 s
+
+uso, 1 min, carga antes: 8.49 7.77 7.74
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+medida: 11 voltas de uso, 62 s, memória de 563 a 667 MB, com mediana de 623 e 601 no fim, 928 milhões de instruções por segundo, 19.5% de um núcleo
+medida: na leitura mais alta, lancador 446 MB, renderer 201 MB, utility 19 MB, apk-runtime 1 MB
+medida: 467 MB 30 s depois do uso
+ok fechado: nenhum processo do app nem dos auxiliares
+ok uso, em 119 s
+
+TODOS OS PASSOS AUTOMÁTICOS PASSARAM
+
+uso, 10 min, à parte, com a prioridade normal e outras frentes trabalhando
+ok pareado colando o código, e a página do servidor no WebView
+ok terminal aberto
+medida: 113 voltas de uso, 605 s, memória de 583 a 737 MB, com mediana de 668 e 667 no fim, 964 milhões de instruções por segundo, 18.2% de um núcleo
+medida: na leitura mais alta, lancador 493 MB, renderer 224 MB, utility 19 MB, apk-runtime 1 MB
+medida: 496 MB 30 s depois do uso
+ok fechado: nenhum processo do app nem dos auxiliares
+ok uso, em 670 s

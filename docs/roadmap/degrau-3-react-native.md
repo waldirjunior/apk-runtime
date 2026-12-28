@@ -135,7 +135,7 @@ Decidido pelo dono do projeto em 2026-12-24, com o [estudo do desempenho do Java
 ## Validação
 
 - **Automática, verificação local:** compila o app, instala, executa, confere marcadores e captura de tela, injeta clique, rolagem, texto e colagem; registra as medições.
-- **Manual**, com os comandos exatos em [`degrau-3-conferencia-manual.md`](degrau-3-conferencia-manual.md):
+- **Manual**, com os comandos exatos em [`degrau-3-conferencia-manual.md`](degrau-3-conferencia-manual.md); o que ainda falta conferir está no [aceite da Primeira entrega](aceite-da-primeira-entrega.md):
   1. Reiniciar o Mac, instalar e abrir o app. Esperado: primeira tela em até 3 s.
   2. Clicar no botão, rolar a lista até o fim, digitar "ação é útil", colar um texto copiado de outro app. Esperado: cada ação funciona como em um app nativo.
   3. Ligar a animação e observar por 30 s. Esperado: movimento contínuo, sem engasgo visível.
@@ -177,7 +177,7 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. O código e as metas do Degrau 
 |---|---|
 | A abertura a frio, em três reinicializações do Mac, com `medir-abertura-a-frio.sh` | Medida, com alguém para reiniciar |
 | A rolagem do `rn-template` fica em 59,4 quadros por segundo, para a meta de 60 | Decisão do dono do projeto: aceitar o desvio ou esperar o JIT ([Degrau J](degrau-j-java-mais-rapido.md)) |
-| O [roteiro de conferência](degrau-3-conferencia-manual.md) | Conferência do coordenador |
+| O roteiro de conferência, agora no [aceite da Primeira entrega](aceite-da-primeira-entrega.md) | Conferência do coordenador |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só roda o teste de um Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 52 s |
 
 ## Riscos e saída

@@ -1,5 +1,7 @@
 # Degrau 3: conferência manual
 
+**O que ainda falta conferir está num roteiro só, o do [aceite da Primeira entrega](aceite-da-primeira-entrega.md).** Este fica como referência de cada passo.
+
 Roteiro para conferir no MacBook, uma vez, a validação manual do [Degrau 3](degrau-3-react-native.md), com o comando exato de cada passo e o que se espera ver, e depois o que nenhum teste automático alcança.
 
 Todos os comandos rodam na raiz do repositório, com o Runtime já compilado por `./verificar`. O passo 2 abre a janela de verdade, que vem para a frente e toma o foco, e ocupa o terminal enquanto o app estiver aberto: os outros passos pedem **um segundo terminal**. Nada pede permissão ao macOS, com uma exceção possível no passo 6.

@@ -22,11 +22,11 @@ The project owner set two conditions at the start: don't make the computer slow,
 
 ## Today's numbers
 
-This is the table to update when the JIT lands in `main`. All of them are from a MacBook with an Apple M4 and macOS 26.7.5. All of them are with nterp, except memory with the terminal open.
+This is the table to update when the JIT lands in `main`. All of them are from a MacBook with an Apple M4 and macOS 26.7.5. All of them are with nterp.
 
 | What | Value | Meets the goal? | Where it was measured |
 |---|---|---|---|
-| Memory with one terminal open | 451 MB, before nterp; in a one-off reading, in real use, 547 MB | Yes | [Step 6](../../medicoes/degrau-6.md), 2026-12-23 and 24 |
+| Memory with one terminal open | 496 MB, 30 s after ten minutes of heavy use; during it, peaks of up to 737 MB | Yes | [First release](../../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-24 |
 | Memory on the home screen, unpaired | 179 MB | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
 | Idle on the home screen | 16.9 million instructions per second; with `switch`, 37.7 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |
 | Launch, with the files already in memory | 0.97 s; with `switch`, 1.38 | Not what the goal measures | [Step 5](../../medicoes/degrau-5.md), 2026-12-24 |

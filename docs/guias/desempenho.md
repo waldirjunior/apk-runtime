@@ -22,11 +22,11 @@ O **Orca Mobile**, um app React Native público, é o App âncora: o app cujo fu
 
 ## Os números de hoje
 
-Esta é a tabela a atualizar quando o JIT entrar em `main`. Todos são de um MacBook com Apple M4 e macOS 26.7.5. Todos são com o nterp, menos a memória com o terminal aberto.
+Esta é a tabela a atualizar quando o JIT entrar em `main`. Todos são de um MacBook com Apple M4 e macOS 26.7.5. Todos são com o nterp.
 
 | O que | Valor | Bate a meta? | Onde foi medido |
 |---|---|---|---|
-| Memória com um terminal aberto | 451 MB, antes do nterp; numa leitura avulsa, em uso real, 547 MB | Sim | [Degrau 6](../medicoes/degrau-6.md), 2026-12-23 e 24 |
+| Memória com um terminal aberto | 496 MB, 30 s depois de dez minutos de uso intenso; durante ele, picos de até 737 MB | Sim | [Primeira entrega](../medicoes/primeira-entrega.md#o-app-em-uso), 2026-12-24 |
 | Memória na tela inicial, sem parear | 179 MB | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
 | Parado na tela inicial | 16,9 milhões de instruções por segundo; com o `switch`, 37,7 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
 | Abertura, com os arquivos já na memória | 0,97 s; com o `switch`, 1,38 | Não é a medida da meta | [Degrau 5](../medicoes/degrau-5.md), 2026-12-24 |
