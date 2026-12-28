@@ -52,6 +52,17 @@ O Instalador confere a assinatura contra o conteúdo, em Rust, sem API do sistem
 
 A cópia que vai para a Instalação sai dos mesmos bytes que foram conferidos, e não de uma segunda leitura do arquivo.
 
+## O APK que não abriria é recusado
+
+O Android recusa na instalação um app que não funcionaria no aparelho. O Instalador faz o mesmo, pelo manifesto e sem iniciar a VM ([`apk.rs`](../../crates/instalador/src/apk.rs)):
+
+- **Parte de um app dividido.** Muitos apps são publicados em pedaços: um APK principal e outros com as bibliotecas, as imagens e os idiomas. Um pedaço sozinho não é o app. Os arquivos que juntam os pedaços (`.apks`, `.xapk`, `.apkm`) também são recusados.
+- **Bibliotecas nativas só de outra arquitetura.**
+- **Android mais novo que o 16**, pela versão mínima que o app pede. A versão para a qual ele foi testado não impede.
+- **Uma biblioteca do aparelho que o app diz ser obrigatória.** O Runtime não tem nenhuma. As que o próprio Android 16 deixa de lado, como a antiga dos mapas do Google, não contam.
+
+A mensagem diz o que procurar no lugar. `voltar` não faz essa conferência: o APK que ele repõe já estava instalado.
+
 ## Atualizar: uma renomeação faz valer
 
 A **Atualização manual** troca o APK por um mais novo que o usuário fornece. As regras são as do Android: mesmo pacote, mesma chave, versão igual ou maior. Com o app aberto, ela é recusada.
@@ -115,6 +126,7 @@ O nome é o rótulo do APK. Se um app do Mac já o usa, o Lançador se chama "No
 
 No começo, o Lançador abria o Runtime da pasta de build. Um build novo, ou a pasta do projeto apagada, derrubava os apps instalados. Hoje `apk-runtime runtime instalar` copia o Runtime para o `Application Support` do usuário, numa pasta por versão ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md), [`runtimes.rs`](../../crates/instalador/src/runtimes.rs)).
 
+- A cópia sai sem a marca de quarentena, que ela herdaria de um pacote baixado da internet. Com a marca, o macOS pode recusar cada biblioteca do Runtime.
 - O nome da versão é o commit do pacote e um resumo do conteúdo. O resumo separa dois builds do mesmo commit e mostra se a pasta foi mexida depois de instalada.
 - Um link chamado `atual` diz qual versão vale. Os Lançadores apontam para o link. Renomear um link novo por cima do velho troca todos de uma vez.
 - Antes de a versão entrar em vigor, o comando faz o macOS conferir o código dela, sem executar nada. O macOS confere cada arquivo na primeira vez que ele é carregado, e sem isso quem esperava era o usuário: a primeira abertura do Orca Mobile cai de 17,5 s para 1,1 s ([medidas](../medicoes/degrau-6.md#2026-12-24-a-primeira-abertura-depois-de-instalar-um-runtime)).

@@ -76,11 +76,11 @@ O preço: o `.app` leva dentro o Runtime da versão em que foi baixado, e ele fi
 
 A tabela com as mensagens está [no estudo](../pesquisa/instalador-para-baixar.md#os-apks-que-não-servem). As decisões:
 
-- **App dividido é recusado, e hoje não é.** O `base.apk` de um app dividido instala com sucesso e nasce sem as bibliotecas dele. Um pedaço sozinho também instala. É sucesso falso, contra a regra 2 do `AGENTS.md`, e a correção vem antes da janela.
+- **App dividido é recusado.** Até 2026-12-28 o `base.apk` de um app dividido instalava com sucesso e nascia sem as bibliotecas dele, e um pedaço sozinho também instalava. Era sucesso falso, contra a regra 2 do `AGENTS.md`, e a correção veio antes da janela.
 - **`.apks` e `.xapk`** são recusados pelo nome do formato, com o que a pessoa pode fazer. Instalar o conjunto inteiro é uma meta separada, para quando um app pedir.
-- **Outra arquitetura** já é recusada. A mensagem passa a dizer o que procurar, conforme a arquitetura do computador.
-- **Google Play Services não impede.** O próprio Orca Mobile o cita e funciona sem ele. A janela avisa antes de instalar. Só a biblioteca que o manifesto diz ser obrigatória (`uses-library`, como a dos mapas) recusa, como no Android.
-- **App feito só para um Android mais novo** (`minSdkVersion` acima de 36) é recusado. Hoje instala.
+- **Outra arquitetura** é recusada, e a mensagem diz o que procurar, conforme a arquitetura do computador.
+- **Google Play Services não impede.** O próprio Orca Mobile o cita e funciona sem ele. A janela avisa antes de instalar. Só recusa a biblioteca do aparelho que o manifesto diz ser obrigatória (`uses-library`) e que o Runtime não tem, com as exceções do próprio Android 16.
+- **App feito só para um Android mais novo** (`minSdkVersion` acima de 36) é recusado.
 
 ## 5. O pacote no macOS
 
@@ -93,7 +93,7 @@ Um DMG com o `APK Runtime.app`, feito para ser arrastado para Aplicativos.
 | As versões seguintes, pela janela | Sem aviso | Igual |
 | Custo | Zero | US$ 99 por ano |
 
-**A quarentena vai junto na instalação, e isto precisa mudar.** O que sai de um arquivo baixado leva a marca, e a cópia do Runtime para o lugar próprio a mantém: 93 dos 94 arquivos ficaram com ela no teste. Com a marca, o macOS pode recusar cada biblioteca. A instalação do Runtime passa a tirar a marca da cópia dela, como já faz com o Lançador. Isso só acontece depois de a pessoa ter autorizado o app, e só nos arquivos que ele criou.
+**A quarentena ia junto na instalação.** O que sai de um arquivo baixado leva a marca, e a cópia do Runtime para o lugar próprio a mantinha: 93 dos 94 arquivos ficaram com ela no teste. Com a marca, o macOS pode recusar cada biblioteca. A instalação do Runtime tira a marca da cópia dela, como já fazia com o Lançador. Isso só acontece depois de a pessoa ter autorizado o app, e só nos arquivos que ele criou.
 
 **O que muda na identidade de quem passar de um para o outro: nada, se o programa do Lançador não mudar.** O Lançador é assinado no Mac da pessoa, sem conta, nos dois casos. A identidade dele não depende de como o Runtime foi assinado: o teste deu a mesma com o molde assinado de três jeitos. E foi a mesma em quatro pacotes de commits diferentes. Consequências:
 

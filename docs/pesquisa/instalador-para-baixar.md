@@ -15,9 +15,13 @@ Sete APKs pequenos, feitos com as ferramentas do SDK, e o que o `apk-runtime ins
 | `.apks` ou `.xapk` | Recusa: `sem AndroidManifest.xml` | A recusa sim, o texto não | "Este arquivo junta vários APKs num só (.xapk). O APK Runtime ainda não instala esse formato. …" |
 | Só com bibliotecas de outra arquitetura | Recusa: `as bibliotecas nativas do APK são para x86_64, e o Runtime só carrega as de arm64-v8a` | Sim | "Este APK foi feito para outro processador (x86_64). Neste computador, procure a versão arm64-v8a ou a universal." |
 | Que cita o Google Play Services | Instala, sem aviso | Instalar sim, calar não | "Este app usa serviços do Google, que o APK Runtime não tem. Notificações, login com o Google, mapas e compras podem não funcionar." Com o botão **Instalar mesmo assim** |
-| Que exige uma biblioteca do Google (`uses-library`, sem `required="false"`) | **Instala, com saída 0** | Não: o Android recusa [S] | "Este app precisa de com.google.android.maps, que o APK Runtime não tem, e não abriria." |
-| Feito só para o Android 17 (`minSdkVersion` 37) | **Instala, com saída 0** | Não: o Android recusa [S] | "Este app pede o Android 17 ou mais novo. O APK Runtime é o Android 16." |
+| Que exige uma biblioteca do aparelho (`uses-library`, sem `required="false"`) | **Instala, com saída 0** | Não: o Android recusa a que ele não tem [F, `SharedLibrariesImpl`] | "Este app precisa de uma biblioteca do aparelho que o APK Runtime não tem: org.apache.http.legacy." |
+| Feito só para o Android 17 (`minSdkVersion` 37) | **Instala, com saída 0** | Não: o Android recusa [F, `computeMinSdkVersion`] | "Este app pede o Android 17 ou mais novo. O APK Runtime é o Android 16." |
 | Um arquivo que não é APK | Recusa: `não é um arquivo ZIP` | A recusa sim, o texto não | "Este arquivo não é um APK, ou o download não terminou." |
+
+**Corrigido no mesmo dia, com o fonte do Android 16.** A primeira versão desta tabela dava a biblioteca de mapas do Google (`com.google.android.maps`) como exemplo da obrigatória. O Android 16 a deixa de lado, mesmo obrigatória (`ComGoogleAndroidMapsUpdater`), e o Instalador faz o mesmo. Um app que a use de verdade instala e falha ao chamar o mapa.
+
+**Os quatro que instalavam passam a ser recusados pela DI.2**, também no comando, e as outras mensagens mudaram junto ([o depois](../../evidencias/instalador/resultados.txt)).
 
 **O Play Services não dá para recusar pela citação.** O Orca Mobile pede a permissão de receber notificações do Google, declara o Firebase, e roda sem nenhum dos dois ([Degrau 5](../roadmap/degrau-5-orca-tela-inicial.md)). Nada no arquivo diz se o app depende deles ou só os aproveita: por isso é um aviso, pelos sinais do manifesto (`com.google.android.c2dm.permission.RECEIVE`, `com.google.android.gms.version`, componentes do Firebase).
 
@@ -59,7 +63,7 @@ O que deu para provar sem abrir nenhum aviso [M]:
 | **Passa para o Runtime instalado?** | **Sim.** Um pacote com a marca, instalado por `runtime instalar`, ficou com ela em 93 de 94 arquivos. O outro é o comando, de que tirei a marca antes, para rodá-lo |
 | O que o `curl` baixa tem a marca? | Não |
 
-O Lançador já sai sem a marca ([`lancador.rs`](../../crates/instalador/src/lancador.rs)). O Runtime, não. O que o macOS faz ao carregar uma biblioteca marcada, de fora do app autorizado, é recusar com "library load disallowed by system policy", segundo [relatos](https://developer.apple.com/forums/thread/683551) [F]. Aqui não provoquei, porque também abre um aviso. No teste, o `preparar-codigo` ficou sem permissão de execução, para nada marcado rodar.
+O Lançador já sai sem a marca ([`lancador.rs`](../../crates/instalador/src/lancador.rs)). O Runtime não saía, e passou a sair no mesmo dia ([`quarentena.rs`](../../crates/instalador/src/quarentena.rs)). O que o macOS faz ao carregar uma biblioteca marcada, de fora do app autorizado, é recusar com "library load disallowed by system policy", segundo [relatos](https://developer.apple.com/forums/thread/683551) [F]. Aqui não provoquei, porque também abre um aviso. No teste, o `preparar-codigo` ficou sem permissão de execução, para nada marcado rodar.
 
 ### Com conta
 

@@ -3,20 +3,55 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O que o Instalador precisa saber de um APK, lido do arquivo sem iniciar a VM: o pacote, o rótulo,
-//! a versão e quem assinou, com a assinatura conferida contra o conteúdo.
+//! a versão e quem assinou, com a assinatura conferida contra o conteúdo, e por que ele não abriria.
+//!
+//! O que impede é o que faz o Android 16 recusar a instalação (`ParsingPackageUtils`,
+//! `PackageInstallerSession` e `SharedLibrariesImpl`): parte de um app dividido, Android mais novo,
+//! biblioteca obrigatória que o aparelho não tem e código só para outro processador.
 
 use instalacao::conferir_pacote;
 
-use crate::assinatura::{self, Impressao};
+use crate::assinatura::{self, API, Impressao};
+use crate::bibliotecas;
 use crate::leitura::Resultado;
-use crate::recursos::{Atributo, Valor, ler_xml, texto_do_recurso};
+use crate::recursos::{Atributo, Elemento, Valor, ler_xml, valor_do_recurso};
 use crate::zip::Zip;
 
 /// Ids dos atributos do Android no manifesto.
 const LABEL: u32 = 0x0101_0001;
+const NAME: u32 = 0x0101_0003;
+const VALUE: u32 = 0x0101_0024;
+const MIN_SDK_VERSION: u32 = 0x0101_020c;
 const VERSION_CODE: u32 = 0x0101_021b;
 const VERSION_NAME: u32 = 0x0101_021c;
+const TARGET_SDK_VERSION: u32 = 0x0101_0270;
+const REQUIRED: u32 = 0x0101_028e;
 const VERSION_CODE_MAJOR: u32 = 0x0101_0576;
+const IS_SPLIT_REQUIRED: u32 = 0x0101_0591;
+const REQUIRED_SPLIT_TYPES: u32 = 0x0101_064e;
+
+/// A versão do Android do Runtime, a que tem a `API` da conferência da assinatura.
+const ANDROID: &str = "16";
+
+/// A marca que os apps publicados em partes levavam antes de o Android ter a dele.
+const PARTES_OBRIGATORIAS: &str = "com.android.vending.splits.required";
+
+/// As bibliotecas que o Android 16 deixa de lado mesmo quando o manifesto as diz obrigatórias: já estão
+/// no framework, são só dos apps do sistema ou, a dos mapas, deixaram de existir
+/// (`PackageBackwardCompatibility`).
+const SEM_EFEITO: [&str; 5] = [
+    "android.hidl.base-V1.0-java",
+    "android.hidl.manager-V1.0-java",
+    "android.net.ipsec.ike",
+    "com.google.android.maps",
+    "wear-sdk",
+];
+
+/// A partir de que alvo o Android confere as bibliotecas nativas do aparelho que o app pede.
+const API_DAS_NATIVAS: u32 = 31;
+
+const O_APP_INTEIRO: &str =
+    "procure com quem publica o app um APK único, às vezes chamado de universal";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Apk {
@@ -25,16 +60,25 @@ pub struct Apk {
     pub nome_da_versao: String,
     pub codigo_da_versao: i64,
     pub assinatura: Impressao,
+    /// Por que o app não abriria neste Runtime, com o que a pessoa pode fazer. Vazio se nada impede.
+    pub impedimentos: Vec<String>,
 }
 
 impl Apk {
-    /// Lê o APK; erro se ele não é um APK, se a assinatura falta ou não confere, ou se o nome do
+    /// Lê o APK; erro se ele não é um APK inteiro, se a assinatura falta ou não confere, ou se o nome do
     /// pacote não vale.
     pub fn ler(dados: &[u8]) -> Resultado<Apk> {
         let zip = Zip::ler(dados)?;
-        let manifesto = zip
-            .conteudo("AndroidManifest.xml")?
-            .ok_or("sem AndroidManifest.xml")?;
+        let Some(manifesto) = zip.conteudo("AndroidManifest.xml")? else {
+            return Err(if zip.nomes().any(|n| n.ends_with(".apk")) {
+                format!(
+                    "é um arquivo com vários APKs dentro (.apks, .xapk ou .apkm), que o APK Runtime não \
+                     instala: {O_APP_INTEIRO}"
+                )
+            } else {
+                "sem AndroidManifest.xml".into()
+            });
+        };
         let elementos = ler_xml(&manifesto).map_err(|e| format!("AndroidManifest.xml: {e}"))?;
         let atributos = |caminho: &[&str]| {
             elementos
@@ -44,6 +88,14 @@ impl Apk {
                 .ok_or_else(|| format!("manifesto sem {}", caminho.join("/")))
         };
         let raiz = atributos(&["manifest"])?;
+        let parte = raiz.iter().find(|a| a.id == 0 && a.nome == "split");
+        if let Some(Valor::Texto(parte)) = parte.and_then(|a| a.valor.as_ref())
+            && !parte.is_empty()
+        {
+            return Err(format!(
+                "é só uma parte de um app ({parte}), e não o app: {O_APP_INTEIRO}"
+            ));
+        }
         let aplicacao = atributos(&["manifest", "application"])?;
         let pacote = match raiz.iter().find(|a| a.id == 0 && a.nome == "package") {
             Some(Atributo {
@@ -55,32 +107,165 @@ impl Apk {
         conferir_pacote(&pacote)?;
         let assinatura = assinatura::conferir(dados, &zip)?;
         let tabela = zip.conteudo("resources.arsc")?;
-        let texto = |atributos: &[Atributo], id: u32| -> Resultado<Option<String>> {
-            match atributos
-                .iter()
-                .find(|a| a.id == id)
-                .and_then(|a| a.valor.as_ref())
-            {
-                Some(Valor::Texto(t)) => Ok(Some(t.clone())),
-                Some(Valor::Referencia(r)) => match &tabela {
-                    Some(tabela) => texto_do_recurso(tabela, *r),
-                    None => Ok(None),
-                },
-                _ => Ok(None),
-            }
+        let leitor = Leitor {
+            tabela: tabela.as_deref(),
         };
-        let inteiro = |id: u32| match raiz.iter().find(|a| a.id == id).map(|a| &a.valor) {
-            Some(Some(Valor::Inteiro(n))) => i64::from(*n),
-            _ => 0,
-        };
+        let versao = |id| leitor.inteiro(raiz, id).map(|n| i64::from(n.unwrap_or(0)));
         Ok(Apk {
-            rotulo: texto(aplicacao, LABEL)?.unwrap_or_else(|| pacote.clone()),
-            nome_da_versao: texto(raiz, VERSION_NAME)?.unwrap_or_default(),
-            codigo_da_versao: inteiro(VERSION_CODE_MAJOR) << 32 | inteiro(VERSION_CODE),
+            rotulo: leitor
+                .texto(aplicacao, LABEL)?
+                .unwrap_or_else(|| pacote.clone()),
+            nome_da_versao: leitor.texto(raiz, VERSION_NAME)?.unwrap_or_default(),
+            codigo_da_versao: versao(VERSION_CODE_MAJOR)? << 32 | versao(VERSION_CODE)?,
             pacote,
             assinatura,
+            impedimentos: leitor.impedimentos(raiz, &elementos, &zip)?,
         })
     }
+}
+
+/// Os atributos do manifesto, com o valor dos que apontam para um recurso do app.
+struct Leitor<'a> {
+    tabela: Option<&'a [u8]>,
+}
+
+impl Leitor<'_> {
+    fn valor(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<Valor>> {
+        let atributo = atributos.iter().find(|a| a.id == id);
+        match (atributo.and_then(|a| a.valor.clone()), self.tabela) {
+            (Some(Valor::Referencia(recurso)), Some(tabela)) => valor_do_recurso(tabela, recurso),
+            (Some(Valor::Referencia(_)), None) => Ok(None),
+            (valor, _) => Ok(valor),
+        }
+    }
+
+    fn texto(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<String>> {
+        Ok(match self.valor(atributos, id)? {
+            Some(Valor::Texto(texto)) => Some(texto),
+            _ => None,
+        })
+    }
+
+    fn inteiro(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<u32>> {
+        Ok(match self.valor(atributos, id)? {
+            Some(Valor::Inteiro(n)) => Some(n),
+            _ => None,
+        })
+    }
+
+    fn logico(&self, atributos: &[Atributo], id: u32, padrao: bool) -> Resultado<bool> {
+        Ok(self.inteiro(atributos, id)?.map_or(padrao, |n| n != 0))
+    }
+
+    fn impedimentos(
+        &self,
+        raiz: &[Atributo],
+        elementos: &[Elemento],
+        zip: &Zip,
+    ) -> Resultado<Vec<String>> {
+        let mut impedimentos = Vec::new();
+        if self.falta_parte(raiz, elementos)? {
+            impedimentos.push(format!(
+                "é só a parte principal de um app publicado em pedaços, e falta o resto dele: \
+                 {O_APP_INTEIRO}"
+            ));
+        }
+        impedimentos.extend(self.android_mais_novo(elementos)?);
+        impedimentos.extend(bibliotecas::impedimento(zip));
+        let ausentes = self.bibliotecas_ausentes(elementos)?;
+        if !ausentes.is_empty() {
+            impedimentos.push(format!(
+                "precisa de uma biblioteca do aparelho que o APK Runtime não tem: {}",
+                ausentes.join(", ")
+            ));
+        }
+        Ok(impedimentos)
+    }
+
+    /// Se o APK diz que só instala com outras partes.
+    fn falta_parte(&self, raiz: &[Atributo], elementos: &[Elemento]) -> Resultado<bool> {
+        if self.logico(raiz, IS_SPLIT_REQUIRED, false)?
+            || self
+                .texto(raiz, REQUIRED_SPLIT_TYPES)?
+                .is_some_and(|tipos| !tipos.is_empty())
+        {
+            return Ok(true);
+        }
+        for dado in filhos(elementos, &["manifest", "application", "meta-data"]) {
+            if self.texto(dado, NAME)?.as_deref() == Some(PARTES_OBRIGATORIAS)
+                && self.logico(dado, VALUE, false)?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn android_mais_novo(&self, elementos: &[Elemento]) -> Resultado<Option<String>> {
+        for sdk in filhos(elementos, &["manifest", "uses-sdk"]) {
+            let pedido = match self.valor(sdk, MIN_SDK_VERSION)? {
+                Some(Valor::Inteiro(api)) if api > API => Some(format!("a API {api}")),
+                _ => None,
+            };
+            // Uma versão com nome, e não número, é uma prévia, e só roda na prévia de mesmo nome.
+            let previa = [MIN_SDK_VERSION, TARGET_SDK_VERSION]
+                .into_iter()
+                .find_map(|id| self.texto(sdk, id).transpose())
+                .transpose()?
+                .filter(|nome| !nome.is_empty())
+                .map(|nome| format!("a prévia {nome}"));
+            if let Some(pedido) = pedido.or(previa) {
+                return Ok(Some(format!(
+                    "pede um Android mais novo ({pedido}), e o APK Runtime é o Android {ANDROID} (a API \
+                     {API}): procure uma versão mais antiga do app"
+                )));
+            }
+        }
+        Ok(None)
+    }
+
+    /// As bibliotecas do aparelho que o app diz serem obrigatórias. O Runtime não tem nenhuma.
+    fn bibliotecas_ausentes(&self, elementos: &[Elemento]) -> Resultado<Vec<String>> {
+        let mut alvo = 1;
+        for sdk in filhos(elementos, &["manifest", "uses-sdk"]) {
+            let minima = self.inteiro(sdk, MIN_SDK_VERSION)?;
+            alvo = self
+                .inteiro(sdk, TARGET_SDK_VERSION)?
+                .or(minima)
+                .unwrap_or(1);
+        }
+        let mut ausentes = Vec::new();
+        for (elemento, conferida) in [
+            ("uses-library", true),
+            ("uses-static-library", true),
+            ("uses-native-library", alvo >= API_DAS_NATIVAS),
+        ] {
+            for biblioteca in filhos(elementos, &["manifest", "application", elemento]) {
+                let Some(nome) = self.texto(biblioteca, NAME)? else {
+                    continue;
+                };
+                if conferida
+                    && self.logico(biblioteca, REQUIRED, true)?
+                    && !SEM_EFEITO.contains(&nome.as_str())
+                    && !ausentes.contains(&nome)
+                {
+                    ausentes.push(nome);
+                }
+            }
+        }
+        Ok(ausentes)
+    }
+}
+
+/// Os atributos de cada elemento com o caminho dado.
+fn filhos<'a>(
+    elementos: &'a [Elemento],
+    caminho: &'a [&str],
+) -> impl Iterator<Item = &'a [Atributo]> {
+    elementos
+        .iter()
+        .filter(move |e| e.caminho == caminho)
+        .map(|e| e.atributos.as_slice())
 }
 
 #[cfg(test)]
@@ -146,6 +331,227 @@ pub mod testes {
         apk_de(pacote, 7, &Chave(1))
     }
 
+    /// Um APK da versão 9 de um app dividido, que diz que precisa das outras partes.
+    pub fn apk_dividido(pacote: &str) -> Vec<u8> {
+        let manifesto = xml(&No(
+            "manifest",
+            &[
+                (0, "package", Dado::Texto(pacote)),
+                (VERSION_CODE, "versionCode", Dado::Inteiro(9)),
+                (IS_SPLIT_REQUIRED, "isSplitRequired", SIM),
+            ],
+            &[No("application", &[], &[])],
+        ));
+        assinado(&[("AndroidManifest.xml", &manifesto)], &Chave(1))
+    }
+
+    const SIM: Dado = Dado::Inteiro(u32::MAX);
+    const NAO: Dado = Dado::Inteiro(0);
+
+    /// O que impede de abrir um APK com isto a mais no manifesto. Os recursos 0 e 1 da tabela são sim e não.
+    fn impedimentos(
+        raiz: &[(u32, &str, Dado)],
+        filhos: &[No],
+        mais: &[(&str, &[u8])],
+    ) -> Vec<String> {
+        let atributos = [&[(0, "package", Dado::Texto("a.b"))], raiz].concat();
+        let manifesto = xml(&No("manifest", &atributos, filhos));
+        let recursos = tabela(&[("", &[Some(SIM), Some(NAO)])]);
+        let mut entradas: Vec<(&str, &[u8])> = vec![
+            ("AndroidManifest.xml", &manifesto),
+            ("resources.arsc", &recursos),
+        ];
+        entradas.extend(mais);
+        let lido = Apk::ler(&assinado(&entradas, &Chave(1)));
+        lido.unwrap().impedimentos
+    }
+
+    const APLICACAO: No = No("application", &[], &[]);
+
+    #[track_caller]
+    fn um_so(impedimentos: Vec<String>, trechos: &[&str]) {
+        assert_eq!(impedimentos.len(), 1, "{impedimentos:?}");
+        for trecho in trechos {
+            assert!(impedimentos[0].contains(trecho), "{impedimentos:?}");
+        }
+    }
+
+    #[test]
+    fn parte_de_app_dividido() {
+        let marca = |valor| {
+            let atributos = [
+                (NAME, "name", Dado::Texto(PARTES_OBRIGATORIAS)),
+                (VALUE, "value", valor),
+            ];
+            let dado = [No("meta-data", &atributos, &[])];
+            impedimentos(&[], &[No("application", &[], &dado)], &[])
+        };
+        let tipos = |tipos| {
+            let atributo = (REQUIRED_SPLIT_TYPES, "requiredSplitTypes", tipos);
+            impedimentos(&[atributo], &[APLICACAO], &[])
+        };
+        let atributo = |valor| impedimentos(&[(IS_SPLIT_REQUIRED, "a", valor)], &[APLICACAO], &[]);
+        for recusado in [
+            atributo(SIM),
+            tipos(Dado::Texto("base__abi,base__density")),
+            marca(SIM),
+            marca(Dado::Referencia(0x7f01_0000)),
+        ] {
+            um_so(recusado, &["app publicado em pedaços", "APK único"]);
+        }
+        for aceito in [
+            atributo(NAO),
+            tipos(Dado::Texto("")),
+            marca(NAO),
+            marca(Dado::Referencia(0x7f01_0001)),
+        ] {
+            assert_eq!(aceito, Vec::<String>::new());
+        }
+
+        // Um pedaço pode não ter nem a aplicação.
+        let pedaco = |nome, filhos: &[No]| {
+            let atributos = [
+                (0, "package", Dado::Texto("a.b")),
+                (0, "split", Dado::Texto(nome)),
+            ];
+            let manifesto = xml(&No("manifest", &atributos, filhos));
+            Apk::ler(&assinado(&[("AndroidManifest.xml", &manifesto)], &Chave(1)))
+        };
+        for filhos in [&[][..], &[APLICACAO]] {
+            let erro = pedaco("config.arm64_v8a", filhos).unwrap_err();
+            assert!(
+                erro.contains("só uma parte de um app (config.arm64_v8a)")
+                    && erro.contains("APK único"),
+                "{erro}"
+            );
+        }
+        assert!(pedaco("", &[APLICACAO]).is_ok());
+    }
+
+    #[test]
+    fn arquivo_com_varios_apks_dentro() {
+        for nomes in [
+            ["toc.pb", "splits/base-master.apk"],
+            ["manifest.json", "a.b.apk"],
+        ] {
+            let erro = Apk::ler(&zip(&nomes.map(|n| (n, &b"x"[..])))).unwrap_err();
+            assert!(
+                erro.contains("vários APKs dentro") && erro.contains("APK único"),
+                "{erro}"
+            );
+        }
+        // Um APK comum pode levar outro nos arquivos dele.
+        let mais = [("assets/outro.apk", &b"x"[..])];
+        assert_eq!(impedimentos(&[], &[APLICACAO], &mais), Vec::<String>::new());
+    }
+
+    #[test]
+    fn android_mais_novo() {
+        let com = |minima, alvo| {
+            let versoes = [
+                (MIN_SDK_VERSION, "minSdkVersion", minima),
+                (TARGET_SDK_VERSION, "targetSdkVersion", alvo),
+            ];
+            impedimentos(&[], &[No("uses-sdk", &versoes, &[]), APLICACAO], &[])
+        };
+        let depois = Dado::Inteiro(API + 1);
+        for (recusado, pedido) in [
+            (com(depois, depois), "a API 37"),
+            (com(Dado::InteiroEscrito(API + 1, "37"), depois), "a API 37"),
+            (com(Dado::Texto("Cinnamon"), depois), "a prévia Cinnamon"),
+            (
+                com(Dado::Inteiro(24), Dado::Texto("Cinnamon")),
+                "a prévia Cinnamon",
+            ),
+        ] {
+            um_so(recusado, &[pedido, "é o Android 16", "versão mais antiga"]);
+        }
+        // O alvo mais novo não impede: é a versão para a qual o app foi testado, e não a que ele pede.
+        for aceito in [
+            com(Dado::Inteiro(API), depois),
+            com(Dado::InteiroEscrito(24, "24"), Dado::Inteiro(36)),
+        ] {
+            assert_eq!(aceito, Vec::<String>::new());
+        }
+    }
+
+    #[test]
+    fn a_versao_do_android_e_a_do_runtime() {
+        let raiz = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+        let propriedades =
+            std::fs::read_to_string(format!("{raiz}compilacao/sistema/build.prop")).unwrap();
+        for esperada in [
+            format!("ro.build.version.sdk={API}"),
+            format!("ro.build.version.release={ANDROID}"),
+        ] {
+            assert!(propriedades.lines().any(|l| l == esperada), "{esperada}");
+        }
+    }
+
+    #[test]
+    fn biblioteca_obrigatoria_que_o_runtime_nao_tem() {
+        let com = |alvo: u32, bibliotecas: &[(&str, &str, Option<Dado>)]| {
+            let atributos: Vec<Vec<_>> = bibliotecas
+                .iter()
+                .map(|(_, nome, obrigatoria)| {
+                    let nome = (NAME, "name", Dado::Texto(nome));
+                    let obrigatoria = obrigatoria.map(|o| (REQUIRED, "required", o));
+                    [nome].into_iter().chain(obrigatoria).collect()
+                })
+                .collect();
+            let elementos: Vec<No> = bibliotecas
+                .iter()
+                .zip(&atributos)
+                .map(|((elemento, ..), atributos)| No(elemento, atributos, &[]))
+                .collect();
+            let versoes = [(TARGET_SDK_VERSION, "targetSdkVersion", Dado::Inteiro(alvo))];
+            let filhos = [
+                No("uses-sdk", &versoes, &[]),
+                No("application", &[], &elementos),
+            ];
+            impedimentos(&[], &filhos, &[])
+        };
+        let (java, nativa, estatica) =
+            ("uses-library", "uses-native-library", "uses-static-library");
+        let sim_no_recurso = Dado::Referencia(0x7f01_0000);
+        um_so(com(36, &[(java, "a.x", None)]), &["não tem: a.x"]);
+        um_so(com(36, &[(java, "a.x", Some(sim_no_recurso))]), &["a.x"]);
+        um_so(com(36, &[(estatica, "a.y", None)]), &["não tem: a.y"]);
+        um_so(com(31, &[(nativa, "liba.so", None)]), &["não tem: liba.so"]);
+        // Basta uma das vezes dizer que é obrigatória, e cada nome sai uma vez.
+        let repetida = [
+            (java, "a.x", Some(NAO)),
+            (java, "a.x", Some(SIM)),
+            (java, "a.x", None),
+            (estatica, "a.y", None),
+        ];
+        um_so(com(36, &repetida), &["não tem: a.x, a.y"]);
+
+        let opcionais = [
+            (java, "androidx.window.extensions", Some(NAO)),
+            (java, "a.x", Some(Dado::Referencia(0x7f01_0001))),
+            (nativa, "libOpenCL.so", Some(NAO)),
+        ];
+        assert_eq!(com(36, &opcionais), Vec::<String>::new());
+        // O que o Android 16 também deixa passar.
+        assert_eq!(com(30, &[(nativa, "liba.so", None)]), Vec::<String>::new());
+        let sem_efeito = SEM_EFEITO.map(|nome| (java, nome, None));
+        assert_eq!(com(36, &sem_efeito), Vec::<String>::new());
+    }
+
+    #[test]
+    fn todos_os_impedimentos_saem_juntos() {
+        let versoes = [(MIN_SDK_VERSION, "minSdkVersion", Dado::Inteiro(API + 1))];
+        let todos = impedimentos(
+            &[(IS_SPLIT_REQUIRED, "isSplitRequired", SIM)],
+            &[No("uses-sdk", &versoes, &[]), APLICACAO],
+            &[("lib/x86_64/liba.so", b"x")],
+        );
+        assert_eq!(todos.len(), 3, "{todos:?}");
+        assert!(todos[2].contains("são para x86_64"), "{todos:?}");
+        assert!(todos[2].contains("arm64-v8a ou o universal"), "{todos:?}");
+    }
+
     #[test]
     fn pacote_rotulo_e_versao() {
         assert_eq!(
@@ -156,6 +562,7 @@ pub mod testes {
                 nome_da_versao: "1.7".into(),
                 codigo_da_versao: (1 << 32) + 7,
                 assinatura: Chave(1).impressao(),
+                impedimentos: Vec::new(),
             })
         );
     }

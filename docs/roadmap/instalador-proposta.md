@@ -1,6 +1,6 @@
 # Proposta: Degrau do Instalador para baixar
 
-**Estado:** Proposta de 2026-12-28, para decisão do dono do projeto. Nada começou. · **Prazo:** a fechar depois da DI.3 · **Critério de parada:** o dobro do prazo · **Ordem:** depois do portão P6 para publicar; a janela pode andar antes
+**Estado:** Proposta de 2026-12-28, para decisão do dono do projeto. A DI.2 e a parte da quarentena da DI.9 estão feitas, porque corrigem defeitos que já havia. · **Prazo:** a fechar depois da DI.3 · **Critério de parada:** o dobro do prazo · **Ordem:** depois do portão P6 para publicar; a janela pode andar antes
 
 As escolhas e os motivos estão no [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md), e o que foi conferido, no [estudo](../pesquisa/instalador-para-baixar.md).
 
@@ -34,7 +34,7 @@ O `hello-kotlin`, compilado aqui, em todos os testes. O Orca Mobile oficial na c
 | DI.11 | Os avisos e os fontes: a licença de cada peça do framework, o arquivo de avisos do produto, o fonte da biblioteca Java e o do CEF | Um programa confere que todo arquivo do pacote tem licença e aviso, e que os fontes vão na mesma página. Revisão do dono do projeto |
 | DI.12 | A primeira versão publicada, com um roteiro de instalação no README | Uma pessoa de fora instala e abre um app só com o README, e o que a travou é anotado |
 
-DI.1 e DI.2 não dependem da janela e vêm primeiro. A DI.2 corrige um sucesso falso que existe hoje. DI.3, DI.4 e DI.5 vão em ordem. DI.6, DI.7, DI.8 e DI.9 andam em paralelo depois da DI.5. DI.10 e DI.11 antes da DI.12.
+DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em ordem. DI.6, DI.7, DI.8 e DI.9 andam em paralelo depois da DI.5. DI.10 e DI.11 antes da DI.12.
 
 **O protótipo** é a DI.3, a DI.4 e a DI.5 sem o ícone de alta fidelidade, sem `voltar` e sem baixar nada.
 
