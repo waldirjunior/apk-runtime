@@ -48,18 +48,16 @@ open my $f, ">", "linhas"; print $f $n;
 """
 
 
-class UsoLongo(pareamento.Pareamento):
+class UsoLongo(pareamento.ComServidor):
     minutos = 60
 
-    def test_do_pareamento_ao_remover(self) -> None:
+    def test_uso_longo(self) -> None:
         self.do_pareamento_ao_uso(pareamento.REFERENCIA)
         self.remover()
 
     def usar(self, app: pareamento.App) -> None:
         (self.orca.projeto / "saida.pl").write_text(SAIDA, encoding="utf-8")
-        # A sessão que o teste do pareamento procura ao abrir de novo.
-        app.fazer("digitar export MARCA=ficou", "tecla enter")
-
+        self.marcar_a_sessao(app)
         vm = processo_da_vm(app.processo.pid)
         antes, relogio = ler(vm), time.monotonic()
         fim = relogio + 60 * self.minutos
@@ -106,4 +104,4 @@ class UsoLongo(pareamento.Pareamento):
 if __name__ == "__main__":
     UsoLongo.minutos = float(sys.argv[1])
     UsoLongo.OPCOES_DA_VM = tuple(sys.argv[2:])
-    unittest.main(argv=sys.argv[:1], defaultTest="UsoLongo.test_do_pareamento_ao_remover")
+    unittest.main(argv=sys.argv[:1])
