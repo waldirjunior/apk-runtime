@@ -78,7 +78,7 @@ class Descoberta(unittest.TestCase):
         modulos = {p.stem for p in rt.PASTA.glob("teste_*.py")}
         self.assertEqual({u.modulo for u in unidades}, modulos)
         self.assertTrue(all(u.testes for u in unidades))
-        self.assertEqual(unidades[0].modulo, "teste_subconjunto_art")
+        self.assertEqual([u.modulo for u in unidades[:2]], ["teste_jit", "teste_subconjunto_art"])
         da_janela = [u for u in unidades if u.modulo == "teste_janela"]
         self.assertGreater(len(da_janela), 1)
         self.assertEqual(sum(u.abre_janela for u in da_janela), 1)

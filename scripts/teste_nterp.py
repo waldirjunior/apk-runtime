@@ -106,7 +106,14 @@ class MacrosDeReferencia(unittest.TestCase):
                     self.assertIn("this register cannot hold a reference", resultado.stderr)
 
 
-class Nterp(unittest.TestCase):
+class Programas:
+    """Os programas do Degrau J, nos modos de quem herda: o nterp aqui, e o JIT em teste_jit.py."""
+
+    MODOS: dict[str, tuple[str, ...]]
+    MODOS_DA_PILHA: tuple[str, ...]
+    RODADAS = RODADAS
+    SCRIPT = RAIZ / "scripts" / "executar-art"
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.pasta = Path(tempfile.mkdtemp())
@@ -115,11 +122,65 @@ class Nterp(unittest.TestCase):
         compilar(PROGRAMAS, cls.dex, cls.pasta)
 
     def rodar(self, *argumentos: str) -> subprocess.CompletedProcess[str]:
-        resultado = executar_art([*raiz_de_teste(self.pasta), *argumentos], PRAZO_S)
+        resultado = executar_art(
+            [*raiz_de_teste(self.pasta), *argumentos], PRAZO_S, script=self.SCRIPT
+        )
         self.assertEqual(
             resultado.returncode, 0, resultado.stdout[-2000:] + resultado.stderr[-3000:]
         )
         return resultado
+
+    def test_cada_instrucao(self) -> None:
+        for modo, opcoes in self.MODOS.items():
+            with self.subTest(modo):
+                resultado = self.rodar(
+                    *("-Xmx64m", "-XX:LongGCLogThreshold=0", *opcoes),
+                    *("-cp", f"{TESTE}/nterp.jar", "j.CadaInstrucao"),
+                )
+                self.assertEqual(resultado.stdout, "conferidos: 210\n")
+                if "gcstress" in modo:
+                    self.assertGreater(resultado.stderr.count(" GC freed "), 500)
+
+    def test_pilha_cheia_em_cada_tipo_de_thread(self) -> None:
+        # O nterp toca uma página protegida, e fora da thread principal do processo o macOS avisa
+        # com SIGBUS. Sem o tratamento dele (patches/art/0013), a recursão sem fim derruba o
+        # processo. Com --sem-janela, o main roda numa thread nativa anexada à VM, como em todo app.
+        biblioteca = self.pasta / "pilha_cheia.dylib"
+        subprocess.run(
+            [
+                *("clang", "-dynamiclib", f"-I{JNI}", "-o", str(biblioteca)),
+                str(PROGRAMAS[0].parent / "pilha_cheia.c"),
+            ],
+            check=True,
+        )
+        for modo in self.MODOS_DA_PILHA:
+            for processo in ((), ("--sem-janela",)):
+                with self.subTest(modo, processo=processo):
+                    resultado = self.rodar(
+                        *(*processo, "-Xmx64m", *self.MODOS[modo], "-cp", f"{TESTE}/nterp.jar"),
+                        *("j.PilhaCheia", f"{TESTE}/{biblioteca.name}"),
+                    )
+                    self.assertEqual(
+                        [linha.partition(": ")[::2] for linha in resultado.stdout.splitlines()],
+                        [(thread, "3 3 3") for thread in THREADS],
+                    )
+
+    def test_escritas_com_coleta(self) -> None:
+        for modo in self.MODOS:
+            for rodada in range(self.RODADAS):
+                with self.subTest(modo, rodada=rodada):
+                    resultado = self.rodar(
+                        *(*OPCOES_DAS_ESCRITAS, *self.MODOS[modo], "-cp", f"{TESTE}/nterp.jar"),
+                        *("j.EscritasComColeta", str(VOLTAS)),
+                    )
+                    self.assertEqual(resultado.stdout, f"voltas: {VOLTAS}, estragados: 0\n")
+                    parciais = resultado.stderr.count("sticky mark sweep GC freed")
+                    self.assertGreater(parciais, VOLTAS, resultado.stderr[-1500:])
+
+
+class Nterp(Programas, unittest.TestCase):
+    MODOS = MODOS
+    MODOS_DA_PILHA = ("nterp", "switch")
 
     def test_o_programa_tem_toda_instrucao_com_referencia(self) -> None:
         texto = subprocess.run(
@@ -140,41 +201,6 @@ class Nterp(unittest.TestCase):
         # O nterp executa quatro vezes menos instruções neste laço.
         self.assertGreater(gastos["switch"], 2 * gastos["nterp"], gastos)
 
-    def test_cada_instrucao(self) -> None:
-        for modo, opcoes in MODOS.items():
-            with self.subTest(modo):
-                resultado = self.rodar(
-                    *("-Xmx64m", "-XX:LongGCLogThreshold=0", *opcoes),
-                    *("-cp", f"{TESTE}/nterp.jar", "j.CadaInstrucao"),
-                )
-                self.assertEqual(resultado.stdout, "conferidos: 210\n")
-                if modo == "nterp-gcstress":
-                    self.assertGreater(resultado.stderr.count(" GC freed "), 500)
-
-    def test_pilha_cheia_em_cada_tipo_de_thread(self) -> None:
-        # O nterp toca uma página protegida, e fora da thread principal do processo o macOS avisa
-        # com SIGBUS. Sem o tratamento dele (patches/art/0013), a recursão sem fim derruba o
-        # processo. Com --sem-janela, o main roda numa thread nativa anexada à VM, como em todo app.
-        biblioteca = self.pasta / "pilha_cheia.dylib"
-        subprocess.run(
-            [
-                *("clang", "-dynamiclib", f"-I{JNI}", "-o", str(biblioteca)),
-                str(PROGRAMAS[0].parent / "pilha_cheia.c"),
-            ],
-            check=True,
-        )
-        for modo in ("nterp", "switch"):
-            for processo in ((), ("--sem-janela",)):
-                with self.subTest(modo, processo=processo):
-                    resultado = self.rodar(
-                        *(*processo, "-Xmx64m", *MODOS[modo], "-cp", f"{TESTE}/nterp.jar"),
-                        *("j.PilhaCheia", f"{TESTE}/{biblioteca.name}"),
-                    )
-                    self.assertEqual(
-                        [linha.partition(": ")[::2] for linha in resultado.stdout.splitlines()],
-                        [(thread, "3 3 3") for thread in THREADS],
-                    )
-
     def test_um_sigbus_que_nao_e_da_pilha_derruba_o_processo(self) -> None:
         resultado = executar_art(
             [
@@ -186,18 +212,6 @@ class Nterp(unittest.TestCase):
         self.assertNotEqual(resultado.returncode, 0)
         self.assertEqual(resultado.stdout, "antes: 0\n")
         self.assertIn("Fatal signal 10 (SIGBUS)", resultado.stderr)
-
-    def test_escritas_com_coleta(self) -> None:
-        for modo in MODOS:
-            for rodada in range(RODADAS):
-                with self.subTest(modo, rodada=rodada):
-                    resultado = self.rodar(
-                        *(*OPCOES_DAS_ESCRITAS, *MODOS[modo], "-cp", f"{TESTE}/nterp.jar"),
-                        *("j.EscritasComColeta", str(VOLTAS)),
-                    )
-                    self.assertEqual(resultado.stdout, f"voltas: {VOLTAS}, estragados: 0\n")
-                    parciais = resultado.stderr.count("sticky mark sweep GC freed")
-                    self.assertGreater(parciais, VOLTAS, resultado.stderr[-1500:])
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ Cada execução tem uma pasta própria, que o teste vê em /data/run-test/<nome>
 
     scripts/run_tests_do_art.py --modo MODO [--rodadas N] [--pacote PASTA] [--bibliotecas PASTA]
                                 [--saida ARQUIVO] [NOME...]
+    scripts/run_tests_do_art.py --compilar    só compila o conjunto inteiro, com o que mudou
 """
 
 from __future__ import annotations
@@ -538,17 +539,28 @@ def compilar_todos(nomes: list[str]) -> dict[str, str]:
     return erros
 
 
+def compilar_o_conjunto() -> int:
+    nomes = sorted({nome for modo in MODOS for nome in itens_do_modo(modo)})
+    erros = compilar_todos(nomes)
+    for nome, erro in erros.items():
+        print(f"não compila {nome}: {erro[-3000:]}")
+    print(f"{len(nomes) - len(erros)} de {len(nomes)} run-tests compilados")
+    return 1 if erros else 0
+
+
 def rodar(nomes: list[str], runtime: Runtime) -> list[base.Resultado]:
     compilar_todos(nomes)
-    # O compilador e o coletor de cada VM rodam em threads próprias: sobra menos VM ao mesmo tempo.
-    vms = base.nucleos() if runtime.modo in SEM_JIT else max(1, base.nucleos() - 2)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=vms) as fila:
+    # Boa parte dos testes espera: quatro VMs com o JIT ao mesmo tempo usam 1,7 núcleo na média do
+    # modo que compila tudo, e 3,1 nos modos com gcstress.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=base.nucleos()) as fila:
         return list(fila.map(lambda nome: rodar_teste(nome, runtime), nomes))
 
 
 def main() -> int:
     argumentos = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    argumentos.add_argument("--modo", choices=tuple(MODOS), required=True)
+    oque = argumentos.add_mutually_exclusive_group(required=True)
+    oque.add_argument("--modo", choices=tuple(MODOS))
+    oque.add_argument("--compilar", action="store_true", help="só compila o conjunto")
     argumentos.add_argument("--rodadas", type=int, default=1)
     argumentos.add_argument("--pacote", type=Path, default=RAIZ / "saida" / "pacote")
     argumentos.add_argument(
@@ -557,6 +569,8 @@ def main() -> int:
     argumentos.add_argument("--saida", type=Path, help="grava os resultados em JSON")
     argumentos.add_argument("nomes", nargs="*", help="só estes, mesmo que fora do conjunto")
     opcoes = argumentos.parse_args()
+    if opcoes.compilar:
+        return compilar_o_conjunto()
     nomes = opcoes.nomes or itens_do_modo(opcoes.modo)
     runtime = Runtime(opcoes.pacote.resolve(), opcoes.bibliotecas.resolve(), opcoes.modo)
     falhou = False
