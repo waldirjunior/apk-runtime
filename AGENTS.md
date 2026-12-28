@@ -15,7 +15,7 @@ A runtime that opens one Android app as an ordinary desktop app. It runs Android
 
 The full list, with how each one is checked, is in [`docs/guardrails.md`](docs/guardrails.md). If a task can only be finished by breaking one, stop and say so.
 
-1. **No emulator, no virtual machine, no Android image.** Not as a shortcut, not for testing. WSL 2 is a virtual machine.
+1. **No emulator, no virtual machine, no Android image.** Not as a shortcut, not for testing. WSL 2 is a virtual machine: it may be the machine where the Linux port is built and tested ([goals L0.1 to L0.4](docs/roadmap/continuar-no-windows-e-linux.md#se-o-linux-for-o-wsl-2)), and nothing else. On Windows the runtime is a Windows process, and no Windows test passes through WSL.
 2. **No fake success.** A function, symbol or service that is not implemented fails with its name. Never write an empty function that returns zero.
 3. **In our own code, only the host layer talks to the operating system**: `crates/host`, and `glue/cef` for the page engine.
 4. **`unsafe` Rust only in** `crates/host`, `crates/loader` and `crates/shims`.

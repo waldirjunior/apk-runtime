@@ -6,7 +6,7 @@ Para o agente que clona este repositório num PC com Windows e Linux e nunca viu
 
 ## Em um minuto
 
-- **No Linux, comece pela [L0.1](#linux-o-primeiro-trabalho):** compilar o ART do Android em ELF. Não depende do Mac nem de combinar nada.
+- **No Linux, comece pela [L0.1](#linux-o-primeiro-trabalho):** compilar o ART do Android em ELF. Não depende do Mac nem de combinar nada. O Linux pode ser o WSL 2, com [cuidados](#se-o-linux-for-o-wsl-2).
 - **No Windows, comece pela [W0.1](#windows-o-primeiro-trabalho):** um programa de teste que responde, em oito itens, se o porte existe.
 - **No `crates/host`, escreva só no arquivo do seu sistema.** Os outros são o código que o Mac usa, e a verificação dele só roda lá ([como não colidir](#como-não-colidir-com-o-mac)).
 - **Leia as [decisões que faltam](#o-que-decidir-com-o-dono-do-projeto)** e leve-as ao dono do projeto. As já tomadas estão no mesmo lugar.
@@ -168,8 +168,8 @@ git config user.email "<endereço noreply do GitHub>"
 scripts/baixar-aosp
 
 (cd scripts && python3 -m unittest teste_aconfig teste_avisos_de_licenca teste_blueprint \
-  teste_guardrails teste_guias_nas_duas_linguas teste_licencas_do_build teste_medicao_do_degrau_3 \
-  teste_medicao_do_degrau_5 teste_nao_atendidos teste_sysprop)
+  teste_conferir_envio teste_guardrails teste_guias_nas_duas_linguas teste_licencas_do_build \
+  teste_nao_atendidos teste_sysprop teste_verificar)
 cargo test --locked -p exemplo -p instalacao
 cargo test --locked -p instalador -- --skip com_o_app_aberto_nao_abre_de_novo_nem_remove
 ```
@@ -194,6 +194,23 @@ python3 $art libc saida/windows/elf
 ```
 
 São 688 objetos. No M4, com 2 processos e prioridade baixa, levou 8 minutos.
+
+### Se o Linux for o WSL 2
+
+**Nada desta seção foi testado.** O dono do projeto autorizou em 2026-12-28 o WSL 2 como máquina de desenvolvimento do Linux, para compilar e testar da L0.1 à L0.4.
+
+**Para o produto, a regra não muda.** O Runtime no Windows é um processo do Windows: não usa WSL, emulador nem máquina virtual, nem para passar um teste da W0.1.
+
+- **Dois clones, sem dividir a pasta.** O do Linux fica na pasta pessoal do Linux, como `~/apk-runtime`, e nunca em `/mnt/c`. O do Windows fica numa pasta do Windows, e é nele que a W0.1 compila e roda. O que um precisa do outro passa pelo git, num branch.
+- **Disco e memória antes do build.** Dentro do WSL, `df -h ~`, `free -h` e `nproc`. O disco do WSL é um arquivo no disco do Windows: confira também o espaço livre lá. A memória é só uma parte da do PC, e o limite fica em `.wslconfig`, na pasta do usuário do Windows. Se ela for pouca, troque o `$(nproc)` do build por um número menor.
+- **Os resultados dizem que são do WSL 2,** com a saída de `uname -r`, em `evidencias/linux/`.
+
+**O que o WSL 2 não prova,** e fica para depois, num Linux instalado direto no PC:
+
+- medidas de desempenho;
+- a janela;
+- o sandbox;
+- o comportamento do Runtime num Linux de verdade, com outro kernel e sem a camada de virtualização embaixo.
 
 ### Windows
 
@@ -264,16 +281,18 @@ A 4 vem antes da L0.4. Nenhuma impede a L0.1 nem de escrever a W0.1.
 ## Para colar no agente da outra máquina
 
 ```text
-Você vai continuar o porte do APK Runtime para Windows e Linux neste PC, que tem os dois sistemas. O projeto roda apps Android como apps nativos do computador, com o ART e o framework reais do Android, sem emulador e sem máquina virtual. Hoje ele só funciona no Mac, e nada rodou ainda num PC.
+Você vai continuar o porte do APK Runtime para Windows e Linux neste PC. O Linux dele pode ser o WSL 2. O projeto roda apps Android como apps nativos do computador, com o ART e o framework reais do Android, sem emulador e sem máquina virtual. Hoje ele só funciona no Mac, e nada tinha rodado num PC quando o documento abaixo foi escrito.
+
+Antes de tudo: se você já fez alguma coisa neste projeto, envie num branch, do jeito que está, e abra um pull request que diga o que rodou e o que não rodou. Confira antes que nada tem senha, nome, e-mail ou caminho da pasta pessoal. Depois traga o main para o seu branch e siga os passos.
 
 1. Leia o AGENTS.md, na raiz do clone. As regras dele valem o tempo todo.
 2. Leia docs/roadmap/continuar-no-windows-e-linux.md inteiro e siga a ordem de leitura de lá.
-3. Diga em que sistema está, qual é o processador, se ele tem a pilha protegida (Intel de 12ª geração em diante, ou AMD Zen 3 em diante) e quanto disco há livre.
+3. Diga em que sistema está, e se o Linux é o WSL 2 ou está instalado direto no PC. Diga também qual é o processador, se ele tem a pilha protegida (Intel de 12ª geração em diante, ou AMD Zen 3 em diante) e quanto disco e memória há livres. No WSL 2, siga a seção "Se o Linux for o WSL 2".
 4. Mostre a lista do que precisa instalar com administrador e espere o meu ok.
 5. Me apresente a tabela "O que decidir com o dono do projeto", com o que você acha de cada linha. Não espere as respostas para começar o que não depende delas.
 6. Comece: no Linux, pela meta L0.1; no Windows, pela W0.1. Se estiver no Linux, faça a L0.1 primeiro.
 
-Em crates/host, crates/loader e crates/shims, escreva só nos arquivos linux.rs, windows.rs e x86_64.rs. O resto, só depois de combinarmos. Não use emulador, máquina virtual nem WSL. Trabalhe num branch e abra um pull request; nunca envie direto para main. Pare nos critérios de parada e me chame.
+Em crates/host, crates/loader e crates/shims, escreva só nos arquivos linux.rs, windows.rs e x86_64.rs. O resto, só depois de combinarmos. O WSL 2 serve só para compilar e testar o Linux, da L0.1 à L0.4. No Windows, o Runtime é um processo do Windows: não use WSL, emulador nem máquina virtual, nem para passar um teste da W0.1. Trabalhe num branch e abra um pull request; nunca envie direto para main. Pare nos critérios de parada e me chame.
 
 Ao terminar cada meta, diga o que fez, o que achou, o que falta e o que não conferiu, com a saída guardada em evidencias/linux ou evidencias/windows. Se o documento estiver errado em algum ponto, corrija-o: ele foi escrito num Mac.
 ```
