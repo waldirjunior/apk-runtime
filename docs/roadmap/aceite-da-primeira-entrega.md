@@ -80,7 +80,7 @@ O Orca Mobile abre primeiro, com nada na memória. O `rn-template` abre em segui
 | Campo | Valor |
 |---|---|
 | Data e pacote | 2026-12-28, `b3485a1`, versão `b3485a1321c6-f23a2a1fe792` |
-| Parte 1, última linha de `aceite.txt` | "algum passo do aceite falhou", pelo `atualizar`. Rodados um de cada vez, os quatro passos passam, duas vezes cada, e é assim que esta parte vale. Juntos, falharam em 18 de 68 execuções: 16 porque o macOS confere a cópia nova do Runtime de cada passo, e 2 por causa ainda não provada, uma delas com o projeto recolhido por um toque ([detalhe](../medicoes/primeira-entrega.md#os-passos-do-aceite)). O uso de 10 minutos passou, com mediana de 681 MB, pico de 754 e 524 MB trinta segundos depois |
+| Parte 1, última linha de `aceite.txt` | "algum passo do aceite falhou", pelo `atualizar`. Rodados um de cada vez, os quatro passos passam, duas vezes cada, e é assim que esta parte vale. Juntos, falharam em 18 de 68 execuções: 16 porque o macOS confere a cópia nova do Runtime de cada passo, e 2 porque a lista do Orca se move entre a leitura da posição e o toque. As duas causas são do teste. Consertado ele, os quatro juntos passaram em 40 execuções seguidas ([detalhe](../medicoes/primeira-entrega.md#os-passos-do-aceite)). O uso de 10 minutos passou, com mediana de 681 MB, pico de 754 e 524 MB trinta segundos depois |
 | Parte 2, passos fora do esperado | |
 | 2.5, segundos até o terminal responder | |
 | 2.6, as duas últimas linhas | |

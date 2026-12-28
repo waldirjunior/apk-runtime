@@ -117,7 +117,7 @@ class Medicao(pareamento.ComServidor):
         self.comando("instalar", str(apk(versao)))
         app = self.abrir(1)
         self.parear(app)
-        app.fazer("esperar-na-pagina projeto", "tocar-na-pagina main")
+        self.abrir_o_projeto(app)
         app.fazer("tocar-na-pagina New tab", "tocar-na-pagina Terminal")
         self.esperar_terminal(app)
         app.fazer(f"escala {OPCOES.escala}", f"tamanho {OPCOES.janela}")

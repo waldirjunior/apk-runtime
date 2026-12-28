@@ -1,0 +1,42 @@
+O toque que caía na linha errada, com um gravador dentro da página do Orca Mobile 0.0.82, em 2026-12-28.
+Pacote b3485a1, MacBook M4, macOS 26.7.5. O gravador anota onde cada linha da lista está, cada leitura de posição do
+teste e cada evento de toque, no relógio da página. Posições em pontos: o topo e a base de cada linha.
+
+## A falha, com quatro apps abertos juntos: o toque em "main" caiu em "projeto"
+     0 ms  a lista: "projeto" 63 a 86, "main" 108 a 129
+   703 ms  a lista: "Bots" 69 a 92, "projeto" 114 a 137, "main" 154 a 175
+   704 ms  o teste lê "main" em (69, 164)
+  1175 ms  o teste lê "main" em (69, 164)
+  1202 ms  a lista: "Bots" 69 a 92, "No bots yet." 106 a 125, "projeto" 149 a 172, "main" 189 a 210
+  1249 ms  pointerdown em (69, 164), sobre "projeto"; criado no Chromium em 1215 ms
+  1417 ms  click em (69, 164), sobre "projeto"; criado no Chromium em 1215 ms
+  1891 ms  a lista: "Bots" 69 a 92, "No bots yet." 106 a 125, "projeto" 149 a 172
+
+## Os 61 toques gravados
+Todos chegaram à página, uma vez cada, no ponto lido, com diferença de menos de um ponto.
+Entre a lista aparecer com "main" e a seção "Bots" ficar inteira: mediana de 285 ms, de 61 a 1600.
+Com um app só, da última leitura ao toque na página: de 4 a 9 ms em 3 toques.
+Depois de "No bots yet." aparecer, a posição de "main" não mudou antes do toque em nenhuma das vezes.
+
+## O menu "New tab", na primeira abertura depois de parear, com cinco apps abertos juntos
+Pacote com a lista já esperada, antes do conserto do menu. Aqui a posição é o topo de cada item. 1 de 30 falhou:
+    75 ms  o menu: "Terminal" 1132, "Browser" 1181, "Markdown note" 1230
+    90 ms  o menu: "Terminal" 775, "Browser" 824, "Markdown note" 873
+    94 ms  o menu: "Terminal" 647, "Browser" 696, "Markdown note" 745
+   256 ms  o menu: "Terminal" 541, "Browser" 590, "Markdown note" 639
+   454 ms  o teste lê "Terminal" em (198, 551)
+   812 ms  o menu: "Chat" 489, "CLI" 489, "Antigravity" 544, "Terminal" 593, "Browser" 642, "Markdown note" 691
+   813 ms  o teste lê "Terminal" em (198, 603)
+  1148 ms  o teste lê "Terminal" em (198, 603)
+  1161 ms  pointerdown em (198, 603), sobre "Terminal"
+  1172 ms  pointerup em (198, 603), sobre "Terminal"
+  1212 ms  primeiro quadro da página em 963 ms
+  1228 ms  o menu: "Chat" 440, "CLI" 440, "Antigravity" 495, "Terminal" 544, "Browser" 593, "Markdown note" 642
+  1269 ms  click em (198, 603), sobre "Browser"
+
+O menu aberto 15 vezes em cada um de quatro apps já aquecidos: 0 de 60 falharam.
+Depois do conserto, 30 primeiras aberturas com cinco apps juntos: 0 de 30 falharam, e o menu teve sempre os mesmos três itens.
+
+## O teste acusa o toque que cai fora
+A lista desce 40 pontos de propósito logo depois da segunda leitura de "main". A resposta:
+falhou o toque em "main" caiu em "projeto"

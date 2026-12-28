@@ -19,6 +19,9 @@
     (subpath "/Library/Application Support"))
 (deny file-read* process-exec (require-all (subpath "/Applications")
     (require-not (literal "/Applications")) (require-not (subpath "/Applications/Orca.app"))))
+; O que o usuário instalou: o Orca procura agentes também fora do PATH, e cada um que acha entra no menu
+; de aba nova quando o servidor termina de o examinar.
+(deny file-read* process-exec (subpath "/opt") (subpath "/usr/local"))
 (allow file-read* (subpath (param "PASTA")))
 (allow file-read-metadata (literal "/Users") (literal "/private/tmp") (literal "/tmp"))
 

@@ -1,0 +1,63 @@
+Os quatro passos do aceite juntos, 10 rodadas seguidas; 2026-12-28 19:53:06 UTC; macOS 26.7.5; pacote 873e57b
+
+rodada 1, carga antes: 3.92 7.08 8.94
+  passou: ok rede, em 79 s
+  passou: ok reabrir, em 89 s
+  passou: ok atualizar, em 97 s
+  passou: ok remover, em 68 s
+
+rodada 2, carga antes: 22.18 12.28 10.72
+  passou: ok rede, em 81 s
+  passou: ok reabrir, em 95 s
+  passou: ok atualizar, em 108 s
+  passou: ok remover, em 66 s
+
+rodada 3, carga antes: 9.04 10.59 10.24
+  passou: ok rede, em 76 s
+  passou: ok reabrir, em 87 s
+  passou: ok atualizar, em 97 s
+  passou: ok remover, em 61 s
+
+rodada 4, carga antes: 9.84 10.57 10.26
+  passou: ok rede, em 78 s
+  passou: ok reabrir, em 86 s
+  passou: ok atualizar, em 104 s
+  passou: ok remover, em 65 s
+
+rodada 5, carga antes: 8.38 9.70 9.94
+  passou: ok rede, em 81 s
+  passou: ok reabrir, em 86 s
+  passou: ok atualizar, em 97 s
+  passou: ok remover, em 65 s
+
+rodada 6, carga antes: 10.66 9.86 9.95
+  passou: ok rede, em 72 s
+  passou: ok reabrir, em 81 s
+  passou: ok atualizar, em 98 s
+  passou: ok remover, em 63 s
+
+rodada 7, carga antes: 7.67 9.06 9.62
+  passou: ok rede, em 81 s
+  passou: ok reabrir, em 81 s
+  passou: ok atualizar, em 101 s
+  passou: ok remover, em 66 s
+
+rodada 8, carga antes: 11.01 9.75 9.81
+  passou: ok rede, em 80 s
+  passou: ok reabrir, em 93 s
+  passou: ok atualizar, em 106 s
+  passou: ok remover, em 72 s
+
+rodada 9, carga antes: 8.23 8.87 9.43
+  passou: ok rede, em 76 s
+  passou: ok reabrir, em 82 s
+  passou: ok atualizar, em 99 s
+  passou: ok remover, em 62 s
+
+rodada 10, carga antes: 6.85 8.25 9.12
+  passou: ok rede, em 75 s
+  passou: ok reabrir, em 79 s
+  passou: ok atualizar, em 96 s
+  passou: ok remover, em 60 s
+
+40 execuções passaram
