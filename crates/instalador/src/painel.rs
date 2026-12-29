@@ -293,8 +293,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         let (github, sem_cancelar) = (&self.github, Cancelamento::default());
         let apps = self.instalador.procurar_as_do_dia(github, &sem_cancelar);
         let do_runtime = self.runtimes.procurar_a_do_dia(github, &sem_cancelar);
-        apps.is_ok_and(|procurados| !procurados.is_empty())
-            || matches!(do_runtime, Ok(Some(Procurada::Nova(_))))
+        apps.is_ok_and(|procurados| !procurados.is_empty()) || matches!(do_runtime, Ok(Some(_)))
     }
 
     fn do_runtime(&self) -> DoRuntime {

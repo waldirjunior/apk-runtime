@@ -1,0 +1,213 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A janela com o Instalador e os Runtimes de verdade, a rede do sistema e um servidor deste computador no
+//! lugar do GitHub.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::time::Instant;
+
+use super::*;
+use crate::apk::testes::apk_da_versao;
+use crate::assinatura::testes::Chave;
+use crate::lugares::Opcoes;
+use crate::origem::runtime::{CHAVES, PROJETO, arquivo_da_lista, arquivo_da_parte};
+use crate::origem::testes::asset;
+use crate::runtimes::lista::ChavePublica;
+use crate::runtimes::lista::testes::empacotar;
+use crate::runtimes::testes::{COMMIT_A, COMMIT_B, Cenario, com_numero};
+
+const PRIVADA: [u8; 32] = [7; 32];
+const APP: &str = "a.b";
+
+/// O estado, os cabeçalhos a mais e o corpo.
+type Resposta = (u16, String, Vec<u8>);
+
+#[derive(Clone)]
+struct Servidor {
+    endereco: String,
+    /// Por caminho. O que não está aqui é um 404.
+    respostas: Arc<Mutex<HashMap<String, Resposta>>>,
+    pedidos: Arc<Mutex<Vec<String>>>,
+}
+
+impl Servidor {
+    fn novo() -> Servidor {
+        let ouvinte = TcpListener::bind("127.0.0.1:0").unwrap();
+        let servidor = Servidor {
+            endereco: format!("http://{}", ouvinte.local_addr().unwrap()),
+            respostas: Arc::default(),
+            pedidos: Arc::default(),
+        };
+        let atende = servidor.clone();
+        thread::spawn(move || {
+            for conexao in ouvinte.incoming().flatten() {
+                let atende = atende.clone();
+                thread::spawn(move || atende.atender(conexao));
+            }
+        });
+        servidor
+    }
+
+    /// Quem cancela fecha a conexão no meio, e isso não é erro deste lado.
+    fn atender(&self, mut conexao: TcpStream) {
+        let linhas = BufReader::new(conexao.try_clone().unwrap()).lines();
+        let pedido: Vec<String> = linhas
+            .map_while(Result::ok)
+            .take_while(|linha| !linha.is_empty())
+            .collect();
+        let Some(caminho) = pedido.first().and_then(|linha| linha.split(' ').nth(1)) else {
+            return;
+        };
+        self.pedidos.lock().unwrap().push(caminho.to_owned());
+        let resposta = self.respostas.lock().unwrap().get(caminho).cloned();
+        let (estado, cabecalhos, corpo) =
+            resposta.unwrap_or_else(|| (404, String::new(), b"{}".to_vec()));
+        let tamanho = corpo.len();
+        let inicio = format!(
+            "HTTP/1.1 {estado} X\r\nContent-Length: {tamanho}\r\nConnection: close\r\n{cabecalhos}\r\n"
+        );
+        let _ = conexao
+            .write_all(inicio.as_bytes())
+            .and_then(|()| conexao.write_all(&corpo));
+    }
+
+    fn responder(&self, caminho: &str, estado: u16, cabecalhos: &str, corpo: &[u8]) {
+        let resposta = (estado, cabecalhos.to_owned(), corpo.to_vec());
+        self.respostas
+            .lock()
+            .unwrap()
+            .insert(caminho.to_owned(), resposta);
+    }
+
+    fn tags(&self, repositorio: &str, tags: &[&str]) {
+        let tags = tags
+            .iter()
+            .map(|tag| format!(r#"{{"ref": "refs/tags/{tag}"}}"#));
+        let corpo = format!("[{}]", tags.collect::<Vec<_>>().join(","));
+        let caminho = format!("/repos/{repositorio}/git/matching-refs/tags/v");
+        self.responder(&caminho, 200, "", corpo.as_bytes());
+    }
+
+    fn versao(&self, repositorio: &str, tag: &str, anexos: &[(String, Vec<u8>)]) {
+        let anexos = anexos.iter().map(|(nome, conteudo)| {
+            let caminho = format!("/baixar/{repositorio}/{tag}/{nome}");
+            self.responder(&caminho, 200, "", conteudo);
+            let endereco = format!("{}{caminho}", self.endereco);
+            asset(nome, conteudo.len(), "null", &endereco)
+        });
+        let corpo = format!(
+            r#"{{"tag_name": "{tag}", "prerelease": false, "assets": [{}]}}"#,
+            anexos.collect::<Vec<_>>().join(",")
+        );
+        let caminho = format!("/repos/{repositorio}/releases/tags/{tag}");
+        self.responder(&caminho, 200, "", corpo.as_bytes());
+    }
+
+    /// Os caminhos pedidos desde a última pergunta.
+    fn pedidos(&self) -> Vec<String> {
+        std::mem::take(&mut self.pedidos.lock().unwrap())
+    }
+}
+
+/// O dono e o nome do repositório do projeto.
+fn do_projeto() -> &'static str {
+    PROJETO.trim_start_matches("https://github.com/")
+}
+
+/// O Runtime 0.1.0, que sabe conferir as versões novas, e o app `a.b` na versão 1.0.
+struct Mesa {
+    c: Cenario,
+    servidor: Servidor,
+}
+
+type Abrir = fn(&Path) -> Resultado<()>;
+
+impl Mesa {
+    fn nova() -> Mesa {
+        let mesa = Mesa {
+            c: Cenario::novo(),
+            servidor: Servidor::novo(),
+        };
+        mesa.c.runtimes.instalar(&mesa.pacote("0.1.0")).unwrap();
+        let apk = mesa.c.pasta.join("app.apk");
+        fs::write(&apk, apk_da_versao(APP, (1, "1.0"), &Chave(1))).unwrap();
+        mesa.instalador().instalar(&apk).unwrap();
+        mesa
+    }
+
+    fn pacote(&self, numero: &str) -> PathBuf {
+        let commit = if numero == "0.1.0" {
+            COMMIT_A
+        } else {
+            COMMIT_B
+        };
+        let pacote = com_numero(&self.c, commit, numero);
+        let publica = ChavePublica::da_privada(&PRIVADA).unwrap().escrever();
+        fs::write(pacote.join(CHAVES), publica).unwrap();
+        pacote
+    }
+
+    fn instalador(&self) -> Instalador {
+        Instalador::novo(self.c.pasta.join("Instalacoes"))
+    }
+
+    fn painel(&self) -> Painel<ComInstalador<Abrir>> {
+        let caminho = |nome: &str| self.c.pasta.join(nome).display().to_string();
+        let mut opcoes = vec![
+            "--raiz".into(),
+            caminho("Instalacoes"),
+            "--runtimes".into(),
+            caminho("APK Runtime/Runtime"),
+            "--github".into(),
+            self.servidor.endereco.clone(),
+        ];
+        let lugares = Opcoes::tirar_de(&mut opcoes).unwrap().lugares().unwrap();
+        let motor = ComInstalador::novo(lugares, None, (|_| Ok(())) as Abrir).unwrap();
+        Painel::novo(motor, None, || ())
+    }
+
+    fn publicar_o_runtime(&self, numero: &str) {
+        let pasta = self.c.pasta.join("partes");
+        let lista = empacotar(&self.pacote(numero), &pasta).unwrap();
+        let mut anexos = vec![(arquivo_da_lista(numero), lista.assinar(&PRIVADA).unwrap())];
+        anexos.extend(lista.partes.iter().map(|parte| {
+            let conteudo = fs::read(pasta.join(&parte.nome)).unwrap();
+            (arquivo_da_parte(numero, &parte.nome), conteudo)
+        }));
+        let tag = format!("v{numero}");
+        self.servidor.versao(do_projeto(), &tag, &anexos);
+        self.servidor.tags(do_projeto(), &[&tag]);
+    }
+}
+
+fn esperar<M: Motor>(painel: &Painel<M>, certa: impl Fn(&Tela) -> bool) -> Tela {
+    let prazo = Instant::now() + PRAZO;
+    loop {
+        let tela = painel.tela();
+        if certa(&tela) {
+            return tela;
+        }
+        assert!(Instant::now() < prazo, "{tela:#?}");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_faixa_some_quando_a_versao_anunciada_sai_do_ar() {
+    let mesa = Mesa::nova();
+    mesa.publicar_o_runtime("0.2.0");
+    let painel = mesa.painel();
+    esperar(&painel, |t| t.novidade.is_some());
+    mesa.servidor.tags(do_projeto(), &[]);
+    mesa.servidor.pedidos();
+    // Um dia depois, a janela procura de novo.
+    let ontem = r#"{"formato": "apk-runtime procura 1", "em": 1000, "achada": "0.2.0"}"#;
+    fs::write(mesa.c.runtimes.caminho("procura.json"), ontem).unwrap();
+    assert!(painel.fazer(Acao::Recarregar));
+    esperar(&painel, |t| t.novidade.is_none());
+    assert_eq!(mesa.servidor.pedidos().len(), 1);
+}
