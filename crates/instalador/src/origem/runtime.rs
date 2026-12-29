@@ -9,7 +9,7 @@
 //! número dela tem de passar do de todos os que já estão no computador. Quem tomar o repositório consegue,
 //! no máximo, anunciar uma versão que é recusada depois do clique.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{ErrorKind, Seek, Write};
 use std::path::Path;
 use std::time::Duration;
@@ -21,7 +21,9 @@ use super::{
     Cancelamento, Falha, GitHub, MAIOR_ESPERA, Numero, Rede, UM_DIA, VERSOES_CONFERIDAS, agora,
     arquivo_temporario, codificar, malformada,
 };
-use crate::runtimes::lista::{self, ChavePublica, Lista, MAIOR_LISTA, eh_numero, sistema};
+use crate::runtimes::lista::{
+    self, ChavePublica, Fonte, Lista, MAIOR_LISTA, Parte, eh_numero, sistema,
+};
 use crate::runtimes::{self, Runtimes};
 use crate::{Resultado, em};
 
@@ -46,10 +48,14 @@ fn do_projeto() -> (&'static str, &'static str) {
     partes.expect("o endereço do projeto diz o dono e o repositório")
 }
 
-/// Os nomes dos dois arquivos de uma versão: a lista assinada e o que tem os outros dentro.
-pub fn arquivos_da_versao(numero: &str) -> [String; 2] {
-    let comeco = format!("APK-Runtime-{numero}-{}", sistema());
-    [format!("{comeco}.lista"), format!("{comeco}.arquivos")]
+/// O nome do arquivo publicado com a lista de uma versão.
+pub fn arquivo_da_lista(numero: &str) -> String {
+    format!("APK-Runtime-{numero}-{}.lista", sistema())
+}
+
+/// O nome do arquivo publicado com uma das partes.
+pub fn arquivo_da_parte(numero: &str, parte: &str) -> String {
+    format!("APK-Runtime-{numero}-{}-{parte}.parte", sistema())
 }
 
 /// Se o primeiro número passa do segundo.
@@ -76,7 +82,8 @@ pub enum Passo {
 pub struct Publicada {
     pub numero: String,
     lista: String,
-    arquivos: String,
+    /// O nome e o endereço de cada arquivo publicado com ela.
+    anexos: Vec<(String, String)>,
 }
 
 /// O que se guarda da procura.
@@ -129,7 +136,7 @@ impl Procura {
 }
 
 impl<R: Rede> GitHub<R> {
-    /// A versão mais nova do Runtime que passa das deste computador e tem os dois arquivos.
+    /// A versão mais nova do Runtime que passa das deste computador e já tem a lista.
     fn do_runtime(
         &self,
         serve: &dyn Fn(&str) -> bool,
@@ -160,7 +167,8 @@ impl<R: Rede> GitHub<R> {
         Ok(None)
     }
 
-    /// Os endereços dos arquivos da versão; nada se ela é prévia ou ainda não tem os dois.
+    /// Os endereços dos arquivos da versão; nada se ela é prévia ou ainda não tem a lista, que é a última a
+    /// ser enviada.
     fn publicada(
         &self,
         numero: String,
@@ -176,18 +184,18 @@ impl<R: Rede> GitHub<R> {
         let anexos = lida.campo("assets").and_then(Valor::como_lista);
         let anexos = anexos.ok_or_else(|| malformada("sem assets"))?;
         let texto = |de: &Valor, nome: &str| de.campo(nome)?.como_texto().map(str::to_owned);
-        let endereco = |nome: &String| {
-            let mut anexos = anexos.iter();
-            let anexo = anexos.find(|a| texto(a, "name").as_ref() == Some(nome))?;
-            let enviado = texto(anexo, "state")? == "uploaded";
-            texto(anexo, "browser_download_url").filter(|_| enviado)
-        };
-        let [lista, arquivos] = arquivos_da_versao(&numero);
-        let enderecos = endereco(&lista).zip(endereco(&arquivos));
-        Ok(enderecos.map(|(lista, arquivos)| Publicada {
+        let anexos: Vec<(String, String)> = anexos
+            .iter()
+            .filter(|anexo| texto(anexo, "state").as_deref() == Some("uploaded"))
+            .filter_map(|anexo| {
+                Some((texto(anexo, "name")?, texto(anexo, "browser_download_url")?))
+            })
+            .collect();
+        let lista = endereco(&anexos, &arquivo_da_lista(&numero));
+        Ok(lista.map(|lista| Publicada {
             numero,
             lista,
-            arquivos,
+            anexos,
         }))
     }
 
@@ -217,23 +225,24 @@ impl<R: Rede> GitHub<R> {
         Ok(lista)
     }
 
-    /// Os arquivos comprimidos, num arquivo sem nome, conferidos com a lista.
-    fn arquivos(
+    /// Uma parte, num arquivo sem nome, conferida com a lista. `andar` recebe quantos bytes chegaram.
+    fn parte(
         &self,
         publicada: &Publicada,
-        lista: &Lista,
+        parte: &Parte,
         cancelamento: &Cancelamento,
-        ao_andar: &mut dyn FnMut(Passo),
-    ) -> Result<fs::File, Falha> {
-        let total = lista.tamanho;
+        andar: &mut dyn FnMut(u64),
+    ) -> Result<File, Falha> {
+        let nome = arquivo_da_parte(&publicada.numero, &parte.nome);
+        let endereco = endereco(&publicada.anexos, &nome)
+            .ok_or_else(|| format!("a versão {} não tem o arquivo {nome}", publicada.numero))?;
         let mut arquivo = arquivo_temporario()?;
-        let (mut resumo, mut recebidos, mut dito) = (Sha256::new(), 0, None);
-        let como = (&CABECALHOS[..], PRAZO_DO_RUNTIME, total);
-        let endereco = publicada.arquivos.clone();
+        let (mut resumo, mut recebidos) = (Sha256::new(), 0);
+        let como = (&CABECALHOS[..], PRAZO_DO_RUNTIME, parte.tamanho);
         let resposta = self.pedir(endereco, como, cancelamento, &mut |pedaco| {
             arquivo.write_all(pedaco).map_err(|e| {
                 if e.kind() == ErrorKind::StorageFull {
-                    let megas = total.div_ceil(1_000_000);
+                    let megas = parte.tamanho.div_ceil(1_000_000);
                     format!("falta espaço no disco para baixar {megas} MB")
                 } else {
                     format!("o arquivo temporário: {e}")
@@ -241,18 +250,11 @@ impl<R: Rede> GitHub<R> {
             })?;
             resumo.update(pedaco);
             recebidos += pedaco.len() as u64;
-            let parte = recebidos * 100 / total;
-            if dito.replace(parte) != Some(parte) {
-                ao_andar(Passo::Baixando {
-                    versao: lista.numero.clone(),
-                    recebidos,
-                    total,
-                });
-            }
+            andar(pedaco.len() as u64);
             Ok(())
         })?;
         conferir_estado(resposta.estado)?;
-        if recebidos != total || *resumo.finalize() != lista.resumo {
+        if recebidos != parte.tamanho || *resumo.finalize() != parte.resumo {
             return Err(Falha::Outra(
                 "o download veio errado, e foi apagado: tente de novo".into(),
             ));
@@ -262,6 +264,11 @@ impl<R: Rede> GitHub<R> {
             .map_err(|e| format!("o arquivo temporário: {e}"))?;
         Ok(arquivo)
     }
+}
+
+fn endereco(anexos: &[(String, String)], nome: &str) -> Option<String> {
+    let anexo = anexos.iter().find(|(n, _)| n == nome);
+    anexo.map(|(_, endereco)| endereco.clone())
 }
 
 fn conferir_estado(estado: u16) -> Resultado<()> {
@@ -341,7 +348,46 @@ impl Runtimes {
         self.procurar(github, cancelamento)
     }
 
-    /// Procura a versão mais nova do Runtime e, se há uma, a baixa, confere e põe em vigor. É para um pedido
+    /// De onde sai cada parte da versão: do disco, a que é igual à de um Runtime que já está nele, e do GitHub,
+    /// as outras.
+    fn reunir<R: Rede>(
+        &self,
+        github: &GitHub<R>,
+        publicada: &Publicada,
+        lista: &Lista,
+        cancelamento: &Cancelamento,
+        ao_andar: &mut dyn FnMut(Passo),
+    ) -> Result<Vec<Fonte>, Falha> {
+        let no_disco: Vec<_> = lista.partes.iter().map(|p| self.que_tem(p)).collect();
+        let partes = || lista.partes.iter().zip(&no_disco);
+        let total: u64 = partes()
+            .filter(|(_, pasta)| pasta.is_none())
+            .map(|(parte, _)| parte.tamanho)
+            .sum();
+        let (mut recebidos, mut dito) = (0, None);
+        let mut andar = |bytes: u64| {
+            recebidos += bytes;
+            let centesimo = recebidos * 100 / total;
+            if dito.replace(centesimo) != Some(centesimo) {
+                ao_andar(Passo::Baixando {
+                    versao: lista.numero.clone(),
+                    recebidos,
+                    total,
+                });
+            }
+        };
+        partes()
+            .map(|(parte, pasta)| match pasta {
+                Some(pasta) => Ok(Fonte::Pasta(pasta.clone())),
+                None => github
+                    .parte(publicada, parte, cancelamento, &mut andar)
+                    .map(Fonte::Baixada),
+            })
+            .collect()
+    }
+
+    /// Procura a versão mais nova do Runtime e, se há uma, a baixa, confere e põe em vigor. Só vêm da rede as
+    /// partes que não estão no disco. É para um pedido
     /// da pessoa. Em qualquer falha, o que está em vigor não muda. `ao_andar` recebe o andamento na thread de
     /// quem chamou. Devolve o número da que entrou; nada se não há versão nova.
     pub fn atualizar<R: Rede>(
@@ -356,11 +402,11 @@ impl Runtimes {
             return Ok(None);
         };
         let lista = github.lista(&publicada, &chaves, cancelamento)?;
-        let mut arquivos = github.arquivos(&publicada, &lista, cancelamento, ao_andar)?;
+        let fontes = self.reunir(github, &publicada, &lista, cancelamento, ao_andar)?;
         let andar = std::cell::RefCell::new(ao_andar);
         let instalada = self.instalar_publicada(
             &lista,
-            &mut arquivos,
+            fontes,
             &|| cancelamento.cancelado(),
             &|passo, fracao| (andar.borrow_mut())(Passo::Instalando(passo, fracao)),
         );

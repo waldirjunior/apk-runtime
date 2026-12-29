@@ -18,7 +18,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use instalacao::runtime::{JANELA, conferir, tomar};
 use sha2::{Digest, Sha256};
 
-use self::lista::Lista;
+use self::lista::{Fonte, Lista, Parte};
 use crate::origem::Numero;
 use crate::{Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
 
@@ -195,13 +195,20 @@ impl Runtimes {
         Ok((versao, saiu))
     }
 
-    /// Instala a versão da lista, já conferida, com os arquivos que vêm em `guardados`, e a põe em vigor. É o
-    /// mesmo caminho de `instalar`: até o fim, o que está em vigor não muda. `cancelado` vale até a versão
-    /// nova ficar pronta. Devolve a versão dela e a que saiu.
+    /// A pasta de um Runtime deste computador que tem a parte inteira, igual à da lista.
+    pub fn que_tem(&self, parte: &Parte) -> Option<PathBuf> {
+        let instaladas = [self.atual(), self.anterior()].into_iter().flatten();
+        let mut pastas = instaladas.map(|nome| self.pasta.join(nome));
+        pastas.find(|pasta| parte.esta_em(pasta))
+    }
+
+    /// Instala a versão da lista, já conferida, com uma fonte para cada parte, e a põe em vigor. É o mesmo
+    /// caminho de `instalar`: até o fim, o que está em vigor não muda. `cancelado` vale até a versão nova
+    /// ficar pronta. Devolve a versão dela e a que saiu.
     pub fn instalar_publicada(
         &self,
         lista: &Lista,
-        guardados: &mut dyn Read,
+        fontes: Vec<Fonte>,
         cancelado: &dyn Fn() -> bool,
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<(String, Option<String>)> {
@@ -218,7 +225,7 @@ impl Runtimes {
         };
         let versao = self.montar(|nova| {
             let mut copiados = andamento.parte(1);
-            lista.extrair(guardados, nova, &mut |bytes| {
+            lista.montar(fontes, nova, &mut |bytes| {
                 copiados(bytes);
                 parar()
             })?;
@@ -428,11 +435,6 @@ fn por_no_lugar(nova: &Path, destino: &Path) -> Resultado<()> {
     fs::remove_dir_all(nova).map_err(em(nova))
 }
 
-fn sem_espaco(bytes: u64) -> String {
-    let megas = bytes.div_ceil(1_000_000);
-    format!("falta espaço no disco: o APK Runtime ocupa {megas} MB")
-}
-
 /// A posse da pasta de uma versão; erro se um app a usa.
 fn tomar_versao(pasta: &Path) -> Resultado<File> {
     tomar(pasta).ok_or_else(|| {
@@ -533,22 +535,11 @@ fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<String
     let mut tudo = Sha256::new();
     for relativo in arquivos(pacote)? {
         let caminho = pacote.join(&relativo);
-        let mut arquivo = File::open(&caminho).map_err(em(&caminho))?;
-        let mut resumo = Sha256::new();
-        let mut parte = vec![0; 1 << 20];
-        loop {
-            match arquivo.read(&mut parte).map_err(em(&caminho))? {
-                0 => break,
-                quantos => {
-                    resumo.update(&parte[..quantos]);
-                    lidos(quantos as u64);
-                }
-            }
-        }
+        let resumo = resumo_do(&caminho, lidos)?;
         // O nome não tem NUL, e o resumo tem tamanho fixo: duas listas diferentes não dão os mesmos bytes.
         tudo.update(relativo.to_string_lossy().as_bytes());
         tudo.update([0]);
-        tudo.update(resumo.finalize());
+        tudo.update(resumo);
     }
     let conteudo: String = tudo
         .finalize()
@@ -560,6 +551,22 @@ fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<String
         return Err(format!("{}: não diz um commit", arquivo.display()));
     }
     Ok(versao)
+}
+
+/// O SHA-256 de um arquivo. `lidos` recebe quantos bytes foram lidos a cada pedaço.
+fn resumo_do(caminho: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<[u8; 32]> {
+    let mut arquivo = File::open(caminho).map_err(em(caminho))?;
+    let mut resumo = Sha256::new();
+    let mut parte = vec![0; 1 << 20];
+    loop {
+        match arquivo.read(&mut parte).map_err(em(caminho))? {
+            0 => return Ok(resumo.finalize().into()),
+            quantos => {
+                resumo.update(&parte[..quantos]);
+                lidos(quantos as u64);
+            }
+        }
+    }
 }
 
 /// Os arquivos do pacote, em ordem, a partir da pasta dele. Um link poderia levar para fora, e o pacote
@@ -593,7 +600,10 @@ fn arquivos(pacote: &Path) -> Resultado<Vec<PathBuf>> {
 fn copiar(pacote: &Path, destino: &Path, andamento: &Andamento) -> Resultado<()> {
     let mut copiados = andamento.parte(1);
     let falta_espaco = |e: &io::Error| {
-        (e.kind() == io::ErrorKind::StorageFull).then(|| sem_espaco(andamento.total))
+        (e.kind() == io::ErrorKind::StorageFull).then(|| {
+            let megas = andamento.total.div_ceil(1_000_000);
+            format!("falta espaço no disco: o APK Runtime ocupa {megas} MB")
+        })
     };
     let em = |caminho: &Path| {
         let caminho = caminho.to_owned();

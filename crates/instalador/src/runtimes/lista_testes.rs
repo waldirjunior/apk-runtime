@@ -12,17 +12,34 @@ fn publica(privada: &[u8; 32]) -> ChavePublica {
     ChavePublica::da_privada(privada).unwrap()
 }
 
-/// A lista e o arquivo de um pacote de mentira na versão 0.2.0.
-fn publicada(c: &Cenario) -> (Lista, Vec<u8>) {
-    let mut guardados = Vec::new();
-    let lista = Lista::empacotar(&com_numero(c, COMMIT_A, "0.2.0"), &mut guardados).unwrap();
-    (lista, guardados)
+/// Empacota, com cada parte num arquivo da pasta com o nome dela.
+pub(crate) fn empacotar(pacote: &Path, pasta: &Path) -> Resultado<Lista> {
+    fs::create_dir_all(pasta).unwrap();
+    Lista::empacotar(pacote, &mut |parte| {
+        Ok(Box::new(File::create(pasta.join(parte)).unwrap()))
+    })
 }
 
-fn extrair(c: &Cenario, lista: &Lista, mut guardados: &[u8]) -> Resultado<()> {
-    let destino = c.pasta.join("extraido");
+/// Todas as partes, como se tivessem sido baixadas.
+pub(crate) fn baixadas(lista: &Lista, pasta: &Path) -> Vec<Fonte> {
+    let partes = lista.partes.iter();
+    partes
+        .map(|p| Fonte::Baixada(File::open(pasta.join(&p.nome)).unwrap()))
+        .collect()
+}
+
+/// A lista de um pacote de mentira na versão 0.2.0, e a pasta com as partes.
+fn publicada(c: &Cenario) -> (Lista, PathBuf) {
+    let pasta = c.pasta.join("partes");
+    let lista = empacotar(&com_numero(c, COMMIT_A, "0.2.0"), &pasta).unwrap();
+    (lista, pasta)
+}
+
+fn montar(c: &Cenario, lista: &Lista, fontes: Vec<Fonte>) -> Resultado<PathBuf> {
+    let destino = c.pasta.join("montado");
     let _ = fs::remove_dir_all(&destino);
-    lista.extrair(&mut guardados, &destino, &mut |_| Ok(()))
+    lista.montar(fontes, &destino, &mut |_| Ok(()))?;
+    Ok(destino)
 }
 
 #[test]
@@ -41,17 +58,20 @@ fn o_que_se_empacota_e_o_que_se_extrai() {
     fs::write(pacote.join("ruido"), &ruido).unwrap();
     fs::write(pacote.join("zeros"), vec![0; 5 * PEDACO]).unwrap();
 
-    let mut guardados = Vec::new();
-    let lista = Lista::empacotar(&pacote, &mut guardados).unwrap();
+    let pasta = c.pasta.join("partes");
+    let lista = empacotar(&pacote, &pasta).unwrap();
     assert_eq!(lista.numero, "0.2.0");
-    assert_eq!(lista.tamanho, guardados.len() as u64);
+    for parte in &lista.partes {
+        let guardada = fs::metadata(pasta.join(&parte.nome)).unwrap();
+        assert_eq!(parte.tamanho, guardada.len());
+    }
     let assinada = lista.assinar(&PRIVADA).unwrap();
     let lida = Lista::conferir(&assinada, &[publica(&RESERVA), publica(&PRIVADA)]).unwrap();
     assert_eq!(lida, lista);
 
     let mut andou = 0;
-    let destino = c.pasta.join("extraido");
-    lida.extrair(&mut &guardados[..], &destino, &mut |bytes| {
+    let destino = c.pasta.join("montado");
+    lida.montar(baixadas(&lida, &pasta), &destino, &mut |bytes| {
         andou += bytes;
         Ok(())
     })
@@ -138,37 +158,120 @@ fn a_lista_bem_assinada_tambem_tem_limite() {
     }
     let comprido = "a".repeat(MAIOR_NOME + 1);
     assert!(outro("\"commit\"", &format!("\"{comprido}\"")).contains("nome"));
-    assert!(outro("\"commit\"", "\"VERSAO\"").contains("duas vezes"));
+    assert!(outro("\"commit\"", "\"VERSAO\"").contains("o mesmo arquivo duas vezes"));
+    assert!(outro("\"android\"", "\"art\"").contains("a mesma parte duas vezes"));
+    for parte in [
+        "",
+        "../art",
+        "Art",
+        "a b",
+        &"a".repeat(MAIOR_NOME_DE_PARTE + 1),
+    ] {
+        let erro = outro("\"android\"", &format!("\"{parte}\""));
+        assert!(erro.contains("uma parte com um nome"), "{parte}: {erro}");
+    }
     assert!(outro("\"guardado\": ", "\"guardado\": 1").contains("não conferem"));
     assert!(outro("\"tamanho\": ", "\"tamanho\": -").contains("tamanho"));
     assert!(outro("\"sha256\": \"", "\"sha256\": \"0").contains("SHA-256"));
 }
 
 #[test]
-fn arquivo_que_nao_e_o_da_lista_para_a_extracao() {
+fn arquivo_que_nao_e_o_da_lista_para_tudo() {
     let c = Cenario::novo();
-    let (lista, guardados) = publicada(&c);
-    assert_eq!(extrair(&c, &lista, &guardados), Ok(()));
-    let meio = guardados.len() / 2;
-    let mut mudado = guardados.clone();
-    mudado[meio] ^= 0xff;
-    for errado in [&mudado[..], &guardados[..meio], &[]] {
-        assert!(extrair(&c, &lista, errado).is_err());
+    let (lista, pasta) = publicada(&c);
+    assert!(montar(&c, &lista, baixadas(&lista, &pasta)).is_ok());
+    let primeira = pasta.join(&lista.partes[0].nome);
+    let guardada = fs::read(&primeira).unwrap();
+    let meio = guardada.len() / 2;
+    let mut mudada = guardada.clone();
+    mudada[meio] ^= 0xff;
+    for errada in [&mudada[..], &guardada[..meio], &[]] {
+        fs::write(&primeira, errada).unwrap();
+        assert!(montar(&c, &lista, baixadas(&lista, &pasta)).is_err());
     }
+    fs::write(&primeira, &guardada).unwrap();
     let mut trocada = lista.clone();
-    trocada.arquivos[0].resumo[0] ^= 1;
-    let erro = extrair(&c, &trocada, &guardados).unwrap_err();
-    assert_eq!(erro, trocada.arquivos[0].errado());
+    trocada.partes[0].arquivos[0].resumo[0] ^= 1;
+    let erro = montar(&c, &trocada, baixadas(&lista, &pasta)).unwrap_err();
+    assert_eq!(erro, trocada.partes[0].arquivos[0].errado());
     // O arquivo que se expandisse além do que a lista diz pararia ali.
     let mut menor = lista.clone();
-    menor.arquivos[0].tamanho -= 1;
-    assert!(extrair(&c, &menor, &guardados).is_err());
-    let escrito = c.pasta.join("extraido").join(&menor.arquivos[0].nome);
+    menor.partes[0].arquivos[0].tamanho -= 1;
+    assert!(montar(&c, &menor, baixadas(&lista, &pasta)).is_err());
+    let escrito = c
+        .pasta
+        .join("montado")
+        .join(&menor.partes[0].arquivos[0].nome);
     assert_eq!(fs::metadata(escrito).unwrap().len(), 0);
-    let parou = lista.extrair(&mut &guardados[..], &c.pasta.join("parou"), &mut |_| {
+    let parou = c.pasta.join("parou");
+    let parou = lista.montar(baixadas(&lista, &pasta), &parou, &mut |_| {
         Err("cancelado".into())
     });
     assert_eq!(parou, Err("cancelado".into()));
+}
+
+#[test]
+fn a_parte_que_ja_esta_no_disco_e_copiada_e_a_mexida_nao_serve() {
+    let c = Cenario::novo();
+    let (lista, pasta) = publicada(&c);
+    let runtime = montar(&c, &lista, baixadas(&lista, &pasta)).unwrap();
+    let instalado = c.pasta.join("instalado");
+    fs::rename(runtime, &instalado).unwrap();
+    assert!(lista.partes.iter().all(|p| p.esta_em(&instalado)));
+    let do_disco = || {
+        let partes = lista.partes.iter();
+        partes.map(|_| Fonte::Pasta(instalado.clone())).collect()
+    };
+    let copia = montar(&c, &lista, do_disco()).unwrap();
+    assert_eq!(arquivos(&copia), arquivos(&instalado));
+
+    let android = lista.partes.iter().find(|p| p.nome == "android").unwrap();
+    let jar = instalado.join("system/framework/framework.jar");
+    let original = fs::read(&jar).unwrap();
+    let mut mexido = original.clone();
+    mexido[0] ^= 1;
+    for conteudo in [&mexido[..], b"", &[&original[..], b"x"].concat()] {
+        fs::write(&jar, conteudo).unwrap();
+        let servem: Vec<_> = lista
+            .partes
+            .iter()
+            .filter(|p| p.esta_em(&instalado))
+            .collect();
+        assert_eq!(servem.len(), lista.partes.len() - 1);
+        assert!(!android.esta_em(&instalado));
+        // Se mudou depois de escolhida, a cópia também não passa.
+        let erro = montar(&c, &lista, do_disco()).unwrap_err();
+        assert!(
+            erro.contains("framework.jar\u{201d} não é o da lista"),
+            "{erro}"
+        );
+    }
+    fs::remove_file(&jar).unwrap();
+    assert!(!android.esta_em(&instalado));
+}
+
+#[test]
+fn cada_arquivo_tem_a_parte_do_que_muda_com_ele() {
+    for (nome, parte) in [
+        (
+            "system/bin/cef/Chromium Embedded Framework.framework/Resources/a.pak",
+            "chromium",
+        ),
+        ("system/bin/cef/auxiliar-do-cef", DO_PROJETO),
+        ("system/bin/cef/Info.plist", DO_PROJETO),
+        ("system/framework/framework.jar", "android"),
+        ("system/framework/framework-res.apk", "android"),
+        ("system/framework/servicos.jar", DO_PROJETO),
+        ("apex/com.android.i18n/etc/icu/icudt76l.dat", "android"),
+        ("apex/com.android.i18n/javalib/core-icu4j.jar", "art"),
+        ("system/lib64/libart.dylib", DO_PROJETO),
+        ("system/lib64/libartbase.dylib", "art"),
+        ("system/lib64/libandroid_runtime.dylib", DO_PROJETO),
+        ("system/lib64/libhost.dylib", DO_PROJETO),
+        ("versao", DO_PROJETO),
+    ] {
+        assert_eq!(parte_de(nome), parte, "{nome}");
+    }
 }
 
 #[test]
@@ -191,6 +294,6 @@ fn o_arquivo_de_chaves_aceita_mais_de_uma_e_comentarios() {
 #[test]
 fn pacote_sem_um_numero_certo_nao_vira_versao() {
     let c = Cenario::novo();
-    let erro = Lista::empacotar(&com_numero(&c, COMMIT_A, "0.2"), &mut Vec::new()).unwrap_err();
+    let erro = empacotar(&com_numero(&c, COMMIT_A, "0.2"), &c.pasta.join("partes")).unwrap_err();
     assert!(erro.contains("não é um número como 0.1.0"), "{erro}");
 }

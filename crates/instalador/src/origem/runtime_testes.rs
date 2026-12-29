@@ -9,6 +9,7 @@ use instalacao::runtime::usar;
 
 use super::*;
 use crate::origem::testes::{DeMentira, asset};
+use crate::runtimes::lista::testes::{baixadas, empacotar};
 use crate::runtimes::testes::{COMMIT_A, COMMIT_B, Cenario, com_numero};
 use crate::runtimes::{Papel, numero_do};
 
@@ -60,9 +61,9 @@ impl Mundo {
         self.rede.responder(&endereco, 200, &[], corpo.as_bytes());
     }
 
-    fn publicar_com(&self, numero: &str, previa: bool, anexos: [&[u8]; 2]) {
-        let nomes = arquivos_da_versao(numero);
-        let assets = nomes.iter().zip(anexos).map(|(nome, conteudo)| {
+    /// Publica esses arquivos, pelo nome, na versão dada.
+    fn anexar(&self, numero: &str, previa: bool, anexos: &[(String, Vec<u8>)]) {
+        let assets = anexos.iter().map(|(nome, conteudo)| {
             let endereco = format!("{SITE}v{numero}/{nome}");
             self.rede.responder(&endereco, 200, &[], conteudo);
             asset(nome, conteudo.len(), "null", &endereco)
@@ -73,17 +74,25 @@ impl Mundo {
         self.rede.responder(&endereco, 200, &[], corpo.as_bytes());
     }
 
-    /// A lista e os arquivos de uma versão, como o projeto os assina.
-    fn versao(&self, numero: &str, privada: &[u8; 32]) -> [Vec<u8>; 2] {
-        let mut arquivos = Vec::new();
-        let lista = Lista::empacotar(&self.pacote(numero), &mut arquivos).unwrap();
-        [lista.assinar(privada).unwrap(), arquivos]
+    /// A lista assinada de um pacote e, com o nome de cada uma, as partes, publicadas como as da versão dada.
+    fn assinar(&self, pacote: &Path, privada: &[u8; 32], como: &str) -> Vec<(String, Vec<u8>)> {
+        let pasta = self.c.pasta.join("partes");
+        let lista = empacotar(pacote, &pasta).unwrap();
+        let assinada = lista.assinar(privada).unwrap();
+        let partes = lista.partes.iter().map(|parte| {
+            let conteudo = fs::read(pasta.join(&parte.nome)).unwrap();
+            (arquivo_da_parte(como, &parte.nome), conteudo)
+        });
+        [(arquivo_da_lista(como), assinada)]
+            .into_iter()
+            .chain(partes)
+            .collect()
     }
 
     /// Só esta versão no repositório.
-    fn publicar(&self, numero: &str) -> [Vec<u8>; 2] {
-        let versao = self.versao(numero, &PRIVADA);
-        self.publicar_com(numero, false, [&versao[0], &versao[1]]);
+    fn publicar(&self, numero: &str) -> Vec<(String, Vec<u8>)> {
+        let versao = self.assinar(&self.pacote(numero), &PRIVADA, numero);
+        self.anexar(numero, false, &versao);
         self.tags(&[&format!("v{numero}")]);
         versao
     }
@@ -177,8 +186,8 @@ fn a_versao_nova_e_achada_sem_baixar_e_entra_no_clique() {
 fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
     let m = Mundo::novo();
     // Bem assinada, e com outra tag: o número que vale é o da lista.
-    let velha = m.versao("0.0.9", &PRIVADA);
-    m.publicar_com("0.2.0", false, [&velha[0], &velha[1]]);
+    let velha = m.assinar(&m.pacote("0.0.9"), &PRIVADA, "0.2.0");
+    m.anexar("0.2.0", false, &velha);
     m.tags(&["v0.2.0"]);
     assert!(
         m.recusa()
@@ -187,12 +196,12 @@ fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
     for numero in ["0.0.9", "0.1.0"] {
         m.publicar(numero);
         assert_eq!(m.atualizar(), Ok(None), "{numero}");
-        let lista = m.versao(numero, &PRIVADA);
-        let chaves = [ChavePublica::da_privada(&PRIVADA).unwrap()];
-        let lida = Lista::conferir(&lista[0], &chaves).unwrap();
+        let pasta = m.c.pasta.join("partes");
+        let lista = empacotar(&m.pacote(numero), &pasta).unwrap();
+        let fontes = baixadas(&lista, &pasta);
         let instalar =
             m.c.runtimes
-                .instalar_publicada(&lida, &mut &lista[1][..], &|| false, &|_, _| ());
+                .instalar_publicada(&lista, fontes, &|| false, &|_, _| ());
         assert!(
             instalar
                 .unwrap_err()
@@ -217,32 +226,99 @@ fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
 #[test]
 fn o_que_nao_confere_nao_entra() {
     let m = Mundo::novo();
-    let [lista, arquivos] = m.publicar("0.2.0");
-    let trocar = |lista: &[u8], arquivos: &[u8]| {
-        m.publicar_com("0.2.0", false, [lista, arquivos]);
+    let certa = m.publicar("0.2.0");
+    // O anexo 0 é a lista, e o último, a parte com o nosso código, que mudou.
+    let trocar = |qual: usize, conteudo: &[u8]| {
+        let mut anexos = certa.clone();
+        anexos[qual].1 = conteudo.to_vec();
+        m.anexar("0.2.0", false, &anexos);
         m.recusa()
     };
+    let lista = &certa[0].1;
     let mut adulterada = lista.clone();
     let numero = adulterada.windows(5).position(|j| j == b"0.2.0").unwrap();
     adulterada[numero] = b'9';
-    assert!(trocar(&adulterada, &arquivos).contains("ou mudou depois"));
-    let de_outra = m.versao("0.2.0", &OUTRA);
-    assert!(trocar(&de_outra[0], &arquivos).contains("não foi assinada por quem"));
-    assert!(trocar(b"<html>", &arquivos).contains("não é uma lista assinada"));
+    assert!(trocar(0, &adulterada).contains("ou mudou depois"));
+    let de_outra = m.assinar(&m.pacote("0.2.0"), &OUTRA, "0.2.0");
+    assert!(trocar(0, &de_outra[0].1).contains("não foi assinada por quem"));
+    assert!(trocar(0, b"<html>").contains("não é uma lista assinada"));
 
-    let mut mudado = arquivos.clone();
-    mudado[10] ^= 1;
-    assert!(trocar(&lista, &mudado).contains("o download veio errado"));
-    assert!(trocar(&lista, &arquivos[1..]).contains("o download veio errado"));
-    let maior = [&arquivos[..], b"x"].concat();
-    assert!(trocar(&lista, &maior).contains("passou de"));
+    let ultima = certa.len() - 1;
+    let parte = &certa[ultima].1;
+    let mut mudada = parte.clone();
+    mudada[10] ^= 1;
+    assert!(trocar(ultima, &mudada).contains("o download veio errado"));
+    assert!(trocar(ultima, &parte[1..]).contains("o download veio errado"));
+    let maior = [&parte[..], b"x"].concat();
+    assert!(trocar(ultima, &maior).contains("passou de"));
+    m.anexar("0.2.0", false, &certa[..ultima]);
+    assert!(m.recusa().contains("não tem o arquivo APK-Runtime-0.2.0-"));
 
     // A chave de reserva serve, se o Runtime em vigor a traz.
     let em_vigor = m.c.runtimes.em_vigor().unwrap();
     let duas = [PRIVADA, OUTRA].map(|p| ChavePublica::da_privada(&p).unwrap().escrever());
     fs::write(em_vigor.join(CHAVES), duas.join("\n")).unwrap();
-    m.publicar_com("0.2.0", false, [&de_outra[0], &de_outra[1]]);
+    m.anexar("0.2.0", false, &de_outra);
     assert_eq!(m.atualizar(), Ok(Some("0.2.0".into())));
+}
+
+#[test]
+fn so_se_baixa_a_parte_que_nao_esta_no_disco() {
+    let m = Mundo::novo();
+    // O pacote de mentira tem o número em todo arquivo; aqui só muda o que é nosso.
+    let nova = |numero: &str, jar: &str| {
+        let pacote = m.pacote(numero);
+        let em_vigor = m.c.runtimes.em_vigor().unwrap();
+        for igual in [
+            "system/lib64/libart.dylib",
+            "apex/com.android.art/javalib/core-oj.jar",
+        ] {
+            fs::copy(em_vigor.join(igual), pacote.join(igual)).unwrap();
+        }
+        fs::write(pacote.join("system/framework/framework.jar"), jar).unwrap();
+        m.anexar(numero, false, &m.assinar(&pacote, &PRIVADA, numero));
+        m.tags(&[&format!("v{numero}")]);
+    };
+    let baixadas = || {
+        let pedidos = m.rede.pedidos();
+        let partes = pedidos.iter().filter_map(|p| p.strip_suffix(".parte"));
+        let nomes = partes.map(|p| p.rsplit_once(std::env::consts::ARCH).unwrap().1);
+        nomes.map(|n| n[1..].to_owned()).collect::<Vec<_>>()
+    };
+    nova("0.2.0", "0.1.0");
+    let total = std::cell::Cell::new(0);
+    let entrou =
+        m.c.runtimes
+            .atualizar(&m.github(), &Cancelamento::default(), &mut |passo| {
+                if let Passo::Baixando { total: t, .. } = passo {
+                    total.set(t);
+                }
+            });
+    assert_eq!(entrou, Ok(Some("0.2.0".into())));
+    assert_eq!(baixadas(), ["apk-runtime"]);
+    let parte = m.c.pasta.join("partes/apk-runtime");
+    assert_eq!(total.get(), fs::metadata(parte).unwrap().len());
+
+    // A parte mexida é baixada, e a versão nova sai inteira.
+    let jar = "system/framework/framework.jar";
+    let em_vigor = m.c.runtimes.em_vigor().unwrap().canonicalize().unwrap();
+    let anterior = m.c.papeis()[1].0.clone();
+    for pasta in [em_vigor, m.c.runtimes.caminho(&anterior)] {
+        fs::write(pasta.join(jar), "mexido").unwrap();
+    }
+    nova("0.3.0", "0.1.0");
+    assert_eq!(m.atualizar(), Ok(Some("0.3.0".into())));
+    assert_eq!(baixadas(), ["android", "apk-runtime"]);
+    let entregue = m.c.runtimes.em_vigor().unwrap().join(jar);
+    assert_eq!(fs::read_to_string(entregue).unwrap(), "0.1.0");
+
+    // A que está só na guardada para voltar também serve.
+    nova("0.4.0", "outro");
+    assert_eq!(m.atualizar(), Ok(Some("0.4.0".into())));
+    assert_eq!(baixadas(), ["android", "apk-runtime"]);
+    nova("0.5.0", "0.1.0");
+    assert_eq!(m.atualizar(), Ok(Some("0.5.0".into())));
+    assert_eq!(baixadas(), ["apk-runtime"]);
 }
 
 #[test]
@@ -250,10 +326,7 @@ fn a_versao_sem_o_que_ela_promete_nao_entra() {
     let m = Mundo::novo();
     let pacote = m.pacote("0.2.0");
     fs::remove_file(pacote.join("system/framework/framework.jar")).unwrap();
-    let mut arquivos = Vec::new();
-    let lista = Lista::empacotar(&pacote, &mut arquivos).unwrap();
-    let assinada = lista.assinar(&PRIVADA).unwrap();
-    m.publicar_com("0.2.0", false, [&assinada, &arquivos]);
+    m.anexar("0.2.0", false, &m.assinar(&pacote, &PRIVADA, "0.2.0"));
     m.tags(&["v0.2.0"]);
     assert!(m.recusa().contains("está incompleto"));
 }
@@ -262,7 +335,7 @@ fn a_versao_sem_o_que_ela_promete_nao_entra() {
 fn a_rede_que_cai_e_quem_desiste_deixam_tudo_como_estava() {
     let m = Mundo::novo();
     m.publicar("0.2.0");
-    let endereco = format!("{SITE}v0.2.0/{}", arquivos_da_versao("0.2.0")[1]);
+    let endereco = format!("{SITE}v0.2.0/{}", arquivo_da_parte("0.2.0", "apk-runtime"));
     let guardada = m.rede.respostas.lock().unwrap()[&endereco].corpo.clone();
     m.rede
         .respostas
@@ -345,7 +418,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
 fn a_previa_e_a_que_ainda_esta_sendo_enviada_nao_sao_oferecidas() {
     let m = Mundo::novo();
     m.publicar("0.2.0");
-    m.publicar_com("0.4.0", true, [b"x", b"x"]);
+    m.anexar("0.4.0", true, &[(arquivo_da_lista("0.4.0"), b"x".to_vec())]);
     let endereco = api("releases/tags/v0.3.0");
     let sem_nada = br#"{"prerelease": false, "assets": []}"#;
     m.rede.responder(&endereco, 200, &[], sem_nada);

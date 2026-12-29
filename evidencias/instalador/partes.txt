@@ -1,0 +1,32 @@
+Quanto se baixa ao atualizar o Runtime, DI.8 (ADR 0049): o que foi medido em 2026-12-29, por partes.py.
+Mac com Apple Silicon, macOS 26. Nenhuma versão foi publicada, e a chave era de um chaveiro temporário.
+
+1. Uma versão que muda só o nosso código
+
+   Uma mudança pequena em cada um de oito arquivos: dois do host, os shims, o loader, a cola de JNI, o
+   processo do app, o auxiliar do CEF e os serviços em Kotlin. Os dois lados recompilados pelos scripts do
+   projeto, na mesma pasta.
+
+   chromium      133,5 MB  já está no disco
+   android        68,4 MB  já está no disco
+   art            10,0 MB  já está no disco
+   apk-runtime    13,3 MB  baixa: mudaram 11 arquivos
+   a baixar       13,3 MB
+   inteiro       225,3 MB
+
+   Os 11 são o apk-runtime, a libhost, a libjanela, a libart, a libandroid_runtime, a libprocesso-do-app, o
+   auxiliar do CEF, o servicos.jar e os três que toda versão muda: versao, commit e chaves-das-versoes.
+
+2. Uma versão que refaz também o framework e o boot classpath
+
+   chromium      133,5 MB  já está no disco
+   android        67,3 MB  baixa
+   art            10,0 MB  baixa
+   apk-runtime    13,3 MB  baixa
+   a baixar       90,7 MB
+   inteiro       224,2 MB
+
+3. O build se repete
+
+   O boot classpath compilado duas vezes seguidas deu os mesmos jars, byte a byte. Antes, três deles
+   guardavam a hora do build. O framework.jar já era igual em duas árvores do projeto.

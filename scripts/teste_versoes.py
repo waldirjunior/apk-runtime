@@ -81,7 +81,10 @@ class ComVersoes(unittest.TestCase):
         cls.publicadas = cls.comum / "publicadas"
         cls.publicadas.mkdir()
         cls.certo_ao_publicar("versao", cls.nova, cls.publicadas, "--primeira")
-        [cls.arquivos, cls.lista] = sorted(cls.publicadas.iterdir())
+        [cls.lista] = cls.publicadas.glob("*.lista")
+        cls.partes = sorted(cls.publicadas.glob("*.parte"))
+        # Só o número mudou, e ele é da parte com o nosso código.
+        [cls.nossa] = [p for p in cls.partes if p.name.endswith("-apk-runtime.parte")]
 
     @classmethod
     def git(cls, *argumentos: str) -> str:
@@ -156,7 +159,7 @@ class Publicar(ComVersoes):
         seguinte.mkdir()
         dito = self.certo_ao_publicar("versao", self.nova, seguinte, "--anterior", self.lista)
         self.assertIn("versão 0.3.0", dito)
-        self.assertEqual(len(list(seguinte.iterdir())), 2)
+        self.assertEqual(len(list(seguinte.iterdir())), 1 + len(self.partes))
 
     def test_so_da_arvore_limpa_e_do_commit_dela(self) -> None:
         solto = self.arvore / "solto"
@@ -249,13 +252,14 @@ class Atualizar(ComVersoes):
         self.assertEqual(codigo, 0, erro)
         return saida
 
-    def publicar(self, lista: bytes | None = None, arquivos: bytes | None = None) -> None:
+    def publicar(self, trocados: dict[Path, bytes] | None = None) -> None:
         def responder(caminho: str, corpo: object, **resto: object) -> None:
             dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
             self.servidor.respostas[caminho] = Resposta(dados, **resto)  # type: ignore[arg-type]
 
         anexos = []
-        for arquivo, dados in ((self.lista, lista), (self.arquivos, arquivos)):
+        for arquivo in (self.lista, *self.partes):
+            dados = (trocados or {}).get(arquivo)
             caminho, guardado = f"/baixar/{arquivo.name}", f"/guardado/{arquivo.name}"
             endereco = self.servidor.endereco
             responder(caminho, b"", estado=302, cabecalhos={"Location": endereco + guardado})
@@ -303,6 +307,7 @@ class Atualizar(ComVersoes):
             self.esperar(lambda: self.hello().is_file(), "o app não abriu")
             do_app = (self.runtimes / "atual").resolve()
             self.assertIn("para a versão 0.2.0", self.certo("runtime", "atualizar"))
+            self.assertEqual(self.baixadas(), [self.nossa.name])
             self.assertEqual(self.em_vigor(), "0.2.0")
             self.assertIsNone(app.poll(), "o app aberto terminou")
             self.assertTrue((do_app / "system/framework/framework.jar").is_file())
@@ -317,6 +322,22 @@ class Atualizar(ComVersoes):
             app.communicate(timeout=PRAZO_S)
         self.assertIn("nenhuma versão mais nova", self.certo("runtime", "atualizar"))
         self.assertEqual(list((self.pasta / "tmp").iterdir()), [])
+
+    def baixadas(self) -> list[str]:
+        pedidos = self.servidor.caminhos()
+        return [
+            Path(p).name for p in pedidos if p.startswith("/guardado/") and p.endswith(".parte")
+        ]
+
+    def test_a_parte_mexida_no_disco_e_baixada(self) -> None:
+        self.preparar()
+        jar = self.runtimes / "atual/system/framework/framework.jar"
+        certo = jar.read_bytes()
+        jar.write_bytes(certo[:-1] + b"x")
+        self.certo("runtime", "atualizar")
+        android = self.nossa.name.replace("-apk-runtime.", "-android.")
+        self.assertEqual(sorted(self.baixadas()), [android, self.nossa.name])
+        self.assertEqual(jar.read_bytes(), certo)
 
     def hello(self) -> Path:
         return self.pasta / "Instalacoes" / PACOTE / "dados/shared_prefs/hello.xml"
@@ -342,12 +363,12 @@ class Atualizar(ComVersoes):
 
     def test_o_que_nao_confere_nao_entra(self) -> None:
         self.preparar()
-        lista, arquivos = self.lista.read_bytes(), self.arquivos.read_bytes()
-        self.publicar(lista=lista.replace(b'"0.2.0"', b'"0.9.0"'))
+        lista, arquivos = self.lista.read_bytes(), self.nossa.read_bytes()
+        self.publicar({self.lista: lista.replace(b'"0.2.0"', b'"0.9.0"')})
         self.assertIn("ou mudou depois", self.recusa())
         trocado = bytearray(arquivos)
         trocado[len(trocado) // 2] ^= 1
-        self.publicar(arquivos=bytes(trocado))
+        self.publicar({self.nossa: bytes(trocado)})
         self.assertIn("o download veio errado", self.recusa())
 
         outro = self.pasta / "outro.keychain-db"
@@ -359,7 +380,7 @@ class Atualizar(ComVersoes):
 
     def test_a_rede_que_cai_e_a_parada_no_meio(self) -> None:
         self.preparar()
-        guardado = self.servidor.respostas[f"/guardado/{self.arquivos.name}"]
+        guardado = self.servidor.respostas[f"/guardado/{self.nossa.name}"]
         guardado.cai_em = len(guardado.corpo) // 2
         self.assertIn("o GitHub não foi alcançado: ", self.recusa())
         guardado.cai_em = None
@@ -379,7 +400,15 @@ class Atualizar(ComVersoes):
         subprocess.run([*criar, "-volname", "Teste do APK Runtime", str(imagem)], check=True)
         montar(self, imagem, self.runtimes)
         self.preparar()
-        self.assertIn("falta espaço no disco: o APK Runtime ocupa ", self.recusa())
+        # As partes iguais são clones e cabem; a que muda não cabe em 10 MB.
+        ocupa = self.runtimes / "ocupa"
+        mega = bytes(1_000_000)
+        with ocupa.open("wb", buffering=0) as enchendo:
+            while shutil.disk_usage(self.runtimes).free > 10 * len(mega):
+                enchendo.write(mega)
+        self.assertRegex(self.recusa(), r"falta espaço no disco: a versão nova ocupa mais \d+ MB")
+        ocupa.unlink()
+        self.assertIn("para a versão 0.2.0", self.certo("runtime", "atualizar"))
 
 
 if __name__ == "__main__":
