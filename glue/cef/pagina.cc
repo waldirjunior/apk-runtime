@@ -338,6 +338,10 @@ bool Pagina::OnProcessMessageReceived(CefRefPtr<CefBrowser> /*navegador*/,
   CEF_REQUIRE_UI_THREAD();
   const std::string nome = mensagem->GetName();
   CefRefPtr<CefListValue> argumentos = mensagem->GetArgumentList();
+  if (nome == protocolo::kProcesso) {
+    GuardarProcessoDaPagina(argumentos->GetInt(0));
+    return true;
+  }
   if (nome == protocolo::kConfigurado) {
     versao_na_pagina_ = argumentos->GetInt(0);
     if (carga_ && versao_na_pagina_ == versao_) {

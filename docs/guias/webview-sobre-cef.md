@@ -159,7 +159,7 @@ Os dados da página ficam dentro da Instalação. Cookies com prazo e `localStor
 
 O Chromium não grava na hora. O `localStorage` vai ao disco cinco segundos depois da escrita, e os cookies em até trinta. No Android isso não aparece: o processo do app continua vivo depois de a tela fechar. O Runtime saía assim que a Activity terminava, e o que a página tinha acabado de gravar sumia.
 
-Hoje a janela some na hora, e o processo desliga o motor antes de sair ([ADR 0046](../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md)). Ele grava os cookies, fecha as páginas, o que grava o `localStorage`, e termina. Vale para todo jeito de fechar, também `System.exit`. O prazo é de 3,3 s, e quem passa dele sai com o que estiver gravado ([`fechamento.rs`](../../crates/host/src/hospedeiro/fechamento.rs), [`teste_fim_da_pagina.py`](../../scripts/teste_fim_da_pagina.py)).
+Hoje a janela some na hora, e o processo desliga o motor antes de sair ([ADR 0046](../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md)). Ele grava os cookies, fecha as páginas, o que grava o `localStorage`, e termina. Vale para todo jeito de fechar, também `System.exit`. O prazo é de 3,3 s, e quem está nele no fim ainda guarda o `localStorage`: o Runtime encerra o processo da página, e o serviço de armazenamento, que é outro, grava na hora ([`fechamento.rs`](../../crates/host/src/hospedeiro/fechamento.rs), [`teste_fim_da_pagina.py`](../../scripts/teste_fim_da_pagina.py)).
 
 O motor só desliga com o laço da thread principal livre. O AppKit, ao receber do macOS o evento de sair, roda outro laço por dentro à espera da resposta do app. Por isso o Runtime trata esse evento ele mesmo ([`macos.rs`](../../crates/host/src/hospedeiro/macos.rs)).
 

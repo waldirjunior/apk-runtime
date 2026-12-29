@@ -124,7 +124,7 @@ class NaInstalacao:
             else:
                 raise AssertionError(f"o app não gravou:\n{self.log()[-4000:]}")
             inicio = time.monotonic()
-            if jeito == "SINAL":
+            if jeito in ("SINAL", "PRINCIPAL_PARADA"):
                 os.kill(processo_do_app(app.pid), signal.SIGTERM)
             if app_em_primeiro_plano() in pids_do_grupo(app.pid):
                 raise AssertionError("o app de teste tomou o foco")
@@ -164,7 +164,7 @@ class FimDaPagina(unittest.TestCase):
     def fechar_e_ler(self, numero: int, jeito: str) -> tuple[Fim, list[dict[str, str]]]:
         with tempfile.TemporaryDirectory() as pasta:
             app = NaInstalacao(Path(pasta).resolve())
-            return app.gravar_e_fechar(jeito, f"v{numero}"), app.ler(JEITOS[jeito])
+            return app.gravar_e_fechar(jeito, f"v{numero}"), app.ler(JEITOS.get(jeito, 1))
 
     def test_janela_nativa_o_que_a_pagina_guardou_fica(self) -> None:
         with ThreadPoolExecutor(int(os.environ.get("NUCLEOS_MAX", "4"))) as juntos:
@@ -193,6 +193,16 @@ class FimDaPagina(unittest.TestCase):
         self.assertLess(fim.durou_s, PRAZO_DO_FIM_S)
         self.assertRegex(fim.log, r"WebView: o motor das páginas não desligou em \d+ ms")
         self.assertNotIn("ciclo de vida", fim.log)
+
+    def test_janela_nativa_o_que_a_pagina_guardou_fica_sem_o_motor_desligar(self) -> None:
+        """O app que trava 3 s deixa ao motor 0,3 s, e às vezes as páginas não fechavam a tempo: o
+        localStorage se perdia em 6 de 165. Com a thread principal parada, elas nunca
+        fecham. O que as páginas gravaram está noutro processo, e só os cookies estão no motor."""
+        fim, [lido] = self.fechar_e_ler(7, "PRINCIPAL_PARADA")
+        self.assertLess(fim.durou_s, PRAZO_DO_FIM_S)
+        self.assertIn("WebView: o motor das páginas não desligou", fim.log)
+        guardado = (lido["localStorage"], lido["IndexedDB"])
+        self.assertEqual(guardado, ("v7", "v7"), fim.log[-4000:])
 
     def test_janela_nativa_abrir_de_novo_antes_de_o_processo_sair(self) -> None:
         with tempfile.TemporaryDirectory() as pasta:
