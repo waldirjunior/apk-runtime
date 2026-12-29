@@ -16,6 +16,8 @@ use objc2_foundation::{NSArray, NSData, NSMutableDictionary, NSNumber, NSString}
 use super::{Chave, Chaveiro, TAMANHO, apagar};
 
 const CONTA: &str = "chave-mestra";
+/// O serviço do item com a chave que assina as versões do Runtime.
+const DAS_VERSOES: &str = "apkruntime.versoes";
 const NAO_EXISTE: i32 = -25300; // errSecItemNotFound
 const DESTRANCADO: u32 = 1; // kSecUnlockStateStatus
 
@@ -49,10 +51,11 @@ fn erro(acao: &str, estado: i32) -> String {
     format!("{acao}: {texto} ({estado})")
 }
 
-/// O chaveiro que as chamadas usam, sempre um só: o item não é procurado em outros.
-fn abrir(chaveiro: &Chaveiro) -> Result<Retained<AnyObject>, String> {
+/// O chaveiro que as chamadas usam, sempre um só: o item não é procurado em outros. `pergunta` diz se o
+/// macOS pode pedir a senha ou a permissão a quem está no Mac.
+fn abrir(chaveiro: &Chaveiro, pergunta: bool) -> Result<Retained<AnyObject>, String> {
     // SAFETY: só muda, neste processo, se a Security pode abrir diálogo.
-    unsafe { SecKeychainSetUserInteractionAllowed(0) };
+    unsafe { SecKeychainSetUserInteractionAllowed(pergunta.into()) };
     let mut aberto = ptr::null_mut();
     let estado = match chaveiro {
         // SAFETY: `aberto` recebe um objeto que passa a ser desta função.
@@ -136,7 +139,7 @@ fn ler_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
     })
 }
 
-fn criar_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
+fn trocar_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
     loop {
         // SAFETY: constante da Security.
         let (estado, achado) = procurar::<AnyObject>(servico, chaveiro, unsafe { kSecReturnRef });
@@ -153,6 +156,10 @@ fn criar_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
             ));
         }
     }
+    criar_item(servico, "APK Runtime: chaves do app", chaveiro)
+}
+
+fn criar_item(servico: &str, rotulo: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
     let mut chave = [0; TAMANHO];
     // SAFETY: `chave` tem TAMANHO bytes, menos que os 256 que a função aceita.
     if unsafe { libc::getentropy(chave.as_mut_ptr().cast(), TAMANHO) } != 0 {
@@ -165,10 +172,7 @@ fn criar_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
     // SAFETY: como em `item`; o dicionário é o mesmo objeto para a CoreFoundation, e o item criado
     // não é pedido de volta.
     let estado = unsafe {
-        novo.insert(
-            kSecAttrLabel,
-            &NSString::from_str("APK Runtime: chaves do app"),
-        );
+        novo.insert(kSecAttrLabel, &NSString::from_str(rotulo));
         novo.insert(kSecValueData, &NSData::with_bytes(&chave));
         novo.insert(kSecUseKeychain, chaveiro);
         SecItemAdd(Retained::as_ptr(&novo).cast(), ptr::null_mut())
@@ -177,17 +181,46 @@ fn criar_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
         return Ok(chave);
     }
     apagar(&mut chave);
-    Err(erro("a chave mestra não entrou no Keychain", estado))
+    Err(erro("a chave não entrou no Keychain", estado))
 }
 
 /// A chave mestra do app, do item que já está no Keychain. O macOS só o entrega à identidade que o
 /// criou. Nada aqui, nem em `criar`, pergunta ao usuário: o que pediria um diálogo volta como erro.
 pub fn ler(servico: &str, chaveiro: &Chaveiro) -> Result<Chave, String> {
-    abrir(chaveiro).and_then(|c| ler_item(servico, &c))
+    abrir(chaveiro, false).and_then(|c| ler_item(servico, &c))
 }
 
 /// Uma chave mestra nova, no lugar de qualquer item que já estivesse lá. Só para um app sem chaves
 /// guardadas: as que a anterior fez não abrem com esta.
 pub fn criar(servico: &str, chaveiro: &Chaveiro) -> Result<Chave, String> {
-    abrir(chaveiro).and_then(|c| criar_item(servico, &c))
+    abrir(chaveiro, false).and_then(|c| trocar_item(servico, &c))
+}
+
+/// A chave que assina as versões do APK Runtime. O macOS só a entrega sem perguntar ao programa que a criou, e
+/// recompilado ele já é outro. Quem publica está no Mac, e `pergunta` deixa o macOS perguntar a ele.
+pub fn ler_a_das_versoes(chaveiro: &Chaveiro, pergunta: bool) -> Result<Chave, String> {
+    let aberto = abrir(chaveiro, pergunta)?;
+    // SAFETY: constante da Security.
+    let (estado, dados) = procurar::<NSData>(DAS_VERSOES, &aberto, unsafe { kSecReturnData });
+    match (estado, dados) {
+        (0, Some(dados)) => {
+            // SAFETY: os bytes só são lidos enquanto o objeto, que ninguém muda, vive.
+            Chave::try_from(unsafe { dados.as_bytes_unchecked() })
+                .map_err(|_| "a chave das versões no chaveiro não tem 32 bytes".to_owned())
+        }
+        (NAO_EXISTE, _) => Err("o chaveiro não tem a chave das versões".to_owned()),
+        (estado, _) => Err(erro("o chaveiro não entrega a chave das versões", estado)),
+    }
+}
+
+/// Uma chave nova para assinar as versões. A que já existe fica: perdê-la deixaria os Runtimes instalados sem
+/// atualização.
+pub fn criar_a_das_versoes(chaveiro: &Chaveiro, pergunta: bool) -> Result<Chave, String> {
+    let aberto = abrir(chaveiro, pergunta)?;
+    // SAFETY: constante da Security.
+    match procurar::<AnyObject>(DAS_VERSOES, &aberto, unsafe { kSecReturnRef }) {
+        (NAO_EXISTE, _) => criar_item(DAS_VERSOES, "APK Runtime: assinatura das versões", &aberto),
+        (0, _) => Err("o chaveiro já tem a chave das versões".to_owned()),
+        (estado, _) => Err(erro("o chaveiro não foi consultado", estado)),
+    }
 }

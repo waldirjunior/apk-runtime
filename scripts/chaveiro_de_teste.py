@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import subprocess
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 
 SENHA = "x"
@@ -68,6 +69,13 @@ def chaveiro_padrao(ambiente: dict[str, str]) -> str:
 def criar_chaveiro(
     caso: unittest.TestCase, chaveiro: Path, ambiente: dict[str, str] | None = None
 ) -> None:
+    criar_chaveiro_ate(caso.addCleanup, chaveiro, ambiente)
+
+
+def criar_chaveiro_ate(
+    no_fim: Callable[..., object], chaveiro: Path, ambiente: dict[str, str] | None = None
+) -> None:
+    """O mesmo, com quem guarda o que fazer no fim: o de um teste ou o de uma classe."""
     security("create-keychain", "-p", SENHA, chaveiro=chaveiro, ambiente=ambiente)
-    caso.addCleanup(security, "delete-keychain", chaveiro=chaveiro, ambiente=ambiente)
+    no_fim(security, "delete-keychain", chaveiro=chaveiro, ambiente=ambiente)
     security("set-keychain-settings", chaveiro=chaveiro, ambiente=ambiente)

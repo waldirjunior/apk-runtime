@@ -1,0 +1,386 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Teste da meta DI.8 do Degrau I: o Runtime que se atualiza (ADR 0049), do comando que assina uma
+versão ao hello-kotlin aberto com ela, com a rede do sistema e um servidor deste computador no lugar
+do GitHub.
+
+A chave é gerada na hora, num chaveiro temporário, e nunca sai dele: o teste só vê a pública. As
+versões são o pacote de verdade sem o motor das páginas, que o hello-kotlin não usa e que levaria
+metade do tempo. A lógica, caso a caso e sem rede, está nos testes de crates/instalador
+(origem/runtime_testes.rs e runtimes/lista_testes.rs)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from chaveiro_de_teste import criar_chaveiro, criar_chaveiro_ate
+from teste_dmg import montar
+from teste_instalador import PACOTE
+from teste_janela import APK, RAIZ
+from teste_lancador import trocar_lancador
+from teste_origem import Resposta, Servidor
+from teste_runtime import sem_preparo
+
+DO_BUILD = RAIZ / "saida" / "pacote"
+PUBLICAR = RAIZ / "saida" / "cargo" / "target" / "release" / "publicar"
+REPOSITORIO = "https://github.com/waldirjunior/apk-runtime".replace("https://github.com", "/repos")
+TAGS = f"{REPOSITORIO}/git/matching-refs/tags/v"
+PRAZO_S = 120
+
+
+def publicar(
+    chaveiro: Path, *argumentos: str | Path, arvore: Path = RAIZ, programa: Path = PUBLICAR
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(programa), "--chaveiro", str(chaveiro), "--sem-perguntar", *map(str, argumentos)],
+        cwd=arvore,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=PRAZO_S,
+    )
+
+
+class ComVersoes(unittest.TestCase):
+    """Uma versão 0.1.0 e uma 0.2.0, assinada, feitas uma vez para todos os testes da classe."""
+
+    pasta_da_classe: tempfile.TemporaryDirectory[str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        for caminho in (DO_BUILD / "commit", PUBLICAR, APK):
+            if not caminho.exists():
+                raise AssertionError(f"{caminho} ausente: rode scripts/testar")
+        cls.pasta_da_classe = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.pasta_da_classe.cleanup)
+        cls.comum = Path(cls.pasta_da_classe.name).resolve()
+        cls.chaveiro_da_chave = cls.comum / "versoes.keychain-db"
+        criar_chaveiro_ate(cls.addClassCleanup, cls.chaveiro_da_chave)
+        cls.chave = cls.certo_ao_publicar("chave-nova").strip()
+        cls.arvore = cls.comum / "arvore"
+        cls.arvore.mkdir()
+        cls.git("init", "--quiet")
+        cls.git("commit", "--quiet", "--allow-empty", "--message", "Uma versão")
+        cls.commit = cls.git("rev-parse", "HEAD").strip()
+        cls.velha = cls.montar_pacote("0.1.0")
+        cls.nova = cls.montar_pacote("0.2.0")
+        cls.publicadas = cls.comum / "publicadas"
+        cls.publicadas.mkdir()
+        cls.certo_ao_publicar("versao", cls.nova, cls.publicadas, "--primeira")
+        [cls.arquivos, cls.lista] = sorted(cls.publicadas.iterdir())
+
+    @classmethod
+    def git(cls, *argumentos: str) -> str:
+        quem = ("-c", "user.name=Teste", "-c", "user.email=teste@localhost")
+        comando = ["git", *quem, "-c", "core.hooksPath=/dev/null", *argumentos]
+        return subprocess.run(
+            comando, cwd=cls.arvore, capture_output=True, text=True, check=True
+        ).stdout
+
+    @classmethod
+    def certo_ao_publicar(cls, *argumentos: str | Path) -> str:
+        arvore = getattr(cls, "arvore", RAIZ)
+        r = publicar(cls.chaveiro_da_chave, *argumentos, arvore=arvore)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        return r.stdout
+
+    @classmethod
+    def montar_pacote(cls, numero: str) -> Path:
+        pacote = cls.comum / f"pacote-{numero}"
+        subprocess.run(["cp", "-cR", str(DO_BUILD), str(pacote)], check=True)
+        shutil.rmtree(pacote / "system/bin/cef")
+        sem_preparo(pacote)
+        trocar_lancador(pacote)
+        for nome, conteudo in (
+            ("versao", numero),
+            ("commit", cls.commit),
+            ("chaves-das-versoes", f"# a do teste\n{cls.chave}"),
+        ):
+            (pacote / nome).write_text(f"{conteudo}\n", encoding="utf-8")
+        return pacote
+
+
+class Publicar(ComVersoes):
+    def recusado(self, motivo: str, *argumentos: str | Path) -> None:
+        saida = self.comum / "recusadas"
+        saida.mkdir(exist_ok=True)
+        r = publicar(
+            self.chaveiro_da_chave, "versao", self.nova, saida, *argumentos, arvore=self.arvore
+        )
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(motivo, r.stderr)
+        self.assertEqual(list(saida.iterdir()), [], "a recusa deixou um arquivo")
+
+    def test_a_chave_nasce_uma_vez_e_so_a_publica_aparece(self) -> None:
+        self.assertRegex(self.chave, r"\A0[23][0-9a-f]{64}\Z")
+        self.assertEqual(self.certo_ao_publicar("chave").strip(), self.chave)
+        outra = publicar(self.chaveiro_da_chave, "chave-nova")
+        self.assertIn("já tem a chave das versões", outra.stderr)
+        self.assertEqual((outra.returncode, outra.stdout), (1, ""))
+        self.assertEqual(self.certo_ao_publicar("chave").strip(), self.chave)
+
+    def test_outro_programa_nao_le_a_chave_sem_a_pessoa_deixar(self) -> None:
+        """É também o que acontece depois de recompilar: aí o macOS pergunta a quem publica."""
+        outro = self.comum / "outro"
+        shutil.copy2(PUBLICAR, outro)
+        assinar = ("codesign", "--force", "--sign", "-", "--identifier", "outro", str(outro))
+        subprocess.run(assinar, capture_output=True, check=True)
+        r = publicar(self.chaveiro_da_chave, "chave", programa=outro)
+        self.assertEqual((r.returncode, r.stdout), (1, ""))
+        self.assertIn("o chaveiro não entrega a chave das versões", r.stderr)
+
+    def test_o_numero_tem_de_passar_do_da_ultima_lista_assinada(self) -> None:
+        self.recusado("falta --anterior LISTA")
+        self.recusado("não passa do da última versão, 0.2.0", "--anterior", self.lista)
+        mudada = self.comum / "mudada.lista"
+        mudada.write_bytes(self.lista.read_bytes().replace(b"0.2.0", b"0.0.1"))
+        self.recusado("ou mudou depois", "--anterior", mudada)
+        (self.nova / "versao").write_text("0.3.0\n", encoding="utf-8")
+        self.addCleanup((self.nova / "versao").write_text, "0.2.0\n", encoding="utf-8")
+        seguinte = self.comum / "seguinte"
+        seguinte.mkdir()
+        dito = self.certo_ao_publicar("versao", self.nova, seguinte, "--anterior", self.lista)
+        self.assertIn("versão 0.3.0", dito)
+        self.assertEqual(len(list(seguinte.iterdir())), 2)
+
+    def test_so_da_arvore_limpa_e_do_commit_dela(self) -> None:
+        solto = self.arvore / "solto"
+        solto.write_text("", encoding="utf-8")
+        self.recusado("a árvore tem mudanças sem commit", "--primeira")
+        solto.unlink()
+        commit = self.nova / "commit"
+        for outro in ("0" * 40, f"{self.commit}-modificado"):
+            commit.write_text(f"{outro}\n", encoding="utf-8")
+            self.recusado("o pacote não é o do commit", "--primeira")
+        commit.write_text(f"{self.commit}\n", encoding="utf-8")
+
+    def test_a_chave_que_o_runtime_nao_aceita_nao_assina(self) -> None:
+        chaves = self.nova / "chaves-das-versoes"
+        self.addCleanup(chaves.write_text, chaves.read_text(encoding="utf-8"), encoding="utf-8")
+        chaves.write_text("# nenhuma\n", encoding="utf-8")
+        self.recusado("não está no chaves-das-versoes", "--primeira")
+
+    def test_a_chave_que_saiu_ainda_confere_a_lista_que_assinou(self) -> None:
+        """A versão que troca a chave é assinada por outra, e a última lista ainda é da que saiu."""
+        reserva = self.comum / "reserva.keychain-db"
+        criar_chaveiro(self, reserva)
+        chaves = self.nova / "chaves-das-versoes"
+        antes = chaves.read_text(encoding="utf-8")
+        self.addCleanup(chaves.write_text, antes, encoding="utf-8")
+        de_antes = self.comum / "chaves-de-antes"
+        de_antes.write_text(antes, encoding="utf-8")
+        chaves.write_text(publicar(reserva, "chave-nova").stdout, encoding="utf-8")
+        anterior = ("--anterior", self.lista)
+        for opcoes, motivo in (
+            (anterior, "não foi assinada por quem"),
+            ((*anterior, "--chaves-de-antes", de_antes), "não passa do da última versão"),
+        ):
+            r = publicar(reserva, "versao", self.nova, self.comum, *opcoes, arvore=self.arvore)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(motivo, r.stderr)
+
+
+class Atualizar(ComVersoes):
+    def setUp(self) -> None:
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.pasta = Path(pasta.name).resolve()
+        for nome in ("tmp", "casa"):
+            (self.pasta / nome).mkdir()
+        self.runtimes = self.pasta / "APK Runtime/Runtime"
+        self.chaveiro = self.pasta / "teste.keychain-db"
+        self.servidor = Servidor()
+        self.addCleanup(self.servidor.fechar)
+
+    def preparar(self) -> None:
+        self.certo("runtime", "instalar")
+        self.publicar()
+
+    def abrir(self, *argumentos: str | Path) -> subprocess.Popen[str]:
+        casa = str(self.pasta / "casa")
+        lugares = {
+            "--raiz": self.pasta / "Instalacoes",
+            "--lancadores": self.pasta / "Lancadores",
+            "--chaveiro": self.chaveiro,
+            "--runtimes": self.runtimes,
+            "--github": self.servidor.endereco,
+        }
+        return subprocess.Popen(
+            [
+                str(self.velha / "apk-runtime"),
+                *(str(parte) for par in lugares.items() for parte in par),
+                *map(str, argumentos),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+            env={
+                **os.environ,
+                "HOME": casa,
+                "CFFIXED_USER_HOME": casa,
+                "TMPDIR": str(self.pasta / "tmp"),
+            },
+        )
+
+    def comando(self, *argumentos: str | Path) -> tuple[int, str, str]:
+        with self.abrir(*argumentos) as processo:
+            saida, erro = processo.communicate(timeout=PRAZO_S)
+        return processo.returncode, saida, erro
+
+    def certo(self, *argumentos: str | Path) -> str:
+        codigo, saida, erro = self.comando(*argumentos)
+        self.assertEqual(codigo, 0, erro)
+        return saida
+
+    def publicar(self, lista: bytes | None = None, arquivos: bytes | None = None) -> None:
+        def responder(caminho: str, corpo: object, **resto: object) -> None:
+            dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
+            self.servidor.respostas[caminho] = Resposta(dados, **resto)  # type: ignore[arg-type]
+
+        anexos = []
+        for arquivo, dados in ((self.lista, lista), (self.arquivos, arquivos)):
+            caminho, guardado = f"/baixar/{arquivo.name}", f"/guardado/{arquivo.name}"
+            endereco = self.servidor.endereco
+            responder(caminho, b"", estado=302, cabecalhos={"Location": endereco + guardado})
+            responder(guardado, arquivo.read_bytes() if dados is None else dados)
+            anexos.append(
+                {
+                    "name": arquivo.name,
+                    "state": "uploaded",
+                    "browser_download_url": endereco + caminho,
+                }
+            )
+        responder(TAGS, [{"ref": "refs/tags/v0.2.0"}, {"ref": "refs/tags/v0.1.0"}])
+        responder(f"{REPOSITORIO}/releases/tags/v0.2.0", {"prerelease": False, "assets": anexos})
+
+    def em_vigor(self) -> str:
+        return (self.runtimes / "atual/versao").read_text(encoding="utf-8").strip()
+
+    def recusa(self) -> str:
+        """O motivo de a atualização não acontecer, com o Runtime e o disco como estavam."""
+        codigo, saida, erro = self.comando("runtime", "atualizar")
+        self.assertEqual((codigo, saida), (1, ""), erro)
+        self.como_estava()
+        return erro
+
+    def como_estava(self) -> None:
+        self.assertEqual(self.em_vigor(), "0.1.0")
+        self.assertEqual(len(self.certo("runtime", "listar").splitlines()), 1)
+        self.assertEqual(list(self.runtimes.glob(".temporaria-*")), [])
+        self.assertEqual(list((self.pasta / "tmp").iterdir()), [])
+
+    def test_procura_baixa_e_o_app_abre_com_a_versao_nova(self) -> None:
+        self.preparar()
+        criar_chaveiro(self, self.chaveiro)
+        self.certo("instalar", APK)
+        self.assertIn("saiu a versão 0.2.0", self.certo("runtime", "procurar"))
+        self.assertEqual(
+            self.servidor.caminhos(),
+            [TAGS, f"{REPOSITORIO}/releases/tags/v0.2.0"],
+            "procurar não baixa nada",
+        )
+
+        # O app aberto antes segue na versão dele, também depois da troca.
+        with self.abrir("executar", PACOTE, "--sem-janela") as app:
+            self.addCleanup(app.kill)
+            self.esperar(lambda: self.hello().is_file(), "o app não abriu")
+            do_app = (self.runtimes / "atual").resolve()
+            self.assertIn("para a versão 0.2.0", self.certo("runtime", "atualizar"))
+            self.assertEqual(self.em_vigor(), "0.2.0")
+            self.assertIsNone(app.poll(), "o app aberto terminou")
+            self.assertTrue((do_app / "system/framework/framework.jar").is_file())
+            os.killpg(app.pid, signal.SIGTERM)
+            app.communicate(timeout=PRAZO_S)
+
+        self.hello().unlink()
+        with self.abrir("executar", PACOTE, "--sem-janela") as app:
+            self.addCleanup(app.kill)
+            self.esperar(lambda: self.hello().is_file(), "o app não abriu com a versão nova")
+            os.killpg(app.pid, signal.SIGTERM)
+            app.communicate(timeout=PRAZO_S)
+        self.assertIn("nenhuma versão mais nova", self.certo("runtime", "atualizar"))
+        self.assertEqual(list((self.pasta / "tmp").iterdir()), [])
+
+    def hello(self) -> Path:
+        return self.pasta / "Instalacoes" / PACOTE / "dados/shared_prefs/hello.xml"
+
+    def esperar(self, condicao: object, motivo: str) -> None:
+        limite = time.monotonic() + PRAZO_S
+        while not condicao():  # type: ignore[operator]
+            self.assertLess(time.monotonic(), limite, motivo)
+            time.sleep(0.05)
+
+    def test_nada_no_pedido_diz_quem_e_a_pessoa_nem_a_versao_dela(self) -> None:
+        self.preparar()
+        self.certo("runtime", "atualizar")
+        self.assertEqual(len(self.servidor.pedidos), 6)
+        nomes = {
+            *("Host", "User-Agent", "Accept", "Accept-Language", "Accept-Encoding", "Connection"),
+            "X-GitHub-Api-Version",
+        }
+        for caminho, cabecalhos in self.servidor.pedidos:
+            self.assertLessEqual(set(cabecalhos), nomes, caminho)
+            self.assertEqual(cabecalhos["User-Agent"], "APK-Runtime")
+            self.assertNotIn("0.1.0", caminho)
+
+    def test_o_que_nao_confere_nao_entra(self) -> None:
+        self.preparar()
+        lista, arquivos = self.lista.read_bytes(), self.arquivos.read_bytes()
+        self.publicar(lista=lista.replace(b'"0.2.0"', b'"0.9.0"'))
+        self.assertIn("ou mudou depois", self.recusa())
+        trocado = bytearray(arquivos)
+        trocado[len(trocado) // 2] ^= 1
+        self.publicar(arquivos=bytes(trocado))
+        self.assertIn("o download veio errado", self.recusa())
+
+        outro = self.pasta / "outro.keychain-db"
+        criar_chaveiro(self, outro)
+        chave = publicar(outro, "chave-nova").stdout.strip()
+        (self.runtimes / "atual/chaves-das-versoes").write_text(chave, encoding="utf-8")
+        self.publicar()
+        self.assertIn("não foi assinada por quem faz o APK Runtime", self.recusa())
+
+    def test_a_rede_que_cai_e_a_parada_no_meio(self) -> None:
+        self.preparar()
+        guardado = self.servidor.respostas[f"/guardado/{self.arquivos.name}"]
+        guardado.cai_em = len(guardado.corpo) // 2
+        self.assertIn("o GitHub não foi alcançado: ", self.recusa())
+        guardado.cai_em = None
+        with self.abrir("runtime", "atualizar") as processo:
+            self.addCleanup(processo.kill)
+            self.esperar(lambda: list(self.runtimes.glob(".temporaria-*/*")), "não instalou nada")
+            processo.kill()
+            processo.communicate(timeout=PRAZO_S)
+        self.assertEqual(self.em_vigor(), "0.1.0")
+        self.assertNotEqual(list(self.runtimes.glob(".temporaria-*")), [])
+        self.assertIn("para a versão 0.2.0", self.certo("runtime", "atualizar"))
+        self.assertEqual(list(self.runtimes.glob(".temporaria-*")), [])
+
+    def test_disco_cheio(self) -> None:
+        imagem = self.pasta / "disco.sparseimage"
+        criar = ("hdiutil", "create", "-quiet", "-type", "SPARSE", "-fs", "APFS", "-size", "420m")
+        subprocess.run([*criar, "-volname", "Teste do APK Runtime", str(imagem)], check=True)
+        montar(self, imagem, self.runtimes)
+        self.preparar()
+        self.assertIn("falta espaço no disco: o APK Runtime ocupa ", self.recusa())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -44,6 +44,7 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
 - **DI.7, com a lógica, a rede do macOS e os comandos prontos em 2026-12-29.** Falta a janela usá-la.
 - **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Os onze estão corrigidos, cada um com um teste que falha sem o conserto. O que mudou está no [guia](../guias/instalar-e-abrir.md).
+- **DI.8, com a lógica, os comandos e a assinatura prontos em 2026-12-29.** Faltam a janela usá-la e a [decisão das chaves](../adr/0051-duas-chaves-para-assinar-as-versoes.md), sem a qual ela fica desligada.
 - **DI.9, com o DMG e os testes prontos em 2026-12-29.** Falta [o que só uma pessoa vê](#o-pacote-para-baixar), numa conta nova do macOS.
 - **DI.11, com a conferência pronta em 2026-12-29.** Faltam as respostas do dono do projeto e o fonte do CEF.
 
@@ -123,6 +124,26 @@ O teste ([`teste_dmg.py`](../../scripts/teste_dmg.py)) monta o DMG fora da vista
 - O aviso do Gatekeeper e o **Abrir Mesmo Assim**, e se depois dele o macOS deixa o programa carregar a biblioteca de dentro do app, ainda com a quarentena. No teste, ela e os programas que rodam ficam sem a marca: rodá-los com ela abriria o aviso na tela.
 - O app aberto pelo Finder a partir da cópia escondida que o macOS faz. O teste cobre o caso de um disco em que não se grava, que é o que ela é.
 - O DMG aberto no Finder: o fundo, os ícones no lugar e os nomes legíveis no claro e no escuro. O teste confere os dados que o Finder lê, e não o Finder.
+
+### O Runtime que se atualiza
+
+A lógica está em [`origem/runtime.rs`](../../crates/instalador/src/origem/runtime.rs) e em [`runtimes/lista.rs`](../../crates/instalador/src/runtimes/lista.rs). No comando são `runtime procurar` e `runtime atualizar`. A janela tem três funções prontas: `versao_achada`, o sinal, sem rede; `procurar_a_do_dia`; e `atualizar`, com andamento e cancelamento.
+
+**Uma versão são dois arquivos** no GitHub, além do DMG: a lista assinada, com o nome, o tamanho e o SHA-256 de cada arquivo do Runtime, e um arquivo com eles comprimidos um a um, na ordem da lista. São 225 MB, contra 175 MB do DMG, porque a compressão é a que o Instalador já sabe abrir. Em troca, nada é montado, e o mesmo código serve ao Linux e ao Windows.
+
+**A ordem das conferências:**
+
+1. A assinatura da lista, com as chaves do Runtime em vigor. Antes dela, nada da lista é lido.
+2. O sistema e o número. O número tem de passar do de todas as versões que já estão no computador, a guardada para `voltar` incluída.
+3. O SHA-256 do arquivo inteiro. Antes dele, nada é descomprimido.
+4. O tamanho e o SHA-256 de cada arquivo, ao escrevê-lo.
+5. O mesmo caminho de `runtime instalar`: a pasta nova fica pronta ao lado, o macOS confere o código dela, e só então o link muda.
+
+Em qualquer falha, o Runtime em vigor não muda. O app aberto segue no dele até fechar. A versão marcada no GitHub como prévia não é oferecida.
+
+**O comando que assina** é o [`publicar`](../../crates/publicar/src/main.rs), que não vai no pacote e não envia nada. Ele lê a chave privada do chaveiro e só mostra a pública. Recusa um número que não passa do da última lista assinada, a árvore com mudança sem commit, o pacote de outro commit e a chave que não está no próprio pacote: quem instalasse essa versão não aceitaria a seguinte.
+
+O teste ([`teste_versoes.py`](../../scripts/teste_versoes.py)) vai da chave gerada na hora, num chaveiro temporário, ao `hello-kotlin` aberto com a versão nova.
 
 ## A prova da quarentena
 

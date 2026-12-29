@@ -69,7 +69,7 @@ executavel() {
 
 etapa "Pacote do Runtime: Instalador e fachada de sistema"
 # Um por vez: junto dos outros, o Instalador ligaria o host inteiro, e o comando carregaria o AppKit.
-for pacotes in "--package instalador --bins" "--package janela --package loader --package host --lib --bins"; do
+for pacotes in "--package instalador --bins" "--package janela --package loader --package host --package publicar --lib --bins"; do
   # shellcheck disable=SC2086
   RUSTFLAGS="--remap-path-prefix=$RAIZ=. --remap-path-prefix=$(rustc --print sysroot)=/rustc" \
     limitado cargo build --manifest-path "$RAIZ/Cargo.toml" --release --locked $pacotes
@@ -80,6 +80,7 @@ rm -rf "$PACOTE"
 executavel "$CARGO_TARGET_DIR/release/apk-runtime" "$PACOTE/apk-runtime"
 copiar "$RAIZ/compilacao/pacote/executar" "$PACOTE/executar"
 copiar "$RAIZ/compilacao/pacote/versao" "$PACOTE/versao"
+copiar "$RAIZ/compilacao/pacote/chaves-das-versoes" "$PACOTE/chaves-das-versoes"
 executavel "$CONSTRUCAO_NATIVA/dalvikvm" "$PACOTE/system/bin/dalvikvm" permissoes.plist
 executavel "$CONSTRUCAO_NATIVA/processo-do-app" "$PACOTE/system/bin/processo-do-app" permissoes.plist
 executavel "$CONSTRUCAO_NATIVA/lancador" "$PACOTE/system/bin/lancador" permissoes-sem-jit.plist

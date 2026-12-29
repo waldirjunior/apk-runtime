@@ -222,6 +222,17 @@ flowchart TD
 
 Reinstalar a mesma versão, se a pasta dela foi mexida, também não deixa os apps sem Runtime: a cópia nova fica pronta ao lado, e as duas trocam de nome numa operação só ([`pastas.rs`](../../crates/host/src/pastas.rs)).
 
+## O Runtime se atualiza, e só aceita o que o projeto assinou
+
+Quem baixou o APK Runtime uma vez não deveria ter de baixar o DMG de novo. `apk-runtime runtime atualizar` busca a versão nova no repositório do projeto, pela mesma rede e pelas mesmas regras [da origem de um app](#a-versão-nova-pode-vir-do-github-a-pedido). A janela ainda não usa isso.
+
+O risco é maior que o de um app: um Runtime trocado alcança todos eles. Por isso o GitHub só diz onde está o arquivo. O que decide são duas coisas que ele não controla ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)):
+
+- **A assinatura.** Cada versão traz uma lista dos arquivos, com o SHA-256 de cada um, assinada com a chave do projeto. O Runtime em vigor tem a chave pública. Nada da lista é lido antes de a assinatura conferir, e nada do download é aberto antes de o resumo dele conferir com a lista.
+- **O número.** Ele tem de passar do de todas as versões que já estão no computador. Uma versão velha continua bem assinada para sempre, e sem essa regra alguém poderia devolver uma com um defeito conhecido.
+
+`voltar` não muda: só vai para a versão que já está no disco. Se a chave se perder ou vazar, há uma [proposta de duas chaves](../adr/0051-duas-chaves-para-assinar-as-versoes.md), ainda sem decisão. Até lá não há chave nenhuma no Runtime, e a procura fica desligada.
+
 ## Remover
 
 `remover` apaga os itens do app no Keychain, o Lançador e a Instalação, nessa ordem. O Keychain pode recusar, e por isso vem antes: o app que não saiu continua com o Lançador. Se parar no meio, a Instalação ainda existe para remover de novo. O Runtime fica.
