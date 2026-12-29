@@ -12,7 +12,7 @@ Leitura técnica, e **não parecer jurídico**. Nenhum advogado revisou. Marcas:
 | [`scripts/inventario_do_framework.py`](../../scripts/inventario_do_framework.py) | Acha o fonte de cada classe e recurso do framework e lê a licença dele | À mão, uma vez por versão do `android-all`. Usa a rede |
 | [`scripts/juntar_fontes.py`](../../scripts/juntar_fontes.py) | Junta os fontes que vão na página do binário | À mão, antes de publicar. Não envia nada |
 
-O registro é [`compilacao/licencas/pecas.json`](../../compilacao/licencas/pecas.json), e o inventário, [`framework.tsv`](../../compilacao/licencas/framework.tsv), com uma linha por pacote, projeto, licença e prova. Uma peça que espera decisão aparece em toda verificação, e `licencas_do_pacote.py --para-publicar` falha enquanto houver uma.
+Hoje são 96 arquivos no pacote e 65.828 itens dentro do framework, e o `AVISOS.txt` tem 955 kB [M]. O registro é [`compilacao/licencas/pecas.json`](../../compilacao/licencas/pecas.json), e o inventário, [`framework.tsv`](../../compilacao/licencas/framework.tsv), com uma linha por pacote, projeto, licença e prova. Uma peça que espera decisão aparece em toda verificação, e `licencas_do_pacote.py --para-publicar` falha enquanto houver uma.
 
 ## O framework
 

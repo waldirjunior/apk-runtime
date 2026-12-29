@@ -1613,8 +1613,7 @@ framework.jar	com/android/ims	3	frameworks/opt/net/ims	BSD-3-Clause	fonte
 framework.jar	com/android/ims/*	5	frameworks/base	Apache-2.0	gerado
 framework.jar	com/android/ims/internal	68	frameworks/base	Apache-2.0	gerado
 framework.jar	com/android/ims/internal	8	frameworks/base	BSD-3-Clause	gerado
-framework.jar	com/android/ims/internal	9	frameworks/opt/net/ims	Apache-2.0	fonte
-framework.jar	com/android/ims/internal	2	frameworks/opt/net/ims	Apache-2.0 AND domínio público	fonte
+framework.jar	com/android/ims/internal	11	frameworks/opt/net/ims	Apache-2.0	fonte
 framework.jar	com/android/ims/internal/*	6	frameworks/base	Apache-2.0	gerado
 framework.jar	com/android/ims/internal/uce	2	frameworks/base	Apache-2.0	fonte
 framework.jar	com/android/ims/internal/uce/common	6	frameworks/base	Apache-2.0	fonte
@@ -1833,7 +1832,7 @@ framework.jar	com/android/internal/org/bouncycastle/crypto/agreement	3	external/
 framework.jar	com/android/internal/org/bouncycastle/crypto/constraints	2	external/bouncycastle	MIT	fonte
 framework.jar	com/android/internal/org/bouncycastle/crypto/digests	11	external/bouncycastle	Apache-2.0	fonte
 framework.jar	com/android/internal/org/bouncycastle/crypto/digests	25	external/bouncycastle	MIT	fonte
-framework.jar	com/android/internal/org/bouncycastle/crypto/ec	9	external/bouncycastle	domínio público	fonte
+framework.jar	com/android/internal/org/bouncycastle/crypto/ec	9	external/bouncycastle	MIT	fonte
 framework.jar	com/android/internal/org/bouncycastle/crypto/encodings	2	external/bouncycastle	MIT	fonte
 framework.jar	com/android/internal/org/bouncycastle/crypto/engines	21	external/bouncycastle	MIT	fonte
 framework.jar	com/android/internal/org/bouncycastle/crypto/generators	15	external/bouncycastle	MIT	fonte

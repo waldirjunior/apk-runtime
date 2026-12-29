@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import struct
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -221,6 +222,15 @@ class Avisos(PacoteDeMentira):
         self.assertEqual(codigo, 1)
         self.assertIn("AVISOS.txt: ausente ou velho", saida)
 
+    def test_aviso_dentro_do_fonte_do_boot_classpath(self) -> None:
+        fonte = self.escrever("saida/art/aosp/external/lib/A.java", f"/* Copyright Y. {BSD} */")
+        self.escrever("saida/art/boot-classpath/fontes.txt", f"{fonte}\n")
+        self.escrever("saida/pacote/apex/javalib/a.jar", "")
+        self.registro["arquivos"].append({"caminho": "apex/*", "pecas": ["external/lib"]})
+        codigo, saida = self.conferir()
+        self.assertEqual(codigo, 0, saida)
+        self.assertIn("Copyright Y.", self.ler())
+
     def test_aviso_dentro_do_fonte(self) -> None:
         fonte = f"/*\n * Copyright X\n * {BSD}\n */\nint a; // {APACHE}\n"
         self.assertEqual(l.avisos_proprios(fonte), [f"Copyright X\n{BSD}"])
@@ -246,8 +256,11 @@ class Ninja(PacoteDeMentira):
 
     def grafo(self) -> l.GrafoDoNinja:
         def ninja(_: l.GrafoDoNinja, ferramenta: str, *alvos: str) -> list[str]:
-            texto = self.DEPS if ferramenta == "deps" else "".join(map(self.CONSULTAS.get, alvos))
-            return texto.splitlines()
+            if ferramenta == "deps":
+                return self.DEPS.splitlines()
+            if not set(alvos) <= self.CONSULTAS.keys():
+                raise subprocess.CalledProcessError(1, "ninja")
+            return "".join(self.CONSULTAS[alvo] for alvo in alvos).splitlines()
 
         self.escrever("saida/art/build/build.ninja", "")
         remendo = mock.patch.object(l.GrafoDoNinja, "_ninja", ninja)
@@ -269,6 +282,14 @@ class Ninja(PacoteDeMentira):
         self.assertEqual(codigo, 1)
         self.assertIn("external/lib: external/lib/b.c está sob Apache-2.0", saida)
         self.assertNotIn("a.c", saida)
+
+    def test_binario_que_o_build_nao_fez(self) -> None:
+        self.grafo()
+        self.escrever("saida/pacote/lib/estranha.dylib", "")
+        self.registro["arquivos"][-1]["pecas"] = ["ninja:art"]
+        codigo, saida = self.rodar("--gerar")
+        self.assertEqual(codigo, 1)
+        self.assertIn("lib/estranha.dylib: o ninja não registrou nenhum fonte dele", saida)
 
     def test_sem_build(self) -> None:
         with self.assertRaisesRegex(l.ErroDeLicenca, "sem build"):

@@ -56,7 +56,7 @@ GERAIS = {
     "ISC": re.compile(r"permission to use, copy, modify,? and/?(?:or)? ?distribute"),
     "Unicode-3.0": re.compile(r"unicode, inc|unicode\.org/copyright|machines\s+corp"),
     "zlib": re.compile(r"altered source versions|notice in zlib\.h|zlib license"),
-    "domínio público": re.compile(r"public domain|cc0"),
+    "domínio público": re.compile(r"public domain|\bcc0\b"),
     "FTL": re.compile(r"freetype project(?:'s)? license|ftl\.txt"),
     "libpng": re.compile(r"libpng license|png reference library"),
     "IJG": re.compile(r"independent jpeg group|readme\.ijg"),

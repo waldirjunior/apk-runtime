@@ -350,6 +350,9 @@ class Conferencia:
                 else:
                     pecas.add(item)
             composicao.arquivos[nome] = sorted(pecas)
+        for fonte in self._do_javac():
+            if (peca := self._peca_do_fonte(fonte)) is not None:
+                composicao.fontes[peca].add(fonte)
         gerados = {"AVISOS.txt", "LICENSE"}
         for padrao, _ in self.regras:
             if padrao not in usadas | gerados:
@@ -360,7 +363,11 @@ class Conferencia:
         grafo = self.grafos.get(qual) or GrafoDoNinja(self.raiz / "saida" / qual / "build")
         self.grafos[qual] = grafo
         achadas = set()
-        for fonte in grafo.fontes(binario):
+        try:
+            fontes = grafo.fontes(binario)
+        except subprocess.CalledProcessError:  # O ninja não conhece o nome.
+            fontes = set()
+        for fonte in fontes:
             peca = self._peca_do_fonte(fonte)
             if peca == "minikin":
                 achadas |= {"frameworks/minikin", "system/logging"}
@@ -466,19 +473,19 @@ class Conferencia:
             if not declara(peca, achada)
         ]
 
+    def _do_javac(self) -> set[Path]:
+        """Os fontes do boot classpath, que o ninja não registra."""
+        lista = self.raiz / "saida" / "art" / "boot-classpath" / "fontes.txt"
+        return {Path(linha) for linha in lista.read_text(encoding="utf-8").splitlines() if linha}
+
     def _do_boot_classpath(self) -> list[str]:
         """Todo projeto que o javac compilou está entre as peças dos jars do boot classpath."""
-        lista = self.raiz / "saida" / "art" / "boot-classpath" / "fontes.txt"
-        fontes = {Path(linha) for linha in lista.read_text(encoding="utf-8").splitlines() if linha}
-        compiladas = {self._peca_do_fonte(fonte) for fonte in fontes} - {None}
+        compiladas = {self._peca_do_fonte(fonte) for fonte in self._do_javac()} - {None}
         declaradas = {
             peca
             for nome, pecas in self.composicao.arquivos.items()
             if nome.startswith("apex/") and nome.endswith(".jar")
             for peca in pecas
-        }
-        self.composicao.fontes["libcore"] |= {
-            f for f in fontes if self._peca_do_fonte(f) == "libcore"
         }
         return [
             f"apex/: o boot classpath compila {peca}, que nenhum jar dele declara"

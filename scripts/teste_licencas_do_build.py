@@ -57,6 +57,10 @@ class LicencasDoBuild(unittest.TestCase):
         texto = "/* Apache License. Portions: SPDX-License-Identifier: " + "LGPL-2.1 */"
         self.assertIn("LGPL, fora da lista", self.problemas("external/x/a.c", texto)[0])
 
+    def test_cc0_e_a_licenca_e_nao_um_pedaco_de_numero(self) -> None:
+        self.assertEqual(l.gerais("spdx-license-identifier: cc0-1.0"), {"domínio público"})
+        self.assertEqual(l.gerais('{"\\ucc0dd", 0xcc0a}'), set())
+
     def test_licenca_de_um_projeto_so_nele(self) -> None:
         texto = "/* under the terms of the FreeType project license, FTL.TXT */"
         self.assertEqual(self.problemas("external/freetype/src/a.c", texto), [])
