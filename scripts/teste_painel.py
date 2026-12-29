@@ -323,6 +323,38 @@ class Painel(ComJanela):
         self.assertEqual((self.lancadores / f"{NOME}.app").is_dir(), instalado != "")
         self.assertEqual(pids_do_grupo(janela.processo.pid), set())
 
+    def test_encerrar_no_meio_de_uma_remocao_que_falha_deixa_ler_o_motivo(self) -> None:
+        self.certo("instalar", APK)
+        janela = self.abrir()
+        janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app na lista")
+        # O security espera quem escreva no chaveiro, e a remoção, por ele.
+        guardado = self.chaveiro.with_suffix(".guardado")
+        self.chaveiro.rename(guardado)
+        os.mkfifo(self.chaveiro)
+        self.addCleanup(guardado.rename, self.chaveiro)
+        janela.fazer(f"menu {NOME};Remover…")
+        janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
+        janela.fazer("clicar Remover")
+        preso = self.security_da(janela)
+        janela.fazer("encerrar")
+        janela.esperar(lambda t: t.folha is None, "a folha fechada")
+        os.kill(preso, signal.SIGTERM)
+        falhou = f"{CITADO} não foi removido: as credenciais"
+        janela.esperar(lambda t: t.diz(falhou), "o motivo, com a janela ainda aberta")
+        self.assertIsNone(janela.processo.poll())
+        self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
+        janela.fazer("encerrar")
+        self.assertEqual(janela.processo.wait(timeout=PRAZO_S), 0)
+
+    def security_da(self, janela: JanelaDeTeste) -> int:
+        """O security que a janela chamou, já em curso."""
+        limite = time.monotonic() + PRAZO_S
+        procurar = ("pgrep", "-g", str(janela.processo.pid), "-x", "security")
+        while not (achado := subprocess.run(procurar, capture_output=True, check=False).stdout):
+            self.assertLess(time.monotonic(), limite, "a remoção não chamou o security")
+            time.sleep(0.05)
+        return int(achado)
+
     def test_cancelar_no_meio_da_instalacao(self) -> None:
         janela = self.abrir()
         janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")

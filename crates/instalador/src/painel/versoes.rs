@@ -15,7 +15,7 @@ use instalacao::de_fora::{citado, termo};
 
 use super::{
     Assunto, Dito, Estado, Motor, Painel, Tipo, TipoDeAviso, a_salvo, botao, com_ponto, frase,
-    nome, versao,
+    nome, porque, versao,
 };
 use crate::origem::{Cancelamento, Origem, Passo, Procurada, recusada, runtime, sem_arquivo};
 use crate::{Feito, Instalado, Resultado};
@@ -254,7 +254,7 @@ impl<M: Motor> Painel<M> {
         let app = nome(app);
         motor
             .ligar(pacote, origem.clone(), desistir)
-            .map_err(|e| format!("{app} não foi ligado: {e}"))?;
+            .map_err(|e| porque(&app, "não foi ligado", e))?;
         let ligado = format!("{app} ligado a {}.", repositorio(origem));
         let de_quem = format!("de {app}");
         let mut estado = self.estado();
@@ -286,7 +286,7 @@ impl<M: Motor> Painel<M> {
     pub(super) fn desligar(&self, app: &Registro, desistir: &Cancelamento) -> Resultado<Dito> {
         let desligado = self.0.motor.desligar(&app.app.pacote, desistir);
         let app = nome(app);
-        desligado.map_err(|e| format!("{app} não foi desligado: {e}"))?;
+        desligado.map_err(|e| porque(&app, "não foi desligado", e))?;
         let texto = format!("{app} desligado do endereço de versões.");
         Ok((texto, TipoDeAviso::Feito))
     }

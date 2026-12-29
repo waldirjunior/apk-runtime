@@ -73,6 +73,8 @@ struct Mundo {
     ressalva: Option<String>,
     /// As chamadas que não terminam enquanto estiverem aqui.
     presas: Vec<&'static str>,
+    /// As que já começaram.
+    dentro: Vec<&'static str>,
     /// As que pararam porque a pessoa desistiu.
     desistencias: Vec<&'static str>,
     /// Quantas vezes o painel avisou que mudou.
@@ -121,6 +123,7 @@ impl Falso {
 
     /// Espera a chamada ser solta e diz como ela termina.
     fn passar(&self, chamada: &'static str) -> Resultado<()> {
+        self.mudar(|m| m.dentro.push(chamada));
         let presa = self
             .0
             .1
@@ -868,6 +871,36 @@ fn a_janela_fecha_na_hora_se_nada_esta_mudando_um_app() {
     j.pronta();
     assert!(j.painel.encerrar());
     assert_eq!(j.feitos(), Vec::<String>::new());
+}
+
+/// Encerrar pede para o trabalho parar, mas o que já mudava o app vai até o fim, e pode falhar.
+#[test]
+fn a_falha_depois_de_encerrar_e_dita_e_a_desistencia_nao() {
+    let j = Janela::com(vec![instalado("a.a", 1)]);
+    j.falso.mudar(|m| {
+        m.presas.push("remover");
+        m.falhas.insert("remover", "o Keychain não deixou");
+    });
+    j.clicar("Remover…");
+    j.clicar("Remover");
+    while !j.falso.mundo().dentro.contains(&"remover") {
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(!j.painel.encerrar());
+    j.falso.mudar(|m| m.presas.clear());
+    let aviso = j.pronta().aviso.unwrap();
+    assert_eq!(aviso.tipo, TipoDeAviso::Falha);
+    assert_eq!(
+        aviso.texto,
+        "“App a.a” não foi removido: o Keychain não deixou."
+    );
+    assert!(j.painel.encerrar(), "da segunda vez, nada a segura");
+
+    j.examinado(apk("a.b", 1), Situacao::Novo);
+    j.falso.mudar(|m| m.presas.push("instalar"));
+    j.clicar("Instalar");
+    assert!(!j.painel.encerrar());
+    assert_eq!(j.pronta().aviso, None);
 }
 
 #[test]
