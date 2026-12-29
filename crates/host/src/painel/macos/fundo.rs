@@ -11,12 +11,12 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSColor, NSDragOperation, NSPasteboard, NSPasteboardTypeFileURL,
+    NSBox, NSBoxType, NSColor, NSDragOperation, NSEvent, NSPasteboard, NSPasteboardTypeFileURL,
     NSTitlePosition, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSURL};
 
-use super::{caminho, com_o_controle, e_apk, pecas};
+use super::{Controle, ESC, caminho, com_o_controle, e_apk, pecas};
 
 define_class!(
     // SAFETY: NSView aceita subclasse, e o fundo não implementa Drop.
@@ -53,10 +53,16 @@ define_class!(
             apk_do(arrasto).is_some_and(|apk| com_o_controle(|c| c.examinar(apk, None)) == Some(true))
         }
 
-        // A tecla Esc, quando nenhum botão a usa.
-        #[unsafe(method(cancelOperation:))]
-        fn cancelar(&self, _quem: Option<&AnyObject>) {
-            com_o_controle(|c| c.sair_da_folha());
+        // A Esc, quando nenhum botão a usa e o teclado está com a própria janela.
+        #[unsafe(method(performKeyEquivalent:))]
+        fn atender_ao_atalho(&self, evento: &NSEvent) -> bool {
+            // SAFETY: o da NSView, com o mesmo evento.
+            let atendido: bool = unsafe { msg_send![super(self), performKeyEquivalent: evento] };
+            let e_a_esc = !atendido && evento.keyCode() == ESC;
+            if e_a_esc {
+                com_o_controle(Controle::sair);
+            }
+            atendido || e_a_esc
         }
     }
 );

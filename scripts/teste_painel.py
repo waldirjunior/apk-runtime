@@ -40,6 +40,19 @@ NOME = "Hello Kotlin"
 ESPERA_S = 30
 BOTAO = "AXButton"
 TEXTO = "AXStaticText"
+TITULO = "Teste do APK Runtime: APK Runtime"
+CAIXAS = {
+    "",
+    "AXWindow",
+    "AXSheet",
+    "AXScrollArea",
+    "AXRow",
+    "AXCell",
+    "AXColumn",
+    "AXToolbar",
+    "AXGroup",
+}
+DA_JANELA = {"AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"}
 
 
 def compilar_janela(destino: Path, *opcoes: str) -> Path:
@@ -205,7 +218,7 @@ class Painel(ComInstalador):
         janela.fazer("clicar Fechar")
         janela.esperar(lambda t: not t.diz("instalado."), "o aviso fechado")
 
-        self.abrir_o_app(janela)
+        self.abrir_o_app(janela, f"clicar Abrir {NOME}")
 
         # Atualizar por arquivo, a partir do app, e voltar.
         janela.fazer(f"escolher {self.nova_versao()}")
@@ -259,9 +272,132 @@ class Painel(ComInstalador):
         self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
         self.assertTrue((self.lancadores / f"{NOME}.app").is_dir())
 
-    def abrir_o_app(self, janela: JanelaDeTeste) -> None:
+    def test_so_com_o_teclado(self) -> None:
+        janela = self.abrir()
+        janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
+        for atalho in ("return", "cmd+o"):
+            janela.fazer(f"escolher {APK}")
+            janela.fazer(f"tecla {atalho}")
+            janela.esperar(lambda t: t.ligado("Instalar"), f"a folha por {atalho}")
+            janela.fazer("tecla esc")
+            janela.esperar(lambda t: t.folha is None, "a folha fechada pela Esc")
+        self.assertEqual(self.instalados(), "")
+        janela.fazer(f"escolher {APK}")
+        janela.fazer("tecla cmd+o")
+        janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
+        janela.fazer("tecla cmd+i")
+        janela.esperar(lambda t: PACOTE in t.textos(), "os detalhes")
+        janela.fazer("tecla return")
+        janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app instalado")
+        janela.fazer("tecla esc")
+        janela.esperar(lambda t: not t.diz("instalado."), "o aviso fechado pela Esc")
+
+        janela.fazer("tecla baixo")
+        self.abrir_o_app(janela, "tecla return")
+
+        # Na folha de um botão só, a Esc também sai. Um APK mais antigo que o instalado não segue.
+        self.certo("atualizar", PACOTE, self.nova_versao())
+        self.assertTrue(janela.fazer(f"arrastar {APK}"))
+        folha = janela.esperar(lambda t: t.ligado("Fechar"), "a folha do APK mais antigo")
+        self.assertTrue(folha.diz("A versão instalada, 2.0, é mais nova."))
+        janela.fazer("tecla esc")
+        janela.esperar(lambda t: t.folha is None, "a folha fechada pela Esc")
+
+        # Return não apaga nada: remover pede o atalho dele duas vezes.
+        janela.fazer("tecla cmd+apagar")
+        janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
+        janela.fazer("tecla return")
+        time.sleep(0.5)
+        self.assertTrue(janela.ler().ligado("Remover"))
+        janela.fazer("tecla esc")
+        janela.esperar(lambda t: t.folha is None, "a folha fechada")
+        self.assertEqual(self.instalados(), f"{PACOTE}\t2.0\t{NOME}\n")
+        janela.fazer("tecla cmd+apagar")
+        janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
+        janela.fazer("tecla cmd+apagar")
+        janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
+        self.assertEqual(self.instalados(), "")
+
+    def test_o_que_o_voiceover_le(self) -> None:
+        janela = self.abrir()
+        vazia = janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
+        self.assertEqual(
+            self.lidos(vazia),
+            [
+                (TEXTO, "Nenhum app instalado"),
+                (TEXTO, "Escolha um APK deste computador ou arraste-o para cá."),
+                (BOTAO, "Escolher APK…"),
+            ],
+        )
+        self.assertTrue(janela.fazer(f"arrastar {APK}"))
+        folha = janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
+        self.assertEqual((folha.folha["papel"], folha.folha["nome"]), ("AXSheet", NOME))
+        lidos = self.lidos(folha)
+        chave = lidos.pop(2)
+        self.assertEqual(chave[0], TEXTO)
+        self.assertRegex(chave[1], r"^Assinado com a chave que começa com ([0-9a-f]{4} ?){4}\.")
+        self.assertEqual(
+            lidos,
+            [
+                (TEXTO, NOME),
+                (TEXTO, "Versão 1.0."),
+                (BOTAO, "Mostrar detalhes"),
+                (BOTAO, "Cancelar"),
+                (BOTAO, "Instalar"),
+            ],
+        )
+        janela.fazer("clicar Instalar")
+        lista = janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app na lista")
+        self.assertEqual(
+            self.lidos(lista),
+            [
+                ("AXTable", "Apps instalados"),
+                (TEXTO, NOME),
+                (TEXTO, "Versão 1.0"),
+                (BOTAO, f"Abrir {NOME}"),
+                ("AXMenuButton", f"Mais ações para {NOME}"),
+                ("AXImage", "Pronto"),
+                (TEXTO, f"{NOME} instalado."),
+                (BOTAO, "Fechar"),
+                (BOTAO, "Escolher APK…"),
+            ],
+        )
+        # O ícone ainda pode estar sendo desenhado, e instalar espera por ele.
+        espera = "Esperando outro trabalho do APK Runtime terminar…"
+        self.assertEqual(
+            [a for a in janela.fazer("anuncios") if a != espera],
+            ["Conferindo o APK…", f"Instalando {NOME}…", f"{NOME} instalado."],
+        )
+        janela.fazer(f"menu {NOME};Remover…")
+        folha = janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
+        self.assertEqual(folha.folha["nome"], f"Remover {NOME}?")
+        self.assertEqual(
+            self.lidos(folha),
+            [
+                (TEXTO, f"Remover {NOME}?"),
+                ("AXImage", "Atenção"),
+                (
+                    TEXTO,
+                    "O app, os dados e as senhas que ele guardou saem deste computador. "
+                    "Não dá para desfazer.",
+                ),
+                (BOTAO, "Cancelar"),
+                (BOTAO, "Remover"),
+            ],
+        )
+
+    def lidos(self, tela: Tela) -> list[tuple[str, str]]:
+        """O papel e o nome do que se lê e se aciona, na ordem. Os botões e o título da janela são
+        do macOS, e as caixas em volta não têm o que dizer."""
+        return [
+            (e["papel"], e["nome"])
+            for e in tela.frente
+            if e["papel"] not in CAIXAS and e["tipo"] not in DA_JANELA and TITULO not in e["nome"]
+        ]
+
+    def abrir_o_app(self, janela: JanelaDeTeste, comando: str) -> None:
         """Abre pela janela. Com o app aberto, só Abrir continua ligado."""
-        janela.fazer(f"clicar Abrir {NOME}")
+        janela.fazer(comando)
         limite = time.monotonic() + PRAZO_S
         while not (self.raiz / PACOTE / "dados/shared_prefs/hello.xml").is_file():
             self.assertLess(time.monotonic(), limite, "o app não abriu")

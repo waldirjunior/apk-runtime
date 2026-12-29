@@ -181,6 +181,7 @@ The project hasn't opened an Apple developer account, and the goal of signing an
 | `instalar` stuck drawing the icon | The VM never exited when `SIGQUIT` arrived ignored, as in a program started with `&` in a script | [Patch 0055](../../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
 | The deleted-Runtime message didn't appear | The app crashed before drawing it | A message from another process ([`acompanhante.rs`](../../../crates/host/src/acompanhante.rs)) |
 | VoiceOver would read just "Abrir" (Open) on every row, without the app's name | In AppKit a button's cell speaks for it, and the label had been set on the view | Set the label on the cell ([`pecas.rs`](../../../crates/host/src/painel/macos/pecas.rs)) |
+| ⌘⌫ worked in the menu but not on the button | AppKit only recognises the key as `0x08` in a menu item and as `0x7F` on a button | One code for each ([`folha.rs`](../../../crates/host/src/painel/macos/folha.rs)) |
 
 ## Measured numbers
 

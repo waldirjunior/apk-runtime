@@ -10,14 +10,19 @@ use objc2::{
     AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
-    NSAccessibility, NSBackingStoreType, NSButton, NSCell, NSColor, NSControl, NSFont, NSImage,
-    NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLayoutConstraint,
-    NSLayoutConstraintOrientation, NSMenuItem, NSTextField, NSView, NSWindow,
-    NSWindowAnimationBehavior, NSWindowStyleMask,
+    NSAccessibility, NSAccessibilityAnnouncementKey,
+    NSAccessibilityAnnouncementRequestedNotification, NSAccessibilityPostNotificationWithUserInfo,
+    NSAccessibilityPriorityKey, NSAccessibilityPriorityLevel, NSApplication, NSBackingStoreType,
+    NSButton, NSCell, NSColor, NSControl, NSFont, NSImage, NSImageScaling,
+    NSImageSymbolConfiguration, NSImageView, NSLayoutConstraint, NSLayoutConstraintOrientation,
+    NSMenuItem, NSTextField, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{NSArray, NSData, NSObject, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{
+    NSArray, NSData, NSDictionary, NSNumber, NSObject, NSPoint, NSRect, NSSize, NSString,
+};
 
 use super::Controle;
+use super::teste::JanelaDeTeste;
 use crate::hospedeiro::macos::esconder_do_usuario;
 use crate::painel::{Botao, Comando};
 
@@ -57,19 +62,26 @@ pub fn janela(
     estilo: NSWindowStyleMask,
     de_teste: bool,
 ) -> Retained<NSWindow> {
-    // SAFETY: janela nova na thread principal, com estilo e tipo de armazenamento válidos.
-    let janela = unsafe {
-        NSWindow::initWithContentRect_styleMask_backing_defer(
-            NSWindow::alloc(mtm),
-            NSRect::new(NSPoint::ZERO, tamanho),
-            estilo,
-            NSBackingStoreType::Buffered,
-            false,
-        )
+    let area = NSRect::new(NSPoint::ZERO, tamanho);
+    let janela = if de_teste {
+        JanelaDeTeste::nova(mtm, area, estilo)
+    } else {
+        // SAFETY: janela nova na thread principal, com estilo e tipo de armazenamento válidos.
+        unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                NSWindow::alloc(mtm),
+                area,
+                estilo,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        }
     };
     // SAFETY: quem a pede a retém, e não depende de ela se liberar ao fechar.
     unsafe { janela.setReleasedWhenClosed(false) };
     janela.setTitle(&NSString::from_str(titulo));
+    // A folha não tem barra de título, e sem isto o VoiceOver não diria do que ela trata.
+    janela.setAccessibilityLabel(Some(&NSString::from_str(titulo)));
     if de_teste {
         janela.setAnimationBehavior(NSWindowAnimationBehavior::None);
         esconder_do_usuario(&janela, titulo);
@@ -172,6 +184,24 @@ fn celula(controle: &NSControl) -> Retained<NSCell> {
 /// O nome que o VoiceOver lê, quando o texto do controle não basta.
 pub fn chamar(controle: &NSControl, nome: &str) {
     celula(controle).setAccessibilityLabel(Some(&NSString::from_str(nome)));
+}
+
+/// O VoiceOver diz o texto, onde quer que ele esteja lendo.
+pub fn anunciar(mtm: MainThreadMarker, texto: &str) {
+    let texto = NSString::from_str(texto);
+    let urgencia = NSNumber::new_isize(NSAccessibilityPriorityLevel::High.0);
+    // SAFETY: constantes do AppKit; os valores são os dos dois nomes, e o anúncio é do programa todo.
+    unsafe {
+        let dados = NSDictionary::from_slices(
+            &[NSAccessibilityAnnouncementKey, NSAccessibilityPriorityKey],
+            &[&*texto as &AnyObject, &*urgencia],
+        );
+        NSAccessibilityPostNotificationWithUserInfo(
+            &NSApplication::sharedApplication(mtm),
+            NSAccessibilityAnnouncementRequestedNotification,
+            Some(&dados),
+        );
+    }
 }
 
 /// O lugar do ícone de um app, quadrado. O VoiceOver não o lê: o nome está ao lado.
