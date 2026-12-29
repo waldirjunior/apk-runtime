@@ -13,7 +13,9 @@ use instalacao::de_fora::{citado, limpo, termo};
 use instalacao::runtime::usar;
 use instalador::lugares::{Lugares, Opcoes};
 use instalador::origem::runtime::{Passo as PassoDoRuntime, recusada, sem_arquivo};
-use instalador::origem::{Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, Procurada};
+use instalador::origem::{
+    Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, Procurada, RedeDoSistema,
+};
 use instalador::runtimes::{Papel, Runtimes, versao_do};
 use instalador::{Feito, Instalador, Resultado, Troca};
 
@@ -161,7 +163,7 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
             return Ok(());
         }
         "procurar" => {
-            let github = GitHub::do_sistema(lugares.github.as_deref())?;
+            let github = lugares.github()?;
             let achada = runtimes.procurar(&github, &Cancelamento::default())?;
             if let Some(nova) = do_runtime(achada)? {
                 println!(
@@ -172,7 +174,7 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
             return Ok(());
         }
         "atualizar" => {
-            let github = GitHub::do_sistema(lugares.github.as_deref())?;
+            let github = lugares.github()?;
             let entrou = runtimes.atualizar(
                 &github,
                 &Cancelamento::default(),
@@ -257,10 +259,9 @@ fn mostrar_troca(verbo: &str, troca: Feito<Troca>) -> Resultado<()> {
 
 fn mexer_na_origem(
     instalador: &Instalador,
-    github: Option<&str>,
+    github: &GitHub<RedeDoSistema>,
     argumentos: &[String],
 ) -> Result<(), Falha> {
-    let github = GitHub::do_sistema(github)?;
     // Ctrl+C encerra o processo, e o que estava sendo baixado some com ele.
     let sem_cancelar = Cancelamento::default();
     let Some((comando, argumentos)) = argumentos.split_first() else {
@@ -275,7 +276,7 @@ fn mexer_na_origem(
             };
             // Sem o app instalado, nem se pergunta ao GitHub.
             instalador.origem(pacote)?;
-            let origem = Origem::entender(&github, endereco, arquivo, &sem_cancelar)?;
+            let origem = Origem::entender(github, endereco, arquivo, &sem_cancelar)?;
             let versoes = match origem.comeco.as_str() {
                 "" => "as que são só o número".to_owned(),
                 comeco => format!("as que começam com {comeco}"),
@@ -289,7 +290,7 @@ fn mexer_na_origem(
         }
         "procurar" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
-            match instalador.procurar(&pacote, &github, &sem_cancelar)? {
+            match instalador.procurar(&pacote, github, &sem_cancelar)? {
                 Some(nova) => println!(
                     "{pacote}: saiu a versão {}{}, em {}, com {:.1} MB; para baixar, use origem atualizar",
                     nova.versao,
@@ -303,7 +304,7 @@ fn mexer_na_origem(
         "atualizar" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
             let baixada =
-                instalador.baixar_da_origem(&pacote, &github, &sem_cancelar, &mut mostrar_passo)?;
+                instalador.baixar_da_origem(&pacote, github, &sem_cancelar, &mut mostrar_passo)?;
             match baixada {
                 Some(baixada) => {
                     mostrar_troca(
@@ -394,7 +395,7 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
     };
     // Enquanto este comando usa o Runtime, outro não o apaga.
     let _uso = usar(&runtime);
-    let github = lugares.github.clone();
+    let github = lugares.github()?;
     let instalador = lugares.instalador(runtime.clone());
     match comando.as_str() {
         "instalar" => {
@@ -448,7 +449,7 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
                 }
             }
         }
-        "origem" => mexer_na_origem(&instalador, github.as_deref(), argumentos)?,
+        "origem" => mexer_na_origem(&instalador, &github, argumentos)?,
         "ajuda" | "--help" | "-h" => println!("{AJUDA}"),
         outro => return Err(Uso(format!("comando desconhecido: {outro}")).into()),
     }

@@ -42,6 +42,8 @@ use instalacao::de_fora::{limpo, lista, termo};
 const ARQUIVO: &str = "origem.json";
 const PROVISORIO: &str = ".origem.json";
 const FORMATO: &str = "apk-runtime origem 1";
+/// O arquivo com a hora, em segundos desde 1970, até quando o GitHub pediu para esperar.
+pub const ESPERA: &str = ".espera-do-github";
 
 /// O lugar do número da versão no nome do arquivo.
 const VERSAO: &str = "{versao}";
@@ -173,32 +175,39 @@ impl Rede for RedeDoSistema {
 }
 
 /// O GitHub, ou um servidor deste computador no lugar dele.
+///
+/// O limite de pedidos dele é por endereço de internet. A espera que ele pede é uma só, para todos os apps e
+/// para o próprio Runtime, e fica num arquivo, que vale também para o próximo comando.
 pub struct GitHub<R> {
     rede: R,
+    espera: PathBuf,
     /// O endereço do servidor de teste, que é o único a que ele leva.
     de_teste: Option<String>,
 }
 
 impl GitHub<RedeDoSistema> {
     /// O GitHub, pela rede do sistema, ou o servidor de teste, se o endereço de um é dado.
-    pub fn do_sistema(de_teste: Option<&str>) -> Resultado<GitHub<RedeDoSistema>> {
+    pub fn do_sistema(de_teste: Option<&str>, espera: PathBuf) -> Resultado<GitHub<RedeDoSistema>> {
+        let github = GitHub::novo(RedeDoSistema, espera);
         match de_teste {
-            Some(endereco) => GitHub::de_teste(RedeDoSistema, endereco),
-            None => Ok(GitHub::novo(RedeDoSistema)),
+            Some(endereco) => github.no_servidor(endereco),
+            None => Ok(github),
         }
     }
 }
 
 impl<R: Rede> GitHub<R> {
-    pub fn novo(rede: R) -> GitHub<R> {
+    /// `espera` é o arquivo da espera pedida.
+    pub fn novo(rede: R, espera: PathBuf) -> GitHub<R> {
         GitHub {
             rede,
+            espera,
             de_teste: None,
         }
     }
 
     /// Para os testes: tudo é pedido a `http://127.0.0.1:PORTA`, e a mais ninguém.
-    pub fn de_teste(rede: R, endereco: &str) -> Resultado<GitHub<R>> {
+    pub fn no_servidor(self, endereco: &str) -> Resultado<GitHub<R>> {
         let porta = endereco.strip_prefix("http://127.0.0.1:");
         if porta.and_then(|p| p.parse::<u16>().ok()).is_none() {
             return Err(format!(
@@ -206,9 +215,32 @@ impl<R: Rede> GitHub<R> {
             ));
         }
         Ok(GitHub {
-            rede,
             de_teste: Some(endereco.to_owned()),
+            ..self
         })
+    }
+
+    /// Erro enquanto dura a espera que o GitHub pediu. Uma mais longa que a maior é de quando o relógio
+    /// estava errado.
+    fn conferir_a_espera(&self) -> Result<(), Falha> {
+        let ate = fs::read_to_string(&self.espera).ok();
+        let ate = ate.and_then(|texto| texto.trim().parse::<i64>().ok());
+        let falta = ate.map(|ate| ate.saturating_sub(agora()));
+        match falta {
+            Some(segundos) if (1..=MAIOR_ESPERA).contains(&segundos) => {
+                Err(Falha::Limite { segundos })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Anota a espera, inteira de uma vez. Sem conseguir, o pedido seguinte recebe outra igual.
+    fn esperar_por(&self, segundos: i64) {
+        let provisorio = self.espera.with_extension(std::process::id().to_string());
+        // Antes do primeiro app, a pasta ainda não existe.
+        let _ = self.espera.parent().map(fs::create_dir_all);
+        let _ = gravar(&provisorio, format!("{}\n", agora() + segundos).as_bytes())
+            .and_then(|()| fs::rename(&provisorio, &self.espera).map_err(em(&self.espera)));
     }
 
     /// Se o endereço é de quem pode responder. Vale para o pedido e para cada redirecionamento.
@@ -272,7 +304,15 @@ impl<R: Rede> GitHub<R> {
                         .ok_or_else(|| "o GitHub redirecionou sem dizer para onde".to_owned())?
                         .to_owned();
                 }
-                _ => return limite(&resposta).map_or(Ok(resposta), Err),
+                _ => {
+                    return match limite(&resposta) {
+                        None => Ok(resposta),
+                        Some(segundos) => {
+                            self.esperar_por(segundos);
+                            Err(Falha::Limite { segundos })
+                        }
+                    };
+                }
             }
         }
         Err(Falha::Outra("o GitHub redirecionou vezes demais".into()))
@@ -285,6 +325,7 @@ impl<R: Rede> GitHub<R> {
         caminho: &str,
         cancelamento: &Cancelamento,
     ) -> Result<Option<Valor>, Falha> {
+        self.conferir_a_espera()?;
         let servidor = self.de_teste.as_deref().unwrap_or("https://api.github.com");
         let endereco = format!("{servidor}/repos/{dono}/{repositorio}/{caminho}");
         let mut corpo = Vec::new();
@@ -471,7 +512,7 @@ impl<R: Rede> GitHub<R> {
 }
 
 /// Os segundos a esperar, se a resposta diz que o limite de pedidos foi atingido.
-fn limite(resposta: &Resposta) -> Option<Falha> {
+fn limite(resposta: &Resposta) -> Option<i64> {
     let numero = |nome| resposta.cabecalho(nome)?.trim().parse::<i64>().ok();
     let espera = numero("Retry-After").or_else(|| {
         let esgotado = numero("X-RateLimit-Remaining") == Some(0);
@@ -482,9 +523,7 @@ fn limite(resposta: &Resposta) -> Option<Falha> {
         429 => espera.unwrap_or(MENOR_ESPERA),
         _ => return None,
     };
-    Some(Falha::Limite {
-        segundos: segundos.clamp(1, MAIOR_ESPERA),
-    })
+    Some(segundos.clamp(1, MAIOR_ESPERA))
 }
 
 fn malformada(motivo: &str) -> String {
@@ -1011,8 +1050,6 @@ pub struct Ligada {
     procurada_em: Option<i64>,
     /// A tag mais nova que a última procura achou.
     achada: Option<String>,
-    /// Até quando o GitHub pediu para esperar.
-    espera_ate: Option<i64>,
 }
 
 /// Uma versão que não é oferecida de novo, a não ser que o arquivo dela mude.
@@ -1053,7 +1090,6 @@ impl Ligada {
             recusadas: recusadas.collect(),
             procurada_em: inteiro("procurada_em"),
             achada: opcional("achada"),
-            espera_ate: inteiro("espera_ate"),
         })
     }
 
@@ -1074,7 +1110,6 @@ impl Ligada {
             ("recusadas", Some(format!("[{recusadas}]"))),
             ("procurada_em", numero(self.procurada_em)),
             ("achada", self.achada.as_deref().and_then(texto)),
-            ("espera_ate", numero(self.espera_ate)),
         ];
         let campos: Vec<String> = campos
             .into_iter()
@@ -1087,11 +1122,6 @@ impl Ligada {
     fn na_hora(&self, agora: i64) -> bool {
         self.procurada_em
             .is_none_or(|ultima| !(ultima..ultima.saturating_add(UM_DIA)).contains(&agora))
-    }
-
-    fn falta_esperar(&self, agora: i64) -> Option<i64> {
-        let falta = self.espera_ate?.saturating_sub(agora);
-        (1..=MAIOR_ESPERA).contains(&falta).then_some(falta)
     }
 
     /// A versão que a última procura achou, sem o começo da tag, se ainda é mais nova que a instalada.
@@ -1150,7 +1180,6 @@ impl Instalador {
             recusadas: Vec::new(),
             procurada_em: None,
             achada: None,
-            espera_ate: None,
         };
         guardar(&raiz, &pasta, &ligada)
     }
@@ -1192,9 +1221,7 @@ impl Instalador {
         cancelamento: &Cancelamento,
     ) -> Achada {
         self.instalacao(pacote)?;
-        if let Some(segundos) = self.espera_do_github()? {
-            return Err(Falha::Limite { segundos });
-        }
+        github.conferir_a_espera()?;
         let mudar = |mudanca: &dyn Fn(&mut Ligada)| {
             let raiz = self.travar()?;
             let (registro, pasta) = self.instalacao(pacote)?;
@@ -1211,10 +1238,8 @@ impl Instalador {
             if atual.origem != ligada.origem {
                 return;
             }
-            match &achada {
-                Ok(nova) => atual.achada = nova.as_ref().map(|n| n.tag.clone()),
-                Err(Falha::Limite { segundos }) => atual.espera_ate = Some(agora() + segundos),
-                Err(_) => {}
+            if let Ok(nova) = &achada {
+                atual.achada = nova.as_ref().map(|n| n.tag.clone());
             }
         });
         let achada = achada?;
@@ -1231,7 +1256,7 @@ impl Instalador {
         cancelamento: &Cancelamento,
     ) -> Resultado<Vec<(String, Achada)>> {
         let mut procurados = Vec::new();
-        if self.espera_do_github()?.is_some() {
+        if github.conferir_a_espera().is_err() {
             return Ok(procurados);
         }
         for registro in self.listar()? {
@@ -1332,17 +1357,6 @@ impl Instalador {
         cancelamento: &Cancelamento,
     ) -> Resultado<Feito<Troca>> {
         self.atualizar_examinado(&baixada.exame, cancelamento)
-    }
-
-    /// Quantos segundos faltam da espera que o GitHub pediu. O limite é por endereço de internet: o de um
-    /// app vale para todos.
-    fn espera_do_github(&self) -> Resultado<Option<i64>> {
-        let agora = agora();
-        let esperas = self.listar()?.into_iter().filter_map(|registro| {
-            let ligada = ler_ligada(&self.raiz.join(registro.app.pacote)).ok()??;
-            ligada.falta_esperar(agora)
-        });
-        Ok(esperas.max())
     }
 }
 

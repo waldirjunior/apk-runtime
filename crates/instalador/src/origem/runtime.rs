@@ -19,8 +19,8 @@ use instalacao::json::{self, Valor};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Cancelamento, Falha, GitHub, MAIOR_ESPERA, Numero, Procurada, Rede, UM_DIA, agora,
-    arquivo_temporario, codificar, malformada,
+    Cancelamento, Falha, GitHub, Numero, Procurada, Rede, UM_DIA, agora, arquivo_temporario,
+    codificar, malformada,
 };
 use crate::runtimes::lista::{
     self, ChavePublica, Fonte, Lista, MAIOR_LISTA, Parte, eh_numero, sistema,
@@ -114,8 +114,6 @@ struct Procura {
     /// Em segundos desde 1970, com ou sem resposta.
     em: Option<i64>,
     achada: Option<String>,
-    /// Até quando o GitHub pediu para esperar.
-    espera_ate: Option<i64>,
 }
 
 impl Procura {
@@ -125,12 +123,10 @@ impl Procura {
         let Ok(lida) = json::valor(&texto) else {
             return Procura::default();
         };
-        let inteiro = |nome: &str| lida.campo(nome).and_then(Valor::como_inteiro);
         let achada = lida.campo("achada").and_then(Valor::como_texto);
         Procura {
-            em: inteiro("em"),
+            em: lida.campo("em").and_then(Valor::como_inteiro),
             achada: achada.filter(|n| eh_numero(n)).map(str::to_owned),
-            espera_ate: inteiro("espera_ate"),
         }
     }
 
@@ -139,7 +135,6 @@ impl Procura {
             Some(format!("\"formato\": \"{FORMATO}\"")),
             self.em.map(|em| format!("\"em\": {em}")),
             self.achada.as_ref().map(|n| format!("\"achada\": \"{n}\"")),
-            self.espera_ate.map(|ate| format!("\"espera_ate\": {ate}")),
         ];
         let campos: Vec<String> = campos.into_iter().flatten().collect();
         format!("{{{}}}\n", campos.join(", "))
@@ -149,11 +144,6 @@ impl Procura {
     fn na_hora(&self, agora: i64) -> bool {
         self.em
             .is_none_or(|em| !(em..em.saturating_add(UM_DIA)).contains(&agora))
-    }
-
-    fn falta_esperar(&self, agora: i64) -> Option<i64> {
-        let falta = self.espera_ate?.saturating_sub(agora);
-        (1..=MAIOR_ESPERA).contains(&falta).then_some(falta)
     }
 }
 
@@ -347,11 +337,8 @@ impl Runtimes {
         cancelamento: &Cancelamento,
     ) -> Result<Procurada<Publicada>, Falha> {
         let chaves = self.chaves()?;
-        let arquivo = self.caminho(PROCURA);
-        let mut procura = Procura::ler(&arquivo);
-        if let Some(segundos) = procura.falta_esperar(agora()) {
-            return Err(Falha::Limite { segundos });
-        }
+        github.conferir_a_espera()?;
+        let mut procura = Procura::ler(&self.caminho(PROCURA));
         // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
         procura.em = Some(agora());
         self.guardar(PROCURA, &procura.escrever())?;
@@ -360,7 +347,6 @@ impl Runtimes {
         match &achada {
             Ok(Procurada::Nova(nova)) => procura.achada = Some(nova.lista.numero.clone()),
             Ok(_) => procura.achada = None,
-            Err(Falha::Limite { segundos }) => procura.espera_ate = Some(agora() + segundos),
             Err(_) => return achada,
         }
         self.guardar(PROCURA, &procura.escrever())?;
@@ -374,10 +360,9 @@ impl Runtimes {
         cancelamento: &Cancelamento,
     ) -> Result<Procurada<Publicada>, Falha> {
         let procura = Procura::ler(&self.caminho(PROCURA));
-        let agora = agora();
         if !self.sabe_atualizar()
-            || !procura.na_hora(agora)
-            || procura.falta_esperar(agora).is_some()
+            || !procura.na_hora(agora())
+            || github.conferir_a_espera().is_err()
         {
             return Ok(Procurada::Nenhuma);
         }

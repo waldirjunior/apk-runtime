@@ -8,6 +8,7 @@ use std::env;
 use std::path::PathBuf;
 
 use crate::credenciais::Chaveiro;
+use crate::origem::{ESPERA, GitHub, RedeDoSistema};
 use crate::runtimes::Runtimes;
 use crate::{Instalador, Lancadores, Resultado};
 
@@ -90,10 +91,15 @@ pub struct Lugares {
     chaveiro: Option<Chaveiro>,
     pub runtimes: Option<Runtimes>,
     /// O servidor de teste no lugar do GitHub.
-    pub github: Option<String>,
+    github: Option<String>,
 }
 
 impl Lugares {
+    /// O GitHub, com uma espera só para os apps desta raiz e para o Runtime.
+    pub fn github(&self) -> Resultado<GitHub<RedeDoSistema>> {
+        GitHub::do_sistema(self.github.as_deref(), self.raiz.join(ESPERA))
+    }
+
     /// O Instalador, com os Lançadores abrindo o Runtime dado.
     pub fn instalador(self, runtime: PathBuf) -> Instalador {
         let mut instalador = Instalador::novo(self.raiz);

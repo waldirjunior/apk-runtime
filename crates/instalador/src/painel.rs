@@ -123,7 +123,7 @@ impl<F> ComInstalador<F> {
             Some(Falta::MaisVelho) | None => Some(usar(&em_vigor)?),
         };
         Ok(ComInstalador {
-            github: GitHub::do_sistema(lugares.github.as_deref())?,
+            github: lugares.github()?,
             instalador: lugares.instalador(em_vigor),
             abrir,
             runtimes,
