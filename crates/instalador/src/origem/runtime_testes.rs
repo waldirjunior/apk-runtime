@@ -102,8 +102,12 @@ impl Mundo {
         versao
     }
 
+    fn espera(&self) -> std::path::PathBuf {
+        self.c.pasta.join("Instalacoes/espera")
+    }
+
     fn github(&self) -> GitHub<&DeMentira> {
-        GitHub::novo(&self.rede)
+        GitHub::novo(&self.rede, self.espera())
     }
 
     fn procurar(&self) -> Result<Procurada<String>, Falha> {
@@ -425,6 +429,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
     assert!(matches!(m.procurar(), Err(Falha::Limite { .. })));
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
     // O arquivo estragado conta como nenhum.
+    fs::write(m.espera(), "x").unwrap();
     m.c.runtimes.guardar(PROCURA, "{").unwrap();
     m.publicar("0.2.0");
     assert!(do_dia().unwrap().nova().is_some());
@@ -552,4 +557,45 @@ fn a_chave_retirada_nao_volta_com_a_versao_anterior() {
     m.com_chaves("0.10.0", &[&OUTRA], &OUTRA);
     m.tags(&["v0.9.0", "v0.10.0"]);
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.10.0".into())));
+}
+
+/// O limite é por endereço de internet: o que um app recebeu vale para o Runtime, e o contrário.
+#[test]
+fn a_espera_do_github_e_uma_so_para_os_apps_e_para_o_runtime() {
+    let m = Mundo::novo();
+    m.publicar("0.2.0");
+    let instalador = crate::Instalador::novo(m.c.pasta.join("Instalacoes"));
+    let apk = m.c.pasta.join("a.apk");
+    let de_quem = crate::assinatura::testes::Chave(1);
+    fs::write(&apk, crate::apk::testes::apk_de("a.b", 1, &de_quem)).unwrap();
+    instalador.instalar(&apk).unwrap();
+    let origem = crate::origem::Origem {
+        dono: "dono".into(),
+        repositorio: "repo".into(),
+        comeco: "v".into(),
+        arquivo: "a.apk".into(),
+    };
+    instalador.ligar("a.b", origem).unwrap();
+    let do_app = "https://api.github.com/repos/dono/repo/git/matching-refs/tags/v";
+    let limite = [("Retry-After", "600")];
+    m.rede.responder(do_app, 429, &limite, b"{}");
+    let (github, desistir) = (m.github(), Cancelamento::default());
+    let limitada = Err(Falha::Limite { segundos: 600 });
+    assert_eq!(instalador.procurar("a.b", &github, &desistir), limitada);
+    m.rede.pedidos();
+    assert!(matches!(m.procurar(), Err(Falha::Limite { .. })));
+    let do_dia = m.c.runtimes.procurar_a_do_dia(&github, &desistir);
+    assert_eq!(do_dia, Ok(Procurada::Nenhuma));
+    assert_eq!(m.rede.pedidos(), Vec::<String>::new());
+
+    fs::remove_file(m.espera()).unwrap();
+    m.rede
+        .responder(&api("git/matching-refs/tags/v"), 429, &limite, b"{}");
+    assert!(matches!(m.procurar(), Err(Falha::Limite { .. })));
+    m.rede.pedidos();
+    assert_eq!(
+        instalador.procurar_as_do_dia(&github, &desistir),
+        Ok(vec![])
+    );
+    assert_eq!(m.rede.pedidos(), Vec::<String>::new());
 }

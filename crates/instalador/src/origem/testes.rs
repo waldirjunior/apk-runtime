@@ -176,8 +176,12 @@ impl Cenario {
         self.instalador.instalar(&arquivo).unwrap();
     }
 
+    fn espera(&self) -> PathBuf {
+        self.pasta.join("espera")
+    }
+
     fn github(&self) -> GitHub<&DeMentira> {
-        GitHub::novo(&self.rede)
+        GitHub::novo(&self.rede, self.espera())
     }
 
     fn entender(&self, colado: &str, arquivo: Option<&str>) -> Result<Origem, Falha> {
@@ -457,7 +461,8 @@ fn escolhe_o_apk_da_versao() {
 #[test]
 fn so_se_pede_ao_github() {
     let rede = DeMentira::default();
-    let github = GitHub::novo(&rede);
+    let novo = || GitHub::novo(&rede, PathBuf::new());
+    let github = novo();
     for vale in [
         "https://github.com/a",
         "https://api.github.com/repos/a",
@@ -481,7 +486,7 @@ fn so_se_pede_ao_github() {
     ] {
         assert!(!github.permite(nao_vale), "{nao_vale}");
     }
-    let local = GitHub::de_teste(&rede, "http://127.0.0.1:81").unwrap();
+    let local = novo().no_servidor("http://127.0.0.1:81").unwrap();
     assert!(local.permite("http://127.0.0.1:81/a"));
     for nao_vale in ["http://127.0.0.1:812/a", "https://github.com/a"] {
         assert!(!local.permite(nao_vale), "{nao_vale}");
@@ -491,7 +496,7 @@ fn so_se_pede_ao_github() {
         "http://127.0.0.1:81/",
         "https://127.0.0.1:81",
     ] {
-        assert!(GitHub::de_teste(&rede, errado).is_err(), "{errado}");
+        assert!(novo().no_servidor(errado).is_err(), "{errado}");
     }
 }
 
@@ -855,13 +860,15 @@ fn o_limite_de_pedidos_vale_para_todos_os_apps_ate_passar() {
         .procurar_as_do_dia(&c.github(), &c.cancelamento);
     assert_eq!(do_dia, Ok(vec![]));
     assert_eq!(c.rede.pedidos(), Vec::<String>::new());
-    c.mudar(PACOTE, |ligada| ligada.espera_ate = Some(agora()));
+    assert_eq!(
+        c.entender(COLADO, None).unwrap_err().to_string(),
+        Falha::Limite { segundos }.to_string()
+    );
+    fs::write(c.espera(), agora().to_string()).unwrap();
     c.rede.tags(&[]);
     assert_eq!(c.procurar(), Ok(None));
     // Uma espera de quando o relógio estava errado não prende para sempre.
-    c.mudar(PACOTE, |ligada| {
-        ligada.espera_ate = Some(agora() + 10 * UM_DIA)
-    });
+    fs::write(c.espera(), (agora() + 10 * UM_DIA).to_string()).unwrap();
     assert_eq!(c.procurar(), Ok(None));
 }
 
@@ -874,7 +881,7 @@ fn quanto_esperar_sai_da_resposta() {
             cabecalhos: cabecalhos.iter().map(texto).collect(),
         })
     };
-    let espera = |segundos| Some(Falha::Limite { segundos });
+    let espera = Some;
     assert_eq!(com(429, &[]), espera(60));
     assert_eq!(com(403, &[("retry-after", "90")]), espera(90));
     assert_eq!(com(403, &[("x-ratelimit-remaining", "0")]), espera(60));
@@ -1013,14 +1020,12 @@ fn a_origem_guardada_e_lida_de_volta() {
         }],
         procurada_em: Some(7),
         achada: Some("1.1".into()),
-        espera_ate: Some(9),
     };
     assert_eq!(Ligada::ler(&cheia.escrever()), Ok(cheia.clone()));
     let vazia = Ligada {
         recusadas: Vec::new(),
         procurada_em: None,
         achada: None,
-        espera_ate: None,
         ..cheia
     };
     assert_eq!(Ligada::ler(&vazia.escrever()), Ok(vazia));

@@ -1246,7 +1246,7 @@ fn com_o_instalador_de_verdade() {
         instalador: Instalador::novo(pasta.join("Instalacoes")),
         abrir: |_: &Path| Ok(()),
         runtimes: Runtimes::novo(pasta.join("Runtime")),
-        github: GitHub::do_sistema(Some("http://127.0.0.1:1")).unwrap(),
+        github: GitHub::do_sistema(Some("http://127.0.0.1:1"), pasta.join("espera")).unwrap(),
         do_programa: None,
         uso: Mutex::default(),
     };
