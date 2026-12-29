@@ -298,7 +298,6 @@ name = "janela"
 version = "0.0.0"
 dependencies = [
  "host",
- "instalacao",
  "instalador",
 ]
 
