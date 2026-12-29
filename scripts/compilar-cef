@@ -60,6 +60,9 @@ cp -c -R "$ABERTO/Release/Chromium Embedded Framework.framework" "$framework"
 find "$framework/Resources" -name '*.lproj' ! -name 'en.lproj' -exec rm -rf {} +
 rm "$framework/Libraries/libvk_swiftshader.dylib" "$framework/Libraries/libvulkan.dylib" \
   "$framework/Libraries/vk_swiftshader_icd.json"
+# O que saiu quebra a assinatura que o CEF traz. De dentro para fora: as bibliotecas e depois a pasta.
+codesign --force --sign - "$framework/Libraries/"*.dylib 2>/dev/null
+codesign --force --sign - "$framework" 2>/dev/null
 cp -c "$ABERTO/LICENSE.txt" "$ABERTO/CREDITS.html" "$RAIZ/glue/cef/Info.plist" "$MONTADO/cef/"
 strip -S -o "$MONTADO/cef/auxiliar-do-cef" "$CONSTRUCAO/auxiliar-do-cef"
 codesign --force --sign - --options runtime --identifier apkruntime.webview.auxiliar \

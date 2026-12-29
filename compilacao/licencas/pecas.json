@@ -3,6 +3,7 @@
     {"caminho": "AVISOS.txt", "pecas": ["apk-runtime"]},
     {"caminho": "LICENSE", "pecas": ["apk-runtime"]},
     {"caminho": "commit", "pecas": ["apk-runtime"]},
+    {"caminho": "versao", "pecas": ["apk-runtime"]},
     {"caminho": "executar", "pecas": ["apk-runtime"]},
     {"caminho": "apk-runtime", "pecas": ["apk-runtime", "unicode", "cargo:instalador"]},
     {"caminho": "system/bin/acompanhante", "pecas": ["apk-runtime", "cargo:host"]},
@@ -38,6 +39,15 @@
     {"caminho": "apex/com.android.conscrypt/javalib/conscrypt.jar", "pecas": ["external/conscrypt"]},
     {"caminho": "apex/com.android.tzdata/etc/*.res", "pecas": ["external/icu", "tzdata"]},
     {"caminho": "apex/com.android.tzdata/etc/*", "pecas": ["system/timezone", "tzdata"]}
+  ],
+  "dmg": [
+    {"caminho": ".DS_Store", "pecas": ["apk-runtime"]},
+    {"caminho": ".background/fundo.tiff", "pecas": ["apk-runtime", "external/roboto-fonts"]},
+    {"caminho": "Aplicativos", "pecas": ["apk-runtime"]},
+    {"caminho": "APK Runtime.app/Contents/Info.plist", "pecas": ["apk-runtime"]},
+    {"caminho": "APK Runtime.app/Contents/MacOS/janela", "pecas": ["apk-runtime"]},
+    {"caminho": "APK Runtime.app/Contents/Resources/icone.icns", "pecas": ["apk-runtime"]},
+    {"caminho": "APK Runtime.app/Contents/_CodeSignature/CodeResources", "pecas": ["apk-runtime"]}
   ],
   "pecas": {
     "apk-runtime": {
