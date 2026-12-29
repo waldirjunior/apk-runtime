@@ -55,7 +55,7 @@ D5.4 acompanha D5.1 a D5.3 e orienta as demais.
 | D5.7 | Pronta | Nenhum erro em tela em nenhuma das telas, e as ausências no log; mesmo teste |
 | D5.8 | Pronta | A janela igual a `tests/degrau-5-orca-tela-inicial/referencias/`, que tem uma pasta por versão do app, e as medidas iguais às do fonte do app. Não houve um Android de verdade para comparar, e o dono do projeto aceitou o visual assim em 2026-12-24 ([detalhe](#d58-a-referência-visual)) |
 | D5.9 | Pronta | Cinco abas, oito páginas de Settings, a amostra do terminal no WebView, Scan code e Paste code, ida e volta por clique sintético; mesmo teste |
-| D5.10 | Medida, menos a abertura a frio | [`docs/medicoes/degrau-5.md`](../medicoes/degrau-5.md), refeita com o JIT em 2026-12-28. Batem a meta a memória (181 MB), a CPU parado (8,7 milhões de instruções por segundo, para até 25 milhões), a rolagem (60,0 quadros por segundo) e nenhum processo residual. As trocas de página ficam em 59,3 quadros por segundo. A abertura a frio pede reiniciar o Mac |
+| D5.10 | Medida | [`docs/medicoes/degrau-5.md`](../medicoes/degrau-5.md), refeita com o JIT em 2026-12-28. Batem a meta a memória (181 MB), a CPU parado (8,7 milhões de instruções por segundo, para até 25 milhões), a rolagem (60,0 quadros por segundo) e nenhum processo residual. As trocas de página ficam em 59,3 quadros por segundo, desvio aceito pelo dono do projeto em 2026-12-29. A abertura a frio foi de [2,26 s, para até 3](../medicoes/primeira-entrega.md#a-abertura-a-frio), numa medida só, que ele aceitou |
 
 ## Descobertas
 
@@ -196,8 +196,6 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. Nada disto é código do Degrau
 
 | O que falta | De quem depende |
 |---|---|
-| A abertura a frio (D5.10), em três reinicializações do Mac, com `medir-abertura-a-frio.sh`. A meta é de 3 s | Medida, com alguém para reiniciar |
-| As trocas de página ficam em 59,3 quadros por segundo com o JIT, e em 59,2 sem ele, para a meta de 60 ([medida](../medicoes/degrau-5.md#2026-12-28-com-o-jit)) | Decisão do dono do projeto: aceitar o desvio |
 | O [Degrau 3](degrau-3-react-native.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
 | O roteiro de conferência, agora no [aceite da Primeira entrega](aceite-da-primeira-entrega.md) | Conferência do coordenador |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só roda o teste de um Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa com a 0.0.78 e com a 0.0.82, em cerca de 4 minutos |
@@ -220,6 +218,6 @@ O dono do projeto decidiu o portão P5 e aceitou em 2026-12-24 os ADRs [0037](..
 | Data | |
 | Commit | |
 | Saída da verificação local | |
-| Medições | [`docs/medicoes/degrau-5.md`](../medicoes/degrau-5.md), sem a abertura a frio |
+| Medições | [`docs/medicoes/degrau-5.md`](../medicoes/degrau-5.md), e a [abertura a frio](../medicoes/primeira-entrega.md#a-abertura-a-frio) |
 | Decisão do portão P5 | Dono do projeto, 2026-12-24: a conta não será aberta agora |
 | Conferência do dono do projeto | |

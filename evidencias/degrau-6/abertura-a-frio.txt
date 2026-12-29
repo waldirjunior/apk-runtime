@@ -1,0 +1,25 @@
+2026-12-29 11:26:12 UTC, 848 s depois de iniciar a máquina, carga 3.20 8.41 8.14, pacote b3485a1
+Orca Mobile, a frio:
+  execução 1: 2.26 s
+     770 ms  +  770  lançador e opções da VM
+    1387 ms  +  617  VM criada
+    1745 ms  +  358  serviços falsos e leitura do APK
+    1841 ms  +   96  provedores: Firebase
+    1852 ms  +   11  Application até o SoLoader
+    1911 ms  +   59  bibliotecas do React Native e Activity
+    1954 ms  +   43  módulos do Expo e Hermes
+    2059 ms  +  105  bundle
+    2258 ms  +  199  telas, layout e desenho: tela inicial completa
+  mediana até a tela inicial completa: 2.26 s
+rn-template, em seguida:
+  execução 1: 0.64 s
+     174 ms  +  174  lançador e opções da VM
+     363 ms  +  189  VM criada
+     440 ms  +   77  serviços falsos e leitura do APK
+     505 ms  +   65  Application até o SoLoader
+     521 ms  +   16  bibliotecas do React Native e onCreate
+     548 ms  +   27  Activity até pedir a tela
+     557 ms  +    9  ReactInstance e Hermes
+     559 ms  +    2  bundle
+     644 ms  +   85  Fabric, layout e desenho: primeiro quadro
+  mediana até o primeiro quadro com o React Native: 0.64 s

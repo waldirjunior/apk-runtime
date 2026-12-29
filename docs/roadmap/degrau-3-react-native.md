@@ -48,7 +48,7 @@ As versões de React Native e Hermes são as mesmas do Orca Mobile `android-v0.0
 | D3.6 | Pronta | "ação é útil", apagar, selecionar com Shift e setas e trocar a seleção; mesmo teste e `TestesDoTexto` |
 | D3.7 | Pronta | O texto copiado por outro app chega ao campo pelo botão, e Cmd+A, C, X e V funcionam; mesmo teste e `TestesDaJanela`; [descobertas](#d37-área-de-transferência) |
 | D3.8 | Pronta, com ressalva | Quadros com a animação ligada e nenhum com ela desligada; mesmo teste. A CPU parado não chega a 0%, e bate a meta: [descobertas](#cpu-parado) |
-| D3.9 | Pronta, menos a abertura a frio | [`medicoes/degrau-3.md`](../medicoes/degrau-3.md), refeita com o JIT em 2026-12-28. Memória, CPU parado e processos residuais batem a meta. A rolagem fica em 59,4 quadros por segundo. A abertura depois de reiniciar o Mac espera três reinicializações, com `medir-abertura-a-frio.sh` |
+| D3.9 | Pronta | [`medicoes/degrau-3.md`](../medicoes/degrau-3.md), refeita com o JIT em 2026-12-28. Memória, CPU parado e processos residuais batem a meta. A rolagem fica em 59,4 quadros por segundo, desvio aceito pelo dono do projeto em 2026-12-29. A abertura depois de reiniciar o Mac foi medida no Orca Mobile, [2,26 s, uma vez](../medicoes/primeira-entrega.md#a-abertura-a-frio), e ele aceitou que valha essa medida |
 | D3.10 | Pronta | Decidido pelo dono do projeto em 2026-12-24: [seguir, com o nterp e o JIT agora](#portão-p4) |
 
 ## Descobertas
@@ -175,8 +175,6 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. O código e as metas do Degrau 
 
 | O que falta | De quem depende |
 |---|---|
-| A abertura a frio, em três reinicializações do Mac, com `medir-abertura-a-frio.sh` | Medida, com alguém para reiniciar |
-| A rolagem do `rn-template` fica em 59,4 quadros por segundo, com e sem o JIT, para a meta de 60 ([medida](../medicoes/degrau-3.md#2026-12-28-com-o-jit)) | Decisão do dono do projeto: aceitar o desvio |
 | O roteiro de conferência, agora no [aceite da Primeira entrega](aceite-da-primeira-entrega.md) | Conferência do coordenador |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só roda o teste de um Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 52 s |
 
@@ -196,6 +194,6 @@ Conferido em 2026-12-24, no `main` de `2e619ff`. O código e as metas do Degrau 
 | Data | |
 | Commit | |
 | Saída da verificação local | |
-| Medições | [`docs/medicoes/degrau-3.md`](../medicoes/degrau-3.md), sem a abertura a frio |
+| Medições | [`docs/medicoes/degrau-3.md`](../medicoes/degrau-3.md), e a [abertura a frio](../medicoes/primeira-entrega.md#a-abertura-a-frio) |
 | Decisão do portão P4 | Dono do projeto, 2026-12-24: seguir, com o nterp e o JIT agora ([registro](#portão-p4)) |
 | Conferência do dono do projeto | |

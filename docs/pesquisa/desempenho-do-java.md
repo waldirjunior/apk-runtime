@@ -183,7 +183,7 @@ O macOS só executa código de arquivo se ele for assinado ([ADR 0016](../adr/00
 
 O último dá o melhor retorno sem carregar código: no máximo, de 1,34 para 1,09 s com o interpretador de hoje, e de 0,88 para 0,64 s com o JIT. É o passo que faz sentido depois do nterp, se a abertura importar. O Instalador passaria a rodar o `dex2oat` ao instalar o app e de novo a cada versão do Runtime ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)).
 
-Seriam o `dex2oat` no macOS, a verificação na instalação, a imagem de boot assinada e o código do app. **Os dois últimos só valem se a abertura a frio passar dos 3 s**, e ela ainda não foi medida, porque pede reiniciar o Mac.
+Seriam o `dex2oat` no macOS, a verificação na instalação, a imagem de boot assinada e o código do app. **Os dois últimos só valem se a abertura a frio passar dos 3 s**, e ela não tinha sido medida quando este estudo foi escrito. Em 2026-12-29 ela deu [2,26 s, numa medida só](../medicoes/primeira-entrega.md#a-abertura-a-frio).
 
 ## Espaçar as batidas para 20 por segundo
 
@@ -215,7 +215,7 @@ Lido no código, não provado.
 ## O que não foi verificado
 
 - O nterp e o JIT em uso longo, com o Orca Mobile pareado e o terminal aberto, e o crescimento da memória do código.
-- A abertura a frio, em qualquer modo.
+- A abertura a frio com o nterp. Com o JIT, há [uma medida só](../medicoes/primeira-entrega.md#a-abertura-a-frio), de 2026-12-29.
 - O AOT, em qualquer parte.
 - Os testes do ART fora dos 90 do subconjunto da D0.7, entre eles os do compilador.
 - Por que a RenderThread fica mais lenta com o nterp e com o JIT.

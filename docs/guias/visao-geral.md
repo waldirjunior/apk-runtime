@@ -161,7 +161,7 @@ Num MacBook com Apple M4. Os detalhes e as condições estão em [desempenho](de
 ## Sem resposta ainda
 
 - **Quantos apps rodariam.** O projeto testou os apps que ele mesmo escreveu, o template do React Native e um app público. Cada app novo pede coisas novas.
-- **A abertura a frio**, logo depois de ligar o Mac.
+- **Quanto varia a abertura a frio**, logo depois de ligar o Mac. Há uma medida só, de [2,26 s](../medicoes/primeira-entrega.md#a-abertura-a-frio).
 - **Outra versão do macOS.** Tudo foi testado no macOS 26.
 - **A distribuição.** Falta a assinatura com certificado da Apple, e há licenças a confirmar ([licenças](licencas.md)).
 
