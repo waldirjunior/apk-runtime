@@ -4,6 +4,7 @@
     {"caminho": "LICENSE", "pecas": ["apk-runtime"]},
     {"caminho": "commit", "pecas": ["apk-runtime"]},
     {"caminho": "versao", "pecas": ["apk-runtime"]},
+    {"caminho": "chaves-das-versoes", "pecas": ["apk-runtime"]},
     {"caminho": "executar", "pecas": ["apk-runtime"]},
     {"caminho": "apk-runtime", "pecas": ["apk-runtime", "unicode", "cargo:instalador"]},
     {"caminho": "system/bin/acompanhante", "pecas": ["apk-runtime", "cargo:host"]},

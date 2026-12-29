@@ -11,9 +11,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 /// os outros, e uma trava já solta continuaria presa por ele.
 static VEZ: Mutex<()> = Mutex::new(());
 
-struct Cenario {
-    pasta: PathBuf,
-    runtimes: Runtimes,
+pub(crate) struct Cenario {
+    pub(crate) pasta: PathBuf,
+    pub(crate) runtimes: Runtimes,
     _vez: MutexGuard<'static, ()>,
 }
 
@@ -24,7 +24,7 @@ impl Drop for Cenario {
 }
 
 impl Cenario {
-    fn novo() -> Cenario {
+    pub(crate) fn novo() -> Cenario {
         let vez = VEZ.lock().unwrap_or_else(PoisonError::into_inner);
         static QUANTOS: AtomicU32 = AtomicU32::new(0);
         let pasta = std::env::temp_dir().join(format!(
@@ -42,7 +42,7 @@ impl Cenario {
     }
 
     /// Um pacote com um arquivo no lugar de cada item essencial e o conteúdo dado num deles.
-    fn pacote(&self, commit: &str, conteudo: &str) -> PathBuf {
+    pub(crate) fn pacote(&self, commit: &str, conteudo: &str) -> PathBuf {
         let pacote = self.pasta.join("pacote");
         let _ = fs::remove_dir_all(&pacote);
         for item in [
@@ -84,19 +84,19 @@ impl Cenario {
         self.runtimes.instalar(&pacote).unwrap().0
     }
 
-    fn em_vigor(&self) -> String {
+    pub(crate) fn em_vigor(&self) -> String {
         let atual = self.runtimes.em_vigor().unwrap();
         fs::read_to_string(atual.join("system/lib64/libhost.dylib")).unwrap()
     }
 
-    fn papeis(&self) -> Vec<(String, Papel)> {
+    pub(crate) fn papeis(&self) -> Vec<(String, Papel)> {
         let versoes = self.runtimes.listar().unwrap();
         versoes.into_iter().map(|v| (v.nome, v.papel)).collect()
     }
 }
 
-const COMMIT_A: &str = "aaaaaaaaaaaa1111111111111111111111111111";
-const COMMIT_B: &str = "bbbbbbbbbbbb2222222222222222222222222222";
+pub(crate) const COMMIT_A: &str = "aaaaaaaaaaaa1111111111111111111111111111";
+pub(crate) const COMMIT_B: &str = "bbbbbbbbbbbb2222222222222222222222222222";
 
 #[test]
 fn a_versao_sai_do_commit_e_do_conteudo() {
@@ -308,7 +308,7 @@ fn o_runtime_de_um_pacote_baixado_fica_sem_a_quarentena() {
 }
 
 /// O pacote de um commit, com o número dado, instalado.
-fn com_numero(c: &Cenario, commit: &str, numero: &str) -> PathBuf {
+pub(crate) fn com_numero(c: &Cenario, commit: &str, numero: &str) -> PathBuf {
     let pacote = c.pacote(commit, numero);
     fs::write(pacote.join(NUMERO), format!("{numero}\n")).unwrap();
     pacote

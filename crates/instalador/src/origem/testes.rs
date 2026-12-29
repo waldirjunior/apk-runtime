@@ -27,19 +27,19 @@ fn apk_de(pacote: &str, versao: u32, chave: &Chave) -> Vec<u8> {
 }
 
 #[derive(Clone, Default)]
-struct Dada {
-    estado: u16,
+pub(crate) struct Dada {
+    pub(crate) estado: u16,
     cabecalhos: Vec<(String, String)>,
-    corpo: Vec<u8>,
+    pub(crate) corpo: Vec<u8>,
 }
 
 /// As respostas por endereço. O que não está aqui é um 404.
 #[derive(Default)]
-struct DeMentira {
-    respostas: Mutex<HashMap<String, Dada>>,
+pub(crate) struct DeMentira {
+    pub(crate) respostas: Mutex<HashMap<String, Dada>>,
     pedidos: Mutex<Vec<String>>,
     /// O que fazer a cada pedaço de corpo entregue.
-    a_cada_pedaco: Mutex<Option<Box<dyn Fn() + Send>>>,
+    pub(crate) a_cada_pedaco: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 impl Rede for &DeMentira {
@@ -71,7 +71,13 @@ impl Rede for &DeMentira {
 }
 
 impl DeMentira {
-    fn responder(&self, endereco: &str, estado: u16, cabecalhos: &[(&str, &str)], corpo: &[u8]) {
+    pub(crate) fn responder(
+        &self,
+        endereco: &str,
+        estado: u16,
+        cabecalhos: &[(&str, &str)],
+        corpo: &[u8],
+    ) {
         let texto = |(n, v): &(&str, &str)| ((*n).to_owned(), (*v).to_owned());
         let dada = Dada {
             estado,
@@ -113,7 +119,7 @@ impl DeMentira {
     }
 
     /// Os endereços pedidos desde a última pergunta.
-    fn pedidos(&self) -> Vec<String> {
+    pub(crate) fn pedidos(&self) -> Vec<String> {
         std::mem::take(&mut self.pedidos.lock().unwrap())
     }
 }
@@ -124,7 +130,7 @@ fn resumo(conteudo: &[u8]) -> String {
     format!("\"sha256:{digitos}\"")
 }
 
-fn asset(nome: &str, tamanho: usize, resumo: &str, endereco: &str) -> String {
+pub(crate) fn asset(nome: &str, tamanho: usize, resumo: &str, endereco: &str) -> String {
     format!(
         r#"{{"name": "{nome}", "state": "uploaded", "size": {tamanho}, "digest": {resumo},
             "browser_download_url": "{endereco}"}}"#

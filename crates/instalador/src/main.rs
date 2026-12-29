@@ -12,6 +12,7 @@ use std::process::ExitCode;
 use instalacao::de_fora::{citado, limpo, termo};
 use instalacao::runtime::usar;
 use instalador::lugares::{Lugares, Opcoes};
+use instalador::origem::runtime::Passo as PassoDoRuntime;
 use instalador::origem::{
     Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, RedeDoSistema,
 };
@@ -46,6 +47,8 @@ uso: apk-runtime [--raiz PASTA] [--lancadores PASTA] [--runtimes PASTA] COMANDO
                       abrir com ele, e os que estão abertos seguem com o deles até fechar
   runtime voltar      põe em vigor o Runtime que estava antes da última troca
   runtime listar      mostra os Runtimes instalados
+  runtime procurar    diz se saiu uma versão mais nova do APK Runtime, sem baixar nada
+  runtime atualizar   baixa a versão mais nova, confere a assinatura e a põe em vigor
 
 --raiz diz onde ficam as Instalações; o padrão é a pasta APK Runtime/Instalacoes do Application
 Support do usuário. --lancadores diz onde ficam os Lançadores; o padrão é a pasta Applications do
@@ -124,8 +127,19 @@ fn runtime_dos_apps(runtimes: Option<&Runtimes>) -> Resultado<PathBuf> {
         .ok_or_else(|| "o Runtime instalado não ficou em vigor".into())
 }
 
+/// O GitHub, ou o servidor de teste no lugar dele.
+fn github(de_teste: Option<&str>) -> Resultado<GitHub<RedeDoSistema>> {
+    match de_teste {
+        Some(endereco) => GitHub::de_teste(RedeDoSistema, endereco),
+        None => Ok(GitHub::novo(RedeDoSistema)),
+    }
+}
+
 fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Falha> {
-    let comando = um_argumento(argumentos, "instalar, voltar ou listar")?;
+    let comando = um_argumento(
+        argumentos,
+        "instalar, voltar, listar, procurar ou atualizar",
+    )?;
     let Some(runtimes) = &lugares.runtimes else {
         return Err(Uso("com --raiz, runtime pede --runtimes PASTA".into()).into());
     };
@@ -147,6 +161,33 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
                 };
                 let uso = if versao.em_uso { "\tem uso" } else { "" };
                 println!("{}\t{papel}{uso}", versao.nome);
+            }
+            return Ok(());
+        }
+        "procurar" => {
+            let github = github(lugares.github.as_deref())?;
+            match runtimes.procurar(&github, &Cancelamento::default())? {
+                Some(nova) => println!(
+                    "saiu a versão {} do APK Runtime; para baixar, use runtime atualizar",
+                    nova.numero
+                ),
+                None => println!("nenhuma versão mais nova do APK Runtime"),
+            }
+            return Ok(());
+        }
+        "atualizar" => {
+            let github = github(lugares.github.as_deref())?;
+            let entrou = runtimes.atualizar(
+                &github,
+                &Cancelamento::default(),
+                &mut mostrar_passo_do_runtime,
+            )?;
+            match entrou {
+                Some(numero) => println!(
+                    "APK Runtime atualizado para a versão {numero}; os apps abertos seguem com o deles até \
+                     fechar"
+                ),
+                None => println!("nenhuma versão mais nova do APK Runtime"),
             }
             return Ok(());
         }
@@ -205,10 +246,7 @@ fn mexer_na_origem(
     github: Option<&str>,
     argumentos: &[String],
 ) -> Result<(), Falha> {
-    let github = match github {
-        Some(endereco) => GitHub::de_teste(RedeDoSistema, endereco)?,
-        None => GitHub::novo(RedeDoSistema),
-    };
+    let github = self::github(github)?;
     // Ctrl+C encerra o processo, e o que estava sendo baixado some com ele.
     let sem_cancelar = Cancelamento::default();
     let Some((comando, argumentos)) = argumentos.split_first() else {
@@ -301,6 +339,23 @@ fn mostrar_passo(passo: Passo) {
             }
         }
         Passo::Conferindo => eprintln!("conferindo o APK"),
+    }
+}
+
+fn mostrar_passo_do_runtime(passo: PassoDoRuntime) {
+    match passo {
+        PassoDoRuntime::Procurando => mostrar_passo(Passo::Procurando),
+        PassoDoRuntime::Baixando {
+            versao,
+            recebidos,
+            total,
+        } => mostrar_passo(Passo::Baixando {
+            versao,
+            recebidos,
+            total,
+        }),
+        // O Runtime novo é instalado como o de `runtime instalar`, que só diz quando o macOS o confere.
+        PassoDoRuntime::Instalando(..) => {}
     }
 }
 
