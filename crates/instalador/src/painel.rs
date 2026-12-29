@@ -62,7 +62,7 @@ pub trait Motor: Send + Sync + 'static {
     fn esperar_a_vez(&self, desistir: &Cancelamento);
     /// Por que o Runtime que vem com o programa da janela tem de ser instalado, se tem.
     fn a_preparar(&self) -> Option<Falta>;
-    /// Instala esse Runtime, dizendo o passo e quanto já foi, de 0 a 1. Com ele no lugar, devolve o que mais
+    /// Instala esse Runtime, se ele ainda falta, dizendo o passo e quanto já foi, de 0 a 1. Com ele no lugar, devolve o que mais
     /// não deu certo, se algo não deu.
     fn preparar(&self, dizer: &dyn Fn(Passo, f64)) -> Resultado<Option<String>>;
     /// O arquivo com as licenças e os avisos.
@@ -188,11 +188,11 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
     fn preparar(&self, dizer: &dyn Fn(Passo, f64)) -> Resultado<Option<String>> {
         let do_programa = self.do_programa.as_deref();
         let do_programa = do_programa.ok_or("o programa não traz um Runtime")?;
-        let instalado = self.runtimes.instalar_dizendo(do_programa, dizer)?;
+        let instalado = self.runtimes.instalar_se_falta(do_programa, dizer)?;
         let em_vigor = self.runtimes.caminho_do_em_vigor();
         *self.uso.lock().unwrap_or_else(PoisonError::into_inner) = Some(usar(&em_vigor)?);
         let apontados = self.instalador.apontar_lancadores(&em_vigor);
-        Ok(apontados.err().or(instalado.ressalva))
+        Ok(apontados.err().or(instalado.and_then(|i| i.ressalva)))
     }
 
     fn licencas(&self) -> PathBuf {

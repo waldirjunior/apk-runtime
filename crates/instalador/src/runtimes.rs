@@ -170,7 +170,30 @@ impl Runtimes {
         pacote: &Path,
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<Feito<Entrada>> {
-        let _trava = self.travar()?;
+        let trava = self.travar()?;
+        self.instalar_na_vez(&trava, pacote, dizer)
+    }
+
+    /// Instala o Runtime do pacote só se ele ainda falta, como `falta` diz. Isso é visto na vez deste comando:
+    /// enquanto ele esperava, outro pode ter posto em vigor um mais novo. Nada se não falta mais.
+    pub fn instalar_se_falta(
+        &self,
+        pacote: &Path,
+        dizer: &dyn Fn(Passo, f64),
+    ) -> Resultado<Option<Feito<Entrada>>> {
+        let trava = self.travar()?;
+        match self.falta(pacote) {
+            None => Ok(None),
+            Some(_) => self.instalar_na_vez(&trava, pacote, dizer).map(Some),
+        }
+    }
+
+    fn instalar_na_vez(
+        &self,
+        _trava: &File,
+        pacote: &Path,
+        dizer: &dyn Fn(Passo, f64),
+    ) -> Resultado<Feito<Entrada>> {
         conferir(pacote)?;
         let andamento = Andamento {
             dizer,
