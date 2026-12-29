@@ -189,7 +189,7 @@ class Painel(ComInstalador):
         janela.fazer("clicar Escolher APK…")
         folha = janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
         self.assertIn("Versão 1.0.", folha.textos())
-        self.assertTrue(folha.diz("Assinado com a chave que começa com "))
+        self.assertIn("Instale só se você confia em quem fez este arquivo.", folha.textos())
         janela.fazer("clicar Cancelar")
         janela.esperar(lambda t: t.folha is None, "a folha fechada")
         self.assertEqual(self.instalados(), "")
@@ -203,9 +203,10 @@ class Painel(ComInstalador):
         self.assertTrue(janela.fazer(f"arrastar {APK}"))
         janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK arrastado")
         time.sleep(3)  # O ícone vem depois, da VM, e a folha não diz que ele chegou.
+        self.assertNotIn(PACOTE, janela.ler().textos())
+        janela.fotografar("3-conferir")
         janela.fazer("clicar Mostrar detalhes")
         janela.esperar(lambda t: PACOTE in t.textos(), "os detalhes")
-        janela.fotografar("3-conferir")
         self.assertEqual(self.instalados(), "")
         janela.fazer("clicar Instalar")
         lista = janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app na lista")
@@ -332,15 +333,13 @@ class Painel(ComInstalador):
         self.assertTrue(janela.fazer(f"arrastar {APK}"))
         folha = janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
         self.assertEqual((folha.folha["papel"], folha.folha["nome"]), ("AXSheet", NOME))
-        lidos = self.lidos(folha)
-        chave = lidos.pop(2)
-        self.assertEqual(chave[0], TEXTO)
-        self.assertRegex(chave[1], r"^Assinado com a chave que começa com ([0-9a-f]{4} ?){4}\.")
         self.assertEqual(
-            lidos,
+            self.lidos(folha),
             [
                 (TEXTO, NOME),
                 (TEXTO, "Versão 1.0."),
+                (TEXTO, "As próximas versões precisam vir do mesmo autor."),
+                (TEXTO, "Instale só se você confia em quem fez este arquivo."),
                 (BOTAO, "Mostrar detalhes"),
                 (BOTAO, "Cancelar"),
                 (BOTAO, "Instalar"),

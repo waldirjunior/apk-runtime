@@ -589,17 +589,16 @@ impl Estado {
             return impede(apk.impedimentos.iter().map(|i| frase(i)).collect());
         }
         let mesma_chave = "Assinado com a mesma chave do app instalado.".to_owned();
-        let com = |linhas: [String; 2], principal| {
-            (linhas.map(|l| (Tom::Comum, l)).to_vec(), Some(principal))
+        let com = |linhas: Vec<String>, principal| {
+            let linhas = linhas.into_iter().map(|l| (Tom::Comum, l));
+            (linhas.collect(), Some(principal))
         };
         match &exame.situacao {
             Situacao::Novo => com(
-                [
+                vec![
                     format!("Versão {nova}."),
-                    format!(
-                        "Assinado com a chave que começa com {}. As próximas versões precisam ter a mesma.",
-                        chave_curta(&apk.assinatura)
-                    ),
+                    "As próximas versões precisam vir do mesmo autor.".into(),
+                    "Instale só se você confia em quem fez este arquivo.".into(),
                 ],
                 if apk.avisos.is_empty() {
                     "Instalar"
@@ -608,7 +607,7 @@ impl Estado {
                 },
             ),
             Situacao::MaisNovo(atual) => com(
-                [
+                vec![
                     format!(
                         "Da versão {} para a {nova}, com os dados do app mantidos.",
                         versao(atual)
@@ -618,7 +617,7 @@ impl Estado {
                 "Atualizar",
             ),
             Situacao::Igual(_) => com(
-                [
+                vec![
                     format!("A versão {nova} já está instalada. Os dados do app são mantidos."),
                     mesma_chave,
                 ],
@@ -752,14 +751,6 @@ fn versao(app: &Registro) -> String {
 /// O texto de fora como aparece na tela, sem o que não se vê; nulo se não sobra nada.
 fn visivel(texto: &str) -> Option<String> {
     Some(so_o_visivel(texto)).filter(|t| !t.is_empty())
-}
-
-/// O começo da chave, que basta para comparar de olho com a que o autor publica.
-fn chave_curta(impressao: &str) -> String {
-    let grupos: Vec<&str> = (0..4)
-        .filter_map(|i| impressao.get(4 * i..4 * i + 4))
-        .collect();
-    grupos.join(" ")
 }
 
 /// O motivo como frase: com maiúscula e ponto.

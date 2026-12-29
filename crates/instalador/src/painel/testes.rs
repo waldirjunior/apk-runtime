@@ -338,12 +338,12 @@ fn instalar_mostra_o_apk_antes_e_diz_como_terminou() {
     let j = Janela::com(Vec::new());
     let folha = j.examinado(apk("a.a", 2), Situacao::Novo);
     assert_eq!(folha.titulo, "App a.a");
-    assert_eq!(folha.linhas[0], (Tom::Comum, "Versão 1.2.".into()));
-    assert!(
-        folha.linhas[1]
-            .1
-            .contains("chave que começa com ab12 ab12 ab12 ab12.")
-    );
+    let linhas = [
+        "Versão 1.2.",
+        "As próximas versões precisam vir do mesmo autor.",
+        "Instale só se você confia em quem fez este arquivo.",
+    ];
+    assert_eq!(folha.linhas, linhas.map(|l| (Tom::Comum, l.to_owned())));
     assert_eq!(textos(&folha.botoes), ["Cancelar", "Instalar"]);
     let detalhes: HashMap<_, _> = folha.detalhes.into_iter().collect();
     assert_eq!(detalhes["Pacote"], "a.a");
