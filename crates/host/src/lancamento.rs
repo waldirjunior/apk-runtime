@@ -29,6 +29,7 @@ use crate::cofre::{self, Chaveiro};
 use crate::fachada::VARIAVEL_DA_CONFIGURACAO;
 use crate::idioma;
 use crate::navegador;
+use crate::pastas;
 use crate::sandbox::{self, Alcance};
 
 #[cfg_attr(target_os = "macos", path = "lancamento/macos.rs")]
@@ -135,9 +136,8 @@ pub unsafe fn preparar(
     recusar_links(instalacao)?;
     concluir_troca(instalacao)?;
     let temporaria = instalacao.join(TEMPORARIA);
-    if temporaria.exists() {
-        fs::remove_dir_all(&temporaria).map_err(em(&temporaria))?;
-    }
+    // O app escreve nela, e uma pasta que ele deixe sem permissão não o impede de abrir de novo.
+    pastas::apagar(&temporaria)?;
     for pasta in PASTAS_TEMPORARIAS {
         let pasta = temporaria.join(pasta);
         fs::create_dir_all(&pasta).map_err(em(&pasta))?;

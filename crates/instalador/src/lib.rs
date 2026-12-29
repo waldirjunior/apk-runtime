@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use host::pastas;
 use instalacao::uso::{aberto, concluir_troca, recusar_links, registro_em_vigor, travar};
 use instalacao::{
     APK, APK_ANTERIOR, App, CHAVES_DO_COFRE, PASTA_DE_DADOS, PASTA_DE_DADOS_DE_APARELHO,
@@ -99,6 +100,13 @@ pub enum Situacao {
     MaisAntigo(Registro),
     /// Assinado por outra chave, com qualquer versão.
     DeOutraChave(Registro),
+}
+
+/// O que um comando fez e, se uma parte que vem depois não deu certo, o que ficou por fazer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Feito<T> {
+    pub feito: T,
+    pub ressalva: Option<String>,
 }
 
 /// Um app instalado, como a lista o mostra.
@@ -192,8 +200,8 @@ impl Raiz<'_> {
         for item in fs::read_dir(pasta).map_err(em(pasta))? {
             let item = item.map_err(em(pasta))?;
             if item.file_name().to_string_lossy().starts_with(TEMPORARIA) {
-                let resto = item.path();
-                fs::remove_dir_all(&resto).map_err(em(&resto))?;
+                // O que não sai não segura os outros apps: fica para o próximo comando.
+                let _ = pastas::apagar(&item.path());
             }
         }
         Ok(Raiz {
@@ -205,8 +213,13 @@ impl Raiz<'_> {
     /// Um caminho novo para uma pasta temporária. O nome não leva o pacote, que pode ocupar sozinho
     /// quase todo o tamanho que um nome de arquivo aceita.
     fn temporaria(&self) -> PathBuf {
-        self.pasta
-            .join(format!("{TEMPORARIA}{}", std::process::id()))
+        (0..)
+            .map(|n| {
+                self.pasta
+                    .join(format!("{TEMPORARIA}{}-{n}", std::process::id()))
+            })
+            .find(|pasta| fs::symlink_metadata(pasta).is_err())
+            .expect("os números não acabam")
     }
 }
 
@@ -297,7 +310,7 @@ impl Instalador {
             fs::read(&png).map_err(em(&png))
         })();
         // O que a limpeza não apagar sai no próximo comando.
-        let _ = fs::remove_dir_all(&pasta);
+        let _ = pastas::apagar(&pasta);
         desenhado
     }
 
@@ -324,7 +337,7 @@ impl Instalador {
             .and_then(|()| fs::rename(&nova, &destino).map_err(em(&destino)));
         if let Err(erro) = montada {
             // O que importa é por que não montou. O que a limpeza não apagar sai no próximo comando.
-            let _ = fs::remove_dir_all(&nova);
+            let _ = pastas::apagar(&nova);
             return Err(erro);
         }
         self.refazer_lancador(&raiz, &destino, &mut registro)?;
@@ -449,8 +462,9 @@ impl Instalador {
     }
 
     /// Apaga tudo do app: o Lançador, as credenciais e, por último, a Instalação, com os dados. Se
-    /// parar no meio, a Instalação ainda está lá para remover de novo. Devolve a pasta que era dela.
-    pub fn remover(&self, pacote: &str) -> Resultado<PathBuf> {
+    /// parar no meio, a Instalação ainda está lá para remover de novo. Devolve a pasta que era dela; a
+    /// ressalva diz o que dela não saiu do disco.
+    pub fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>> {
         conferir_pacote(pacote)?;
         self.instalacao(pacote)?;
         let raiz = Raiz::travar(&self.raiz)?;
@@ -463,8 +477,16 @@ impl Instalador {
         }
         let retirada = raiz.temporaria();
         fs::rename(&pasta, &retirada).map_err(em(&pasta))?;
-        fs::remove_dir_all(&retirada).map_err(em(&retirada))?;
-        Ok(pasta)
+        let ressalva = pastas::apagar(&retirada).err().map(|e| {
+            format!(
+                "parte dos dados ficou em {}, e sai no próximo comando que conseguir apagá-la: {e}",
+                retirada.display()
+            )
+        });
+        Ok(Feito {
+            feito: pasta,
+            ressalva,
+        })
     }
 
     /// Abre o app pelo Lançador dele, que é a quem o Keychain entrega a chave do cofre, ou, se não há
@@ -588,7 +610,7 @@ impl Instalador {
             Ok(())
         })();
         // O que ficar da pasta temporária sai no próximo comando.
-        let _ = fs::remove_dir_all(&icones);
+        let _ = pastas::apagar(&icones);
         feito.map_err(|e: String| {
             format!(
                 "{} está instalado, mas o Lançador dele não ficou pronto: {e}",

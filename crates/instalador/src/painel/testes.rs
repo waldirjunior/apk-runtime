@@ -64,6 +64,8 @@ struct Mundo {
     feitos: Vec<String>,
     /// O erro que a chamada com este nome dá.
     falhas: HashMap<&'static str, &'static str>,
+    /// O que fica por fazer das chamadas que valeram.
+    ressalva: Option<String>,
     /// As chamadas que não terminam enquanto estiverem aqui.
     presas: Vec<&'static str>,
     /// Quantas vezes o painel avisou que mudou.
@@ -170,12 +172,15 @@ impl Motor for Falso {
         Ok(self.trocar("voltar", pacote, 1))
     }
 
-    fn remover(&self, pacote: &str) -> Resultado<()> {
+    fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>> {
         self.passar("remover")?;
         let mut mundo = self.mundo();
         mundo.feitos.push(format!("remover {pacote}"));
         mundo.apps.retain(|a| a.registro.app.pacote != pacote);
-        Ok(())
+        Ok(Feito {
+            feito: PathBuf::from(pacote),
+            ressalva: mundo.ressalva.clone(),
+        })
     }
 
     fn abrir(&self, pacote: &str) -> Resultado<()> {
@@ -504,6 +509,17 @@ fn remover_pede_confirmacao_e_diz_o_que_se_perde() {
     assert_eq!(
         tela.aviso.unwrap().texto,
         "App a.a removido, com os dados dele."
+    );
+    j.falso
+        .mudar(|m| m.ressalva = Some("parte dos dados ficou em /r".into()));
+    j.clicar("Remover…");
+    j.clicar("Remover");
+    let tela = j.pronta();
+    assert!(tela.apps.is_empty() && tela.folha.is_none());
+    let aviso = tela.aviso.unwrap();
+    assert_eq!(
+        (aviso.texto.as_str(), aviso.erro),
+        ("App a.b removido, mas parte dos dados ficou em /r.", true)
     );
 }
 
