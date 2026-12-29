@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import dono_do_dmg
 import pasta_do_dmg
 from teste_instalador import COMANDO, PACOTE
 from teste_janela import APK, RAIZ, pids_do_grupo
@@ -119,7 +120,8 @@ class OArquivo(unittest.TestCase):
     def setUp(self) -> None:
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
-        self.volume = montar_o_dmg(self, Path(pasta.name).resolve())
+        self.pasta = Path(pasta.name).resolve()
+        self.volume = montar_o_dmg(self, self.pasta)
         self.app = self.volume / pasta_do_dmg.APP
 
     def test_o_que_a_pessoa_ve_ao_abrir_o_dmg(self) -> None:
@@ -165,6 +167,19 @@ class OArquivo(unittest.TestCase):
             ],
             check=True,
         )
+
+    def test_nao_leva_a_conta_de_quem_o_gerou(self) -> None:
+        """No volume cru, que quem o baixa pode ler. Montado, o macOS mostra outro dono."""
+        imagem = self.pasta / "cru.dmg"
+        subprocess.run(["cp", "-c", str(o_dmg()), str(imagem)], check=True)
+        with dono_do_dmg.disco(imagem, "-readonly", "-noverify") as volume:
+            with volume.open("rb") as aberto:
+                donos = list(dono_do_dmg.Volume(aberto).donos())
+            self.assertGreater(len(donos), 100)
+            for dono in donos:
+                self.assertNotEqual(dono.uid, os.getuid())
+                self.assertNotEqual(dono.gid, os.getgid())
+            self.assertEqual(dono_do_dmg.marcas_em(volume), [])
 
     def test_o_app_e_o_do_pacote_assinado_por_inteiro(self) -> None:
         subprocess.run(["codesign", "--verify", "--strict", str(o_dmg())], check=True)
