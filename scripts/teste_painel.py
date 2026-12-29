@@ -62,7 +62,8 @@ def compilar_janela(destino: Path, *opcoes: str) -> Path:
         [
             *("clang", "-O1", "-Wall", "-Wextra", "-Werror", *opcoes),
             *("-I", str(RAIZ / "crates/host/include"), "-framework", "CoreFoundation"),
-            *("-o", str(destino), str(RAIZ / "glue/processo/janela.c")),
+            *("-framework", "Security", "-o", str(destino)),
+            str(RAIZ / "glue/processo/janela.c"),
         ],
         check=True,
     )
@@ -358,6 +359,25 @@ class Painel(ComJanela):
             janela.esperar(lambda t: t.folha is None, "a folha fechada")
         self.assertEqual(alturas[0], alturas[1])
         self.assertLess(alturas[0], 450)
+
+    def test_a_biblioteca_mudada_da_lugar_a_do_programa(self) -> None:
+        """O macOS mata, sem dizer nada, o processo que lê uma página diferente da assinada."""
+        do_programa = self.programa.parent / "Runtime"
+        subprocess.run(["cp", "-cR", str(self.runtime), str(do_programa)], check=True)
+        nome = "system/lib64/libjanela.dylib"
+        listar = ("nm", "-g", str(self.runtime / nome))
+        simbolos = subprocess.run(listar, capture_output=True, text=True, check=True).stdout
+        entrada = next(
+            s for s in simbolos.splitlines() if s.endswith(" _janela_do_programa_no_teste")
+        )
+        onde = int(entrada.split()[0], 16) + 8
+        with (self.runtime / nome).open("r+b") as biblioteca:
+            biblioteca.seek(onde)
+            byte = biblioteca.read(1)[0]
+            biblioteca.seek(onde)
+            biblioteca.write(bytes([byte ^ 1]))
+        janela = self.abrir()
+        janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a janela do programa")
 
     def test_so_com_o_teclado(self) -> None:
         janela = self.abrir()
