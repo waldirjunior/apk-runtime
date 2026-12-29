@@ -56,8 +56,11 @@ object RoteiroDoFimDaPagina {
         /** O botão de fechar, e o usuário abre o app de novo duas vezes antes de o processo sair. */
         REABERTO,
 
-        /** O botão de fechar, e o motor das páginas para antes de desligar. */
+        /** O botão de fechar, e o motor das páginas para antes de desligar. O app termina. */
         MOTOR_PARADO,
+
+        /** Quem chama manda SIGTERM, com a thread principal já parada: nem o app nem o motor terminam. */
+        PRINCIPAL_PARADA,
     }
 
     private fun origem(numero: Int) = "https://pagina$numero.invalid/"
@@ -102,6 +105,10 @@ object RoteiroDoFimDaPagina {
                 paginas.single().esperar("processo acabou,")
             }
 
+            Fim.PRINCIPAL_PARADA -> {
+                Hospedeiro.sintetizarPrincipalParada()
+            }
+
             Fim.PARADA -> {
                 val parou = CountDownLatch(1)
                 atividade.window.decorView.post {
@@ -126,7 +133,7 @@ object RoteiroDoFimDaPagina {
                 Hospedeiro.sintetizarFimDaSessao()
             }
 
-            Fim.SINAL -> {
+            Fim.SINAL, Fim.PRINCIPAL_PARADA -> {
                 Unit
             }
 

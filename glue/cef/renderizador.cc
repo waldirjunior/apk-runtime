@@ -4,6 +4,8 @@
 
 #include "renderizador.h"
 
+#include <unistd.h>
+
 #include <utility>
 
 #include "include/cef_dom.h"
@@ -173,6 +175,11 @@ void Renderizador::OnContextCreated(CefRefPtr<CefBrowser> navegador, CefRefPtr<C
   CEF_REQUIRE_RENDERER_THREAD();
   const auto encontrada = configuracoes_.find(navegador->GetIdentifier());
   if (encontrada == configuracoes_.end()) return;
+  if (!std::exchange(disse_o_processo_, true)) {
+    CefRefPtr<CefProcessMessage> mensagem = CefProcessMessage::Create(protocolo::kProcesso);
+    mensagem->GetArgumentList()->SetInt(0, getpid());
+    quadro->SendProcessMessage(PID_BROWSER, mensagem);
+  }
   // Cópia: um script de início pode levar a outra configuração.
   const Configuracao configuracao = encontrada->second;
   const int id = proximo_documento_++;

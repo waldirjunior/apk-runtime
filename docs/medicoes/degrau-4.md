@@ -51,3 +51,20 @@ O IndexedDB ficou em todas, antes e depois.
 - **Fechar assim que a página carrega demora mais.** O motor espera a GPU terminar o primeiro desenho: 1,34 s na mediana e 2,66 s no pior, em 24, com seis apps por vez.
 - **A janela** sumiu 0,12 s depois do pedido com a thread de interface do app presa e o Mac ocupado. Antes, pelo código, ela só saía com o processo, 3 s depois.
 - **A abertura e a memória não mudaram:** 1,25 s até a página lida e 190 MB, nos dois pacotes.
+
+## 2026-12-29, o app preso ao fechar
+
+A página grava, e o app não termina: a thread de interface está parada, ou a thread principal, que é a do motor das páginas ([saída](../../evidencias/degrau-4/fechamento-com-o-app-preso.txt)). "Antes" é o commit `ad361f7`. De um a três apps por vez.
+
+| `localStorage` guardado | Antes | Com a [nota do ADR 0046](../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md#nota-de-2026-12-29-depois-do-aceite) |
+|---|---|---|
+| Interface parada, sem carga nossa | 76 de 81 | 53 de 53 |
+| Interface parada, com 6 núcleos ocupados em prioridade baixa | 83 de 84 | 108 de 108 |
+| Thread principal parada, sem carga nossa | 0 de 11 | 53 de 53 |
+| Thread principal parada, com 6 núcleos ocupados | não medido | 60 de 60 |
+
+**Onde o tempo vai, com a interface parada.** O motor só é chamado aos 3 s, ou aos 3,1 a 3,2 s em prioridade baixa. Dali até as páginas fecharem passam de 2 ms a cerca de 0,45 s, e o `localStorage` chega ao disco no mesmo instante. Os cookies são pedidos primeiro e chegam em poucos milissegundos. Na perda medida passo a passo, o motor teve 197 ms, e as páginas não tinham fechado. Nas outras cinco, o prazo acabou e o arquivo do `localStorage` não mudou.
+
+**Quanto o serviço de armazenamento leva** depois de o processo da página ser encerrado: de 1 a 4 ms na mediana, e 22 ms no pior de 60.
+
+**Fim de todos os processos,** com um app por vez e prioridade normal: 3,72 s na mediana e 3,84 s no pior com a interface parada (antes, 3,87 e 3,96 s), e 4,25 e 4,42 s com a principal parada (antes, 4,05 e 4,37 s). Com 6 núcleos ocupados, a mediana foi de 4,2 s, e uma vez em 108 o fim levou 5,26 s, com a carga do Mac acima de 20.

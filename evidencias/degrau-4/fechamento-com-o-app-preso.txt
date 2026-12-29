@@ -1,0 +1,116 @@
+O localStorage com o app preso ao fechar. 2026-12-29, MacBook do projeto.
+PARADA: a thread de interface do app parada. PRINCIPAL_PARADA: a do motor. Tempos em ms desde o pedido.
+'Antes' e pacote-antes: ad361f7. Nas duas primeiras séries, 'motor parado' é a PRINCIPAL_PARADA.
+
+== antes, primeiras séries, com marcas em cada passo
+PARADA, prioridade normal: ficou em 4 de 4 e em 24 de 24; prioridade baixa: em 23 de 24
+  prioridade baixa: motor chamado: mediana 3130, pior 3182; páginas fechadas: mediana 3156, pior 3618, em 23
+== versão recusada, que começa a desligar aos 2 s, prioridade baixa
+  ficou em 24 de 24; páginas fechadas: mediana 2146, pior 3284; passou do prazo em 2
+== a versão escolhida, prioridade baixa: ficou em 24 de 24
+
+==== prioridade baixa, sem carga nossa
+## antes, sem carga nossa
+18:48  up 10:36, 5 users, load averages: 6.55 11.98 14.75
+  disco localStorage: mediana 3377 ms, pior 3559 ms, em 21
+  fora: mediana 4048 ms, pior 4413 ms, em 24
+PARADA localStorage ficou em 21 cookie em 24 de 24 | passou do prazo: 16
+## depois, sem carga nossa
+18:50  up 10:38, 5 users, load averages: 10.71 11.57 14.28
+  disco localStorage: mediana 3242 ms, pior 3359 ms, em 24
+  fora: mediana 4032 ms, pior 4327 ms, em 24
+PARADA localStorage ficou em 24 cookie em 24 de 24 | passou do prazo: 17
+## antes, motor parado
+18:51  up 10:40, 5 users, load averages: 9.41 10.48 13.52
+  fora: mediana 4320 ms, pior 4389 ms, em 6
+MOTOR_PARADO localStorage ficou em 0 cookie em 0 de 6 | passou do prazo: 6
+## depois, motor parado
+18:52  up 10:40, 5 users, load averages: 7.74 10.03 13.29
+  disco localStorage: mediana 3340 ms, pior 3481 ms, em 24
+  fora: mediana 4354 ms, pior 4598 ms, em 24
+MOTOR_PARADO localStorage ficou em 24 cookie em 0 de 24 | passou do prazo: 24
+==== prioridade baixa, 6 núcleos ocupados em prioridade baixa
+## antes, 6 núcleos
+18:53  up 10:41, 5 users, load averages: 7.64 9.69 12.88
+  disco localStorage: mediana 3156 ms, pior 3559 ms, em 47
+  fora: mediana 4098 ms, pior 4413 ms, em 48
+PARADA localStorage ficou em 47 cookie em 48 de 48 | passou do prazo: 45
+## depois, 6 núcleos
+18:56  up 10:45, 5 users, load averages: 21.92 16.81 15.29
+  disco localStorage: mediana 3160 ms, pior 3346 ms, em 72
+  fora: mediana 4228 ms, pior 5259 ms, em 72
+PARADA localStorage ficou em 72 cookie em 72 de 72 | passou do prazo: 72
+## depois, motor parado, 6 núcleos
+19:02  up 10:50, 5 users, load averages: 52.28 31.20 21.93
+  disco localStorage: mediana 3375 ms, pior 3463 ms, em 24
+  fora: mediana 4492 ms, pior 4654 ms, em 24
+MOTOR_PARADO localStorage ficou em 24 cookie em 0 de 24 | passou do prazo: 24
+## depois, JANELA, 6 núcleos
+19:04  up 10:53, 5 users, load averages: 64.88 43.55 28.19
+  disco localStorage: mediana 515 ms, pior 1329 ms, em 24
+  fora: mediana 2166 ms, pior 4138 ms, em 24
+JANELA localStorage ficou em 24 cookie em 24 de 24 | passou do prazo: 1
+19:06  up 10:54, 5 users, load averages: 41.71 41.36 28.96
+==== margem do serviço, e antes e depois intercalados (a carga começa na segunda série)
+  gravou depois: mediana 1 ms, pior 22 ms, em 24
+  mata: mediana 3360 ms, pior 3406 ms, em 24
+  sai: mediana 3554 ms, pior 3650 ms, em 24
+  disco localStorage: mediana 3360 ms, pior 3407 ms, em 24
+  fora: mediana 4389 ms, pior 4597 ms, em 24
+PRINCIPAL_PARADA localStorage ficou em 24 cookie em 0 de 24 | passou do prazo: 24
+19:11  up 10:59, 5 users, load averages: 9.60 21.03 23.07
+  gravou depois: mediana 4 ms, pior 11 ms, em 36
+  mata: mediana 3394 ms, pior 3522 ms, em 36
+  sai: mediana 3598 ms, pior 3768 ms, em 36
+  disco localStorage: mediana 3400 ms, pior 3530 ms, em 36
+  fora: mediana 4505 ms, pior 4765 ms, em 36
+PRINCIPAL_PARADA localStorage ficou em 36 cookie em 0 de 36 | passou do prazo: 36
+# antes
+  disco localStorage: mediana 3119 ms, pior 3417 ms, em 12
+  fora: mediana 4112 ms, pior 4377 ms, em 12
+PARADA localStorage ficou em 12 cookie em 12 de 12 | passou do prazo: 12
+# depois
+  gravou depois: mediana -152 ms, pior 6 ms, em 12
+  mata: mediana 3308 ms, pior 3348 ms, em 12
+  sai: mediana 3442 ms, pior 3570 ms, em 12
+  disco localStorage: mediana 3136 ms, pior 3327 ms, em 12
+  fora: mediana 4195 ms, pior 4886 ms, em 12
+PARADA localStorage ficou em 12 cookie em 12 de 12 | passou do prazo: 12
+# antes
+  disco localStorage: mediana 3204 ms, pior 3390 ms, em 12
+  fora: mediana 4062 ms, pior 4181 ms, em 12
+PARADA localStorage ficou em 12 cookie em 12 de 12 | passou do prazo: 11
+# depois
+  gravou depois: mediana -86 ms, pior 4 ms, em 12
+  mata: mediana 3326 ms, pior 3349 ms, em 12
+  sai: mediana 3472 ms, pior 3529 ms, em 12
+  disco localStorage: mediana 3172 ms, pior 3345 ms, em 12
+  fora: mediana 4258 ms, pior 4514 ms, em 12
+PARADA localStorage ficou em 12 cookie em 12 de 12 | passou do prazo: 12
+# antes
+  disco localStorage: mediana 3211 ms, pior 3425 ms, em 12
+  fora: mediana 4230 ms, pior 4343 ms, em 12
+PARADA localStorage ficou em 12 cookie em 12 de 12 | passou do prazo: 12
+# depois
+  gravou depois: mediana -156 ms, pior 2 ms, em 12
+  mata: mediana 3313 ms, pior 3342 ms, em 12
+  sai: mediana 3469 ms, pior 3537 ms, em 12
+  disco localStorage: mediana 3132 ms, pior 3317 ms, em 12
+  fora: mediana 4160 ms, pior 4370 ms, em 12
+PARADA localStorage ficou em 12 cookie em 12 de 12 | passou do prazo: 12
+19:20  up 11:08, 5 users, load averages: 27.37 27.74 26.26
+==== prioridade normal, um por vez
+# pacote-antes
+  fora: mediana 3872 ms, pior 3957 ms, em 5
+PARADA localStorage ficou em 4 cookie em 5 de 5 | passou do prazo: 4
+# pacote
+  fora: mediana 3719 ms, pior 3841 ms, em 5
+PARADA localStorage ficou em 5 cookie em 5 de 5 | passou do prazo: 2
+# pacote-antes
+  fora: mediana 4045 ms, pior 4373 ms, em 5
+PRINCIPAL_PARADA localStorage ficou em 0 cookie em 0 de 5 | passou do prazo: 5
+# pacote
+  fora: mediana 4251 ms, pior 4421 ms, em 5
+PRINCIPAL_PARADA localStorage ficou em 5 cookie em 0 de 5 | passou do prazo: 5
+  fora: mediana 1284 ms, pior 1654 ms, em 6
+JANELA localStorage ficou em 6 cookie em 6 de 6 | passou do prazo: 0

@@ -232,6 +232,8 @@ class Pagina : public CefClient,
 
 // Guarda o que a navegação espera e devolve o id dela.
 int64_t GuardarNavegacao(CefRefPtr<CefCallback> continuar);
+// O processo de uma página, que o motor encerra se não desligar a tempo.
+void GuardarProcessoDaPagina(int32_t processo);
 
 }  // namespace webview
 

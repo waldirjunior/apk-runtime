@@ -48,3 +48,12 @@ O acompanhante não confia no app. Ele só abre o Lançador de que aquele proces
 - Perde-se o que o motor não gravar em 3,3 s, com o Mac muito ocupado, e o que o usuário força: `SIGKILL` e o Forçar Encerrar.
 - `Runtime.halt` e o `exit` chamado por uma biblioteca nativa do app saem sem passar por aqui.
 - Um app pode pedir ao acompanhante para abrir de novo ao ser fechado, uma vez por processo. Só abre a si mesmo, no mesmo sandbox.
+
+## Nota de 2026-12-29, depois do aceite
+
+**O `localStorage` ainda se perdia com o app preso.** Um app que trava, ou demora a terminar, gasta os 3 s dele, e ao motor sobravam 0,3 s. Fechar as páginas, que é o que leva o `localStorage` ao disco, espera a GPU e a thread principal. Em 6 de 165 fechamentos isso não coube, e uma vez na verificação completa ([medida](../medicoes/degrau-4.md#2026-12-29-o-app-preso-ao-fechar)).
+
+O `localStorage` não está no motor. Está no serviço de armazenamento, um processo à parte, que o grava assim que o processo da página acaba. No fim do prazo, o Runtime encerra o processo da página e dá 100 ms ao serviço antes de sair ([`motor.cc`](../../glue/cef/motor.cc)). Isso vale também com o motor travado. Os 100 ms saem do prazo de 3,3 s, que não muda.
+
+- **Recusado, começar a desligar o motor aos 2 s, ao lado do app:** fecharia páginas que um app lento ainda pode usar no `onPause`, e com a máquina ocupada as páginas às vezes levavam mais de 1 s para fechar.
+- **O que ainda se perde no fim do prazo:** os cookies dos últimos 30 s, se a thread principal estiver travada, e o que a página gravaria ao ouvir que vai fechar.
