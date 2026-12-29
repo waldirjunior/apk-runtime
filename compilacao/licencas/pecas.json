@@ -149,10 +149,10 @@
       "nome": "Expat", "licenca": "MIT AND domínio-público", "avisos": ["aosp:external/expat/COPYING"]
     },
     "external/fdlibm": {
-      "nome": "fdlibm", "licenca": "ISC AND domínio-público", "avisos": ["aosp:external/fdlibm/NOTICE"]
+      "nome": "fdlibm", "licenca": "ISC", "avisos": ["aosp:external/fdlibm/NOTICE"]
     },
     "external/fmtlib": {
-      "nome": "fmt", "licenca": "MIT AND domínio-público", "avisos": ["aosp:external/fmtlib/LICENSE"]
+      "nome": "fmt", "licenca": "MIT", "avisos": ["aosp:external/fmtlib/LICENSE"]
     },
     "external/freetype": {
       "nome": "FreeType", "licenca": "FTL AND MIT", "avisos": ["aosp:external/freetype/docs/FTL.TXT"],
@@ -163,7 +163,7 @@
       "avisos": ["aosp:external/googletest/LICENSE"]
     },
     "external/harfbuzz_ng": {
-      "nome": "HarfBuzz", "licenca": "MIT AND ISC AND Unicode-3.0 AND domínio-público",
+      "nome": "HarfBuzz", "licenca": "MIT AND ISC AND Unicode-3.0",
       "avisos": ["aosp:external/harfbuzz_ng/COPYING"]
     },
     "external/icu": {
@@ -192,7 +192,7 @@
       "citacao": "Roboto: Copyright 2011 Google Inc. All Rights Reserved. Roboto is a trademark of Google."
     },
     "external/skia": {
-      "nome": "Skia", "licenca": "BSD-3-Clause AND MIT AND domínio-público", "avisos": ["aosp:external/skia/NOTICE"]
+      "nome": "Skia", "licenca": "BSD-3-Clause AND MIT", "avisos": ["aosp:external/skia/NOTICE"]
     },
     "external/sqlite": {
       "nome": "SQLite", "licenca": "domínio-público AND Apache-2.0", "avisos": ["aosp:external/sqlite/LICENSE"]
@@ -207,19 +207,19 @@
       "nome": "Vulkan-Headers", "licenca": "Apache-2.0", "avisos": ["aosp:external/vulkan-headers/LICENSE"]
     },
     "external/webp": {
-      "nome": "libwebp", "licenca": "BSD-3-Clause AND domínio-público", "avisos": ["aosp:external/webp/COPYING"]
+      "nome": "libwebp", "licenca": "BSD-3-Clause", "avisos": ["aosp:external/webp/COPYING"]
     },
     "external/wuffs-mirror-release-c": {
       "nome": "Wuffs", "licenca": "Apache-2.0", "avisos": ["aosp:external/wuffs-mirror-release-c/LICENSE"]
     },
     "external/zlib": {
-      "nome": "zlib (Chromium)", "licenca": "Zlib AND BSD-3-Clause AND domínio-público", "avisos": ["aosp:external/zlib/LICENSE"]
+      "nome": "zlib (Chromium)", "licenca": "Zlib AND BSD-3-Clause", "avisos": ["aosp:external/zlib/LICENSE"]
     },
     "frameworks/av": {
       "nome": "Android: frameworks/av", "licenca": "Apache-2.0", "avisos": ["aosp:frameworks/av/NOTICE"]
     },
     "frameworks/base": {
-      "nome": "Android: frameworks/base", "licenca": "Apache-2.0 AND BSD-3-Clause AND domínio-público",
+      "nome": "Android: frameworks/base", "licenca": "Apache-2.0 AND BSD-3-Clause",
       "avisos": ["aosp:frameworks/base/NOTICE"]
     },
     "frameworks/libs/modules-utils": {"nome": "Android: modules-utils", "licenca": "Apache-2.0", "avisos": []},

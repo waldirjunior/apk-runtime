@@ -166,7 +166,6 @@ def juntar_do_runtime(raiz: Path, commit: str, destino: Path) -> set[str]:
 def sob_a_gpl(raiz: Path) -> set[str]:
     """Os arquivos do AOSP sob a GPLv2 com Classpath Exception que o build compilou."""
     conferencia = licencas.Conferencia(raiz, raiz / "saida" / "pacote")
-    conferencia.problemas()  # Junta os fontes do boot classpath aos que o ninja registrou.
     achados = set()
     for peca in DO_AOSP:
         for fonte in conferencia.composicao.fontes[peca]:
