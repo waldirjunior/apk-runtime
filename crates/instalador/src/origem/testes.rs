@@ -1053,12 +1053,14 @@ fn a_origem_guardada_e_lida_de_volta() {
         }],
         procurada_em: Some(7),
         achada: Some("1.1".into()),
+        dispensada: Some("1.2".into()),
     };
     assert_eq!(Ligada::ler(&cheia.escrever()), Ok(cheia.clone()));
     let vazia = Ligada {
         recusadas: Vec::new(),
         procurada_em: None,
         achada: None,
+        dispensada: None,
         ..cheia
     };
     assert_eq!(Ligada::ler(&vazia.escrever()), Ok(vazia));
@@ -1177,4 +1179,52 @@ fn a_tag_com_a_mesma_versao_escrita_de_outro_jeito_nao_volta_para_sempre() {
     };
     assert_eq!(c.procurar(), Ok(recusada));
     assert_eq!(c.instalador.versao_achada(PACOTE), Ok(None));
+}
+
+/// Quem voltou de uma versão saiu dela de propósito, e o sinal na lista seria um convite a refazer o erro.
+#[test]
+fn a_versao_de_que_a_pessoa_voltou_so_e_oferecida_a_quem_procura() {
+    let c = Cenario::ligado();
+    let publicar = |versao: u32| {
+        let (tag, nome) = (
+            format!("app-v0.0.{versao}"),
+            format!("app-0.0.{versao}.apk"),
+        );
+        c.rede
+            .publicar(&tag, &[(&nome, &apk_de(PACOTE, versao, &MINHA))]);
+    };
+    publicar(8);
+    c.rede.tags(&["app-v0.0.7", "app-v0.0.8"]);
+    c.atualizar().unwrap();
+    // A volta apaga o sinal também de uma procura que já a tinha achado.
+    c.mudar(PACOTE, |ligada| ligada.achada = Some("app-v0.0.8".into()));
+    c.instalador
+        .voltar(PACOTE, &Cancelamento::default())
+        .unwrap();
+    let sinal = || c.instalador.versao_achada(PACOTE).unwrap();
+    let no_dia_seguinte = || {
+        c.mudar(PACOTE, |ligada| ligada.procurada_em = None);
+        let feitas = c
+            .instalador
+            .procurar_as_do_dia(&c.github(), &c.cancelamento);
+        assert_eq!(feitas.unwrap().len(), 1);
+    };
+    assert_eq!(sinal(), None);
+    no_dia_seguinte();
+    assert_eq!(sinal(), None);
+    assert_eq!(c.procurar().unwrap().nova().unwrap().versao, "0.0.8");
+    assert_eq!(sinal(), Some("0.0.8".into()));
+    no_dia_seguinte();
+    assert_eq!(sinal(), None);
+
+    publicar(9);
+    c.rede.tags(&["app-v0.0.8", "app-v0.0.9"]);
+    no_dia_seguinte();
+    assert_eq!(sinal(), Some("0.0.9".into()));
+    // Voltar para a frente não dispensa a que ficou para trás nem as seguintes.
+    c.instalador
+        .voltar(PACOTE, &Cancelamento::default())
+        .unwrap();
+    assert_eq!(c.registro().nome_da_versao, "0.0.8");
+    assert_eq!(sinal(), Some("0.0.9".into()));
 }

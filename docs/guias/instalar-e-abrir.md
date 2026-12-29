@@ -107,7 +107,7 @@ O que o endereço diz, e por que a procura não é pela "última versão" do rep
 - **Versão marcada como prévia vale.** Há apps que só publicam assim.
 - **O nome do arquivo é lembrado sem o número.** Com mais de um APK, vale o de mesmo nome, depois o único deste processador. Se ainda há dúvida, o comando pede o nome.
 
-Nada acontece sem pedido: `procurar` não baixa, e só `atualizar` baixa. [Pela janela](#a-janela-do-instalador) é igual, mas ela também procura sozinha enquanto está aberta, no máximo uma vez por dia por app. O pedido não leva conta, cookie, idioma nem a versão do sistema, que o macOS poria por conta própria.
+Nada acontece sem pedido: `procurar` não baixa, e só `atualizar` baixa. [Pela janela](#a-janela-do-instalador) é igual, mas ela também procura sozinha enquanto está aberta, no máximo uma vez por dia por app. A versão de que a pessoa voltou não ganha esse sinal: só a procura pedida a oferece, e uma maior volta a ser anunciada. O pedido não leva conta, cookie, idioma nem a versão do sistema, que o macOS poria por conta própria.
 
 Tudo o que vem da rede é de um estranho. A resposta tem tamanho máximo, e o redirecionamento só vale para endereços do GitHub. O download vai para um arquivo que já nasce sem nome no disco, e some mesmo se o processo for morto. O tamanho e o SHA-256 que o GitHub publica são conferidos, para dizer "o download veio errado" em vez de "assinatura inválida".
 
