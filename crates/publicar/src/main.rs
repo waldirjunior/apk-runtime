@@ -13,7 +13,7 @@ use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use host::cofre::{self, Chave, Chaveiro};
+use host::cofre::{self, Chaveiro, TAMANHO};
 use instalador::Resultado;
 use instalador::origem::runtime::{CHAVES, arquivo_da_lista, arquivo_da_parte, e_mais_nova};
 use instalador::runtimes::conferir_com_a_janela;
@@ -133,7 +133,8 @@ fn executar(argumentos: &mut Vec<String>) -> Result<(), Falha> {
     Ok(())
 }
 
-/// A chave privada, que só sai do chaveiro para ser usada.
+/// A chave privada, que só sai do chaveiro para ser usada, e cujos bytes são zerados logo depois (`cofre::Chave`
+/// diz o que isso não alcança).
 struct DoChaveiro {
     chaveiro: Chaveiro,
     /// Se o macOS pode pedir a senha a quem está no Mac.
@@ -141,26 +142,13 @@ struct DoChaveiro {
 }
 
 impl DoChaveiro {
-    fn criar<T>(&self, com: impl FnOnce(&Chave) -> Resultado<T>) -> Resultado<T> {
-        emprestar(
-            cofre::criar_a_das_versoes(&self.chaveiro, self.pergunta)?,
-            com,
-        )
+    fn criar<T>(&self, com: impl FnOnce(&[u8; TAMANHO]) -> Resultado<T>) -> Resultado<T> {
+        com(&*cofre::criar_a_das_versoes(&self.chaveiro, self.pergunta)?)
     }
 
-    fn usar<T>(&self, com: impl FnOnce(&Chave) -> Resultado<T>) -> Resultado<T> {
-        emprestar(
-            cofre::ler_a_das_versoes(&self.chaveiro, self.pergunta)?,
-            com,
-        )
+    fn usar<T>(&self, com: impl FnOnce(&[u8; TAMANHO]) -> Resultado<T>) -> Resultado<T> {
+        com(&*cofre::ler_a_das_versoes(&self.chaveiro, self.pergunta)?)
     }
-}
-
-/// Apaga a chave da memória depois do uso, qualquer que seja o resultado.
-fn emprestar<T>(mut chave: Chave, com: impl FnOnce(&Chave) -> Resultado<T>) -> Resultado<T> {
-    let feito = com(&chave);
-    cofre::apagar(&mut chave);
-    feito
 }
 
 fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {

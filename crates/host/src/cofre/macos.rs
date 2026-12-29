@@ -11,9 +11,9 @@ use std::ptr;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_foundation::{NSArray, NSData, NSMutableDictionary, NSNumber, NSString};
+use objc2_foundation::{NSArray, NSData, NSMutableData, NSMutableDictionary, NSNumber, NSString};
 
-use super::{Chave, Chaveiro, TAMANHO, apagar};
+use super::{Chave, Chaveiro, TAMANHO, zerar};
 
 const CONTA: &str = "chave-mestra";
 /// O serviço do item com a chave que assina as versões do Runtime.
@@ -116,8 +116,8 @@ fn ler_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
     let (estado, dados) = procurar::<NSData>(servico, chaveiro, unsafe { kSecReturnData });
     if let (0, Some(dados)) = (estado, dados) {
         // SAFETY: os bytes só são lidos enquanto o objeto, que ninguém muda, vive.
-        return Chave::try_from(unsafe { dados.as_bytes_unchecked() })
-            .map_err(|_| "a chave mestra no Keychain não tem 32 bytes".to_owned());
+        return Chave::de(unsafe { dados.as_bytes_unchecked() })
+            .ok_or_else(|| "a chave mestra no Keychain não tem 32 bytes".to_owned());
     }
     if estado == NAO_EXISTE {
         return Err(
@@ -160,28 +160,33 @@ fn trocar_item(servico: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
 }
 
 fn criar_item(servico: &str, rotulo: &str, chaveiro: &AnyObject) -> Result<Chave, String> {
-    let mut chave = [0; TAMANHO];
-    // SAFETY: `chave` tem TAMANHO bytes, menos que os 256 que a função aceita.
-    if unsafe { libc::getentropy(chave.as_mut_ptr().cast(), TAMANHO) } != 0 {
-        return Err(format!(
-            "bytes aleatórios: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
+    let chave = Chave::com(|lugar| {
+        // SAFETY: `lugar` tem TAMANHO bytes, menos que os 256 que a função aceita.
+        match unsafe { libc::getentropy(lugar.as_mut_ptr().cast(), TAMANHO) } {
+            0 => Ok(()),
+            _ => Err(format!(
+                "bytes aleatórios: {}",
+                std::io::Error::last_os_error()
+            )),
+        }
+    })?;
     let novo = item(servico);
+    // Um que se muda, para esta cópia ser zerada depois.
+    let copia = NSMutableData::with_bytes(&*chave);
     // SAFETY: como em `item`; o dicionário é o mesmo objeto para a CoreFoundation, e o item criado
     // não é pedido de volta.
     let estado = unsafe {
         novo.insert(kSecAttrLabel, &NSString::from_str(rotulo));
-        novo.insert(kSecValueData, &NSData::with_bytes(&chave));
+        novo.insert(kSecValueData, &copia);
         novo.insert(kSecUseKeychain, chaveiro);
         SecItemAdd(Retained::as_ptr(&novo).cast(), ptr::null_mut())
     };
-    if estado == 0 {
-        return Ok(chave);
+    // SAFETY: a chamada já voltou, e ninguém mais lê nem muda o objeto.
+    zerar(unsafe { copia.as_mut_bytes_unchecked() });
+    match estado {
+        0 => Ok(chave),
+        _ => Err(erro("a chave não entrou no Keychain", estado)),
     }
-    apagar(&mut chave);
-    Err(erro("a chave não entrou no Keychain", estado))
 }
 
 /// A chave mestra do app, do item que já está no Keychain. O macOS só o entrega à identidade que o
@@ -205,8 +210,8 @@ pub fn ler_a_das_versoes(chaveiro: &Chaveiro, pergunta: bool) -> Result<Chave, S
     match (estado, dados) {
         (0, Some(dados)) => {
             // SAFETY: os bytes só são lidos enquanto o objeto, que ninguém muda, vive.
-            Chave::try_from(unsafe { dados.as_bytes_unchecked() })
-                .map_err(|_| "a chave das versões no chaveiro não tem 32 bytes".to_owned())
+            Chave::de(unsafe { dados.as_bytes_unchecked() })
+                .ok_or_else(|| "a chave das versões no chaveiro não tem 32 bytes".to_owned())
         }
         (NAO_EXISTE, _) => Err("o chaveiro não tem a chave das versões".to_owned()),
         (estado, _) => Err(erro("o chaveiro não entrega a chave das versões", estado)),
