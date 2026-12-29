@@ -274,6 +274,42 @@ impl Instalador {
         self
     }
 
+    /// Prende a raiz e termina o que um comando interrompido deixou pela metade.
+    fn travar(&self) -> Resultado<Raiz<'_>> {
+        let raiz = Raiz::travar(&self.raiz)?;
+        for (destino, montagem) in self.lancadores_em_montagem()? {
+            // Se não der, o Lançador continua como estava, e os outros apps não esperam por ele.
+            let _ = lancador::concluir(&destino, &montagem);
+        }
+        Ok(raiz)
+    }
+
+    /// O lugar e a montagem de cada Lançador que está sendo trocado, ou cuja troca parou no meio.
+    fn lancadores_em_montagem(&self) -> Resultado<Vec<(PathBuf, PathBuf)>> {
+        let mut achados = Vec::new();
+        for registro in self.listar()? {
+            let Some(destino) = registro.lancador.map(PathBuf::from) else {
+                continue;
+            };
+            let pasta = self.raiz.join(&registro.app.pacote);
+            // Sem a trava, outro comando pode ter removido o app depois da lista.
+            let Ok(instalacao) = pasta.canonicalize() else {
+                continue;
+            };
+            let montagens = lancador::em_montagem(&destino, &instalacao);
+            achados.extend(montagens.into_iter().map(|m| (destino.clone(), m)));
+        }
+        Ok(achados)
+    }
+
+    /// Para quem só usa o Lançador: se a troca de um parou no meio, ela termina antes.
+    fn com_os_lancadores_no_lugar(&self) -> Resultado<()> {
+        if !self.lancadores_em_montagem()?.is_empty() {
+            self.travar()?;
+        }
+        Ok(())
+    }
+
     /// Lê e confere um APK, sem instalar nem deixar nada no disco. Erro se ele não é um app inteiro e
     /// assinado; o que só o impede de abrir aqui vem no exame.
     pub fn examinar(&self, apk: &Path) -> Resultado<Exame> {
@@ -363,7 +399,7 @@ impl Instalador {
         };
         ainda_nao_existe()?;
         let icones = self.icones_do_lancador(lido, cancelamento)?;
-        let raiz = Raiz::travar(&self.raiz)?;
+        let raiz = self.travar()?;
         ainda_nao_existe()?;
         let mut registro = registro_novo(&lido.apk, self.uid_livre()?);
         let nova = raiz.temporaria();
@@ -410,7 +446,7 @@ impl Instalador {
         novo.conferir_que_abre()?;
         drop(self.que_aceita(pacote, novo)?);
         let icones = self.icones_do_lancador(novo, cancelamento)?;
-        let raiz = Raiz::travar(&self.raiz)?;
+        let raiz = self.travar()?;
         let (atual, pasta, _trava) = self.que_aceita(pacote, novo)?;
         let lido = &novo.apk;
         let mut registro = com_o_apk(&atual, lido);
@@ -476,7 +512,7 @@ impl Instalador {
         };
         let desenhado = que_volta()?.3;
         let icones = self.icones_do_lancador(&desenhado, cancelamento)?;
-        let raiz = Raiz::travar(&self.raiz)?;
+        let raiz = self.travar()?;
         let (atual, pasta, _trava, anterior) = que_volta()?;
         if anterior.dados != desenhado.dados {
             return Err(format!(
@@ -543,6 +579,7 @@ impl Instalador {
 
     /// O Lançador do app, que é o que se abre para abrir o app.
     pub fn lancador(&self, pacote: &str) -> Resultado<PathBuf> {
+        self.com_os_lancadores_no_lugar()?;
         let (registro, pasta) = self.instalacao(pacote)?;
         let lancadores = self.lancadores_de(&registro, &pasta)?;
         let primeiro = lancadores.into_iter().next();
@@ -557,7 +594,7 @@ impl Instalador {
     pub fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>> {
         conferir_pacote(pacote)?;
         self.instalacao(pacote)?;
-        let raiz = Raiz::travar(&self.raiz)?;
+        let raiz = self.travar()?;
         let (registro, pasta, _trava) = self.fechada(pacote)?;
         for lancador in self.lancadores_de(&registro, &pasta)? {
             lancador::remover(&lancador)?;
@@ -589,6 +626,7 @@ impl Instalador {
         runtime: &Path,
         opcoes: &[String],
     ) -> Resultado<ExitStatus> {
+        self.com_os_lancadores_no_lugar()?;
         let (registro, pasta, trava) = self.fechada(pacote)?;
         drop(trava);
         let (processo, mut comando) = match self.lancadores_de(&registro, &pasta)?.first() {
@@ -634,7 +672,7 @@ impl Instalador {
     /// Faz os Lançadores de todas as Instalações abrirem o Runtime dado. Só muda onde eles o procuram, que
     /// fica fora da assinatura. Devolve quantos mudaram.
     pub fn apontar_lancadores(&self, runtime: &Path) -> Resultado<usize> {
-        let _raiz = Raiz::travar(&self.raiz)?;
+        let _raiz = self.travar()?;
         let mut mudados = 0;
         for registro in self.listar()? {
             let pasta = self.raiz.join(&registro.app.pacote);

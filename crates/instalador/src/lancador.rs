@@ -39,6 +39,7 @@ const EXECUTAVEL: &str = "lancador";
 const ICONE: &str = "icone.icns";
 /// Onde estão o Runtime e a Instalação, que o executável do Lançador lê.
 const ABERTURA: &str = "Contents/Resources/abertura.plist";
+const ABERTURA_NO_CONTEUDO: &str = "Resources/abertura.plist";
 const CHAVE_DO_RUNTIME: &str = "runtime";
 const CHAVE_DA_INSTALACAO: &str = "instalacao";
 /// O nome com que o arquivo do Lançador foi criado.
@@ -48,6 +49,10 @@ const NOME: &str = "Contents/Resources/en.lproj/InfoPlist.strings";
 /// O que segue o nome de um app que tem o mesmo nome que um app do Mac.
 const DO_ANDROID: &str = " (Android)";
 const CONTEUDO: &str = "Contents";
+/// O começo do nome do Lançador que ainda está sendo montado, escondido ao lado do lugar dele.
+const EM_MONTAGEM: &str = ".lancador-";
+/// Dentro do que está sendo montado, o conteúdo que sai. Existe desde que o novo está inteiro.
+const ANTERIOR: &str = "anterior";
 const LISTA: &str = "Contents/Info.plist";
 /// Tamanho máximo do nome do pacote, em bytes, com folga para o sufixo e o `.app`.
 const MAIOR_NOME: usize = 120;
@@ -148,7 +153,7 @@ pub fn achar(
         .chain(&ao_lado);
     let mut achados: Vec<PathBuf> = apps_do_mac::achar(pastas)
         .into_iter()
-        .filter(|app| eh_de(app, instalacao))
+        .filter(|app| !eh_montagem(app) && eh_de(app, instalacao))
         .filter_map(|app| app.canonicalize().ok())
         .collect();
     achados.sort_by_key(|app| (Some(app.as_path()) != registrado, app.clone()));
@@ -182,21 +187,61 @@ pub fn mudar(antigo: &Path, novo: &Path) -> Resultado<()> {
 /// ali, só o conteúdo dele é trocado. Com `assinado`, a parte assinada é a desse Lançador, e não outra
 /// feita do Runtime.
 pub fn gerar(destino: &Path, descricao: &Descricao, assinado: Option<&Path>) -> Resultado<()> {
-    let novo = destino.with_file_name(format!(".lancador-{}.app", std::process::id()));
+    let novo = destino.with_file_name(format!("{EM_MONTAGEM}{}.app", std::process::id()));
     apagar(&novo)?;
     let pronto = montar(&novo, destino, descricao, assinado).and_then(|()| {
         if !destino.is_dir() {
             return fs::rename(&novo, destino).map_err(em(destino));
         }
         let conteudo = destino.join(CONTEUDO);
-        if conteudo.exists() {
-            fs::rename(&conteudo, novo.join("anterior")).map_err(em(&conteudo))?;
+        let anterior = novo.join(ANTERIOR);
+        fs::create_dir(&anterior).map_err(em(&anterior))?;
+        let tinha = conteudo.exists();
+        if tinha {
+            fs::rename(&conteudo, &anterior).map_err(em(&conteudo))?;
         }
-        fs::rename(novo.join(CONTEUDO), &conteudo).map_err(em(&conteudo))
+        fs::rename(novo.join(CONTEUDO), &conteudo).map_err(|e| {
+            if tinha {
+                let _ = fs::rename(&anterior, &conteudo);
+            }
+            em(&conteudo)(e)
+        })
     });
     // O que importa é se ele ficou pronto. O resto, se houver, sai no próximo.
-    let _ = fs::remove_dir_all(&novo);
+    let _ = apagar(&novo);
     pronto
+}
+
+/// Os Lançadores da Instalação que pararam no meio da montagem, ao lado do lugar deles.
+pub fn em_montagem(destino: &Path, instalacao: &Path) -> Vec<PathBuf> {
+    let itens = destino.parent().and_then(|pasta| fs::read_dir(pasta).ok());
+    itens
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|item| eh_montagem(&item.path()))
+        .map(|item| item.path())
+        .filter(|app| {
+            let anterior = app.join(ANTERIOR).join(ABERTURA_NO_CONTEUDO);
+            eh_de(app, instalacao) || diz_ser_de(&anterior, instalacao)
+        })
+        .collect()
+}
+
+fn eh_montagem(app: &Path) -> bool {
+    let nome = app.file_name().unwrap_or_default().to_string_lossy();
+    nome.starts_with(EM_MONTAGEM)
+}
+
+/// Termina uma montagem que parou entre tirar o conteúdo antigo do Lançador e pôr o novo, quando ele fica
+/// vazio e some do Mac. A que parou em outro ponto não fez falta, e sai.
+pub fn concluir(destino: &Path, montagem: &Path) -> Resultado<()> {
+    let conteudo = destino.join(CONTEUDO);
+    let novo = montagem.join(CONTEUDO);
+    if montagem.join(ANTERIOR).exists() && novo.exists() && destino.is_dir() && !conteudo.exists() {
+        fs::rename(&novo, &conteudo).map_err(em(&conteudo))?;
+    }
+    apagar(montagem)
 }
 
 /// Apaga um Lançador.
@@ -452,7 +497,11 @@ fn eh_lancador(app: &Path) -> bool {
 
 /// Se o `.app` é o Lançador daquela Instalação, pelo que ele diz que abre.
 fn eh_de(app: &Path, instalacao: &Path) -> bool {
-    let abertura = fs::read_to_string(app.join(ABERTURA)).unwrap_or_default();
+    diz_ser_de(&app.join(ABERTURA), instalacao)
+}
+
+fn diz_ser_de(abertura: &Path, instalacao: &Path) -> bool {
+    let abertura = fs::read_to_string(abertura).unwrap_or_default();
     instalacao
         .to_str()
         .is_some_and(|i| abertura.contains(&item_de_texto(CHAVE_DA_INSTALACAO, i)))

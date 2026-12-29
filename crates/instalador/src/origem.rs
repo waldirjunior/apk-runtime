@@ -1059,7 +1059,7 @@ impl Instalador {
     /// Guarda a origem na Instalação do app, no lugar da que houver.
     pub fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()> {
         self.instalacao(pacote)?;
-        let raiz = Raiz::travar(&self.raiz)?;
+        let raiz = self.travar()?;
         let (_, pasta) = self.instalacao(pacote)?;
         let ligada = Ligada {
             origem,
@@ -1074,7 +1074,7 @@ impl Instalador {
     /// Esquece a origem do app. Devolve a que havia.
     pub fn desligar(&self, pacote: &str) -> Resultado<Origem> {
         self.instalacao(pacote)?;
-        let _raiz = Raiz::travar(&self.raiz)?;
+        let _raiz = self.travar()?;
         let (_, pasta) = self.instalacao(pacote)?;
         // O arquivo que não se lê também sai: senão não haveria como desfazer.
         let ligada = ler_ligada(&pasta);
@@ -1118,7 +1118,7 @@ impl Instalador {
             return Err(Falha::Limite { segundos });
         }
         let mudar = |mudanca: &dyn Fn(&mut Ligada)| {
-            let raiz = Raiz::travar(&self.raiz)?;
+            let raiz = self.travar()?;
             let (registro, pasta) = self.instalacao(pacote)?;
             let mut ligada = ler_ligada(&pasta)?.ok_or_else(|| sem_origem(pacote))?;
             mudanca(&mut ligada);
@@ -1211,7 +1211,7 @@ impl Instalador {
     ) -> Resultado<Feito<Troca>> {
         let trocados = self.atualizar_examinado(&baixada.exame, cancelamento)?;
         let anotar = || {
-            let raiz = Raiz::travar(&self.raiz)?;
+            let raiz = self.travar()?;
             let (registro, pasta) = self.instalacao(&trocados.feito.1.app.pacote)?;
             if let Some(mut ligada) = ler_ligada(&pasta)? {
                 let codigo = registro.codigo_da_versao;
