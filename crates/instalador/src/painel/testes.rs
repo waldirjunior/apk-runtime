@@ -15,6 +15,7 @@ use super::*;
 use crate::Lido;
 use crate::origem::Ligacao;
 
+mod com_servidor;
 mod versoes;
 
 const PRAZO: Duration = Duration::from_secs(20);
