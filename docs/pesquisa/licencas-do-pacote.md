@@ -71,7 +71,7 @@ Quatro peças tinham licença fora do G1. A regra dá três caminhos, e o mais b
 | `commons-math` | Minpack, uma BSD com cláusula de propaganda, num ajuste de curvas [F, `NOTICE`] | Só um gerador de ruído do `system_server` | 626 |
 | Lista de domínios do Guava | O código é Apache-2.0. Os dados vêm da Public Suffix List, que é MPL-2.0 [I] | Só duas classes do Guava, que saíram junto e que ninguém usa | 5 |
 
-**O custo:** 1.705 classes a menos e 3,4 MB a menos no jar [M]. O Runtime não roda o `system_server`. Os 27 testes do framework passam sem elas, inclusive o que carrega todas as classes que ficaram [M].
+**O custo:** 1.705 classes a menos e 3,4 MB a menos no jar [M]. O Runtime não roda o `system_server`. Uma classe a mais deixou de carregar, o `IntervalRandomNoiseGenerator` do `system_server`, que usa o `commons-math`. Ela entrou na lista das que não carregam, que tinha outras do mesmo tipo. As demais carregam como antes [M, `teste_framework_art.py`].
 
 **Sugestão, fora desta meta:** o resto do `system_server`, umas 9 mil classes em `com.android.server`, também não roda aqui. Tirá-lo encolheria o download, e pede medir o que ainda é citado.
 

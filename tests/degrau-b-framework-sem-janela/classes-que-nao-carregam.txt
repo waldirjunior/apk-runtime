@@ -29,3 +29,6 @@ com/android/server/security/rkp/RemoteProvisioningRegistration
 com/android/server/security/rkp/RemoteProvisioningRegistration$GetKeyReceiver
 com/android/server/security/rkp/RemoteProvisioningService$RegistrationReceiver
 com/android/server/security/rkp/RemoteProvisioningShellCommand$Injector
+# Classe do services.jar que cita o commons-math, que sai do framework por causa da licença
+# (FORA_DO_G1, em compilacao/ferramentas/framework.py).
+com/android/server/powerstats/IntervalRandomNoiseGenerator
