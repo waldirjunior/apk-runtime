@@ -35,7 +35,7 @@ pub trait Conteudo: Send + Sync + 'static {
     /// Falso se não era a hora: nada muda.
     fn fazer(&self, acao: Acao) -> bool;
     /// A pessoa quer fechar a janela. Falso se um trabalho que não pode parar no meio está em curso: ela
-    /// fecha quando ele sair da tela.
+    /// fecha quando ele sair da tela, a não ser que ele falhe, e aí o aviso é lido antes.
     fn encerrar(&self) -> bool;
     /// O arquivo com as licenças e os avisos de tudo o que o programa leva.
     fn licencas(&self) -> PathBuf;

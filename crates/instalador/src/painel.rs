@@ -28,7 +28,8 @@ use instalacao::runtime::usar;
 
 use crate::lugares::Lugares;
 use crate::origem::{
-    Cancelamento, GitHub, Origem, Passo as PassoDaOrigem, Procurada, RedeDoSistema, runtime,
+    Cancelamento, DESISTIU, GitHub, Origem, Passo as PassoDaOrigem, Procurada, RedeDoSistema,
+    runtime,
 };
 use crate::runtimes::{Falta, Passo, Runtimes, numero_do, versao_do};
 use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
@@ -501,7 +502,13 @@ impl<M: Motor> Painel<M> {
             return true;
         };
         trabalho.desistencia.cancelar();
-        trabalho.tipo != Tipo::Mudanca
+        let espera = trabalho.tipo == Tipo::Mudanca;
+        drop(estado);
+        if espera {
+            // Sem a folha, a janela mostra o que ainda está sendo feito.
+            self.avisar();
+        }
+        !espera
     }
 
     /// Faz o que a pessoa pediu, ou começa a fazer. Devolve falso se não era a hora: há outro trabalho em
@@ -755,8 +762,13 @@ impl<M: Motor> Painel<M> {
             estado.trabalho = None;
             match feito {
                 Ok(aviso) => estado.aviso = aviso,
-                // A pessoa sabe que cancelou.
-                Err(_) if desistencia.cancelado() => estado.folha = None,
+                // A pessoa sabe que cancelou. O que falhou depois de começar a mudar um app é outra coisa.
+                Err(motivo)
+                    if desistencia.cancelado()
+                        && (tipo != Tipo::Mudanca || motivo.starts_with(DESISTIU)) =>
+                {
+                    estado.folha = None;
+                }
                 Err(motivo) => {
                     estado.aviso = Some((com_ponto(motivo), TipoDeAviso::Falha));
                     if estado.app_da_folha() != antes {
@@ -918,15 +930,15 @@ impl<M: Motor> Painel<M> {
                     let feito = format!("{app} instalado");
                     dito(feito, &outro.unwrap_or_default(), novo.ressalva)
                 })
-                .map_err(|e| format!("{app} não foi instalado: {e}")),
+                .map_err(|e| porque(&app, "não foi instalado", e)),
             Assunto::Apk { exame, .. } => motor
                 .atualizar(exame, desistir)
                 .map(|troca| trocado("atualizado", troca, " Se algo não funcionar, use Voltar."))
-                .map_err(|e| format!("{app} não foi atualizado: {e}")),
+                .map_err(|e| porque(&app, "não foi atualizado", e)),
             Assunto::Volta { app: atual, .. } => motor
                 .voltar(&atual.app.pacote, desistir)
                 .map(|troca| trocado("voltou", troca, ""))
-                .map_err(|e| format!("{app} não voltou: {e}")),
+                .map_err(|e| porque(&app, "não voltou", e)),
             Assunto::Remocao { app: atual } => motor
                 .remover(&atual.app.pacote)
                 .map(|removido| match removido.ressalva {
@@ -936,13 +948,22 @@ impl<M: Motor> Painel<M> {
                     ),
                     ressalva => dito(format!("{app} removido"), "", ressalva),
                 })
-                .map_err(|e| format!("{app} não foi removido: {e}")),
+                .map_err(|e| porque(&app, "não foi removido", e)),
             Assunto::Endereco { .. } => return Ok(None),
             Assunto::Ligacao { app, origem } => self.ligar(app, origem, desistir),
             Assunto::Desligamento { app, .. } => self.desligar(app, desistir),
         }?;
         self.estado().folha = None;
         Ok(Some(feito))
+    }
+}
+
+/// Por que o app não mudou. Quem desistiu já sabe.
+fn porque(app: &str, o_que: &str, motivo: String) -> String {
+    if motivo.starts_with(DESISTIU) {
+        motivo
+    } else {
+        format!("{app} {o_que}: {motivo}")
     }
 }
 

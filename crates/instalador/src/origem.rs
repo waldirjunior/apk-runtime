@@ -83,6 +83,9 @@ const CABECALHOS_DO_APK: [(&str, &str); 1] = [("Accept", "application/octet-stre
 const DESTE_PROCESSADOR: [&str; 3] = ["arm64", "aarch64", "armv8"];
 const DE_OUTRO_PROCESSADOR: [&str; 6] = ["x86", "x64", "armeabi", "armv7", "arm32", "riscv"];
 
+/// Como começa o motivo do que parou porque a pessoa desistiu.
+pub(crate) const DESISTIU: &str = "cancelado";
+
 /// Por que não deu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Falha {
@@ -98,7 +101,7 @@ pub enum Falha {
 impl fmt::Display for Falha {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Falha::Cancelada => write!(f, "cancelado"),
+            Falha::Cancelada => f.write_str(DESISTIU),
             Falha::Limite { segundos } => {
                 let minutos = (segundos + 59) / 60;
                 let plural = if minutos == 1 { "" } else { "s" };

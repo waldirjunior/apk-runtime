@@ -56,7 +56,7 @@ use self::fundo::Fundo;
 use self::lista::Lista;
 use self::menus::Menus;
 use self::novidade::FaixaDaNovidade;
-use super::{Acao, Botao, Comando, Conteudo, Simbolo, Tela};
+use super::{Acao, Botao, Comando, Conteudo, Simbolo, Tela, TipoDeAviso};
 use crate::hospedeiro::macos::{fixar_aparencia, na_principal, sessao_grafica, usar_area_de_teste};
 
 /// O código da tecla Esc no teclado do Mac.
@@ -154,11 +154,7 @@ define_class!(
                 let arquivo = self.ivars().conteudo.licencas();
                 licencas::janela(self.mtm(), &arquivo, self.de_teste())
             });
-            if self.de_teste() {
-                janela.orderBack(None);
-            } else {
-                janela.makeKeyAndOrderFront(None);
-            }
+            self.mostrar(janela);
         }
     }
 
@@ -442,7 +438,21 @@ impl Controle {
         }
         drop(aberta);
         if tela.trabalho.is_none() && self.ivars().encerrando.take() {
-            NSApplication::sharedApplication(self.mtm()).replyToApplicationShouldTerminate(true);
+            // O que falhou, ou ficou por fazer, a pessoa lê antes. Encerrar de novo, com isso na tela, encerra.
+            let falhou = tela.aviso.is_some_and(|a| a.tipo == TipoDeAviso::Falha);
+            if falhou {
+                self.mostrar(&partes.janela);
+            }
+            NSApplication::sharedApplication(self.mtm()).replyToApplicationShouldTerminate(!falhou);
+        }
+    }
+
+    /// Põe a janela na frente, também se a pessoa a tinha fechado. A do teste continua sem aparecer.
+    fn mostrar(&self, janela: &NSWindow) {
+        if self.de_teste() {
+            janela.orderBack(None);
+        } else {
+            janela.makeKeyAndOrderFront(None);
         }
     }
 

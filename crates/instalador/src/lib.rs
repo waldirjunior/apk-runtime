@@ -53,7 +53,7 @@ use instalacao::{
 pub use crate::apk::Apk;
 use crate::credenciais::Chaveiro;
 use crate::icones::Icones;
-use crate::origem::{Cancelamento, Ligacao};
+use crate::origem::{Cancelamento, DESISTIU, Ligacao};
 use crate::troca::Guardar;
 use crate::zip::Zip;
 use instalacao::de_fora::{MAIOR_NOME, limpo, termo};
@@ -404,7 +404,7 @@ impl Instalador {
             icones::desenhar(&lancadores.runtime, lido, &lados, cancelamento)
         });
         if cancelamento.cancelado() {
-            return Err("cancelado, e nada mudou".into());
+            return Err(format!("{DESISTIU}, e nada mudou"));
         }
         Ok(desenhados)
     }
