@@ -81,7 +81,7 @@ impl Cenario {
 
     fn instalar(&self, commit: &str, conteudo: &str) -> String {
         let pacote = self.pacote(commit, conteudo);
-        self.runtimes.instalar(&pacote).unwrap().0
+        self.runtimes.instalar(&pacote).unwrap().feito.0
     }
 
     pub(crate) fn em_vigor(&self) -> String {
@@ -128,7 +128,7 @@ fn instalar_atualiza_o_caminho_que_nao_muda_e_guarda_a_anterior() {
     let caminho = c.runtimes.em_vigor().unwrap();
     assert_eq!(c.em_vigor(), "1");
     let pacote = c.pacote(COMMIT_B, "2");
-    let (b, saiu) = c.runtimes.instalar(&pacote).unwrap();
+    let (b, saiu) = c.runtimes.instalar(&pacote).unwrap().feito;
     assert_eq!(saiu.as_ref(), Some(&a));
     assert_eq!(c.runtimes.em_vigor(), Some(caminho));
     assert_eq!(c.em_vigor(), "2");
@@ -149,7 +149,8 @@ fn instalar_de_novo_a_que_esta_em_vigor_nao_muda_nada() {
     let a = c.instalar(COMMIT_A, "1");
     let b = c.instalar(COMMIT_B, "2");
     let pacote = c.pacote(COMMIT_B, "2");
-    assert_eq!(c.runtimes.instalar(&pacote), Ok((b.clone(), None)));
+    let de_novo = c.runtimes.instalar(&pacote).unwrap();
+    assert_eq!((de_novo.feito, de_novo.ressalva), ((b.clone(), None), None));
     assert_eq!(c.papeis(), [(b, Papel::EmVigor), (a, Papel::Anterior)]);
 }
 
@@ -414,7 +415,7 @@ fn reinstalar_a_mesma_versao_nunca_deixa_os_apps_sem_runtime() {
         vistos.set(vistos.get() + 1);
         assert_eq!(c.em_vigor(), "1");
     });
-    assert_eq!(instalada.unwrap(), (versao.clone(), None));
+    assert_eq!(instalada.unwrap().feito, (versao.clone(), None));
     assert!(vistos.get() > 0);
     assert!(!mexido.exists(), "a pasta mexida ficou no lugar");
     assert_eq!(c.papeis(), [(versao.clone(), Papel::EmVigor)]);
@@ -431,4 +432,125 @@ fn reinstalar_a_mesma_versao_nunca_deixa_os_apps_sem_runtime() {
     assert!(erro.unwrap_err().contains("em uso por um app aberto"));
     assert!(mexido.exists());
     drop(em_uso);
+}
+
+fn chmod(modo: &str, caminho: &Path) {
+    let chmod = Command::new("/bin/chmod")
+        .args(modo.split('|'))
+        .arg(caminho)
+        .status();
+    assert!(chmod.unwrap().success());
+}
+
+/// Outro programa mexeu na pasta de uma versão que sai: o que dá para apagar sai mesmo assim.
+#[test]
+fn a_versao_de_saida_sem_permissao_sai_do_disco() {
+    let c = Cenario::novo();
+    let a = c.instalar(COMMIT_A, "1");
+    c.instalar(COMMIT_B, "2");
+    chmod("000", &c.runtimes.caminho(&a).join("system/framework"));
+    let pacote = c.pacote(COMMIT_B, "3");
+    assert_eq!(c.runtimes.instalar(&pacote).unwrap().ressalva, None);
+    assert_eq!((c.em_vigor(), c.papeis().len()), ("3".into(), 2));
+}
+
+/// Um disco montado numa pasta, que assim não se apaga. O macOS não o mostra, e ele sai no fim do teste.
+#[cfg(target_os = "macos")]
+struct Preso(String);
+
+#[cfg(target_os = "macos")]
+impl Preso {
+    fn em(pasta: &Path, imagem: &Path) -> Preso {
+        let hdiutil = |argumentos: &[&str]| {
+            let saida = Command::new("/usr/bin/hdiutil")
+                .args(argumentos)
+                .arg(imagem)
+                .output()
+                .unwrap();
+            assert!(saida.status.success(), "{saida:?}");
+            String::from_utf8(saida.stdout).unwrap()
+        };
+        hdiutil(&["create", "-size", "1m", "-layout", "NONE", "-fs", "HFS+"]);
+        let onde = pasta.to_str().unwrap();
+        let opcoes = [
+            "attach",
+            "-readonly",
+            "-nobrowse",
+            "-noautoopen",
+            "-mountpoint",
+        ];
+        let montado = hdiutil(&[&opcoes[..], &[onde]].concat());
+        Preso(montado.split_whitespace().next().unwrap().to_owned())
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Preso {
+    fn drop(&mut self) {
+        // O hdiutil só o acharia pelo caminho em que ele foi montado, e a pasta mudou de nome.
+        for (programa, opcoes) in [
+            ("/sbin/umount", &["-f"][..]),
+            ("/usr/bin/hdiutil", &["detach", "-quiet"]),
+        ] {
+            let _ = Command::new(programa).args(opcoes).arg(&self.0).status();
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn o_que_nao_se_apaga_e_dito_e_nao_prende_os_comandos() {
+    use crate::lugares::Opcoes;
+    use crate::painel::{ComInstalador, Painel};
+
+    let c = Cenario::novo();
+    let instalar = |numero: &str| {
+        let pacote = com_numero(&c, COMMIT_A, numero);
+        c.runtimes.instalar(&pacote).unwrap()
+    };
+    let primeira = instalar("0.1.0").feito.0;
+    assert_eq!(instalar("0.2.0").ressalva, None);
+    let pasta = c.runtimes.caminho(&primeira).join("system/framework/preso");
+    fs::create_dir(&pasta).unwrap();
+    let preso = Preso::em(&pasta, &c.pasta.join("disco.dmg"));
+
+    // A janela abre com o Runtime novo em vigor, e diz o que ficou.
+    let mut opcoes = [
+        ("--raiz", "Instalacoes"),
+        ("--runtimes", "APK Runtime/Runtime"),
+    ]
+    .into_iter()
+    .flat_map(|(opcao, nome)| [opcao.into(), c.pasta.join(nome).display().to_string()])
+    .collect();
+    let lugares = Opcoes::tirar_de(&mut opcoes).unwrap().lugares().unwrap();
+    let do_programa = com_numero(&c, COMMIT_A, "0.3.0");
+    let motor = ComInstalador::novo(lugares, Some(do_programa), |_: &Path| Ok(())).unwrap();
+    let painel = Painel::novo(motor, None, || ());
+    let prazo = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let aviso = loop {
+        let tela = painel.tela();
+        if let Some(aviso) = tela.aviso {
+            break aviso.texto;
+        }
+        assert!(tela.centro.unwrap().botao.is_none(), "parou no preparo");
+        assert!(std::time::Instant::now() < prazo);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert!(
+        aviso.starts_with("O APK Runtime está pronto, mas uma versão antiga"),
+        "{aviso}"
+    );
+    assert_eq!(c.em_vigor(), "0.3.0");
+
+    let sobras = || {
+        let itens = fs::read_dir(c.runtimes.caminho("")).unwrap();
+        let nomes = itens.map(|i| nome_de(&i.unwrap().path()));
+        nomes.filter(|n| n.starts_with(TEMPORARIA)).count()
+    };
+    assert_eq!(sobras(), 1);
+    c.runtimes.voltar().unwrap();
+    assert_eq!(c.em_vigor(), "0.2.0");
+    drop(preso);
+    assert_eq!(instalar("0.4.0").ressalva, None);
+    assert_eq!((c.em_vigor(), sobras()), ("0.4.0".into(), 0));
 }

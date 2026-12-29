@@ -363,7 +363,7 @@ impl Motor for Falso {
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<String>> {
+    ) -> Resultado<Option<Feito<String>>> {
         dizer(runtime::Passo::Procurando);
         let Some(nova) = self.mundo().runtime_novo.clone() else {
             return Ok(None);
@@ -380,7 +380,10 @@ impl Motor for Falso {
             m.feitos.push("atualizar o Runtime".into());
             m.do_runtime.versao_nova = None;
         });
-        Ok(Some(nova))
+        Ok(Some(Feito {
+            feito: nova,
+            ressalva: self.mundo().ressalva.clone(),
+        }))
     }
 }
 

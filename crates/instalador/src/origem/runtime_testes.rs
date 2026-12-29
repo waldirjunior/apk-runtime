@@ -24,6 +24,11 @@ fn api(caminho: &str) -> String {
     format!("{na_api}/{caminho}")
 }
 
+fn sem_ressalva(entrou: Feito<String>) -> String {
+    assert_eq!(entrou.ressalva, None);
+    entrou.feito
+}
+
 /// Um Runtime 0.1.0 em vigor, que aceita a chave dos testes, e o repositório do projeto.
 struct Mundo {
     c: Cenario,
@@ -111,9 +116,11 @@ impl Mundo {
 
     fn atualizar(&self) -> Result<Option<String>, Falha> {
         let cancelamento = Cancelamento::default();
-        self.c
+        let entrou = self
+            .c
             .runtimes
-            .atualizar(&self.github(), &cancelamento, &mut |_| ())
+            .atualizar(&self.github(), &cancelamento, &mut |_| ())?;
+        Ok(entrou.map(sem_ressalva))
     }
 
     fn numero(&self) -> String {
@@ -167,7 +174,7 @@ fn a_versao_nova_e_achada_sem_baixar_e_entra_no_clique() {
             .atualizar(&m.github(), &Cancelamento::default(), &mut |passo| {
                 passos.borrow_mut().push(passo)
             });
-    assert_eq!(entrou, Ok(Some("0.10.0".into())));
+    assert_eq!(entrou.unwrap().map(sem_ressalva), Some("0.10.0".into()));
     assert_eq!(m.numero(), "0.10.0");
     assert_eq!(numero_do(&do_app).unwrap(), "0.1.0");
     assert_eq!(m.c.papeis()[1].1, Papel::Anterior);
@@ -294,7 +301,7 @@ fn so_se_baixa_a_parte_que_nao_esta_no_disco() {
                     total.set(t);
                 }
             });
-    assert_eq!(entrou, Ok(Some("0.2.0".into())));
+    assert_eq!(entrou.unwrap().map(sem_ressalva), Some("0.2.0".into()));
     assert_eq!(baixadas(), ["apk-runtime"]);
     let parte = m.c.pasta.join("partes/apk-runtime");
     assert_eq!(total.get(), fs::metadata(parte).unwrap().len());

@@ -18,7 +18,7 @@ use super::{
     nome, versao,
 };
 use crate::origem::{Cancelamento, Origem, Passo, runtime};
-use crate::{Instalado, Resultado};
+use crate::{Feito, Instalado, Resultado};
 
 /// O que se sabe do próprio APK Runtime.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -167,14 +167,21 @@ impl<M: Motor> Painel<M> {
             };
             let entrou = painel.0.motor.atualizar_o_runtime(desistir, andar);
             let entrou = entrou.map_err(|e| format!("O APK Runtime não foi atualizado: {e}"))?;
-            let texto = match entrou {
-                Some(numero) => format!(
-                    "APK Runtime atualizado para a versão {numero}. Os apps abertos e esta janela seguem \
-                     com a de antes até fechar."
-                ),
-                None => format!("Não há versão mais nova {DO_RUNTIME}."),
+            let Some(Feito { feito, ressalva }) = entrou else {
+                let texto = format!("Não há versão mais nova {DO_RUNTIME}.");
+                return Ok(Some((texto, TipoDeAviso::Feito)));
             };
-            Ok(Some((texto, TipoDeAviso::Feito)))
+            let texto = format!(
+                "APK Runtime atualizado para a versão {feito}. Os apps abertos e esta janela seguem com a de \
+                 antes até fechar."
+            );
+            Ok(Some(match ressalva {
+                None => (texto, TipoDeAviso::Feito),
+                Some(ressalva) => {
+                    let texto = com_ponto(format!("{texto} Mas {ressalva}"));
+                    (texto, TipoDeAviso::Falha)
+                }
+            }))
         });
     }
 
