@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -46,6 +47,13 @@ SUBSTITUTOS_BP = RAIZ / "compilacao" / "blueprint" / "substitutos.bp"
 # Fontes do libhwui que o build deixa de fora (compilacao/CMakeLists.txt, com o motivo).
 FORA_DO_LIBHWUI = {"frameworks/base/libs/hwui/jni/YuvToJpegEncoder.cpp"}
 COLA = RAIZ / "glue" / "jni"
+CONSTRUCAO = RAIZ / "saida" / "art" / "build"
+CABECALHOS_DO_LIBUTILS = (
+    "system/core/libutils",
+    "system/core/libcutils",
+    "system/logging/liblog",
+    "system/libbase",
+)
 TESTES = RAIZ / "tests" / "degrau-b-framework-sem-janela"
 PRAZO_S = 120
 SAIDA_ESPERADA = """\
@@ -314,12 +322,36 @@ class Composicao(unittest.TestCase):
 
 
 class Relogios(unittest.TestCase):
+    def test_o_tempo_desde_que_ligou_nao_vem_da_hora_do_mac(self) -> None:
+        """Os relógios do libutils com os do macOS injetados: não depende de a hora deste Mac ter
+        sido acertada."""
+        libutils = AOSP / "system/core/libutils"
+        cabecalhos = [AOSP / p / "include" for p in CABECALHOS_DO_LIBUTILS]
+        with tempfile.TemporaryDirectory() as pasta:
+            programa = Path(pasta) / "relogio_injetado"
+            subprocess.run(
+                [
+                    *("clang++", "-std=c++20", "-Wall", "-Werror"),
+                    "-Dclock_gettime=relogio_injetado",
+                    *(f"-I{c}" for c in cabecalhos),
+                    *("-o", str(programa), str(TESTES / "b2" / "relogio_injetado.cpp")),
+                    *(str(libutils / f) for f in ("SystemClock.cpp", "Timers.cpp")),
+                    *("-L", str(CONSTRUCAO), "-llog", "-lbase", "-Wl,-rpath," + str(CONSTRUCAO)),
+                ],
+                check=True,
+            )
+            saida = subprocess.check_output([str(programa)], text=True)
+        self.assertEqual(
+            saida.splitlines(),
+            ["acordado 100000 ms", "desde que ligou 107000 ms", "desde que ligou 107000000000 ns"],
+        )
+
     def test_relogios_do_framework_e_do_art(self) -> None:
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta)
         dex = compilar_contra_o_framework(TESTES / "b2" / "Relogios.java", pasta)
         # O que o Mac dormiu desde que ligou é a diferença entre os dois.
-        do_macos = [time.CLOCK_UPTIME_RAW, time.CLOCK_MONOTONIC]
+        do_macos = [time.CLOCK_UPTIME_RAW, time.CLOCK_MONOTONIC_RAW]
         antes = [time.clock_gettime_ns(relogio) for relogio in do_macos]
         resultado = executar_art(
             [
@@ -339,7 +371,7 @@ class Relogios(unittest.TestCase):
             conferencias,
             [
                 "ok nenhum dos três recua em 2000 leituras",
-                "ok uptimeMillis anda junto com System.nanoTime (até 5 ms de distância)",
+                "ok uptimeMillis é o System.nanoTime em milissegundos",
                 "ok elapsedRealtimeNanos soma o tempo dormido ao System.nanoTime",
                 "ok 200 ms de espera contam igual nos dois relógios",
             ],

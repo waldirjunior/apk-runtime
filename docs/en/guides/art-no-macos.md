@@ -100,6 +100,8 @@ Three other signals behave differently:
 
 **Clocks.** Linux's monotonic clock stops while the machine sleeps. macOS's `CLOCK_MONOTONIC` keeps going, and the one that stops is `CLOCK_UPTIME_RAW`. A deadline measured on one and waited for on the other lasts the wrong time after the Mac sleeps. ART, `System.nanoTime` and the framework's `uptimeMillis` now use the same clock ([0032](../../../patches/art/0032-relogios-do-art-no-macos.patch), [libcore 0040](../../../patches/libcore/0040-relogio-monotonico-no-macos.patch), [libutils](../../../patches/system/core/0001-relogios-do-libutils-no-macos.patch)). Before that, `uptimeMillis` was the wall clock, the `Choreographer` (the frame scheduler) never reached the drawing deadline, and the main thread stalled.
 
+The time since the device was switched on, sleep included, is `elapsedRealtime`, and on macOS it is `CLOCK_MONOTONIC_RAW`. macOS's `CLOCK_MONOTONIC` counts sleep too, but it comes from the Mac's time of day: it shifts when the time is adjusted. On a Mac that hadn't slept, it was 5.66 s behind `CLOCK_UPTIME_RAW` and the gap was closing by 40 ms per hour (one reading, 2026-12-29).
+
 **Stacks.** macOS requires the interface to run on the process's main thread. So the app process gives the main thread to the window and creates the VM on a second one, with an 8 MiB stack ([`processo_do_app.cpp`](../../../glue/processo/processo_do_app.cpp)). macOS also has no per-thread priority (niceness): passing a thread id to `setpriority` can hit another process ([0023](../../../patches/art/0023-niceness-de-thread-no-macos.patch)).
 
 ## Apple's ABI packs the stack arguments
@@ -164,6 +166,7 @@ With no boot image (system classes prepared ahead of time), every launch used to
 | The process dies with `SIGBUS` on endless recursion, only outside the main thread | A protected page is `SIGBUS` on macOS | [0013](../../../patches/art/0013-tratador-de-falhas-no-macos.patch) |
 | New array with old contents; a file's checksum doesn't match | `madvise` doesn't zero | [0086](../../../patches/art/0086-objeto-grande-liberado-zerado-no-macos.patch) |
 | The VM aborts with `SetSpecialSignalHandlerFn is not exported` | `sigchain_fake.cc` on darwin | [0020](../../../patches/art/0020-sigchain-no-macos.patch) |
+| `elapsedRealtime` lower than `uptimeMillis` | macOS's `CLOCK_MONOTONIC` comes from the Mac's time of day | [libutils](../../../patches/system/core/0001-relogios-do-libutils-no-macos.patch) and [`tempo/macos.rs`](../../../crates/host/src/sistema/tempo/macos.rs), with `CLOCK_MONOTONIC_RAW` |
 | Main thread stalled, nothing drawn | `uptimeMillis` and `nanoTime` on different clocks | [libutils](../../../patches/system/core/0001-relogios-do-libutils-no-macos.patch) |
 | Anonymous `Os.mmap` fails with `EBADF`; `MS_SYNC` discards pages | Android numbers passed to macOS | [libcore 0087](../../../patches/libcore/0087-mmap-msync-e-madvise-do-android-no-macos.patch) |
 | Reading from an accepted socket fails with `EAGAIN` | On macOS, `accept` inherits `O_NONBLOCK` | [libcore 0009](../../../patches/libcore/0009-socket-aceito-sem-o-nonblock-no-macos.patch) |

@@ -7,8 +7,10 @@ os vence pelo System.nanoTime do quadro; com relógios diferentes, o traversal d
 vencia, a barreira de sincronia ficava na fila de mensagens e a thread principal parava (Degrau B,
 B.6). No macOS, systemTime passa a usar clock_gettime como no Linux. O monotônico do Linux para com o
 sistema dormindo, como o CLOCK_UPTIME_RAW do macOS, que é o do System.nanoTime e o das esperas com
-prazo; o CLOCK_BOOTTIME continua contando, como o CLOCK_MONOTONIC do macOS, e é o do
-SystemClock.elapsedRealtime. É o item D32 do inventário do ART no macOS. Linux e Android não mudam.
+prazo; o CLOCK_BOOTTIME continua contando, como o CLOCK_MONOTONIC_RAW do macOS, e é o do
+SystemClock.elapsedRealtime. O CLOCK_MONOTONIC do macOS não serve: ele vem da hora do Mac, e depois de
+ela ser acertada pode ficar atrás do CLOCK_UPTIME_RAW. É o item D32 do inventário do ART no macOS. Linux
+e Android não mudam.
 
 Origem: própria (Degrau B, B.6).
 
@@ -29,7 +31,7 @@ diff --git a/libutils/Timers.cpp b/libutils/Timers.cpp
 index 98082c9..fc8b7d3 100644
 --- a/libutils/Timers.cpp
 +++ b/libutils/Timers.cpp
-@@ -29,12 +29,21 @@ static void checkClockId(int clock) {
+@@ -29,12 +29,22 @@ static void checkClockId(int clock) {
      LOG_ALWAYS_FATAL_IF(clock < 0 || clock >= clock_id_max, "invalid clock id");
  }
  
@@ -40,10 +42,11 @@ index 98082c9..fc8b7d3 100644
 +#if defined(__APPLE__)
 +    // CLOCK_UPTIME_RAW stops while the system sleeps, as the CLOCK_MONOTONIC of Linux does, and is
 +    // the clock of System.nanoTime, which the framework compares with uptimeMillis (Choreographer,
-+    // MessageQueue). The CLOCK_MONOTONIC of macOS keeps counting, as CLOCK_BOOTTIME does.
++    // MessageQueue). CLOCK_MONOTONIC_RAW keeps counting, as CLOCK_BOOTTIME does; CLOCK_MONOTONIC
++    // follows the wall clock and may fall behind CLOCK_UPTIME_RAW when that is adjusted.
 +    static constexpr clockid_t clocks[] = {CLOCK_REALTIME, CLOCK_UPTIME_RAW,
 +                                           CLOCK_PROCESS_CPUTIME_ID, CLOCK_THREAD_CPUTIME_ID,
-+                                           CLOCK_MONOTONIC};
++                                           CLOCK_MONOTONIC_RAW};
 +#else
      static constexpr clockid_t clocks[] = {CLOCK_REALTIME, CLOCK_MONOTONIC,
                                             CLOCK_PROCESS_CPUTIME_ID, CLOCK_THREAD_CPUTIME_ID,
