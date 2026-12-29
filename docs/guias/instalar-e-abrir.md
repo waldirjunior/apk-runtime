@@ -2,7 +2,7 @@
 
 Este guia responde como um arquivo APK vira um app com nome e ícone no macOS, como ele é atualizado sem perder os dados, como abre e fecha e o que falta para distribuir.
 
-Estado: em `main`, o comando `apk-runtime` instala, atualiza, volta e remove um APK, cria um app do macOS para ele e mantém o Runtime numa pasta própria; nada é assinado com certificado da Apple nem notarizado.
+Estado: em `main`, o comando `apk-runtime` e uma janela instalam, atualizam, voltam e removem um APK; o Instalador cria um app do macOS para cada um e mantém o Runtime numa pasta própria; nada é assinado com certificado da Apple nem notarizado.
 
 ## O problema
 
@@ -14,7 +14,7 @@ O projeto divide isso em três peças:
 - A **Instalação**: a cópia de um APK e dos dados dele, uma pasta por app.
 - O **Lançador**: um app `.app` pequeno do macOS, um por APK, que o usuário vê como o app em si.
 
-O comando que cria e remove Instalações é o **Instalador** ([`crates/instalador`](../../crates/instalador/src/lib.rs)).
+Quem cria e remove Instalações é o **Instalador** ([`crates/instalador`](../../crates/instalador/src/lib.rs)), pelo comando `apk-runtime` ou pela [janela](#a-janela-do-instalador).
 
 ```mermaid
 flowchart LR
@@ -149,6 +149,16 @@ No Android, o app é avisado antes de terminar e grava o que precisa. O **ciclo 
 
 **Com o app aberto**, ele não pode continuar: a próxima classe ou biblioteca não é achada. A primeira tentativa foi o app avisar na própria janela. Ele quebrava poucos milissegundos depois de a pasta sumir, antes de o aviso aparecer. Hoje um processo pequeno do Runtime, o `acompanhante`, vigia a pasta da versão, pede ao app que feche com `SIGTERM` e diz ao usuário o motivo e que os dados continuam guardados ([`acompanhante.rs`](../../crates/host/src/acompanhante.rs), [`teste_runtime.py`](../../scripts/teste_runtime.py)). O app ainda pode quebrar antes de atender e perder o que não gravou.
 
+## A janela do Instalador
+
+A mesma coisa que o comando faz, para quem não usa o terminal ([ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). Ainda não há o que baixar: o pacote em DMG é uma meta que vem depois. A janela tem três partes:
+
+- **O que ela mostra e o que cada botão faz** é dado, e não conhece sistema nenhum ([`painel.rs`](../../crates/instalador/src/painel.rs)). Ler um APK, instalar e desenhar o ícone rodam em outra thread, um por vez.
+- **O desenho** é de cada sistema, na Camada de hospedeiro ([`host/src/painel.rs`](../../crates/host/src/painel.rs)). No macOS são os controles do AppKit. No Linux e no Windows, abrir a janela falha com o nome do que falta.
+- **O programa** do `APK Runtime.app` tem poucas linhas de C ([`janela.c`](../../glue/processo/janela.c)). Como o Lançador, ele carrega a biblioteca do Runtime em vigor, a `libjanela`. Atualizar o Runtime atualiza a janela.
+
+O teste usa a janela sem ela aparecer ([`teste_painel.py`](../../scripts/teste_painel.py)). Os cliques são eventos criados dentro do processo dela, o que está escrito nela sai do que ela conta à acessibilidade, e a foto é ela se desenhando na memória.
+
 ## Remover
 
 `remover` apaga o Lançador, os itens do app no Keychain e a Instalação, nessa ordem. Se parar no meio, a Instalação ainda existe para remover de novo. O Runtime fica.
@@ -170,6 +180,7 @@ O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e no
 | O Keychain do usuário não seria achado | O `HOME` já estava trocado pelo do Android na hora da busca | Ler a chave antes de trocar o ambiente ([relatório](../../evidencias/degrau-6/relatorio-produto.md#o-que-deu-errado), [`teste_lancador.py`](../../scripts/teste_lancador.py)) |
 | `instalar` preso no desenho do ícone | A VM não terminava quando o `SIGQUIT` chegava ignorado, como em programa iniciado com `&` num script | [Patch 0055](../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
 | O aviso de Runtime apagado não aparecia | O app quebrava antes de desenhá-lo | Aviso por outro processo ([`acompanhante.rs`](../../crates/host/src/acompanhante.rs)) |
+| O VoiceOver leria só "Abrir" em cada linha, sem o nome do app | Quem fala por um botão do AppKit é a célula dele, e o rótulo tinha sido posto na vista | Pôr o rótulo na célula ([`pecas.rs`](../../crates/host/src/painel/macos/pecas.rs)) |
 
 ## Números medidos
 
@@ -186,6 +197,7 @@ Tempos de abertura de um app estão em [desempenho](desempenho.md).
 ## Sem resposta ainda
 
 - Abrir o Lançador pelo Finder, pelo Dock ou por `open` não tem teste automático, porque tomaria o foco do usuário.
+- A escolha de arquivo do macOS e o menu Mais ações aberto não têm teste automático, porque apareceriam na tela: o teste responde à escolha e aciona os itens do menu.
 - Os avisos na tela (Runtime apagado, Keychain que recusa) só são lidos no log pelos testes.
 - O que o macOS faz com um Runtime baixado da internet, sem notarização, não foi provado.
 - A troca de chave de assinatura com prova de rotação, que o esquema 3 permite, é recusada até um app precisar.

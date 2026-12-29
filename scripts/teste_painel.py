@@ -1,0 +1,304 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Teste da janela do APK Runtime (metas DI.5 e DI.6 do Degrau I): cada ação pela janela,
+e o resultado no disco.
+
+A janela é a do pacote, aberta pelo programa do APK Runtime.app compilado com JANELA_DE_TESTE, que o
+pacote não leva: ela não aparece, não toma o foco e obedece à entrada padrão. Os cliques e as teclas
+são eventos criados dentro do processo dela, e as fotos são ela mesma se desenhando na memória
+(crates/host/src/painel/macos/teste.rs). Raiz, Lançadores e chaveiro são temporários.
+
+Dois pedaços não rodam aqui, porque apareceriam na tela: a escolha de arquivo do macOS, que o teste
+responde no lugar da pessoa, e o menu Mais ações aberto, de que o teste aciona os itens."""
+
+from __future__ import annotations
+
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import apk_de_teste
+from chaveiro_de_teste import criar_chaveiro
+from teste_instalador import COMANDO, PACOTE
+from teste_janela import APK, RAIZ, app_em_primeiro_plano, pids_do_grupo
+from teste_lancador import PRAZO_S, ComInstalador, runtime_de_teste
+
+FOTOS = RAIZ / "saida" / "painel"
+NOME = "Hello Kotlin"
+ESPERA_S = 30
+BOTAO = "AXButton"
+TEXTO = "AXStaticText"
+
+
+def compilar_janela(destino: Path, *opcoes: str) -> Path:
+    subprocess.run(
+        [
+            *("clang", "-O1", "-Wall", "-Wextra", "-Werror", *opcoes),
+            *("-I", str(RAIZ / "crates/host/include"), "-framework", "CoreFoundation"),
+            *("-o", str(destino), str(RAIZ / "glue/processo/janela.c")),
+        ],
+        check=True,
+    )
+    return destino
+
+
+def elementos(raiz: dict | None) -> Iterator[dict]:
+    if raiz is not None:
+        yield raiz
+        for filho in raiz["filhos"]:
+            yield from elementos(filho)
+
+
+class Tela:
+    """O que a janela conta à acessibilidade: a da frente é a folha, se há uma."""
+
+    def __init__(self, lida: dict) -> None:
+        self.folha = lida["folha"]
+        self.frente = list(elementos(lida["folha"] or lida["janela"]))
+        self.tudo = [*elementos(lida["janela"]), *elementos(lida["folha"])]
+
+    def textos(self) -> list[str]:
+        return [e["nome"] for e in self.frente if e["papel"] == TEXTO and e["nome"]]
+
+    def diz(self, trecho: str) -> bool:
+        return any(trecho in texto for texto in self.textos())
+
+    def botao(self, nome: str) -> dict | None:
+        botoes = (e for e in self.frente if e["papel"] == BOTAO and e["nome"] == nome)
+        return next(botoes, None)
+
+    def ligado(self, nome: str) -> bool:
+        botao = self.botao(nome)
+        return botao is not None and botao["ligado"]
+
+
+class JanelaDeTeste:
+    def __init__(self, caso: Painel, *opcoes: str | Path) -> None:
+        self.caso = caso
+        self.processo = subprocess.Popen(
+            [str(caso.programa), str(caso.runtime), *map(str, opcoes)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            start_new_session=True,
+        )
+        caso.addCleanup(self.terminar)
+
+    def terminar(self) -> None:
+        for pid in pids_do_grupo(self.processo.pid):
+            os.kill(pid, signal.SIGKILL)
+        self.processo.wait(timeout=PRAZO_S)
+        self.processo.stdin.close()
+        self.processo.stdout.close()
+
+    def pedir(self, comando: str) -> dict:
+        self.processo.stdin.write(f"{comando}\n")
+        self.processo.stdin.flush()
+        pronta, _, _ = select.select([self.processo.stdout], [], [], ESPERA_S)
+        self.caso.assertTrue(pronta, f"a janela não respondeu a {comando!r}")
+        resposta = self.processo.stdout.readline()
+        self.caso.assertTrue(resposta, f"a janela terminou em {comando!r}")
+        return json.loads(resposta)
+
+    def fazer(self, comando: str) -> object:
+        resposta = self.pedir(comando)
+        self.caso.assertIn("certo", resposta, comando)
+        return resposta["certo"]
+
+    def ler(self) -> Tela:
+        return Tela(self.fazer("ler"))
+
+    def esperar(self, condicao: Callable[[Tela], bool], o_que: str) -> Tela:
+        limite = time.monotonic() + ESPERA_S
+        while not condicao(tela := self.ler()):
+            self.caso.assertLess(time.monotonic(), limite, f"{o_que}: {tela.frente}")
+            time.sleep(0.05)
+        return tela
+
+    def fotografar(self, nome: str) -> None:
+        """A janela e, se há uma, a folha, no claro e no escuro."""
+        FOTOS.mkdir(parents=True, exist_ok=True)
+        quais = ["janela", "folha"] if self.ler().folha else ["janela"]
+        for aparencia in ("clara", "escura"):
+            self.fazer(f"aparencia {aparencia}")
+            # O AppKit troca as cores na volta seguinte do laço dele.
+            time.sleep(0.3)
+            for qual in quais:
+                arquivo = FOTOS / f"{nome}-{qual}-{aparencia}.png"
+                self.fazer(f"foto {qual} {arquivo}")
+                self.caso.assertEqual(arquivo.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.fazer("aparencia clara")
+
+
+class Painel(ComInstalador):
+    def setUp(self) -> None:
+        super().setUp()
+        self.runtime = runtime_de_teste(self.pasta)
+        self.apk_runtime = self.runtime / COMANDO.name
+        self.programa = compilar_janela(self.pasta / "janela", "-DJANELA_DE_TESTE")
+        criar_chaveiro(self, self.chaveiro)
+
+    def abrir(self) -> JanelaDeTeste:
+        lugares = ("--raiz", self.raiz, "--lancadores", self.lancadores)
+        return JanelaDeTeste(self, *lugares, "--chaveiro", self.chaveiro)
+
+    def nova_versao(self) -> Path:
+        return apk_de_teste.assinar(
+            apk_de_teste.montar(self.pasta, NOME, 2),
+            self.pasta / "hello-kotlin-2.apk",
+            apk_de_teste.chave_de_depuracao(),
+        )
+
+    def instalados(self) -> str:
+        return self.certo("listar")
+
+    def test_cada_acao_pela_janela(self) -> None:
+        janela = self.abrir()
+        vazia = janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
+        self.assertTrue(vazia.ligado("Escolher APK…"))
+        janela.fotografar("1-vazia")
+
+        # Escolher, conferir e desistir: nada muda.
+        janela.fazer(f"escolher {APK}")
+        janela.fazer("clicar Escolher APK…")
+        folha = janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
+        self.assertIn("Versão 1.0.", folha.textos())
+        self.assertTrue(folha.diz("Assinado com a chave que começa com "))
+        janela.fazer("clicar Cancelar")
+        janela.esperar(lambda t: t.folha is None, "a folha fechada")
+        self.assertEqual(self.instalados(), "")
+
+        # Arrastar: só um APK serve. Com ele, instalar.
+        outro = self.pasta / "leia-me.txt"
+        outro.write_text("não é um APK", encoding="utf-8")
+        self.assertFalse(janela.fazer(f"arrastar {outro}"))
+        self.assertTrue(janela.fazer(f"sobre {APK}"))
+        janela.fotografar("2-arrastando")
+        self.assertTrue(janela.fazer(f"arrastar {APK}"))
+        janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK arrastado")
+        time.sleep(3)  # O ícone vem depois, da VM, e a folha não diz que ele chegou.
+        janela.fazer("clicar Mostrar detalhes")
+        janela.esperar(lambda t: PACOTE in t.textos(), "os detalhes")
+        janela.fotografar("3-conferir")
+        self.assertEqual(self.instalados(), "")
+        janela.fazer("clicar Instalar")
+        lista = janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app na lista")
+        self.assertTrue(lista.diz(f"{NOME} instalado."))
+        self.assertIn("Versão 1.0", lista.textos())
+        self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
+        app = self.lancadores / f"{NOME}.app"
+        self.assertTrue(app.is_dir())
+        janela.fotografar("4-lista")
+        janela.fazer("clicar Fechar")
+        janela.esperar(lambda t: not t.diz("instalado."), "o aviso fechado")
+
+        self.abrir_o_app(janela)
+
+        # Atualizar por arquivo, a partir do app, e voltar.
+        janela.fazer(f"escolher {self.nova_versao()}")
+        janela.fazer(f"menu {NOME};Atualizar…")
+        folha = janela.esperar(lambda t: t.ligado("Atualizar"), "a folha da versão nova")
+        self.assertTrue(folha.diz("Da versão 1.0 para a 2.0, com os dados do app mantidos."))
+        janela.fazer("clicar Atualizar")
+        janela.esperar(lambda t: t.diz("atualizado da versão 1.0 para a 2.0"), "a versão nova")
+        self.assertEqual(self.instalados(), f"{PACOTE}\t2.0\t{NOME}\n")
+        dados = self.raiz / PACOTE / "dados/shared_prefs/hello.xml"
+        self.assertTrue(dados.is_file(), "os dados do app sumiram")
+        janela.fazer(f"menu {NOME};Voltar…")
+        folha = janela.esperar(lambda t: t.ligado("Voltar"), "a folha da volta")
+        self.assertTrue(folha.diz(f"Voltar {NOME} para a versão 1.0?"))
+        janela.fazer("clicar Voltar")
+        janela.esperar(lambda t: t.diz("voltou da versão 2.0 para a 1.0"), "a versão de antes")
+        self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
+        self.assertTrue(dados.is_file(), "os dados do app sumiram")
+
+        # Remover pede confirmação, e cancelar não remove.
+        janela.fazer(f"menu {NOME};Remover…")
+        folha = janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
+        self.assertTrue(folha.diz("Não dá para desfazer."))
+        janela.fotografar("5-remover")
+        janela.fazer("clicar Cancelar")
+        janela.esperar(lambda t: t.folha is None, "a folha fechada")
+        self.assertTrue(app.is_dir())
+        janela.fazer(f"menu {NOME};Remover…")
+        janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
+        janela.fazer("clicar Remover")
+        janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia de novo")
+        self.assertEqual(list(self.raiz.iterdir()), [])
+        self.assertEqual(list(self.lancadores.iterdir()), [])
+
+        # Fechar a janela termina o programa.
+        self.assertNotIn(app_em_primeiro_plano(), pids_do_grupo(janela.processo.pid))
+        janela.processo.stdin.write("fechar\n")
+        janela.processo.stdin.flush()
+        self.assertEqual(janela.processo.wait(timeout=PRAZO_S), 0)
+        self.assertEqual(pids_do_grupo(janela.processo.pid), set())
+
+    def test_encerrar_no_meio_da_instalacao_espera_ela_acabar(self) -> None:
+        janela = self.abrir()
+        janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
+        self.assertTrue(janela.fazer(f"arrastar {APK}"))
+        janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
+        janela.fazer("clicar Instalar")
+        janela.esperar(lambda t: t.diz(f"Instalando {NOME}…"), "a instalação começada")
+        janela.fazer("encerrar")
+        self.assertEqual(janela.processo.wait(timeout=PRAZO_S), 0)
+        self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
+        self.assertTrue((self.lancadores / f"{NOME}.app").is_dir())
+
+    def abrir_o_app(self, janela: JanelaDeTeste) -> None:
+        """Abre pela janela. Com o app aberto, só Abrir continua ligado."""
+        janela.fazer(f"clicar Abrir {NOME}")
+        limite = time.monotonic() + PRAZO_S
+        while not (self.raiz / PACOTE / "dados/shared_prefs/hello.xml").is_file():
+            self.assertLess(time.monotonic(), limite, "o app não abriu")
+            time.sleep(0.05)
+        janela.fazer("recarregar")
+        janela.esperar(lambda t: "Versão 1.0, aberto" in t.textos(), "o app aberto na lista")
+        for acao in ("Atualizar…", "Remover…"):
+            self.assertEqual(
+                janela.pedir(f"menu {NOME};{acao}"), {"erro": f"{acao} está desligado"}
+            )
+        for pid in pids_do_grupo(janela.processo.pid) - {janela.processo.pid}:
+            os.kill(pid, signal.SIGTERM)
+        limite = time.monotonic() + PRAZO_S
+        while pids_do_grupo(janela.processo.pid) != {janela.processo.pid}:
+            self.assertLess(time.monotonic(), limite, "o app não terminou")
+            time.sleep(0.05)
+        janela.fazer("recarregar")
+        janela.esperar(lambda t: "Versão 1.0" in t.textos(), "o app fechado na lista")
+
+
+class SemRuntime(unittest.TestCase):
+    def test_sem_o_runtime_o_programa_diz_onde_ele_devia_estar(self) -> None:
+        with tempfile.TemporaryDirectory() as pasta:
+            r = subprocess.run(
+                [str(COMANDO.parent / "system/bin/janela")],
+                env={"HOME": pasta},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=PRAZO_S,
+            )
+        lugar = f"{pasta}/Library/Application Support/APK Runtime/Runtime/atual"
+        motivo = f"APK Runtime: o Runtime não está em {lugar} ou está incompleto.\n"
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(r.stderr.endswith(motivo), r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

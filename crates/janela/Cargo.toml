@@ -1,0 +1,20 @@
+[package]
+name = "janela"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+host = { path = "../host" }
+instalacao = { path = "../instalacao" }
+instalador = { path = "../instalador" }
+
+[lints]
+workspace = true

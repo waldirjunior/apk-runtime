@@ -74,6 +74,7 @@ DURACAO = {
     "teste_fontes": 8,
     "teste_janelas_filhas": 22,
     "teste_lancador": 30,
+    "teste_painel": 25,
     "teste_cofre": 15,
     "teste_runtime": 25,
     "teste_rede": 15,

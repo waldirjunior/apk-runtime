@@ -438,6 +438,11 @@ add_executable(lancador "${CMAKE_CURRENT_SOURCE_DIR}/../glue/processo/lancador.c
 target_compile_options(lancador PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(lancador PRIVATE "-framework CoreFoundation")
 target_include_directories(lancador PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../crates/host/include")
+# O do APK Runtime.app, que só abre a janela do Runtime em vigor (ADR 0049).
+add_executable(janela "${CMAKE_CURRENT_SOURCE_DIR}/../glue/processo/janela.c")
+target_compile_options(janela PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(janela PRIVATE "-framework CoreFoundation")
+target_include_directories(janela PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../crates/host/include")
 # As preferências de idioma e de hora do Mac, lidas fora do sandbox do app (ADR 0041).
 add_executable(preferencias-do-mac "${CMAKE_CURRENT_SOURCE_DIR}/../glue/processo/preferencias.c")
 target_compile_options(preferencias-do-mac PRIVATE -Wall -Wextra -Werror)

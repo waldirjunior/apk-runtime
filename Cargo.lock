@@ -284,12 +284,22 @@ version = "0.0.0"
 name = "instalador"
 version = "0.0.0"
 dependencies = [
+ "host",
  "instalacao",
  "miniz_oxide",
  "p256",
  "rsa",
  "sha2",
  "x509-cert",
+]
+
+[[package]]
+name = "janela"
+version = "0.0.0"
+dependencies = [
+ "host",
+ "instalacao",
+ "instalador",
 ]
 
 [[package]]

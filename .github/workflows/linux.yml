@@ -84,11 +84,6 @@ jobs:
           cargo clippy --locked -p exemplo -p instalacao --all-targets -- -D warnings
           cargo test --locked -p exemplo -p instalacao
 
-      # O resto do Instalador chama programas do macOS. A lógica da janela não chama nenhum.
-      - name: Testes da lógica da janela do Instalador
-        run: |
-          cargo test --locked -p instalador --lib painel::
-
       # Os dois cabeçalhos que o build.rs do host lê, do commit registrado em fontes.json.
       - name: Cabeçalhos do AOSP
         run: |
@@ -101,10 +96,15 @@ jobs:
           git -C "$destino" fetch --quiet --depth 1 --filter=blob:none origin "$commit"
           git -C "$destino" checkout --quiet --detach FETCH_HEAD
 
+      # O resto do Instalador chama programas do macOS. A lógica da janela não chama nenhum.
+      - name: Testes da lógica da janela do Instalador
+        run: |
+          cargo test --locked -p instalador --lib painel::
+
       - name: Compilação para Linux e Windows, sem rodar nada
         run: |
           CARGO_ENCODED_RUSTFLAGS="$(printf '%s\x1f' -D warnings -A)dead_code"
           export CARGO_ENCODED_RUSTFLAGS
-          cargo check --locked -p host -p shims -p loader -p nativo \
+          cargo check --locked -p host -p shims -p loader -p nativo -p janela \
             --target x86_64-unknown-linux-gnu --target x86_64-pc-windows-msvc
           cargo check --locked -p instalador --tests --target x86_64-pc-windows-msvc

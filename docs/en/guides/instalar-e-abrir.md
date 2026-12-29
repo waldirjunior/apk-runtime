@@ -2,7 +2,7 @@
 
 This guide explains how an APK file becomes an app with a name and an icon on macOS, how it is updated without losing its data, how it opens and closes, and what is missing before it can be distributed.
 
-Status: in `main`, the `apk-runtime` command installs, updates, rolls back and removes an APK, creates a macOS app for it and keeps the Runtime in a folder of its own; nothing is signed with an Apple certificate or notarised.
+Status: in `main`, the `apk-runtime` command and a window install, update, roll back and remove an APK; the Installer creates a macOS app for each one and keeps the Runtime in a folder of its own; nothing is signed with an Apple certificate or notarised.
 
 ## The problem
 
@@ -14,7 +14,7 @@ The project splits this into three parts:
 - The **Installation**: the copy of one APK and its data, one folder per app.
 - The **Launcher**: a small macOS `.app`, one per APK, which the user sees as the app itself.
 
-The command that creates and removes Installations is the **Installer** ([`crates/instalador`](../../../crates/instalador/src/lib.rs)).
+What creates and removes Installations is the **Installer** ([`crates/instalador`](../../../crates/instalador/src/lib.rs)), through the `apk-runtime` command or its [window](#the-installers-window).
 
 ```mermaid
 flowchart LR
@@ -149,6 +149,16 @@ On Android, the app is told before it ends and saves what it needs to. The **lif
 
 **With the app open**, it can't carry on: the next class or library won't be found. The first attempt was for the app to say so in its own window. It crashed a few milliseconds after the folder vanished, before the message appeared. Today a small Runtime process, `acompanhante`, watches the version's folder, asks the app to close with `SIGTERM` and tells the user the reason and that the data is still there ([`acompanhante.rs`](../../../crates/host/src/acompanhante.rs), [`teste_runtime.py`](../../../scripts/teste_runtime.py)). The app can still crash before responding and lose what it hadn't saved.
 
+## The Installer's window
+
+It does what the command does, for people who don't use the terminal ([ADR 0049](../../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). There is nothing to download yet: the DMG package is a later goal. The window has three parts:
+
+- **What it shows and what each button does** is plain data that knows no operating system ([`painel.rs`](../../../crates/instalador/src/painel.rs)). Reading an APK, installing and drawing the icon run on another thread, one at a time.
+- **The drawing** belongs to each system, in the host layer ([`host/src/painel.rs`](../../../crates/host/src/painel.rs)). On macOS it uses AppKit's controls. On Linux and Windows, opening the window fails with the name of what is missing.
+- **The program** of `APK Runtime.app` is a few lines of C ([`janela.c`](../../../glue/processo/janela.c)). Like the Launcher, it loads a library from the Runtime in use, `libjanela`. Updating the Runtime updates the window.
+
+The test uses the window without it ever appearing ([`teste_painel.py`](../../../scripts/teste_painel.py)). Clicks are events created inside its own process, its text is read from what it tells accessibility, and the picture is the window drawing itself in memory.
+
 ## Removing
 
 `remover` deletes the Launcher, the app's Keychain items and the Installation, in that order. If it stops halfway, the Installation is still there to be removed again. The Runtime stays.
@@ -170,6 +180,7 @@ The project hasn't opened an Apple developer account, and the goal of signing an
 | The user's Keychain wouldn't have been found | `HOME` had already been swapped for Android's at lookup time | Read the key before swapping the environment ([report](../../../evidencias/degrau-6/relatorio-produto.md#o-que-deu-errado), [`teste_lancador.py`](../../../scripts/teste_lancador.py)) |
 | `instalar` stuck drawing the icon | The VM never exited when `SIGQUIT` arrived ignored, as in a program started with `&` in a script | [Patch 0055](../../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
 | The deleted-Runtime message didn't appear | The app crashed before drawing it | A message from another process ([`acompanhante.rs`](../../../crates/host/src/acompanhante.rs)) |
+| VoiceOver would read just "Abrir" (Open) on every row, without the app's name | In AppKit a button's cell speaks for it, and the label had been set on the view | Set the label on the cell ([`pecas.rs`](../../../crates/host/src/painel/macos/pecas.rs)) |
 
 ## Measured numbers
 
@@ -186,6 +197,7 @@ App launch times are in [performance](desempenho.md).
 ## Still unanswered
 
 - Opening the Launcher from the Finder, the Dock or `open` has no automated test, because it would take the user's focus.
+- The macOS file picker and the open More actions menu have no automated test, because they would appear on screen: the test answers the picker and triggers the menu items.
 - The on-screen messages (deleted Runtime, Keychain that refuses) are only read from the log by the tests.
 - What macOS does with a Runtime downloaded from the internet, without notarisation, hasn't been proven.
 - Changing the signing key with proof of rotation, which scheme 3 allows, is refused until an app needs it.

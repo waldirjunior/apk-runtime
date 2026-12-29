@@ -40,8 +40,20 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 
 - **DI.2 e a quarentena da DI.9, prontas em 2026-12-28**, porque corrigiam defeitos que já havia ([o antes e o depois](../../evidencias/instalador/resultados.txt)).
 - **DI.3 e DI.4, prontas em 2026-12-28.**
+- **DI.5, pronta em 2026-12-29**, com a janela e o programa do `APK Runtime.app`. O pacote dele é da DI.9.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
+
+**Como ficou a janela no macOS (DI.5).** O desenho está em [`painel/macos.rs`](../../crates/host/src/painel/macos.rs), e o crate [`janela`](../../crates/janela/src/lib.rs) o liga ao Instalador. O que a janela recebe e devolve é do `host`, e o `instalador` depende dele. Cada linha da lista tem o lugar do sinal de versão nova, vazio até a DI.7. Fechar a janela no meio de um trabalho espera ele acabar.
+
+| | Claro | Escuro |
+|---|---|---|
+| A lista, sem apps | ![Lista vazia, no claro](../../evidencias/instalador/janela/lista-vazia-clara.png) | ![Lista vazia, no escuro](../../evidencias/instalador/janela/lista-vazia-escura.png) |
+| A lista | ![Lista com o Hello Kotlin, no claro](../../evidencias/instalador/janela/lista-clara.png) | ![Lista com o Hello Kotlin, no escuro](../../evidencias/instalador/janela/lista-escura.png) |
+| Conferir antes de instalar | ![Folha do APK, no claro](../../evidencias/instalador/janela/conferir-clara.png) | ![Folha do APK, no escuro](../../evidencias/instalador/janela/conferir-escura.png) |
+| Remover | ![Folha da remoção, no claro](../../evidencias/instalador/janela/remover-clara.png) | ![Folha da remoção, no escuro](../../evidencias/instalador/janela/remover-escura.png) |
+
+As fotos saem de [`teste_painel.py`](../../scripts/teste_painel.py), que usa a janela sem ela aparecer. Por isso elas mostram a janela como o macOS a desenha atrás de outra: o botão principal, cinza nelas, fica na cor de destaque quando a janela está na frente. O teste passa por todas as ações da meta e confere o disco. Duas coisas ele não faz, porque apareceriam na tela: abrir a escolha de arquivo do macOS, que ele responde no lugar da pessoa, e abrir o menu Mais ações, de que ele aciona os itens. O clique em Remover também é diferente: o AppKit não aceita num botão que apaga o clique que ainda ativaria o programa, e o do teste nunca está ativo. O teste confere que o botão está naquele ponto e o aperta como o VoiceOver.
 
 **O exame de um APK (DI.3)** leva 0,14 s no Orca Mobile 0.0.78, com a assinatura conferida, e o ícone, que abre a VM, 0,7 s. No `hello-kotlin`, 3 ms e 1,4 s. É uma leitura só de cada, neste MacBook, em 2026-12-28. Por isso a folha do APK aparece antes, e o ícone entra depois.
 

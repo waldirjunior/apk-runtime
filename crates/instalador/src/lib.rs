@@ -23,6 +23,7 @@ mod bibliotecas;
 pub mod credenciais;
 mod lancador;
 mod leitura;
+pub mod lugares;
 pub mod painel;
 mod quarentena;
 mod recursos;

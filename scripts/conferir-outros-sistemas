@@ -3,7 +3,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# Confere que o host, os shims, o loader e o nativo compilam para o Linux e para o Windows em x86_64
+# Confere que o host, os shims, o loader, o nativo, o instalador e a janela compilam para o Linux e para o
+# Windows em x86_64
 # (ADR 0050): o que falta neles existe e falha com o nome, e uma mudança feita no Mac não os quebra. É só
 # o `cargo check`, sem os testes: não diz que o código funciona lá.
 #
@@ -16,7 +17,7 @@ source "$(dirname "$0")/lib/ambiente.sh"
 # shellcheck source=scripts/lib/fontes.sh
 source "$RAIZ/scripts/lib/fontes.sh"
 
-CRATES=(-p host -p shims -p loader -p nativo)
+CRATES=(-p host -p shims -p loader -p nativo -p instalador -p janela)
 SYSROOT="$SAIDA/rust-dos-outros-sistemas"
 conferida="${1:-$RAIZ}"
 
@@ -72,4 +73,4 @@ export CARGO_ENCODED_RUSTFLAGS
 export CARGO_TARGET_DIR="$SAIDA/cargo/outros-sistemas"
 leve cargo check --manifest-path "$conferida/Cargo.toml" "${CRATES[@]}" "${ALVOS[@]}" --locked \
   --jobs 2 --quiet
-printf 'ok    o host, os shims, o loader e o nativo compilam para o Linux e para o Windows\n'
+printf 'ok    o host, os shims, o loader, o nativo, o instalador e a janela compilam para o Linux e para o Windows\n'
