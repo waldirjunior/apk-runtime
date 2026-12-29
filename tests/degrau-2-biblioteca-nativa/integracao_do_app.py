@@ -123,7 +123,7 @@ class Integracao(unittest.TestCase):
                 instalacao = raiz / PACOTE
                 self.assertEqual(
                     self.comando(raiz, "instalar", str(APK)),
-                    f"{PACOTE} instalado: Hello JNI, versão 1.0, em {instalacao}\n",
+                    f"{PACOTE} instalado: “Hello JNI”, versão 1.0, em {instalacao}\n",
                 )
                 self.assertEqual(
                     sorted(p.name for p in (instalacao / "lib" / "arm64").iterdir()),

@@ -14,6 +14,7 @@ use instalacao::PASTA_DE_BIBLIOTECAS;
 use crate::leitura::Resultado;
 use crate::zip::Zip;
 use crate::{em, gravar};
+use instalacao::de_fora::lista;
 
 /// A arquitetura das bibliotecas que o Runtime carrega.
 const ABI: &str = "arm64-v8a";
@@ -60,7 +61,7 @@ pub fn impedimento(apk: &Zip) -> Option<String> {
     Some(format!(
         "as bibliotecas nativas dele são para {}, e neste computador só rodam as de {ABI}: procure o APK \
          para {ABI} ou o universal",
-        abis.join(", ")
+        lista(abis)
     ))
 }
 

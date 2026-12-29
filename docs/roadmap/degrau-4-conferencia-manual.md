@@ -10,7 +10,7 @@ RAIZ_DE_TESTE="$(mktemp -d)/Instalacoes"
 saida/pacote/apk-runtime --raiz "$RAIZ_DE_TESTE" instalar saida/apps/hello-webview/hello-webview.apk
 ```
 
-Esperado: `apkruntime.hellowebview instalado: Hello WebView, versão 1.0`.
+Esperado: `apkruntime.hellowebview instalado: “Hello WebView”, versão 1.0`.
 
 ## Passos
 

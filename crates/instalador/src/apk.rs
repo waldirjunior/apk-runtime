@@ -18,6 +18,7 @@ use crate::bibliotecas;
 use crate::leitura::Resultado;
 use crate::recursos::{Atributo, Elemento, Tabela, Valor, ler_xml};
 use crate::zip::Zip;
+use instalacao::de_fora::{MAIOR_NOME, limpo, lista, termo};
 
 /// Ids dos atributos do Android no manifesto.
 const LABEL: u32 = 0x0101_0001;
@@ -86,7 +87,8 @@ pub struct Apk {
     pub nome_da_versao: String,
     pub codigo_da_versao: i64,
     pub assinatura: Impressao,
-    /// O nome que o certificado diz ter quem assinou. Ninguém o confere.
+    /// O nome que o certificado diz ter quem assinou. Ninguém o confere. Este, o rótulo e o nome da versão
+    /// são de quem fez o APK, já limpos (`de_fora`).
     pub nome_no_certificado: String,
     /// Por que o app não abriria neste Runtime, com o que a pessoa pode fazer. Vazio se nada impede.
     pub impedimentos: Vec<String>,
@@ -123,7 +125,8 @@ impl Apk {
             && !parte.is_empty()
         {
             return Err(format!(
-                "é só uma parte de um app ({parte}), e não o app: {O_APP_INTEIRO}"
+                "é só uma parte de um app ({}), e não o app: {O_APP_INTEIRO}",
+                termo(parte)
             ));
         }
         let aplicacao = atributos(&["manifest", "application"])?;
@@ -144,12 +147,17 @@ impl Apk {
         Ok(Apk {
             rotulo: leitor
                 .texto(aplicacao, LABEL)?
+                .map(|rotulo| limpo(&rotulo, MAIOR_NOME))
+                .filter(|rotulo| !rotulo.is_empty())
                 .unwrap_or_else(|| pacote.clone()),
-            nome_da_versao: leitor.texto(raiz, VERSION_NAME)?.unwrap_or_default(),
+            nome_da_versao: limpo(
+                &leitor.texto(raiz, VERSION_NAME)?.unwrap_or_default(),
+                MAIOR_NOME,
+            ),
             codigo_da_versao: versao(VERSION_CODE_MAJOR)? << 32 | versao(VERSION_CODE)?,
             pacote,
             assinatura: assinado.impressao,
-            nome_no_certificado: assinado.nome,
+            nome_no_certificado: limpo(&assinado.nome, MAIOR_NOME),
             impedimentos: leitor.impedimentos(raiz, &elementos, &zip)?,
             avisos: leitor.avisos(&elementos)?,
         })
@@ -208,7 +216,7 @@ impl Leitor<'_> {
         if !ausentes.is_empty() {
             impedimentos.push(format!(
                 "precisa de uma biblioteca do aparelho que o APK Runtime não tem: {}",
-                ausentes.join(", ")
+                lista(ausentes.iter().map(String::as_str))
             ));
         }
         Ok(impedimentos)
@@ -647,6 +655,19 @@ pub mod testes {
                 avisos: Vec::new(),
             })
         );
+    }
+
+    #[test]
+    fn o_texto_do_apk_sai_limpo_e_curto() {
+        let com = |rotulo| Apk::ler(&apk_com_rotulo("a.b", 1, &Chave(1), rotulo)).unwrap();
+        let rotulo = format!("Orca\n\u{202e}{}", " instalado.\n".repeat(1000));
+        let lido = com(&rotulo).rotulo;
+        assert!(lido.starts_with("Orca instalado. instalado."), "{lido}");
+        assert_eq!(lido.chars().count(), MAIOR_NOME);
+        assert_eq!(com("\u{200b}\n").rotulo, "a.b");
+        let versao = "1\n".repeat(1000);
+        let lido = Apk::ler(&apk_da_versao("a.b", (1, &versao), &Chave(1))).unwrap();
+        assert!(lido.nome_da_versao.chars().count() <= MAIOR_NOME);
     }
 
     #[test]

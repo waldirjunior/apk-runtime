@@ -74,7 +74,7 @@ class Integracao(unittest.TestCase):
                 instalacao = raiz / PACOTE
                 self.assertEqual(
                     self.comando(raiz, "instalar", str(APK)),
-                    f"{PACOTE} instalado: Hello WebView, versão 1.0, em {instalacao}\n",
+                    f"{PACOTE} instalado: “Hello WebView”, versão 1.0, em {instalacao}\n",
                 )
                 comando = [
                     *(str(COMANDO), "--raiz", str(raiz), "executar", PACOTE),

@@ -23,7 +23,7 @@ saida/pacote/apk-runtime instalar saida/apps/hello-kotlin/hello-kotlin.apk
 O primeiro comando põe em vigor o Runtime deste build, e todos os apps instalados passam a abrir com ele ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)). Ele diz a versão e leva alguns segundos. Esperado do segundo, em menos de um segundo, com a sua pasta pessoal no lugar de `~`:
 
 ```
-apkruntime.hello instalado: Hello Kotlin, versão 1.0, em ~/Library/Application Support/APK Runtime/Instalacoes/apkruntime.hello
+apkruntime.hello instalado: “Hello Kotlin”, versão 1.0, em ~/Library/Application Support/APK Runtime/Instalacoes/apkruntime.hello
 ```
 
 ### 2. Executar

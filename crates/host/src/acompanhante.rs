@@ -28,6 +28,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use self::vigia::Vigia;
+use instalacao::de_fora::citado;
+
 use crate::aviso;
 
 /// O programa do Runtime que acompanha o app.
@@ -38,9 +40,6 @@ pub const SO_NO_LOG: &str = "--so-no-log";
 
 /// Quem apaga o Runtime pode ainda estar no meio quando o app quebra por causa disso.
 const ESPERA_DO_FIM: Duration = Duration::from_millis(500);
-
-/// O maior nome de app num aviso.
-const MAIOR_NOME: usize = 60;
 
 /// Cria o processo que acompanha este, com o ambiente do usuário, e devolve o pipe por onde vão os
 /// endereços.
@@ -59,6 +58,7 @@ pub fn criar(programa: &Path, runtime: &Path, nome: &str, so_no_log: bool) -> io
 /// O app que este processo acompanha: o pai dele.
 struct Acompanhado {
     pid: u32,
+    /// Já entre aspas.
     nome: String,
     vigia: Vigia,
     so_no_log: bool,
@@ -99,11 +99,7 @@ fn acompanhar(runtime: &str, nome: &str, so_no_log: bool) -> io::Error {
     }
     let app = Arc::new(Acompanhado {
         pid,
-        nome: nome
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(MAIOR_NOME)
-            .collect(),
+        nome: citado(nome),
         vigia,
         so_no_log,
         encerrando: Mutex::new(()),

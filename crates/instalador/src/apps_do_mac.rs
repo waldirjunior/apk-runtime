@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::Resultado;
-use crate::lancador::so_o_visivel;
+use instalacao::de_fora::so_o_visivel;
 
 /// Até quantas pastas abaixo das dadas um app é procurado.
 const NIVEIS: usize = 3;

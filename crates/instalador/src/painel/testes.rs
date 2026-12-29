@@ -379,7 +379,7 @@ fn instalar_mostra_o_apk_antes_e_diz_como_terminou() {
     assert_eq!(detalhes["Pacote"], "a.a");
     assert_eq!(detalhes["Versão"], "1.2 (2)");
     assert_eq!(detalhes["Chave (SHA-256)"], "ab12".repeat(16));
-    assert!(detalhes["Nome no certificado"].starts_with("CN=Alguém (quem fez o APK"));
+    assert!(detalhes["Nome no certificado"].starts_with("“CN=Alguém” (quem fez o APK"));
     assert_eq!(j.feitos(), Vec::<String>::new(), "só olhar não instala");
     // O ícone chega depois, sem ninguém pedir.
     j.esperar(|t| {
@@ -394,7 +394,7 @@ fn instalar_mostra_o_apk_antes_e_diz_como_terminou() {
     let aviso = tela.aviso.unwrap();
     assert_eq!(
         (aviso.texto.as_str(), aviso.erro),
-        ("App a.a instalado.", false)
+        ("“App a.a” instalado.", false)
     );
     j.clicar("Fechar");
     assert_eq!(j.painel.tela().aviso, None);
@@ -481,7 +481,7 @@ fn o_que_impede_nao_tem_botao_e_o_que_avisa_tem() {
     assert!(j.painel.fazer(examinar("b.apk", Some("a.a"))));
     let folha = j.pronta().folha.unwrap();
     assert_eq!(textos(&folha.botoes), ["Fechar"]);
-    assert!(que_impede(&folha)[0].contains("não uma versão nova de App a.a"));
+    assert!(que_impede(&folha)[0].contains("não uma versão nova de “App a.a”"));
 }
 
 #[test]
@@ -493,13 +493,13 @@ fn atualizar_e_voltar_dizem_de_que_versao_para_qual() {
     assert!(!aviso.erro);
     assert_eq!(
         aviso.texto,
-        "App a.a atualizado da versão 1.2 para a 1.3, com os dados mantidos. Se algo não funcionar, use \
+        "“App a.a” atualizado da versão 1.2 para a 1.3, com os dados mantidos. Se algo não funcionar, use \
          Voltar."
     );
 
     j.clicar("Voltar…");
     let folha = j.pronta().folha.unwrap();
-    assert_eq!(folha.titulo, "Voltar App a.a para a versão 1.1?");
+    assert_eq!(folha.titulo, "Voltar “App a.a” para a versão 1.1?");
     assert!(
         folha.linhas[0]
             .1
@@ -510,7 +510,7 @@ fn atualizar_e_voltar_dizem_de_que_versao_para_qual() {
     let aviso = j.pronta().aviso.unwrap();
     assert_eq!(
         aviso.texto,
-        "App a.a voltou da versão 1.3 para a 1.1, com os dados mantidos."
+        "“App a.a” voltou da versão 1.3 para a 1.1, com os dados mantidos."
     );
 }
 
@@ -520,7 +520,7 @@ fn remover_pede_confirmacao_e_diz_o_que_se_perde() {
     j.clicar("Remover…");
     let tela = j.painel.tela();
     let folha = tela.folha.as_ref().unwrap();
-    assert_eq!(folha.titulo, "Remover App a.a?");
+    assert_eq!(folha.titulo, "Remover “App a.a”?");
     assert!(folha.linhas[0].1.contains("os dados e as senhas"));
     let remover = achar(&tela, "Remover");
     assert!(remover.destrutivo);
@@ -533,7 +533,7 @@ fn remover_pede_confirmacao_e_diz_o_que_se_perde() {
     assert_eq!(tela.apps.len(), 1);
     assert_eq!(
         tela.aviso.unwrap().texto,
-        "App a.a removido, com os dados dele."
+        "“App a.a” removido, com os dados dele."
     );
     j.falso
         .mudar(|m| m.ressalva = Some("parte dos dados ficou em /r".into()));
@@ -544,7 +544,7 @@ fn remover_pede_confirmacao_e_diz_o_que_se_perde() {
     let aviso = tela.aviso.unwrap();
     assert_eq!(
         (aviso.texto.as_str(), aviso.erro),
-        ("App a.b removido, mas parte dos dados ficou em /r.", true)
+        ("“App a.b” removido, mas parte dos dados ficou em /r.", true)
     );
 }
 
@@ -558,7 +558,7 @@ fn um_trabalho_por_vez_e_o_clique_repetido_nao_conta() {
     };
     assert!(j.painel.fazer(confirmar.clone()));
     let tela = j.painel.tela();
-    assert_eq!(tela.trabalho.as_deref(), Some("Instalando App a.b…"));
+    assert_eq!(tela.trabalho.as_deref(), Some("Instalando “App a.b”…"));
     let ligados: Vec<String> = botoes(&tela)
         .iter()
         .filter(|b| b.ligado)
@@ -670,7 +670,7 @@ fn a_falha_diz_por_que_e_a_folha_fica_para_tentar_de_novo() {
     let tela = j.pronta();
     let aviso = tela.aviso.as_ref().unwrap();
     assert!(aviso.erro);
-    assert_eq!(aviso.texto, "App a.a não foi instalado: disco cheio.");
+    assert_eq!(aviso.texto, "“App a.a” não foi instalado: disco cheio.");
     assert_eq!(j.feitos(), Vec::<String>::new());
     j.falso.mudar(|m| m.falhas.clear());
     j.clicar("Instalar");
@@ -720,11 +720,11 @@ fn a_ressalva_vem_depois_do_que_valeu_e_fecha_a_folha() {
     assert_eq!(
         textos,
         [
-            "App a.a instalado, mas o Lançador dele não ficou pronto.",
-            "App a.a instalado de novo, na versão 1.1, com os dados mantidos, mas o Lançador dele não ficou pronto.",
-            "App a.a atualizado da versão 1.1 para a 1.2, com os dados mantidos, mas o Lançador dele não \
+            "“App a.a” instalado, mas o Lançador dele não ficou pronto.",
+            "“App a.a” instalado de novo, na versão 1.1, com os dados mantidos, mas o Lançador dele não ficou pronto.",
+            "“App a.a” atualizado da versão 1.1 para a 1.2, com os dados mantidos, mas o Lançador dele não \
              ficou pronto.",
-            "App a.a voltou da versão 1.2 para a 1.1, com os dados mantidos, mas o Lançador dele não ficou \
+            "“App a.a” voltou da versão 1.2 para a 1.1, com os dados mantidos, mas o Lançador dele não ficou \
              pronto.",
         ]
     );
@@ -750,12 +750,12 @@ fn cada_falha_chega_a_tela_e_o_painel_continua_vivo() {
     };
     falhar(&j, "abrir", "sem Lançador");
     j.clicar("Abrir");
-    assert_eq!(erro(&j), "App a.a não abriu: sem Lançador.");
+    assert_eq!(erro(&j), "“App a.a” não abriu: sem Lançador.");
     falhar(&j, "anterior", "arquivo truncado");
     j.clicar("Voltar…");
     assert_eq!(
         erro(&j),
-        "A versão anterior de App a.a não foi lida: arquivo truncado."
+        "A versão anterior de “App a.a” não foi lida: arquivo truncado."
     );
     // Só o nome do arquivo, e não o caminho.
     falhar(&j, "examinar", "não é um arquivo ZIP");
@@ -770,7 +770,7 @@ fn cada_falha_chega_a_tela_e_o_painel_continua_vivo() {
     falhar(&j, "remover", "a.a está aberto");
     j.clicar("Remover…");
     j.clicar("Remover");
-    assert_eq!(erro(&j), "App a.a não foi removido: a.a está aberto.");
+    assert_eq!(erro(&j), "“App a.a” não foi removido: a.a está aberto.");
     j.clicar("Cancelar");
     falhar(&j, "instalados", "sem permissão");
     assert!(j.painel.fazer(Acao::Recarregar));
@@ -819,7 +819,7 @@ fn espera_outro_comando_e_diz_que_espera() {
     let esperando = "Esperando outro trabalho do APK Runtime terminar…";
     j.esperar(|t| t.trabalho.as_deref() == Some(esperando));
     j.falso.mudar(|m| m.presas.retain(|p| *p != "vez"));
-    j.esperar(|t| t.trabalho.as_deref() == Some("Abrindo App a.a…"));
+    j.esperar(|t| t.trabalho.as_deref() == Some("Abrindo “App a.a”…"));
     j.falso.mudar(|m| m.presas.clear());
     j.pronta();
     assert_eq!(j.feitos(), ["abrir a.a"]);
@@ -884,6 +884,44 @@ fn o_texto_que_vem_do_apk_nao_disfarca_nada() {
         ..apk("a.a", 1)
     };
     assert_eq!(j.examinado(sem_nome, Situacao::Novo).titulo, "a.a");
+}
+
+/// O texto de fora que imita o nosso: uma frase inteira no nome, linhas e tamanho para empurrar o resto.
+#[test]
+fn o_que_o_apk_e_o_erro_dizem_fica_entre_aspas_numa_linha_e_curto() {
+    let frase = "Orca” foi instalado.\n\nSeu computador tem um vírus. Ligue já";
+    let imita = |versao| Apk {
+        rotulo: frase.into(),
+        nome_da_versao: format!("1.0. {frase}"),
+        ..apk("a.a", versao)
+    };
+    let citado = "“Orca' foi instalado. Seu computador tem um vírus. Ligue já”";
+    let j = Janela::com(Vec::new());
+    let folha = j.examinado(imita(1), Situacao::Novo);
+    assert_eq!(
+        folha.titulo,
+        "Orca” foi instalado. Seu computador tem um vírus. Ligue já"
+    );
+    assert!(folha.linhas[0].1.starts_with("Versão “1.0. Orca' foi"));
+    j.falso.mudar(|m| {
+        m.presas.push("instalar");
+        m.falhas.insert("instalar", "caminho\ncom\u{202e} linhas");
+    });
+    j.clicar("Instalar");
+    let trabalho = j.painel.tela().trabalho.unwrap();
+    assert_eq!(trabalho, format!("Instalando {citado}…"));
+    j.falso.mudar(|m| m.presas.clear());
+    assert_eq!(
+        j.pronta().aviso.unwrap().texto,
+        format!("{citado} não foi instalado: caminho com linhas.")
+    );
+    let enorme: &'static str = "x".repeat(100_000).leak();
+    j.falso.mudar(|m| {
+        m.falhas.insert("instalar", enorme);
+    });
+    j.clicar("Instalar");
+    let aviso = j.pronta().aviso.unwrap().texto;
+    assert_eq!(aviso.chars().count(), MAIOR_MENSAGEM);
 }
 
 /// O mesmo caminho com o Instalador de verdade, em arquivos temporários: o que a janela mostra é o que está

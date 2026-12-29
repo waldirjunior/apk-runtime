@@ -18,7 +18,7 @@ saida/pacote/apk-runtime instalar saida/apps/hello-jni/hello-jni.apk
 ls ~/Library/Application\ Support/APK\ Runtime/Instalacoes/apkruntime.hellojni/lib/arm64
 ```
 
-O primeiro comando põe em vigor o Runtime deste build, e todos os apps instalados passam a abrir com ele ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)). Esperado: a versão do Runtime, a linha `apkruntime.hellojni instalado: Hello JNI, versão 1.0, em …`, e três bibliotecas na pasta: `libc++_shared.so`, `libhello.so` e `libhello2.so`.
+O primeiro comando põe em vigor o Runtime deste build, e todos os apps instalados passam a abrir com ele ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)). Esperado: a versão do Runtime, a linha `apkruntime.hellojni instalado: “Hello JNI”, versão 1.0, em …`, e três bibliotecas na pasta: `libc++_shared.so`, `libhello.so` e `libhello2.so`.
 
 ## 2. Executar
 

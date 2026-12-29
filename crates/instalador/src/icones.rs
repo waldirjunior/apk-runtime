@@ -23,6 +23,7 @@ use instalacao::{APK, REGISTRO, UIDS_DE_APLICATIVO};
 
 use crate::origem::Cancelamento;
 use crate::{Lido, Resultado, criar_pastas, em, gravar, registro_novo};
+use instalacao::de_fora::limpo;
 
 /// O lado, em pixels, e o PNG de cada tamanho.
 pub type Icones = Vec<(u32, Vec<u8>)>;
@@ -33,6 +34,8 @@ const MAIOR_MEMORIA: u64 = 1 << 30;
 const PASSO: Duration = Duration::from_millis(20);
 /// Quanto se guarda do que a VM diz, para achar nele o motivo de uma falha.
 const MAIOR_LOG: u64 = 1 << 20;
+
+const MAIOR_MOTIVO: usize = 300;
 
 const TEMPORARIA: &str = "apk-runtime-icone-";
 /// A pasta temporária mais velha que isto é de um processo que foi morto.
@@ -150,7 +153,9 @@ fn rodar(comando: &mut Command, prazo: Duration, cancelamento: &Cancelamento) ->
         .lines()
         .filter(|l| l.contains("Exception: ") || l.contains("Error: ") || l.contains("executar: "))
         .collect();
-    Err(format!("{estado}: {}", motivo.join("; ")))
+    // Elas citam o APK.
+    let motivo = limpo(&motivo.join("; "), MAIOR_MOTIVO);
+    Err(format!("{estado}: {motivo}"))
 }
 
 /// O começo do que o programa diz. O resto é lido e jogado fora, para ele não parar com a saída cheia.

@@ -32,7 +32,7 @@ saida/pacote/apk-runtime runtime instalar
 saida/pacote/apk-runtime instalar saida/apps/rn-template/rn-template.apk
 ```
 
-O primeiro comando põe em vigor o Runtime deste build, e todos os apps instalados passam a abrir com ele ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)). Esperado: a versão do Runtime e `apkruntime.rntemplate instalado: RN Template, versão 1.0, em` e a pasta da Instalação.
+O primeiro comando põe em vigor o Runtime deste build, e todos os apps instalados passam a abrir com ele ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)). Esperado: a versão do Runtime e `apkruntime.rntemplate instalado: “RN Template”, versão 1.0, em` e a pasta da Instalação.
 
 ### 2. Executar
 

@@ -9,6 +9,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use instalacao::de_fora::{citado, limpo, termo};
 use instalacao::runtime::usar;
 use instalador::lugares::{Lugares, Opcoes};
 use instalador::origem::{
@@ -61,6 +62,9 @@ acionarem a janela.";
 
 /// O erro que sai com a ajuda e o código 2: o comando foi escrito errado.
 struct Uso(String);
+
+/// O erro cita caminhos, que podem ser longos.
+const MAIOR_ERRO: usize = 4000;
 
 enum Falha {
     Uso(Uso),
@@ -187,7 +191,9 @@ fn mostrar_troca(verbo: &str, troca: Feito<Troca>) -> Resultado<()> {
     let (antes, depois) = troca.feito;
     println!(
         "{} {verbo}: da versão {} para a {}, com os dados preservados",
-        depois.app.pacote, antes.nome_da_versao, depois.nome_da_versao
+        depois.app.pacote,
+        termo(&antes.nome_da_versao),
+        termo(&depois.nome_da_versao)
     );
     troca
         .ressalva
@@ -272,7 +278,7 @@ fn mexer_na_origem(
 fn sem_versao_nova(instalador: &Instalador, pacote: &str) -> Resultado<()> {
     let registros = instalador.listar()?;
     let instalado = registros.iter().find(|r| r.app.pacote == pacote);
-    let versao = instalado.map_or("", |r| &r.nome_da_versao);
+    let versao = termo(instalado.map_or("", |r| &r.nome_da_versao));
     println!("{pacote}: nenhuma versão mais nova que a instalada, {versao}");
     Ok(())
 }
@@ -329,8 +335,8 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
             println!(
                 "{} instalado: {}, versão {}, em {}",
                 registro.app.pacote,
-                registro.rotulo,
-                registro.nome_da_versao,
+                citado(&registro.rotulo),
+                termo(&registro.nome_da_versao),
                 pasta.display()
             );
             if let Some(ressalva) = ressalva {
@@ -384,7 +390,7 @@ fn main() -> ExitCode {
     match rodar(env::args().skip(1).collect()) {
         Ok(codigo) => codigo,
         Err(Falha::Comando(mensagem)) => {
-            eprintln!("apk-runtime: {mensagem}");
+            eprintln!("apk-runtime: {}", limpo(&mensagem, MAIOR_ERRO));
             ExitCode::FAILURE
         }
         Err(Falha::Uso(Uso(mensagem))) => {

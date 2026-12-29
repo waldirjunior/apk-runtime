@@ -33,7 +33,7 @@ from teste_lancador import PRAZO_S, ComInstalador, runtime_de_teste
 from teste_vm_art import servicos_no_android
 
 VERSAO = re.compile(r"Runtime ([0-9a-z-]+) ")
-SUMIU = "acompanhante: Hello Kotlin fechou porque o APK Runtime sumiu. "
+SUMIU = "acompanhante: “Hello Kotlin” fechou porque o APK Runtime sumiu. "
 
 
 def sem_preparo(pacote: Path) -> None:
