@@ -76,13 +76,13 @@ pub trait Motor: Send + Sync + 'static {
     fn desligar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<()>;
     /// Procura uma versão mais nova do app, sem a baixar, e diz qual é.
     fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Procurada<String>>;
-    /// Baixa e examina a versão mais nova do app, sem mexer nele.
+    /// Baixa e examina a versão mais nova do app, sem mexer nele, e diz de onde ela veio.
     fn baixar(
         &self,
         pacote: &str,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(PassoDaOrigem),
-    ) -> Resultado<Procurada<Exame>>;
+    ) -> Resultado<Procurada<(Exame, Origem)>>;
     /// As procuras que a janela aberta faz sozinha, uma por dia. Verdadeiro se fez alguma.
     fn procurar_as_do_dia(&self) -> bool;
     fn do_runtime(&self) -> DoRuntime;
@@ -282,7 +282,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         pacote: &str,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(PassoDaOrigem),
-    ) -> Resultado<Procurada<Exame>> {
+    ) -> Resultado<Procurada<(Exame, Origem)>> {
         let github = &self.github;
         let baixada = self
             .instalador

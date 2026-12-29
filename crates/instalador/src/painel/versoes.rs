@@ -114,9 +114,6 @@ impl<M: Motor> Painel<M> {
     /// confirmar.
     pub(super) fn baixar(&self, estado: MutexGuard<Estado>, pacote: String) {
         let app = estado.nome_de(&pacote);
-        let instalado = estado.instalado(&pacote);
-        let ligacao = instalado.and_then(|i| i.ligacao.as_ref()?.as_ref().ok());
-        let de_onde = ligacao.map(|l| repositorio(&l.origem));
         let texto = format!("Procurando a versão nova de {app}…");
         self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let andar = &mut |passo| match passo {
@@ -136,11 +133,11 @@ impl<M: Motor> Painel<M> {
             };
             let baixado = painel.0.motor.baixar(&pacote, desistir, andar);
             let baixado = baixado.map_err(|e| format!("A versão nova de {app} não entrou: {e}"))?;
-            let exame = match baixado {
-                Procurada::Nova(exame) => exame,
+            let (exame, origem) = match baixado {
+                Procurada::Nova(baixado) => baixado,
                 outra => return Ok(Some(painel.sem_versao_nova(&pacote, outra))),
             };
-            painel.mostrar_o_apk(exame, Some(pacote), de_onde, desistir);
+            painel.mostrar_o_apk(exame, Some(pacote), Some(repositorio(&origem)), desistir);
             Ok(None)
         });
     }

@@ -320,3 +320,28 @@ fn a_versao_de_outra_chave_continua_a_ser_dita() {
         "{dito}"
     );
 }
+
+/// Com a janela aberta, outro comando liga o app a outro endereço.
+#[test]
+fn a_folha_diz_de_onde_o_apk_veio_de_fato() {
+    let mesa = Mesa::nova();
+    for repositorio in ["dono/um", "dono/dois"] {
+        mesa.publicar_o_app(repositorio, "v1.0", (1, "1.0"), 1);
+        mesa.publicar_o_app(repositorio, "v2.0", (2, "2.0"), 1);
+        mesa.servidor.tags(repositorio, &["v1.0", "v2.0"]);
+    }
+    mesa.ligar("dono/um");
+    let painel = mesa.painel();
+    esperar(&painel, |t| t.apps.iter().any(|a| a.novidade.is_some()));
+    mesa.ligar("dono/dois");
+    mesa.servidor.pedidos();
+    clicar(&painel, "Baixar a versão 2.0");
+    let folha = esperar(&painel, |t| t.trabalho.is_none()).folha.unwrap();
+    let ultima = &folha.linhas.last().unwrap().1;
+    assert_eq!(ultima, "Baixado de github.com/dono/dois.");
+    let pedidos = mesa.servidor.pedidos();
+    assert_eq!(
+        pedidos.last().unwrap(),
+        "/baixar/dono/dois/v2.0/app-2.0.apk"
+    );
+}
