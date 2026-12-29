@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import java.io.File
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /**
@@ -18,6 +19,9 @@ import kotlin.math.roundToInt
  * dos ícones do macOS: o desenho num quadrado de cantos redondos, com margem.
  *
  *   IconeDoApp APK PASTA LADO...
+ *
+ * O desenho é de quem fez o APK e pode não terminar. Com a propriedade apkruntime.termina_com_a_entrada, a VM
+ * acaba quando a entrada padrão fecha, o que acontece também se quem pediu o ícone for morto.
  */
 object IconeDoApp {
     /** A grade de ícones do macOS: num ícone de 1024, o corpo tem 824, com cantos de 185. */
@@ -30,6 +34,12 @@ object IconeDoApp {
     @JvmStatic
     fun main(argumentos: Array<String>) {
         require(argumentos.size >= 3) { "uso: IconeDoApp APK PASTA LADO..." }
+        if (System.getProperty("apkruntime.termina_com_a_entrada") != null) {
+            thread(isDaemon = true) {
+                while (System.`in`.read() >= 0) Unit
+                Runtime.getRuntime().halt(1)
+            }
+        }
         // O analisador de pacotes do framework pede o serviço de permissões ao ler o manifesto.
         val permissoes = File(RecursosDoSistema.instalar().parentFile.parentFile, "etc/permissions/platform.xml")
         RegistroDeServicos.instalar().registrar(ServicoDePermissoes.NOME, ServicoDePermissoes(permissoes))

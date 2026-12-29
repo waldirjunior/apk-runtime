@@ -23,6 +23,7 @@ mod apps_do_mac;
 mod assinatura;
 mod bibliotecas;
 pub mod credenciais;
+mod icones;
 mod lancador;
 mod leitura;
 pub mod lugares;
@@ -35,12 +36,12 @@ mod troca;
 mod zip;
 
 use std::cmp::Ordering;
-use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use host::pastas;
 use instalacao::uso::{aberto, concluir_troca, recusar_links, registro_em_vigor, travar};
@@ -51,6 +52,8 @@ use instalacao::{
 
 pub use crate::apk::Apk;
 use crate::credenciais::Chaveiro;
+use crate::icones::Icones;
+use crate::origem::Cancelamento;
 use crate::troca::Guardar;
 use crate::zip::Zip;
 
@@ -58,6 +61,9 @@ pub type Resultado<T> = Result<T, String>;
 
 /// O começo do nome das pastas que ainda não são, ou não são mais, uma Instalação.
 const TEMPORARIA: &str = ".temporaria-";
+
+/// O intervalo com que se olha se outro comando já terminou.
+const ESPERA: Duration = Duration::from_millis(50);
 
 /// Os primeiros bytes de um ZIP com algum arquivo.
 const COMECO_DE_ZIP: [u8; 4] = *b"PK\x03\x04";
@@ -294,48 +300,71 @@ impl Instalador {
         Ok(Exame { lido, situacao })
     }
 
-    /// O ícone do APK examinado, em PNG, desenhado pelo Runtime numa Instalação temporária.
-    pub fn icone(&self, exame: &Exame, lado: u32) -> Resultado<Vec<u8>> {
+    /// O ícone do APK examinado, em PNG, desenhado pelo Runtime. Não mexe na raiz das Instalações.
+    pub fn icone(
+        &self,
+        exame: &Exame,
+        lado: u32,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Vec<u8>> {
         let lancadores = self.lancadores.as_ref();
         let runtime = &lancadores
             .ok_or("sem Runtime para desenhar o ícone")?
             .runtime;
-        let Lido { dados, apk, .. } = &exame.lido;
-        let raiz = Raiz::travar(&self.raiz)?;
-        let pasta = raiz.temporaria();
-        let desenhado = (|| {
-            criar_pastas(&pasta)?;
-            gravar(&pasta.join(APK), dados)?;
-            let registro = registro_novo(apk, *UIDS_DE_APLICATIVO.start());
-            gravar(&pasta.join(REGISTRO), registro.escrever().as_bytes())?;
-            let pasta = pasta.canonicalize().map_err(em(&pasta))?;
-            desenhar_icones(runtime, &pasta, &apk.pacote, &pasta, &[lado])?;
-            let png = pasta.join(format!("{lado}.png"));
-            fs::read(&png).map_err(em(&png))
-        })();
-        // O que a limpeza não apagar sai no próximo comando.
-        let _ = pastas::apagar(&pasta);
-        desenhado
+        let mut icones = icones::desenhar(runtime, &exame.lido, &[lado], cancelamento)?;
+        Ok(icones.remove(0).1)
+    }
+
+    /// Os ícones do Lançador do APK, feitos antes de prender a raiz e de mudar qualquer coisa. A falha não
+    /// impede o resto; erro só se a pessoa desistiu. Nada se não há Lançadores.
+    fn icones_do_lancador(
+        &self,
+        lido: &Lido,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Option<Resultado<Icones>>> {
+        let desenhados = self.lancadores.as_ref().map(|lancadores| {
+            let mut lados: Vec<u32> = lancador::ICONES.iter().map(|(_, lado)| *lado).collect();
+            lados.dedup();
+            icones::desenhar(&lancadores.runtime, lido, &lados, cancelamento)
+        });
+        if cancelamento.cancelado() {
+            return Err("cancelado, e nada mudou".into());
+        }
+        Ok(desenhados)
     }
 
     /// Cria a Instalação do APK e devolve o registro e a pasta dela. O APK que não abriria é recusado. A
     /// ressalva diz por que o Lançador não ficou pronto.
     pub fn instalar(&self, apk: &Path) -> Resultado<Feito<(Registro, PathBuf)>> {
-        self.instalar_lido(&Lido::ler(apk)?)
+        self.instalar_lido(&Lido::ler(apk)?, &Cancelamento::default())
     }
 
-    /// O mesmo, com o APK já examinado.
-    pub fn instalar_examinado(&self, exame: &Exame) -> Resultado<Feito<(Registro, PathBuf)>> {
-        self.instalar_lido(&exame.lido)
+    /// O mesmo, com o APK já examinado. O cancelamento vale até a Instalação começar a ser criada.
+    pub fn instalar_examinado(
+        &self,
+        exame: &Exame,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Feito<(Registro, PathBuf)>> {
+        self.instalar_lido(&exame.lido, cancelamento)
     }
 
-    fn instalar_lido(&self, lido: &Lido) -> Resultado<Feito<(Registro, PathBuf)>> {
+    fn instalar_lido(
+        &self,
+        lido: &Lido,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Feito<(Registro, PathBuf)>> {
         lido.conferir_que_abre()?;
-        let raiz = Raiz::travar(&self.raiz)?;
         let destino = self.raiz.join(&lido.apk.pacote);
-        if destino.exists() {
-            return Err(self.por_que_ja_existe(&lido.apk.pacote));
-        }
+        let ainda_nao_existe = || {
+            if destino.exists() {
+                return Err(self.por_que_ja_existe(&lido.apk.pacote));
+            }
+            Ok(())
+        };
+        ainda_nao_existe()?;
+        let icones = self.icones_do_lancador(lido, cancelamento)?;
+        let raiz = Raiz::travar(&self.raiz)?;
+        ainda_nao_existe()?;
         let mut registro = registro_novo(&lido.apk, self.uid_livre()?);
         let nova = raiz.temporaria();
         let montada = montar(&nova, &lido.dados, &registro)
@@ -345,7 +374,9 @@ impl Instalador {
             let _ = pastas::apagar(&nova);
             return Err(erro);
         }
-        let ressalva = self.refazer_lancador(&raiz, &destino, &mut registro).err();
+        let ressalva = self
+            .refazer_lancador(&raiz, &destino, &mut registro, icones)
+            .err();
         Ok(Feito {
             feito: (registro, destino),
             ressalva,
@@ -358,19 +389,55 @@ impl Instalador {
     /// Lançador não ficou pronto; a troca já vale.
     pub fn atualizar(&self, pacote: &str, apk: &Path) -> Resultado<Feito<Troca>> {
         conferir_pacote(pacote)?;
-        self.atualizar_com(pacote, &Lido::ler(apk)?)
+        self.atualizar_com(pacote, &Lido::ler(apk)?, &Cancelamento::default())
     }
 
-    /// O mesmo, com o APK já examinado, no app do pacote dele.
-    pub fn atualizar_examinado(&self, exame: &Exame) -> Resultado<Feito<Troca>> {
-        self.atualizar_com(&exame.lido.apk.pacote, &exame.lido)
+    /// O mesmo, com o APK já examinado, no app do pacote dele. O cancelamento vale até a troca começar.
+    pub fn atualizar_examinado(
+        &self,
+        exame: &Exame,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Feito<Troca>> {
+        self.atualizar_com(&exame.lido.apk.pacote, &exame.lido, cancelamento)
     }
 
-    fn atualizar_com(&self, pacote: &str, novo: &Lido) -> Resultado<Feito<Troca>> {
+    fn atualizar_com(
+        &self,
+        pacote: &str,
+        novo: &Lido,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Feito<Troca>> {
         novo.conferir_que_abre()?;
-        let (arquivo, lido) = (novo.arquivo.display(), &novo.apk);
+        drop(self.que_aceita(pacote, novo)?);
+        let icones = self.icones_do_lancador(novo, cancelamento)?;
         let raiz = Raiz::travar(&self.raiz)?;
-        let (atual, pasta, _trava) = self.fechada(pacote)?;
+        let (atual, pasta, _trava) = self.que_aceita(pacote, novo)?;
+        let lido = &novo.apk;
+        let mut registro = com_o_apk(&atual, lido);
+        let da_mesma_versao = lido.codigo_da_versao == atual.codigo_da_versao;
+        let em_uso = pasta.join(APK);
+        let guardar = if da_mesma_versao
+            && (pasta.join(APK_ANTERIOR).exists()
+                || fs::read(&em_uso).map_err(em(&em_uso))? == novo.dados)
+        {
+            Guardar::OQueJaEsta
+        } else {
+            Guardar::OQueSai
+        };
+        troca::trocar(&pasta, &novo.dados, &registro, guardar)?;
+        let ressalva = self
+            .refazer_lancador(&raiz, &pasta, &mut registro, icones)
+            .err();
+        Ok(Feito {
+            feito: (atual, registro),
+            ressalva,
+        })
+    }
+
+    /// A Instalação do pacote, fechada, se o APK serve para atualizá-la.
+    fn que_aceita(&self, pacote: &str, novo: &Lido) -> Resultado<(Registro, PathBuf, File)> {
+        let (arquivo, lido) = (novo.arquivo.display(), &novo.apk);
+        let (atual, pasta, trava) = self.fechada(pacote)?;
         recusar_links(&pasta)?;
         novo.conferir_o_pacote(pacote)?;
         if lido.assinatura != atual.assinatura {
@@ -387,23 +454,7 @@ impl Instalador {
                 atual.codigo_da_versao
             ));
         }
-        let mut registro = com_o_apk(&atual, lido);
-        let da_mesma_versao = lido.codigo_da_versao == atual.codigo_da_versao;
-        let em_uso = pasta.join(APK);
-        let guardar = if da_mesma_versao
-            && (pasta.join(APK_ANTERIOR).exists()
-                || fs::read(&em_uso).map_err(em(&em_uso))? == novo.dados)
-        {
-            Guardar::OQueJaEsta
-        } else {
-            Guardar::OQueSai
-        };
-        troca::trocar(&pasta, &novo.dados, &registro, guardar)?;
-        let ressalva = self.refazer_lancador(&raiz, &pasta, &mut registro).err();
-        Ok(Feito {
-            feito: (atual, registro),
-            ressalva,
-        })
+        Ok((atual, pasta, trava))
     }
 
     /// O APK que `voltar` poria em uso, lido e conferido.
@@ -416,14 +467,27 @@ impl Instalador {
     /// Troca o APK em uso pelo que estava antes dele e devolve o registro de antes e o novo. O que
     /// sai fica guardado no lugar do que volta. Os dados do app não são tocados. A ressalva é a de
     /// `atualizar`.
-    pub fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>> {
+    pub fn voltar(&self, pacote: &str, cancelamento: &Cancelamento) -> Resultado<Feito<Troca>> {
+        let que_volta = || {
+            let (atual, pasta, trava) = self.fechada(pacote)?;
+            recusar_links(&pasta)?;
+            let anterior = ler_anterior(&atual, &pasta)?;
+            Ok::<_, String>((atual, pasta, trava, anterior))
+        };
+        let desenhado = que_volta()?.3;
+        let icones = self.icones_do_lancador(&desenhado, cancelamento)?;
         let raiz = Raiz::travar(&self.raiz)?;
-        let (atual, pasta, _trava) = self.fechada(pacote)?;
-        recusar_links(&pasta)?;
-        let anterior = ler_anterior(&atual, &pasta)?;
+        let (atual, pasta, _trava, anterior) = que_volta()?;
+        if anterior.dados != desenhado.dados {
+            return Err(format!(
+                "outro comando trocou a versão de {pacote} ao mesmo tempo: tente de novo"
+            ));
+        }
         let mut novo = com_o_apk(&atual, &anterior.apk);
         troca::trocar(&pasta, &anterior.dados, &novo, Guardar::OQueSai)?;
-        let ressalva = self.refazer_lancador(&raiz, &pasta, &mut novo).err();
+        let ressalva = self
+            .refazer_lancador(&raiz, &pasta, &mut novo, icones)
+            .err();
         Ok(Feito {
             feito: (atual, novo),
             ressalva,
@@ -453,11 +517,10 @@ impl Instalador {
             .is_ok_and(|raiz| matches!(raiz.try_lock(), Err(TryLockError::WouldBlock)))
     }
 
-    /// Espera o comando que está mexendo nas Instalações terminar.
-    pub fn esperar_a_vez(&self) {
-        if let Ok(raiz) = File::open(&self.raiz) {
-            // Sem a trava, quem vem depois a pede e diz o motivo.
-            let _ = raiz.lock();
+    /// Espera o comando que está mexendo nas Instalações terminar, ou a pessoa desistir.
+    pub fn esperar_a_vez(&self, cancelamento: &Cancelamento) {
+        while self.ocupado() && !cancelamento.cancelado() {
+            thread::sleep(ESPERA);
         }
     }
 
@@ -583,24 +646,25 @@ impl Instalador {
     }
 
     /// Cria o Lançador da Instalação, ou o refaz com o nome e o ícone do APK em uso, e anota no
-    /// registro onde ele está.
+    /// registro onde ele está. Sem o ícone ele fica com o que tinha, e o erro diz por quê.
     fn refazer_lancador(
         &self,
-        raiz: &Raiz,
+        _raiz: &Raiz,
         pasta: &Path,
         registro: &mut Registro,
+        icones: Option<Resultado<Icones>>,
     ) -> Resultado<()> {
         let Some(lancadores) = &self.lancadores else {
             return Ok(());
         };
-        let icones = raiz.temporaria();
+        let (icones, sem_icone) = match icones {
+            Some(Ok(icones)) => (Some(icones), None),
+            Some(Err(motivo)) => (None, Some(motivo)),
+            None => (None, None),
+        };
         let feito = (|| {
             let instalacao = pasta.canonicalize().map_err(em(pasta))?;
             let runtime = &lancadores.runtime;
-            fs::create_dir(&icones).map_err(em(&icones))?;
-            let mut lados: Vec<u32> = lancador::ICONES.iter().map(|(_, lado)| *lado).collect();
-            lados.dedup();
-            desenhar_icones(runtime, &instalacao, &registro.app.pacote, &icones, &lados)?;
             // O registro diz onde o Lançador fica antes de ele existir: se parar no meio, a remoção
             // ainda o acha.
             let app = (registro.rotulo.as_str(), registro.app.pacote.as_str());
@@ -622,7 +686,7 @@ impl Instalador {
                 nome: &lugar.nome,
                 runtime,
                 instalacao: &instalacao,
-                icones: &icones,
+                icones: icones.as_ref(),
                 arquivo: &lugar.arquivo,
             };
             // Trocar o programa do Lançador muda quem ele é para o Keychain, e o app com chaves no cofre
@@ -636,13 +700,12 @@ impl Instalador {
             registro.lancador = anotado.lancador;
             Ok(())
         })();
-        // O que ficar da pasta temporária sai no próximo comando.
-        let _ = pastas::apagar(&icones);
+        const DE_NOVO: &str = "Para tentar outra vez, instale de novo o APK desta versão";
         feito.map_err(|e: String| {
-            format!(
-                "o Lançador dele, o app que se abre no Mac, não ficou pronto: {e}. Para refazê-lo, \
-                 instale de novo o APK desta versão"
-            )
+            format!("o Lançador dele, o app que se abre no Mac, não ficou pronto: {e}. {DE_NOVO}")
+        })?;
+        sem_icone.map_or(Ok(()), |e| {
+            Err(format!("o ícone dele não foi desenhado: {e}. {DE_NOVO}"))
         })
     }
 
@@ -704,50 +767,6 @@ impl Instalador {
         }
     }
 }
-
-/// Pede ao Runtime o ícone do APK da Instalação, um `<lado>.png` na pasta para cada lado.
-fn desenhar_icones(
-    runtime: &Path,
-    instalacao: &Path,
-    pacote: &str,
-    pasta: &Path,
-    lados: &[u32],
-) -> Resultado<()> {
-    const NO_ANDROID: &str = "/data/local/icone";
-    let executar = runtime.join("executar");
-    let mut raiz = OsString::from(format!("{NO_ANDROID}="));
-    raiz.push(pasta);
-    let saida = Command::new(&executar)
-        .arg("--instalacao")
-        .arg(instalacao)
-        .args(["--framework", "--raiz"])
-        .arg(raiz)
-        .args([HEAP, "-cp", SERVICOS, DESENHO_DO_ICONE])
-        .args([&format!("/data/app/{pacote}/{APK}"), NO_ANDROID])
-        .args(lados.iter().map(u32::to_string))
-        .stdin(Stdio::null())
-        .output()
-        .map_err(em(&executar))?;
-    if saida.status.success() {
-        return Ok(());
-    }
-    // As exceções do Java, com a causa, e não as linhas da pilha nem o log da VM.
-    let erros = String::from_utf8_lossy(&saida.stderr);
-    let motivo: Vec<&str> = erros
-        .lines()
-        .filter(|l| l.contains("Exception: ") || l.contains("Error: ") || l.contains("executar: "))
-        .collect();
-    Err(format!(
-        "o ícone não foi desenhado ({}): {}",
-        saida.status,
-        motivo.join("; ")
-    ))
-}
-
-/// O heap do Java de um app, o das medições do Degrau 1.
-const HEAP: &str = "-Xmx128m";
-const SERVICOS: &str = "/system/framework/servicos.jar";
-const DESENHO_DO_ICONE: &str = "apkruntime.servicos.IconeDoApp";
 
 /// O APK de que se atualizou, com a mesma chave do que está em uso.
 fn ler_anterior(atual: &Registro, pasta: &Path) -> Resultado<Lido> {

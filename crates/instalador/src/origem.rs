@@ -1204,8 +1204,12 @@ impl Instalador {
 
     /// Atualiza o app com o que foi baixado para ele, pelas regras de `atualizar`, e anota de que tag saiu a
     /// versão. Devolve o registro de antes e o novo, com a ressalva de `atualizar`.
-    pub fn atualizar_baixada(&self, baixada: &Baixada) -> Resultado<Feito<Troca>> {
-        let trocados = self.atualizar_examinado(&baixada.exame)?;
+    pub fn atualizar_baixada(
+        &self,
+        baixada: &Baixada,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Feito<Troca>> {
+        let trocados = self.atualizar_examinado(&baixada.exame, cancelamento)?;
         let anotar = || {
             let raiz = Raiz::travar(&self.raiz)?;
             let (registro, pasta) = self.instalacao(&trocados.feito.1.app.pacote)?;

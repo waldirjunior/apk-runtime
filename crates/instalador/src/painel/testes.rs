@@ -68,6 +68,8 @@ struct Mundo {
     ressalva: Option<String>,
     /// As chamadas que não terminam enquanto estiverem aqui.
     presas: Vec<&'static str>,
+    /// As que pararam porque a pessoa desistiu.
+    desistencias: Vec<&'static str>,
     /// Quantas vezes o painel avisou que mudou.
     avisos: usize,
 }
@@ -101,6 +103,18 @@ impl Falso {
             Some(motivo) => Err(motivo.into()),
             None => Ok(()),
         }
+    }
+
+    /// O mesmo, com a pessoa podendo desistir enquanto a chamada está presa.
+    fn passar_ou_desistir(&self, chamada: &'static str, desistir: &Cancelamento) -> Resultado<()> {
+        while self.mundo().presas.contains(&chamada) {
+            if desistir.cancelado() {
+                self.mudar(|m| m.desistencias.push(chamada));
+                return Err("cancelado".into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.passar(chamada)
     }
 
     fn trocar(&self, feito: &str, pacote: &str, versao: i64) -> Feito<Troca> {
@@ -142,16 +156,19 @@ impl Motor for Falso {
         })
     }
 
-    fn icone(&self, exame: &Exame, lado: u32) -> Resultado<Vec<u8>> {
-        // O do a.a pode ser segurado à parte, para chegar depois do de outro.
+    fn icone(&self, exame: &Exame, lado: u32, desistir: &Cancelamento) -> Resultado<Vec<u8>> {
+        // O do a.a pode ser segurado à parte, para chegar depois do de outro, mesmo com a pessoa já fora.
         if exame.apk().pacote == "a.a" {
-            self.passar("icone do a.a")?;
+            let chegou = self.passar_ou_desistir("icone do a.a", desistir);
+            if chegou.is_err() {
+                self.passar("icone do a.a")?;
+            }
         }
         Ok(format!("{} {lado}", exame.apk().pacote).into_bytes())
     }
 
-    fn instalar(&self, exame: &Exame) -> Resultado<Feito<Registro>> {
-        self.passar("instalar")?;
+    fn instalar(&self, exame: &Exame, desistir: &Cancelamento) -> Resultado<Feito<Registro>> {
+        self.passar_ou_desistir("instalar", desistir)?;
         let apk = exame.apk();
         let mut mundo = self.mundo();
         mundo.feitos.push(format!("instalar {}", apk.pacote));
@@ -163,8 +180,8 @@ impl Motor for Falso {
         })
     }
 
-    fn atualizar(&self, exame: &Exame) -> Resultado<Feito<Troca>> {
-        self.passar("atualizar")?;
+    fn atualizar(&self, exame: &Exame, desistir: &Cancelamento) -> Resultado<Feito<Troca>> {
+        self.passar_ou_desistir("atualizar", desistir)?;
         let apk = exame.apk();
         Ok(self.trocar("atualizar", &apk.pacote, apk.codigo_da_versao))
     }
@@ -174,8 +191,8 @@ impl Motor for Falso {
         Ok(apk(pacote, 1))
     }
 
-    fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>> {
-        self.passar("voltar")?;
+    fn voltar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Feito<Troca>> {
+        self.passar_ou_desistir("voltar", desistir)?;
         Ok(self.trocar("voltar", pacote, 1))
     }
 
@@ -200,8 +217,9 @@ impl Motor for Falso {
         self.mundo().presas.contains(&"vez")
     }
 
-    fn esperar_a_vez(&self) {
-        self.passar("vez").unwrap();
+    fn esperar_a_vez(&self, desistir: &Cancelamento) {
+        // Quem desistiu não espera; o trabalho vê isso e para.
+        let _ = self.passar_ou_desistir("vez", desistir);
     }
 }
 
@@ -541,11 +559,15 @@ fn um_trabalho_por_vez_e_o_clique_repetido_nao_conta() {
     assert!(j.painel.fazer(confirmar.clone()));
     let tela = j.painel.tela();
     assert_eq!(tela.trabalho.as_deref(), Some("Instalando App a.b…"));
-    assert!(botoes(&tela).iter().all(|b| !b.ligado), "{tela:#?}");
+    let ligados: Vec<String> = botoes(&tela)
+        .iter()
+        .filter(|b| b.ligado)
+        .map(|b| b.texto.clone())
+        .collect();
+    assert_eq!(ligados, ["Cancelar"]);
     assert!(!tela.escolher.ligado && !tela.aceita_arquivo);
     for repetida in [
         confirmar.clone(),
-        Acao::FecharFolha(1),
         Acao::Abrir("a.a".into()),
         examinar("a.apk", None),
     ] {
@@ -555,6 +577,73 @@ fn um_trabalho_por_vez_e_o_clique_repetido_nao_conta() {
     j.pronta();
     assert_eq!(j.feitos(), ["instalar a.b"]);
     assert!(!j.painel.fazer(confirmar), "a folha já fechou");
+}
+
+/// O ícone é desenhado antes de qualquer mudança, e pode demorar o prazo inteiro.
+#[test]
+fn cancelar_no_meio_para_o_trabalho_sem_mudar_nada() {
+    let mut com_volta = instalado("a.a", 2);
+    com_volta.tem_anterior = true;
+    let j = Janela::com(vec![com_volta]);
+    let cancelar = |chamada: &'static str, texto: &str| {
+        j.falso.mudar(|m| m.presas.push(chamada));
+        j.clicar(texto);
+        j.clicar("Cancelar");
+        let tela = j.pronta();
+        assert_eq!((tela.folha, tela.aviso), (None, None), "{chamada}");
+        j.falso.mudar(|m| m.presas.clear());
+    };
+    j.examinado(apk("a.b", 1), Situacao::Novo);
+    cancelar("instalar", "Instalar");
+    j.examinado(apk("a.a", 3), Situacao::MaisNovo(registro("a.a", 2)));
+    cancelar("atualizar", "Atualizar");
+    j.clicar("Voltar…");
+    j.pronta();
+    cancelar("voltar", "Voltar");
+    // Também à espera de outro comando.
+    j.examinado(apk("a.b", 1), Situacao::Novo);
+    j.falso.mudar(|m| m.presas.push("instalar"));
+    cancelar("vez", "Instalar");
+    assert_eq!(j.feitos(), Vec::<String>::new());
+
+    j.clicar("Remover…");
+    j.falso.mudar(|m| m.presas.push("remover"));
+    j.clicar("Remover");
+    assert!(
+        !achar(&j.painel.tela(), "Cancelar").ligado,
+        "não para no meio"
+    );
+    j.falso.mudar(|m| m.presas.clear());
+    j.pronta();
+}
+
+#[test]
+fn a_janela_fecha_na_hora_se_nada_esta_mudando_um_app() {
+    let desistiu = |j: &Janela, chamada| {
+        while !j.falso.mundo().desistencias.contains(&chamada) {
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let j = Janela::com(Vec::new());
+    assert!(j.painel.encerrar(), "parada");
+
+    j.falso.mudar(|m| m.presas.push("icone do a.a"));
+    j.examinado(apk("a.a", 1), Situacao::Novo);
+    assert!(j.painel.encerrar(), "com o ícone sendo desenhado");
+    desistiu(&j, "icone do a.a");
+    j.falso.mudar(|m| m.presas = vec!["examinar"]);
+    assert!(j.painel.fazer(examinar("a.apk", None)));
+    assert!(j.painel.encerrar(), "lendo um APK");
+    j.falso.mudar(|m| m.presas.clear());
+    j.pronta();
+
+    j.falso.mudar(|m| m.presas.push("instalar"));
+    j.clicar("Instalar");
+    assert!(!j.painel.encerrar(), "espera o trabalho parar");
+    desistiu(&j, "instalar");
+    j.pronta();
+    assert!(j.painel.encerrar());
+    assert_eq!(j.feitos(), Vec::<String>::new());
 }
 
 /// O botão de uma folha não serve para a que tomou o lugar dela: seria confirmar o que não se leu.

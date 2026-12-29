@@ -219,7 +219,12 @@ impl Cenario {
     fn atualizar(&self) -> Resultado<Option<Troca>> {
         let baixada = self.baixar()?;
         baixada
-            .map(|baixada| Ok(self.instalador.atualizar_baixada(&baixada)?.feito))
+            .map(|baixada| {
+                Ok(self
+                    .instalador
+                    .atualizar_baixada(&baixada, &Cancelamento::default())?
+                    .feito)
+            })
             .transpose()
     }
 
@@ -637,7 +642,11 @@ fn baixa_confere_atualiza_e_lembra_de_que_tag_veio() {
         [baixando(total), Passo::Conferindo]
     );
 
-    let (antes, depois) = c.instalador.atualizar_baixada(&baixada).unwrap().feito;
+    let (antes, depois) = c
+        .instalador
+        .atualizar_baixada(&baixada, &Cancelamento::default())
+        .unwrap()
+        .feito;
     assert_eq!(
         (
             antes.codigo_da_versao & 0xffff,
@@ -661,7 +670,9 @@ fn baixa_confere_atualiza_e_lembra_de_que_tag_veio() {
     assert_eq!(c.atualizar(), Ok(None));
     assert_eq!(c.rede.pedidos().len(), 1);
     // Depois de voltar, a 8 é oferecida outra vez.
-    c.instalador.voltar(PACOTE).unwrap();
+    c.instalador
+        .voltar(PACOTE, &Cancelamento::default())
+        .unwrap();
     assert!(c.procurar().unwrap().is_some());
 }
 

@@ -20,6 +20,7 @@ use std::process::Command;
 use instalacao::identificador_do_lancador;
 use sha2::{Digest, Sha256};
 
+use crate::icones::Icones;
 use crate::{Lancadores, Resultado, apps_do_mac, em, gravar, quarentena, rodar};
 
 /// Os ícones de um arquivo ICNS: o tipo e o lado, em pixels, da imagem PNG dele.
@@ -58,8 +59,8 @@ pub struct Descricao<'a> {
     pub nome: &'a str,
     pub runtime: &'a Path,
     pub instalacao: &'a Path,
-    /// A pasta com um `<lado>.png` para cada lado de `ICONES`.
-    pub icones: &'a Path,
+    /// O PNG de cada lado de `ICONES`. Sem eles fica o ícone que o Lançador já tem, se tem um.
+    pub icones: Option<&'a Icones>,
     /// O nome com que o arquivo é criado, se não foi o usuário que o deu.
     pub arquivo: &'a str,
 }
@@ -183,7 +184,7 @@ pub fn mudar(antigo: &Path, novo: &Path) -> Resultado<()> {
 pub fn gerar(destino: &Path, descricao: &Descricao, assinado: Option<&Path>) -> Resultado<()> {
     let novo = destino.with_file_name(format!(".lancador-{}.app", std::process::id()));
     apagar(&novo)?;
-    let pronto = montar(&novo, descricao, assinado).and_then(|()| {
+    let pronto = montar(&novo, destino, descricao, assinado).and_then(|()| {
         if !destino.is_dir() {
             return fs::rename(&novo, destino).map_err(em(destino));
         }
@@ -257,7 +258,12 @@ fn manter_assinado(app: &Path, assinado: &Path) -> Resultado<()> {
     Ok(())
 }
 
-fn montar(app: &Path, descricao: &Descricao, assinado: Option<&Path>) -> Resultado<()> {
+fn montar(
+    app: &Path,
+    destino: &Path,
+    descricao: &Descricao,
+    assinado: Option<&Path>,
+) -> Resultado<()> {
     match assinado {
         Some(assinado) => manter_assinado(app, assinado)?,
         None => assinar_de_novo(app, descricao)?,
@@ -283,7 +289,13 @@ fn montar(app: &Path, descricao: &Descricao, assinado: Option<&Path>) -> Resulta
     ];
     gravar(ABERTURA, lista_de_propriedades(&abertura).as_bytes())?;
     let icone = format!("Contents/Resources/{ICONE}");
-    gravar(&icone, &icns(descricao.icones)?)?;
+    let imagens = match descricao.icones {
+        Some(icones) => Some(icns(icones)?),
+        None => fs::read(destino.join(&icone)).ok(),
+    };
+    if let Some(imagens) = imagens {
+        gravar(&icone, &imagens)?;
+    }
     quarentena::tirar(app)
 }
 
@@ -493,11 +505,13 @@ fn arquivo_do(nome: &str, pacote: &str) -> String {
 }
 
 /// O arquivo de ícones do macOS: cada imagem com o tipo e o tamanho, depois do tamanho do todo.
-fn icns(pasta: &Path) -> Resultado<Vec<u8>> {
+fn icns(icones: &Icones) -> Resultado<Vec<u8>> {
     let mut imagens = Vec::new();
     for (tipo, lado) in ICONES {
-        let arquivo = pasta.join(format!("{lado}.png"));
-        let png = fs::read(&arquivo).map_err(em(&arquivo))?;
+        let (_, png) = icones
+            .iter()
+            .find(|(outro, _)| *outro == lado)
+            .ok_or_else(|| format!("falta o ícone de {lado} pontos"))?;
         imagens.extend(tipo);
         imagens.extend((png.len() as u32 + 8).to_be_bytes());
         imagens.extend(png);

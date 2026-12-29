@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -106,6 +107,46 @@ class Instalador(unittest.TestCase):
             os.kill(processo_do_app(processo.pid), signal.SIGTERM)
             self.assertEqual(processo.wait(timeout=PRAZO_S), 0)
             self.assertEqual(pids_do_grupo(processo.pid), set())
+
+    def test_o_desenho_do_icone_termina_com_quem_o_pediu(self) -> None:
+        """O desenho é de quem fez o APK e pode não terminar. Aqui ele só tem muito a desenhar."""
+        self.assertEqual(self.comando("instalar", str(APK))[0], 0)
+        desenhos = self.raiz.parent / "desenhos"
+        temporaria = self.raiz.parent / "temporaria"
+        for terminar in ("a entrada fecha", "o grupo é encerrado"):
+            desenhos.mkdir()
+            temporaria.mkdir()
+            with subprocess.Popen(
+                [
+                    str(COMANDO.parent / "executar"),
+                    *("--instalacao", str(self.raiz / PACOTE), "--framework"),
+                    *("--raiz", f"/data/local/icone={desenhos}"),
+                    "-Dapkruntime.termina_com_a_entrada=sim",
+                    *("-cp", "/system/framework/servicos.jar", "apkruntime.servicos.IconeDoApp"),
+                    *(f"/data/app/{PACOTE}/base.apk", "/data/local/icone"),
+                    *map(str, range(512, 2048)),
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env={**os.environ, "TMPDIR": str(temporaria)},
+                start_new_session=True,
+            ) as desenho:
+                limite = time.monotonic() + PRAZO_S
+                while not (desenhos / "512.png").exists():
+                    self.assertIsNone(desenho.poll(), terminar)
+                    self.assertLess(time.monotonic(), limite, "nada foi desenhado")
+                    time.sleep(0.02)
+                if terminar == "a entrada fecha":
+                    desenho.stdin.close()
+                else:
+                    os.killpg(desenho.pid, signal.SIGTERM)
+                self.assertNotEqual(desenho.wait(timeout=5), 0, terminar)
+                self.assertEqual(pids_do_grupo(desenho.pid), set(), terminar)
+            self.assertFalse((desenhos / "2047.png").exists(), "terminou de desenhar antes")
+            self.assertEqual(list(temporaria.iterdir()), [], terminar)
+            shutil.rmtree(desenhos)
+            temporaria.rmdir()
 
     def test_apk_recusado_e_uso_errado(self) -> None:
         invalido = self.raiz.parent / "invalido.apk"
