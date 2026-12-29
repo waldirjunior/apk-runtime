@@ -308,7 +308,7 @@ fn com_o_runtime(do_runtime: DoRuntime, novo: Option<&str>) -> Janela {
     let falso = Falso::default();
     falso.mudar(|m| {
         m.do_runtime = do_runtime;
-        m.runtime_novo = novo.map(str::to_owned);
+        m.runtime_novo = novo.map_or(Procurada::Nenhuma, |n| Procurada::Nova(n.into()));
     });
     let j = Janela::de(falso, None);
     j.esperar(|t| t.centro.is_some());
@@ -401,11 +401,39 @@ fn o_menu_procura_o_apk_runtime_e_diz_quando_ele_nao_sabe() {
     assert!(j.painel.fazer(Acao::ProcurarRuntime));
     let texto = "O APK Runtime já está na versão mais nova, 0.1.0.";
     assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
-    j.falso.mudar(|m| m.runtime_novo = Some("0.3.0".into()));
+    j.falso
+        .mudar(|m| m.runtime_novo = Procurada::Nova("0.3.0".into()));
     assert!(j.painel.fazer(Acao::ProcurarRuntime));
     let texto = "Saiu a versão 0.3.0 do APK Runtime.";
     assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Recado));
     assert_eq!(j.painel.tela().novidade.unwrap().texto, texto);
+}
+
+/// A pessoa não fica achando que está em dia, nem que a versão que há é de outra pessoa.
+#[test]
+fn a_versao_do_apk_runtime_que_nao_da_para_baixar_e_dita() {
+    let j = com_o_runtime(que_sabe(None), None);
+    let recusada = Procurada::Recusada {
+        versao: "0.3.0".into(),
+        motivo: "não foi assinada por uma chave que ele reconhece".into(),
+    };
+    j.falso.mudar(|m| m.runtime_novo = recusada);
+    assert!(j.painel.fazer(Acao::ProcurarRuntime));
+    let texto = format!(
+        "Saiu a versão 0.3.0 do APK Runtime, e este não a aceita: não foi assinada por uma chave \
+                 que ele reconhece. Para usá-la, baixe o APK Runtime de novo em {}.",
+        runtime::PROJETO.trim_start_matches("https://")
+    );
+    assert_eq!(fim(&j), (texto, TipoDeAviso::Falha));
+    assert_eq!(j.painel.tela().novidade, None);
+
+    let versao = "0.3.0".into();
+    j.falso
+        .mudar(|m| m.runtime_novo = Procurada::SemArquivo { versao });
+    assert!(j.painel.fazer(Acao::ProcurarRuntime));
+    let texto = "A versão 0.3.0 do APK Runtime foi publicada, e ainda não tem o arquivo para este \
+                 computador.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Recado));
 }
 
 /// Uma tag pode ter qualquer letra que o git aceite.

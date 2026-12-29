@@ -5,9 +5,10 @@
 //! A versão nova do próprio APK Runtime (ADR 0049, DI.8): a mesma procura da origem de um app, no
 //! repositório do projeto, e um download que só vale com a lista de arquivos assinada.
 //!
-//! **Quem manda é a assinatura e o número.** A lista é conferida com as chaves do Runtime em vigor, e o
-//! número dela tem de passar do de todos os que já estão no computador. Quem tomar o repositório consegue,
-//! no máximo, anunciar uma versão que é recusada depois do clique.
+//! **Quem manda é a assinatura e o número.** A lista é conferida com as chaves do Runtime mais novo deste
+//! computador, e o número dela tem de passar do de todos os que já estão nele. A procura desce até a versão
+//! mais nova que uma dessas chaves assinou, e só ela é anunciada: quem tomar o repositório não consegue pôr
+//! uma dele no lugar, e quem pulou uma troca de chave passa primeiro pela versão que a trouxe (ADR 0045).
 
 use std::fs::{self, File};
 use std::io::{ErrorKind, Seek, Write};
@@ -18,7 +19,7 @@ use instalacao::json::{self, Valor};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Cancelamento, Falha, GitHub, MAIOR_ESPERA, Numero, Rede, UM_DIA, VERSOES_CONFERIDAS, agora,
+    Cancelamento, Falha, GitHub, MAIOR_ESPERA, Numero, Procurada, Rede, UM_DIA, agora,
     arquivo_temporario, codificar, malformada,
 };
 use crate::runtimes::lista::{
@@ -28,8 +29,12 @@ use crate::runtimes::{self, Runtimes};
 use crate::{Feito, Resultado, em};
 
 /// O repositório do projeto, e o começo das tags das versões dele.
-const PROJETO: &str = "https://github.com/waldirjunior/apk-runtime";
+pub(crate) const PROJETO: &str = "https://github.com/waldirjunior/apk-runtime";
 const COMECO: &str = "v";
+
+/// Quantas versões, da mais nova para baixo, uma procura confere. Quem publica conta com isto: a versão que
+/// troca uma chave tem de estar entre estas para quem ainda não passou por ela (ADR 0045).
+const VERSOES_DO_RUNTIME: usize = 20;
 
 /// O arquivo do Runtime com as chaves públicas que assinam as versões seguintes.
 pub const CHAVES: &str = "chaves-das-versoes";
@@ -58,6 +63,22 @@ pub fn arquivo_da_parte(numero: &str, parte: &str) -> String {
     format!("APK-Runtime-{numero}-{}-{parte}.parte", sistema())
 }
 
+/// O que dizer a quem tem uma versão nova que este Runtime não aceita: só baixar de novo resolve.
+pub fn recusada(versao: &str, motivo: &str) -> String {
+    let pagina = PROJETO.trim_start_matches("https://");
+    format!(
+        "saiu a versão {versao} do APK Runtime, e este não a aceita: {motivo}. Para usá-la, baixe o APK \
+         Runtime de novo em {pagina}"
+    )
+}
+
+/// O que dizer da versão nova que ainda não dá para baixar.
+pub fn sem_arquivo(versao: &str) -> String {
+    format!(
+        "a versão {versao} do APK Runtime foi publicada, e ainda não tem o arquivo para este computador"
+    )
+}
+
 /// Se o primeiro número passa do segundo.
 pub fn e_mais_nova(numero: &str, outro: &str) -> bool {
     Numero::ler(numero) > Numero::ler(outro)
@@ -77,13 +98,14 @@ pub enum Passo {
     Instalando(runtimes::Passo, f64),
 }
 
-/// Uma versão publicada do Runtime. O que ela diz só se sabe com a lista na mão.
+/// O nome e o endereço de cada arquivo publicado com uma versão.
+type Anexos = Vec<(String, String)>;
+
+/// Uma versão publicada do Runtime que este computador aceita, com a lista de arquivos já conferida.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Publicada {
-    pub numero: String,
-    lista: String,
-    /// O nome e o endereço de cada arquivo publicado com ela.
-    anexos: Vec<(String, String)>,
+    pub lista: Lista,
+    anexos: Anexos,
 }
 
 /// O que se guarda da procura.
@@ -136,12 +158,14 @@ impl Procura {
 }
 
 impl<R: Rede> GitHub<R> {
-    /// A versão mais nova do Runtime que passa das deste computador e já tem a lista.
+    /// A versão mais nova do Runtime que passa das deste computador e cuja lista uma das chaves assinou. A
+    /// recusada no caminho só é dita se nenhuma mais velha serve.
     fn do_runtime(
         &self,
         serve: &dyn Fn(&str) -> bool,
+        chaves: &[ChavePublica],
         cancelamento: &Cancelamento,
-    ) -> Result<Option<Publicada>, Falha> {
+    ) -> Result<Procurada<Publicada>, Falha> {
         let caminho = format!("git/matching-refs/tags/{COMECO}");
         let Some(lidas) = self.api(do_projeto(), &caminho, cancelamento)? else {
             return Err(Falha::Outra(
@@ -155,25 +179,33 @@ impl<R: Rede> GitHub<R> {
             .iter()
             .filter_map(|tag| tag.campo("ref")?.como_texto())
             .filter_map(|tag| tag.strip_prefix("refs/tags/")?.strip_prefix(COMECO))
-            .filter(|numero| eh_numero(numero) && serve(numero))
+            .filter(|numero| eh_numero(numero))
             .filter_map(|numero| Some((Numero::ler(numero)?, numero.to_owned())))
             .collect();
         novas.sort_by(|a, b| b.cmp(a));
-        for (_, numero) in novas.into_iter().take(VERSOES_CONFERIDAS) {
-            if let Some(publicada) = self.publicada(numero, cancelamento)? {
-                return Ok(Some(publicada));
+        let novas = novas.into_iter().map(|(_, numero)| numero);
+        let mut sem_ela = Procurada::Nenhuma;
+        for versao in novas.filter(|n| serve(n)).take(VERSOES_DO_RUNTIME) {
+            let Some(anexos) = self.anexos(&versao, cancelamento)? else {
+                continue;
+            };
+            // A lista é a última a ser enviada.
+            let achada = match endereco(&anexos, &arquivo_da_lista(&versao)) {
+                None => Procurada::SemArquivo { versao },
+                Some(da_lista) => match self.lista(da_lista, &versao, chaves, cancelamento)? {
+                    Ok(lista) => return Ok(Procurada::Nova(Publicada { lista, anexos })),
+                    Err(motivo) => Procurada::Recusada { versao, motivo },
+                },
+            };
+            if sem_ela == Procurada::Nenhuma {
+                sem_ela = achada;
             }
         }
-        Ok(None)
+        Ok(sem_ela)
     }
 
-    /// Os endereços dos arquivos da versão; nada se ela é prévia ou ainda não tem a lista, que é a última a
-    /// ser enviada.
-    fn publicada(
-        &self,
-        numero: String,
-        cancelamento: &Cancelamento,
-    ) -> Result<Option<Publicada>, Falha> {
+    /// Os endereços dos arquivos da versão; nada se ela é prévia ou não foi publicada.
+    fn anexos(&self, numero: &str, cancelamento: &Cancelamento) -> Result<Option<Anexos>, Falha> {
         let caminho = format!("releases/tags/{}", codificar(&format!("{COMECO}{numero}")));
         let Some(lida) = self.api(do_projeto(), &caminho, cancelamento)? else {
             return Ok(None);
@@ -184,45 +216,38 @@ impl<R: Rede> GitHub<R> {
         let anexos = lida.campo("assets").and_then(Valor::como_lista);
         let anexos = anexos.ok_or_else(|| malformada("sem assets"))?;
         let texto = |de: &Valor, nome: &str| de.campo(nome)?.como_texto().map(str::to_owned);
-        let anexos: Vec<(String, String)> = anexos
+        let anexos = anexos
             .iter()
             .filter(|anexo| texto(anexo, "state").as_deref() == Some("uploaded"))
             .filter_map(|anexo| {
                 Some((texto(anexo, "name")?, texto(anexo, "browser_download_url")?))
             })
             .collect();
-        let lista = endereco(&anexos, &arquivo_da_lista(&numero));
-        Ok(lista.map(|lista| Publicada {
-            numero,
-            lista,
-            anexos,
-        }))
+        Ok(Some(anexos))
     }
 
+    /// A lista de arquivos da versão, ou por que ela não serve.
     fn lista(
         &self,
-        publicada: &Publicada,
+        endereco: String,
+        versao: &str,
         chaves: &[ChavePublica],
         cancelamento: &Cancelamento,
-    ) -> Result<Lista, Falha> {
+    ) -> Result<Resultado<Lista>, Falha> {
         let mut assinada = Vec::new();
         let como = (&CABECALHOS[..], PRAZO_DA_LISTA, MAIOR_LISTA);
-        let endereco = publicada.lista.clone();
         let resposta = self.pedir(endereco, como, cancelamento, &mut |pedaco| {
             assinada.extend_from_slice(pedaco);
             Ok(())
         })?;
         conferir_estado(resposta.estado)?;
-        let lista = Lista::conferir(&assinada, chaves)
-            .map_err(|e| format!("a lista de arquivos da versão nova não serve: {e}"))?;
-        // Uma lista verdadeira, de outra versão, no lugar da desta.
-        if lista.numero != publicada.numero {
-            return Err(Falha::Outra(format!(
-                "a lista de arquivos da versão {} é a da {}",
-                publicada.numero, lista.numero
-            )));
-        }
-        Ok(lista)
+        Ok(Lista::conferir(&assinada, chaves).and_then(|lista| {
+            // Uma lista verdadeira, de outra versão, no lugar da desta.
+            if lista.numero != versao {
+                return Err(format!("a lista de arquivos dela é a da {}", lista.numero));
+            }
+            Ok(lista)
+        }))
     }
 
     /// Uma parte, num arquivo sem nome, conferida com a lista. `andar` recebe quantos bytes chegaram.
@@ -233,9 +258,10 @@ impl<R: Rede> GitHub<R> {
         cancelamento: &Cancelamento,
         andar: &mut dyn FnMut(u64),
     ) -> Result<File, Falha> {
-        let nome = arquivo_da_parte(&publicada.numero, &parte.nome);
+        let numero = &publicada.lista.numero;
+        let nome = arquivo_da_parte(numero, &parte.nome);
         let endereco = endereco(&publicada.anexos, &nome)
-            .ok_or_else(|| format!("a versão {} não tem o arquivo {nome}", publicada.numero))?;
+            .ok_or_else(|| format!("a versão {numero} não tem o arquivo {nome}"))?;
         let mut arquivo = arquivo_temporario()?;
         let (mut resumo, mut recebidos) = (Sha256::new(), 0);
         let como = (&CABECALHOS[..], PRAZO_DO_RUNTIME, parte.tamanho);
@@ -284,11 +310,19 @@ impl Runtimes {
         self.chaves().is_ok()
     }
 
+    /// As chaves em que este computador confia: as do Runtime de maior número entre o em vigor e o guardado.
+    /// Voltar de versão não traz de volta uma chave que a mais nova tirou. O arquivo que não se lê é de um
+    /// Runtime estragado, e o do outro ainda serve para o consertar.
     fn chaves(&self) -> Resultado<Vec<ChavePublica>> {
-        let em_vigor = self.em_vigor().ok_or("não há Runtime instalado")?;
-        let arquivo = em_vigor.join(CHAVES);
-        let texto = fs::read_to_string(&arquivo).map_err(em(&arquivo))?;
-        let chaves = lista::chaves(&texto).map_err(|e| format!("{}: {e}", arquivo.display()))?;
+        let ler = |runtime: &Path| {
+            let arquivo = runtime.join(CHAVES);
+            let texto = fs::read_to_string(&arquivo).map_err(em(&arquivo))?;
+            lista::chaves(&texto).map_err(|e| format!("{}: {e}", arquivo.display()))
+        };
+        let instalados = self.do_mais_novo();
+        let mut lidas = instalados.iter().map(|runtime| ler(runtime));
+        let primeira = lidas.next().ok_or("não há Runtime instalado")?;
+        let chaves = primeira.or_else(|motivo| lidas.find_map(Result::ok).ok_or(motivo))?;
         if chaves.is_empty() {
             return Err(
                 "este APK Runtime ainda não tem a chave que confere as versões novas".into(),
@@ -305,13 +339,14 @@ impl Runtimes {
         self.sabe_atualizar().then_some(achada)
     }
 
-    /// Procura agora, a pedido da pessoa, uma versão mais nova do Runtime. Nada é baixado.
+    /// Procura agora, a pedido da pessoa, uma versão mais nova do Runtime. Só a lista de arquivos dela é
+    /// baixada.
     pub fn procurar<R: Rede>(
         &self,
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
-    ) -> Result<Option<Publicada>, Falha> {
-        self.chaves()?;
+    ) -> Result<Procurada<Publicada>, Falha> {
+        let chaves = self.chaves()?;
         let arquivo = self.caminho(PROCURA);
         let mut procura = Procura::ler(&arquivo);
         if let Some(segundos) = procura.falta_esperar(agora()) {
@@ -321,9 +356,10 @@ impl Runtimes {
         procura.em = Some(agora());
         self.guardar(PROCURA, &procura.escrever())?;
         let serve = |numero: &str| self.conferir_que_e_nova(numero).is_ok();
-        let achada = github.do_runtime(&serve, cancelamento);
+        let achada = github.do_runtime(&serve, &chaves, cancelamento);
         match &achada {
-            Ok(nova) => procura.achada = nova.as_ref().map(|n| n.numero.clone()),
+            Ok(Procurada::Nova(nova)) => procura.achada = Some(nova.lista.numero.clone()),
+            Ok(_) => procura.achada = None,
             Err(Falha::Limite { segundos }) => procura.espera_ate = Some(agora() + segundos),
             Err(_) => return achada,
         }
@@ -336,14 +372,14 @@ impl Runtimes {
         &self,
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
-    ) -> Result<Option<Publicada>, Falha> {
+    ) -> Result<Procurada<Publicada>, Falha> {
         let procura = Procura::ler(&self.caminho(PROCURA));
         let agora = agora();
         if !self.sabe_atualizar()
             || !procura.na_hora(agora)
             || procura.falta_esperar(agora).is_some()
         {
-            return Ok(None);
+            return Ok(Procurada::Nenhuma);
         }
         self.procurar(github, cancelamento)
     }
@@ -354,10 +390,10 @@ impl Runtimes {
         &self,
         github: &GitHub<R>,
         publicada: &Publicada,
-        lista: &Lista,
         cancelamento: &Cancelamento,
         ao_andar: &mut dyn FnMut(Passo),
     ) -> Result<Vec<Fonte>, Falha> {
+        let lista = &publicada.lista;
         let no_disco: Vec<_> = lista.partes.iter().map(|p| self.que_tem(p)).collect();
         let partes = || lista.partes.iter().zip(&no_disco);
         let total: u64 = partes()
@@ -389,34 +425,37 @@ impl Runtimes {
     /// Procura a versão mais nova do Runtime e, se há uma, a baixa, confere e põe em vigor. Só vêm da rede as
     /// partes que não estão no disco. É para um pedido
     /// da pessoa. Em qualquer falha, o que está em vigor não muda. `ao_andar` recebe o andamento na thread de
-    /// quem chamou. Devolve o número da que entrou, com a ressalva de `instalar`; nada se não há versão nova.
+    /// quem chamou. Devolve o número da que entrou, com a ressalva de `instalar`.
+    ///
+    /// A que entrou pode reconhecer uma ainda mais nova, que esta não reconhecia: a procura do dia recomeça.
     pub fn atualizar<R: Rede>(
         &self,
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
         ao_andar: &mut dyn FnMut(Passo),
-    ) -> Result<Option<Feito<String>>, Falha> {
-        let chaves = self.chaves()?;
+    ) -> Result<Procurada<Feito<String>>, Falha> {
         ao_andar(Passo::Procurando);
-        let Some(publicada) = self.procurar(github, cancelamento)? else {
-            return Ok(None);
-        };
-        let lista = github.lista(&publicada, &chaves, cancelamento)?;
-        let fontes = self.reunir(github, &publicada, &lista, cancelamento, ao_andar)?;
-        let andar = std::cell::RefCell::new(ao_andar);
-        let instalada = self.instalar_publicada(
-            &lista,
-            fontes,
-            &|| cancelamento.cancelado(),
-            &|passo, fracao| (andar.borrow_mut())(Passo::Instalando(passo, fracao)),
-        );
-        if instalada.is_err() {
-            cancelamento.conferir()?;
-        }
-        Ok(Some(Feito {
-            feito: lista.numero,
-            ressalva: instalada?.ressalva,
-        }))
+        let achada = self.procurar(github, cancelamento)?;
+        achada.seguir(|publicada| {
+            let fontes = self.reunir(github, &publicada, cancelamento, ao_andar)?;
+            let andar = std::cell::RefCell::new(ao_andar);
+            let instalada = self.instalar_publicada(
+                &publicada.lista,
+                fontes,
+                &|| cancelamento.cancelado(),
+                &|passo, fracao| (andar.borrow_mut())(Passo::Instalando(passo, fracao)),
+            );
+            if instalada.is_err() {
+                cancelamento.conferir()?;
+            }
+            let ressalva = instalada?.ressalva;
+            // A versão nova já vale: sem isto, a procura do dia só fica para amanhã.
+            let _ = self.guardar(PROCURA, &Procura::default().escrever());
+            Ok(Feito {
+                feito: publicada.lista.numero,
+                ressalva,
+            })
+        })
     }
 }
 

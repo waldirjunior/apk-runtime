@@ -230,10 +230,12 @@ Quem baixou o APK Runtime uma vez não deveria ter de baixar o DMG de novo. `apk
 
 O risco é maior que o de um app: um Runtime trocado alcança todos eles. Por isso o GitHub só diz onde está o arquivo. O que decide são duas coisas que ele não controla ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)):
 
-- **A assinatura.** Cada versão traz uma lista dos arquivos, com o SHA-256 de cada um, assinada com a chave do projeto. O Runtime em vigor tem a chave pública. Nada da lista é lido antes de a assinatura conferir, e nada do que foi baixado é aberto antes de o resumo dele conferir com a lista.
+- **A assinatura.** Cada versão traz uma lista dos arquivos, com o SHA-256 de cada um, assinada com uma chave do projeto. O Runtime traz as chaves públicas, e valem as do mais novo que está no computador: `voltar` não traz de volta uma chave retirada. Nada da lista é lido antes de a assinatura conferir, e nada do que foi baixado é aberto antes de o resumo dele conferir com a lista.
 - **O número.** Ele tem de passar do de todas as versões que já estão no computador. Uma versão velha continua bem assinada para sempre, e sem essa regra alguém poderia devolver uma com um defeito conhecido.
 
 O Runtime vem em quatro partes, pelo que muda junto. O Chromium sozinho é mais da metade e quase nunca muda. Só se baixa a parte com algum arquivo diferente dos que já estão no disco; as outras são copiadas de lá, e conferidas do mesmo jeito. Uma versão que muda só o nosso código custa 13,3 MB, e não 224.
+
+Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versão não reconhece a última, assinada pela nova. Por isso a procura desce, da mais nova para baixo, até uma que uma das chaves daqui assinou, e só anuncia essa. Dela, a pessoa chega à última no segundo pedido. São no máximo 20 versões conferidas. Se nenhuma serve, a janela diz qual saiu e que o caminho é baixar o APK Runtime de novo.
 
 `voltar` não muda: só vai para a versão que já está no disco. Se a chave se perder ou vazar, há uma [proposta de duas chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), ainda sem decisão. Até lá não há chave nenhuma no Runtime, e a procura fica desligada.
 
