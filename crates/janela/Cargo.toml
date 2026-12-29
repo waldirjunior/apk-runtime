@@ -13,7 +13,6 @@ doctest = false
 
 [dependencies]
 host = { path = "../host" }
-instalacao = { path = "../instalacao" }
 instalador = { path = "../instalador" }
 
 [lints]
