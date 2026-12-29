@@ -84,6 +84,12 @@ jobs:
           cargo clippy --locked -p exemplo -p instalacao --all-targets -- -D warnings
           cargo test --locked -p exemplo -p instalacao
 
+      # O resto do Instalador chama programas do macOS. A lógica da janela e a da origem de versões não
+      # chamam nenhum, e a rede dos testes é de mentira.
+      - name: Testes da lógica da janela e da origem de versões do Instalador
+        run: |
+          cargo test --locked -p instalador --lib -- painel:: origem::
+
       # Os dois cabeçalhos que o build.rs do host lê, do commit registrado em fontes.json.
       - name: Cabeçalhos do AOSP
         run: |
@@ -95,11 +101,6 @@ jobs:
             /include/android/input.h /include/android/keycodes.h
           git -C "$destino" fetch --quiet --depth 1 --filter=blob:none origin "$commit"
           git -C "$destino" checkout --quiet --detach FETCH_HEAD
-
-      # O resto do Instalador chama programas do macOS. A lógica da janela não chama nenhum.
-      - name: Testes da lógica da janela do Instalador
-        run: |
-          cargo test --locked -p instalador --lib painel::
 
       - name: Compilação para Linux e Windows, sem rodar nada
         run: |

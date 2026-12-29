@@ -1,0 +1,1261 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A origem de versões: um endereço do GitHub ligado a um app já instalado, de onde sai a versão nova
+//! quando a pessoa pede (ADR 0049).
+//!
+//! **Quem manda é a assinatura, e nunca o endereço.** O que se baixa passa pelo mesmo exame e pela mesma
+//! atualização de um arquivo escolhido: mesmo pacote, mesma chave, versão igual ou maior. A origem só diz
+//! onde procurar, e quem tomar o repositório consegue, no máximo, oferecer um APK que é recusado.
+//!
+//! A procura é pelas tags com o mesmo começo da que a pessoa colou, e não pela "última versão" do
+//! repositório, que pode ser a de outro produto dele. O número da tag diz a ordem.
+//!
+//! Tudo o que vem da rede é tratado como de um estranho: o tamanho tem limite, cada redirecionamento só
+//! vale para endereços do GitHub, e o texto com letras que não se veem não é mostrado.
+
+use std::cmp::Ordering;
+use std::fmt;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering as Memoria};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use host::transferencia::{self, Pedido, Receber, Resposta};
+use instalacao::Registro;
+use instalacao::json::{self, Valor};
+use sha2::{Digest, Sha256};
+
+use crate::lancador::so_o_visivel;
+use crate::{Exame, Instalador, Lido, Raiz, Resultado, em, gravar};
+
+/// A origem na Instalação, onde o app só lê.
+const ARQUIVO: &str = "origem.json";
+const PROVISORIO: &str = ".origem.json";
+const FORMATO: &str = "apk-runtime origem 1";
+
+/// O lugar do número da versão no nome do arquivo.
+const VERSAO: &str = "{versao}";
+
+/// O maior APK que se baixa. O arquivo escolhido à mão não tem limite.
+const MAIOR_APK: u64 = 1 << 30;
+/// A maior resposta da API: cerca de vinte mil tags.
+const MAIOR_RESPOSTA: u64 = 8 << 20;
+const PRAZO_DA_API: Duration = Duration::from_secs(60);
+const PRAZO_DO_APK: Duration = Duration::from_secs(2 * 60 * 60);
+const REDIRECIONAMENTOS: usize = 5;
+/// Em quantas das versões mais novas se procura um APK: uma tag pode ainda não ter o arquivo.
+const VERSOES_CONFERIDAS: usize = 5;
+
+/// O intervalo das procuras que a pessoa não pediu.
+const UM_DIA: i64 = 24 * 60 * 60;
+/// A janela do limite de pedidos do GitHub. Um relógio errado não faz esperar mais que isto.
+const MAIOR_ESPERA: i64 = 60 * 60;
+/// A espera que o GitHub pede quando não diz quanto.
+const MENOR_ESPERA: i64 = 60;
+
+const CABECALHOS_DA_API: [(&str, &str); 2] = [
+    ("Accept", "application/vnd.github+json"),
+    ("X-GitHub-Api-Version", "2026-03-10"),
+];
+const CABECALHOS_DO_APK: [(&str, &str); 1] = [("Accept", "application/octet-stream")];
+
+/// Como o nome de um arquivo diz que é para o processador deste Runtime (`bibliotecas::ABI`), e como diz
+/// que é para outro.
+const DESTE_PROCESSADOR: [&str; 3] = ["arm64", "aarch64", "armv8"];
+const DE_OUTRO_PROCESSADOR: [&str; 6] = ["x86", "x64", "armeabi", "armv7", "arm32", "riscv"];
+
+/// Por que não deu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Falha {
+    /// A pessoa desistiu.
+    Cancelada,
+    /// O GitHub não aceita mais pedidos deste endereço de internet por estes segundos.
+    Limite {
+        segundos: i64,
+    },
+    Outra(String),
+}
+
+impl fmt::Display for Falha {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Falha::Cancelada => write!(f, "cancelado"),
+            Falha::Limite { segundos } => {
+                let minutos = (segundos + 59) / 60;
+                let plural = if minutos == 1 { "" } else { "s" };
+                write!(
+                    f,
+                    "o GitHub limita quantas procuras aceita por hora, e o limite foi atingido: tente de \
+                     novo em {minutos} minuto{plural}"
+                )
+            }
+            Falha::Outra(motivo) => f.write_str(motivo),
+        }
+    }
+}
+
+impl From<String> for Falha {
+    fn from(motivo: String) -> Falha {
+        Falha::Outra(motivo)
+    }
+}
+
+impl From<Falha> for String {
+    fn from(falha: Falha) -> String {
+        falha.to_string()
+    }
+}
+
+/// O pedido de parar, que outra thread pode fazer. As cópias são do mesmo pedido.
+#[derive(Clone, Default)]
+pub struct Cancelamento(Arc<AtomicBool>);
+
+impl Cancelamento {
+    pub fn cancelar(&self) {
+        self.0.store(true, Memoria::Relaxed);
+    }
+
+    pub fn cancelado(&self) -> bool {
+        self.0.load(Memoria::Relaxed)
+    }
+
+    fn conferir(&self) -> Result<(), Falha> {
+        if self.cancelado() {
+            Err(Falha::Cancelada)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Em que ponto está a busca de uma versão nova.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Passo {
+    Procurando,
+    /// Vem de novo a cada centésimo do arquivo.
+    Baixando {
+        versao: String,
+        recebidos: u64,
+        total: u64,
+    },
+    Conferindo,
+}
+
+/// Quem faz os pedidos. O de verdade é o [`RedeDoSistema`].
+pub trait Rede: Send + Sync {
+    /// O contrato de `host::transferencia`.
+    fn pedir(&self, pedido: &Pedido, receber: &mut Receber) -> Resultado<Resposta>;
+}
+
+pub struct RedeDoSistema;
+
+impl Rede for RedeDoSistema {
+    fn pedir(&self, pedido: &Pedido, receber: &mut Receber) -> Resultado<Resposta> {
+        transferencia::pedir(pedido, receber)
+    }
+}
+
+/// O GitHub, ou um servidor deste computador no lugar dele.
+pub struct GitHub<R> {
+    rede: R,
+    /// O endereço do servidor de teste, que é o único a que ele leva.
+    de_teste: Option<String>,
+}
+
+impl<R: Rede> GitHub<R> {
+    pub fn novo(rede: R) -> GitHub<R> {
+        GitHub {
+            rede,
+            de_teste: None,
+        }
+    }
+
+    /// Para os testes: tudo é pedido a `http://127.0.0.1:PORTA`, e a mais ninguém.
+    pub fn de_teste(rede: R, endereco: &str) -> Resultado<GitHub<R>> {
+        let porta = endereco.strip_prefix("http://127.0.0.1:");
+        if porta.and_then(|p| p.parse::<u16>().ok()).is_none() {
+            return Err(format!(
+                "{endereco}: o servidor de teste é http://127.0.0.1:PORTA"
+            ));
+        }
+        Ok(GitHub {
+            rede,
+            de_teste: Some(endereco.to_owned()),
+        })
+    }
+
+    /// Se o endereço é de quem pode responder. Vale para o pedido e para cada redirecionamento.
+    fn permite(&self, endereco: &str) -> bool {
+        if let Some(servidor) = &self.de_teste {
+            let resto = endereco.strip_prefix(servidor.as_str());
+            return resto.is_some_and(|r| r.starts_with('/'));
+        }
+        let Some(resto) = endereco.strip_prefix("https://") else {
+            return false;
+        };
+        let site = resto.split(['/', '?', '#']).next().unwrap_or_default();
+        // Uma letra fora destas, como o @ e a barra ao contrário, faria o site ser outro.
+        site.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-.".contains(&b))
+            && (["github.com", "api.github.com"].contains(&site)
+                || site.ends_with(".githubusercontent.com"))
+    }
+
+    /// Faz o pedido, seguindo os redirecionamentos que valem, e entrega o corpo de um 200, até `maior`
+    /// bytes.
+    fn pedir(
+        &self,
+        endereco: String,
+        (cabecalhos, prazo, maior): (&[(&str, &str)], Duration, u64),
+        cancelamento: &Cancelamento,
+        receber: &mut dyn FnMut(&[u8]) -> Resultado<()>,
+    ) -> Result<Resposta, Falha> {
+        let mut endereco = endereco;
+        for _ in 0..=REDIRECIONAMENTOS {
+            if !self.permite(&endereco) {
+                let endereco = so_o_visivel(&endereco);
+                return Err(Falha::Outra(format!(
+                    "o GitHub mandou para um endereço que não é dele, e nada foi pedido lá: {endereco}"
+                )));
+            }
+            let mut recebidos = 0;
+            let pedido = Pedido {
+                endereco: &endereco,
+                cabecalhos,
+                prazo,
+                cancelado: &|| cancelamento.cancelado(),
+            };
+            let resposta = self.rede.pedir(&pedido, &mut |resposta, pedaco| {
+                if resposta.estado != 200 {
+                    return Ok(());
+                }
+                recebidos += pedaco.len() as u64;
+                if recebidos > maior {
+                    return Err(format!("a resposta passou de {maior} bytes"));
+                }
+                receber(pedaco)
+            });
+            cancelamento.conferir()?;
+            let resposta =
+                resposta.map_err(|e| Falha::Outra(format!("o GitHub não foi alcançado: {e}")))?;
+            match resposta.estado {
+                301 | 302 | 303 | 307 | 308 => {
+                    endereco = resposta
+                        .cabecalho("Location")
+                        .ok_or_else(|| "o GitHub redirecionou sem dizer para onde".to_owned())?
+                        .to_owned();
+                }
+                _ => return limite(&resposta).map_or(Ok(resposta), Err),
+            }
+        }
+        Err(Falha::Outra("o GitHub redirecionou vezes demais".into()))
+    }
+
+    /// A resposta da API a `/repos/DONO/REPOSITORIO/<caminho>`; nada se ela diz que não existe.
+    fn api(
+        &self,
+        (dono, repositorio): (&str, &str),
+        caminho: &str,
+        cancelamento: &Cancelamento,
+    ) -> Result<Option<Valor>, Falha> {
+        let servidor = self.de_teste.as_deref().unwrap_or("https://api.github.com");
+        let endereco = format!("{servidor}/repos/{dono}/{repositorio}/{caminho}");
+        let mut corpo = Vec::new();
+        let como = (&CABECALHOS_DA_API[..], PRAZO_DA_API, MAIOR_RESPOSTA);
+        let resposta = self.pedir(endereco, como, cancelamento, &mut |pedaco| {
+            corpo.extend_from_slice(pedaco);
+            Ok(())
+        })?;
+        match resposta.estado {
+            200 => {}
+            404 => return Ok(None),
+            outro => {
+                return Err(Falha::Outra(format!(
+                    "o GitHub respondeu com o erro {outro}"
+                )));
+            }
+        }
+        // Uma lista em partes, lida só na primeira, diria que não há versão nova sem ter olhado todas.
+        if resposta
+            .cabecalho("Link")
+            .is_some_and(|l| l.contains("rel=\"next\""))
+        {
+            return Err(Falha::Outra(
+                "o GitHub mandou a lista de versões em partes, e o APK Runtime não lê as outras"
+                    .into(),
+            ));
+        }
+        let texto = String::from_utf8(corpo).map_err(|_| malformada("não é texto"))?;
+        Ok(Some(json::valor(&texto).map_err(|e| malformada(&e))?))
+    }
+
+    /// A versão publicada da tag; nada se a tag não tem uma.
+    fn versao(
+        &self,
+        repositorio: (&str, &str),
+        tag: &str,
+        cancelamento: &Cancelamento,
+    ) -> Result<Option<Versao>, Falha> {
+        let caminho = format!("releases/tags/{}", codificar(tag));
+        let Some(lida) = self.api(repositorio, &caminho, cancelamento)? else {
+            return Ok(None);
+        };
+        Ok(Some(Versao::ler(&lida, tag)?))
+    }
+
+    /// As tags do repositório que começam assim.
+    fn tags(&self, origem: &Origem, cancelamento: &Cancelamento) -> Result<Vec<String>, Falha> {
+        let caminho = format!("git/matching-refs/tags/{}", codificar(&origem.comeco));
+        let Some(lidas) = self.api(origem.repositorio(), &caminho, cancelamento)? else {
+            return Err(Falha::Outra(format!(
+                "o repositório {}/{} não está mais no GitHub, ou deixou de ser público",
+                origem.dono, origem.repositorio
+            )));
+        };
+        let lidas = lidas
+            .como_lista()
+            .ok_or_else(|| malformada("não é uma lista"))?;
+        let mut tags = Vec::new();
+        for lida in lidas {
+            let referencia = lida.campo("ref").and_then(Valor::como_texto);
+            let referencia = referencia.ok_or_else(|| malformada("tag sem nome"))?;
+            tags.extend(referencia.strip_prefix("refs/tags/").map(str::to_owned));
+        }
+        Ok(tags)
+    }
+
+    /// A versão mais nova da origem que passa da instalada e tem um APK para baixar.
+    fn procurar(
+        &self,
+        origem: &Origem,
+        instalada: &Instalada,
+        cancelamento: &Cancelamento,
+    ) -> Achada {
+        let mut novas: Vec<(Numero, String)> = self
+            .tags(origem, cancelamento)?
+            .into_iter()
+            .filter(|tag| mostravel(tag))
+            .filter_map(|tag| Some((origem.numero(&tag)?, tag)))
+            .collect();
+        novas.sort_by(|a, b| b.cmp(a));
+        if let (Instalada::PeloNome(numero, nome), Some((maior, tag))) = (instalada, novas.first())
+            && numero > maior
+        {
+            return Err(Falha::Outra(format!(
+                "a versão instalada, {}, está acima de todas as de {}/{}, onde a mais nova é {tag}. Se o \
+                 app se numera de outro jeito lá, a versão nova tem de vir de um arquivo",
+                so_o_visivel(nome),
+                origem.dono,
+                origem.repositorio
+            )));
+        }
+        novas.retain(|(numero, _)| instalada.numero().is_none_or(|i| numero > i));
+        for (_, tag) in novas.iter().take(VERSOES_CONFERIDAS) {
+            let Some(versao) = self.versao(origem.repositorio(), tag, cancelamento)? else {
+                continue;
+            };
+            let modelo = Some(origem.arquivo.as_str());
+            if let Some(arquivo) = escolher(&versao, &origem.comeco, modelo)? {
+                return Ok(Some(Novidade {
+                    versao: tag[origem.comeco.len()..].to_owned(),
+                    tag: tag.clone(),
+                    previa: versao.previa,
+                    arquivo: arquivo.clone(),
+                }));
+            }
+        }
+        if novas.len() > VERSOES_CONFERIDAS {
+            return Err(Falha::Outra(format!(
+                "nenhuma das {VERSOES_CONFERIDAS} versões mais novas de {}/{} tem um APK",
+                origem.dono, origem.repositorio
+            )));
+        }
+        Ok(None)
+    }
+
+    /// Os bytes do APK, conferidos com o tamanho e o resumo que o GitHub diz. Eles passam por um arquivo
+    /// sem nome, que some sozinho em qualquer falha.
+    fn baixar(
+        &self,
+        nova: &Novidade,
+        cancelamento: &Cancelamento,
+        ao_andar: &mut dyn FnMut(Passo),
+    ) -> Result<Vec<u8>, Falha> {
+        let total = nova.arquivo.tamanho;
+        let mut arquivo = arquivo_temporario()?;
+        let (mut recebidos, mut dito) = (0, None);
+        let mut andar = |recebidos: u64| {
+            let parte = recebidos * 100 / total;
+            if dito.replace(parte) != Some(parte) {
+                ao_andar(Passo::Baixando {
+                    versao: nova.versao.clone(),
+                    recebidos,
+                    total,
+                });
+            }
+        };
+        andar(0);
+        let como = (&CABECALHOS_DO_APK[..], PRAZO_DO_APK, total);
+        let endereco = nova.arquivo.endereco.clone();
+        let resposta = self.pedir(endereco, como, cancelamento, &mut |pedaco| {
+            arquivo
+                .write_all(pedaco)
+                .map_err(|e| format!("o arquivo temporário: {e}"))?;
+            recebidos += pedaco.len() as u64;
+            andar(recebidos);
+            Ok(())
+        })?;
+        if resposta.estado != 200 {
+            return Err(Falha::Outra(format!(
+                "o GitHub respondeu com o erro {} ao pedido de {}",
+                resposta.estado, nova.arquivo.nome
+            )));
+        }
+        ao_andar(Passo::Conferindo);
+        let mut dados = Vec::new();
+        arquivo
+            .rewind()
+            .and_then(|()| arquivo.read_to_end(&mut dados))
+            .map_err(|e| format!("o arquivo temporário: {e}"))?;
+        // Sem o resumo, que o GitHub não tem dos arquivos antigos, fica o tamanho. A assinatura cobre o
+        // resto nos dois casos.
+        let inteiro = dados.len() as u64 == total
+            && nova
+                .arquivo
+                .resumo
+                .is_none_or(|resumo| resumo == *Sha256::digest(&dados));
+        if !inteiro {
+            return Err(Falha::Outra(format!(
+                "o download de {} veio errado, e foi apagado: tente de novo",
+                nova.arquivo.nome
+            )));
+        }
+        Ok(dados)
+    }
+}
+
+/// Os segundos a esperar, se a resposta diz que o limite de pedidos foi atingido.
+fn limite(resposta: &Resposta) -> Option<Falha> {
+    let numero = |nome| resposta.cabecalho(nome)?.trim().parse::<i64>().ok();
+    let espera = numero("Retry-After").or_else(|| {
+        let esgotado = numero("X-RateLimit-Remaining") == Some(0);
+        esgotado.then(|| numero("X-RateLimit-Reset").map_or(MENOR_ESPERA, |fim| fim - agora()))
+    });
+    let segundos = match resposta.estado {
+        403 => espera?,
+        429 => espera.unwrap_or(MENOR_ESPERA),
+        _ => return None,
+    };
+    Some(Falha::Limite {
+        segundos: segundos.clamp(1, MAIOR_ESPERA),
+    })
+}
+
+fn malformada(motivo: &str) -> String {
+    format!("a resposta do GitHub não foi entendida: {motivo}")
+}
+
+fn agora() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// Um arquivo que já nasce sem nome: some quando é fechado, também se o processo for morto.
+fn arquivo_temporario() -> Resultado<File> {
+    static NUMERO: AtomicU32 = AtomicU32::new(0);
+    let caminho = std::env::temp_dir().join(format!(
+        "apk-runtime-{}-{}.apk",
+        std::process::id(),
+        NUMERO.fetch_add(1, Memoria::Relaxed)
+    ));
+    let arquivo = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&caminho)
+        .map_err(em(&caminho))?;
+    fs::remove_file(&caminho).map_err(em(&caminho))?;
+    Ok(arquivo)
+}
+
+/// O texto num caminho de endereço, com a barra também codificada: uma tag pode ter uma.
+fn codificar(texto: &str) -> String {
+    let mut codificado = String::new();
+    for byte in texto.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            codificado.push(byte as char);
+        } else {
+            codificado.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    codificado
+}
+
+fn decodificar(texto: &str) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut resto = texto.as_bytes();
+    while let [byte, seguintes @ ..] = resto {
+        resto = seguintes;
+        if *byte != b'%' {
+            bytes.push(*byte);
+            continue;
+        }
+        let digito = |i: usize| (*seguintes.get(i)? as char).to_digit(16);
+        bytes.push((digito(0)? << 4 | digito(1)?) as u8);
+        resto = &seguintes[2..];
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// Se o texto de fora aparece inteiro para quem o lê.
+fn mostravel(texto: &str) -> bool {
+    !texto.is_empty() && so_o_visivel(texto) == texto
+}
+
+/// O que um endereço colado diz.
+#[derive(Debug, PartialEq, Eq)]
+struct Endereco {
+    dono: String,
+    repositorio: String,
+    tag: String,
+    /// O nome do APK, se o endereço é o do arquivo.
+    arquivo: Option<String>,
+}
+
+impl Endereco {
+    fn ler(colado: &str) -> Resultado<Endereco> {
+        const EXEMPLO: &str = "github.com/DONO/REPOSITORIO/releases/tag/v1.0";
+        let colado = colado.trim();
+        let sem_esquema = colado.split_once("://").map_or(colado, |(esquema, resto)| {
+            if ["https", "http"].contains(&esquema.to_ascii_lowercase().as_str()) {
+                resto
+            } else {
+                ""
+            }
+        });
+        let caminho = sem_esquema.split(['?', '#']).next().unwrap_or_default();
+        let (site, caminho) = caminho.split_once('/').unwrap_or((caminho, ""));
+        let site = site.to_ascii_lowercase();
+        if site.strip_prefix("www.").unwrap_or(&site) != "github.com" {
+            return Err(format!(
+                "só dá para ligar um app a um endereço do GitHub, como {EXEMPLO}"
+            ));
+        }
+        let partes: Option<Vec<String>> = caminho
+            .split('/')
+            .filter(|parte| !parte.is_empty())
+            .map(decodificar)
+            .collect();
+        let partes = partes.ok_or("o endereço tem um % que não diz uma letra")?;
+        let partes: Vec<&str> = partes.iter().map(String::as_str).collect();
+        let (dono, repositorio, resto) = match &partes[..] {
+            [dono, repositorio, resto @ ..] => (*dono, *repositorio, resto),
+            _ => {
+                return Err(format!(
+                    "o endereço não diz o repositório: cole um como {EXEMPLO}"
+                ));
+            }
+        };
+        let repositorio = repositorio.strip_suffix(".git").unwrap_or(repositorio);
+        let nome = |nome: &str, mais: &[u8]| {
+            let letra = |b: u8| b.is_ascii_alphanumeric() || mais.contains(&b);
+            (1..=100).contains(&nome.len()) && nome.bytes().all(letra)
+        };
+        if !nome(dono, b"-") || !nome(repositorio, b"-_.") || [".", ".."].contains(&repositorio) {
+            return Err("o endereço tem um dono ou um repositório que não existe no GitHub".into());
+        }
+        let (tag, arquivo) = match resto {
+            ["releases", "tag", tag @ ..] if !tag.is_empty() => (tag.join("/"), None),
+            ["releases", "download", tag @ .., arquivo] if !tag.is_empty() => {
+                (tag.join("/"), Some((*arquivo).to_owned()))
+            }
+            _ => {
+                return Err(format!(
+                    "o endereço não é o de uma versão. Um repositório pode ter vários produtos, e é a \
+                     versão que diz qual é o app: abra a que tem o APK e cole o endereço dela, como {EXEMPLO}"
+                ));
+            }
+        };
+        // O que o git não aceita no nome de uma tag.
+        let proibida = |c: char| c.is_whitespace() || "~^:?*[\\".contains(c);
+        if !mostravel(&tag) || tag.contains(proibida) || tag.contains("..") {
+            return Err("o endereço tem uma versão com letras que uma tag não pode ter".into());
+        }
+        if let Some(arquivo) = &arquivo
+            && (!mostravel(arquivo) || !eh_apk(arquivo))
+        {
+            return Err(format!(
+                "o endereço é o de um arquivo que não é um APK: {}",
+                so_o_visivel(arquivo)
+            ));
+        }
+        Ok(Endereco {
+            dono: dono.to_owned(),
+            repositorio: repositorio.to_owned(),
+            tag,
+            arquivo,
+        })
+    }
+}
+
+fn eh_apk(nome: &str) -> bool {
+    nome.to_ascii_lowercase().ends_with(".apk")
+}
+
+/// O número de uma versão, na ordem do versionamento semântico: `0.0.100` vem depois de `0.0.75`, e
+/// `1.0-rc.1` antes de `1.0`.
+#[derive(Clone, Debug)]
+struct Numero {
+    /// Sem os zeros do fim: `1.0` e `1.0.0` são a mesma.
+    partes: Vec<u64>,
+    /// O que vem depois do número, até um `+`.
+    marcas: Vec<Marca>,
+}
+
+/// Um número vem antes de uma palavra.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Marca {
+    Numero(u64),
+    Palavra(String),
+}
+
+impl Numero {
+    /// O número com que o texto começa.
+    fn ler(texto: &str) -> Option<Numero> {
+        let fim = fim_do_numero(texto);
+        let mut partes = texto[..fim]
+            .split('.')
+            .map(|parte| parte.parse().ok())
+            .collect::<Option<Vec<u64>>>()?;
+        while partes.last() == Some(&0) {
+            partes.pop();
+        }
+        let resto = texto[fim..].split(['+', ' ']).next().unwrap_or_default();
+        let mut marcas = Vec::new();
+        let mut inicio = 0;
+        for (i, letra) in resto.char_indices() {
+            let segue = resto[i + letra.len_utf8()..].chars().next();
+            let mesma = |outra: char| {
+                outra.is_alphanumeric() && outra.is_ascii_digit() == letra.is_ascii_digit()
+            };
+            if !letra.is_alphanumeric() {
+                inicio = i + letra.len_utf8();
+            } else if !segue.is_some_and(mesma) {
+                let marca = &resto[inicio..i + letra.len_utf8()];
+                inicio = i + letra.len_utf8();
+                marcas.push(match marca.parse() {
+                    Ok(numero) => Marca::Numero(numero),
+                    Err(_) => Marca::Palavra(marca.to_lowercase()),
+                });
+            }
+        }
+        Some(Numero { partes, marcas })
+    }
+
+    /// O número de um nome de versão qualquer, como o `versionName` de um APK.
+    fn achar(texto: &str) -> Option<Numero> {
+        Numero::ler(&texto[inicio_do_numero(texto)?..])
+    }
+}
+
+impl Ord for Numero {
+    fn cmp(&self, outro: &Numero) -> Ordering {
+        // Sem marca, a versão é a final, que vem depois das que a preparam.
+        let ordem = |n: &Numero| (n.partes.clone(), n.marcas.is_empty(), n.marcas.clone());
+        ordem(self).cmp(&ordem(outro))
+    }
+}
+
+impl PartialOrd for Numero {
+    fn partial_cmp(&self, outro: &Numero) -> Option<Ordering> {
+        Some(self.cmp(outro))
+    }
+}
+
+impl PartialEq for Numero {
+    fn eq(&self, outro: &Numero) -> bool {
+        self.cmp(outro) == Ordering::Equal
+    }
+}
+
+impl Eq for Numero {}
+
+/// Onde termina o número com que o texto começa: algarismos em grupos separados por ponto.
+fn fim_do_numero(texto: &str) -> usize {
+    let bytes = texto.as_bytes();
+    let algarismo = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+    (0..bytes.len())
+        .find(|i| !(algarismo(*i) || bytes[*i] == b'.' && *i > 0 && algarismo(i + 1)))
+        .unwrap_or(bytes.len())
+}
+
+/// Onde começa o número de versão no texto: o primeiro que tem um ponto ou, sem nenhum assim, o primeiro.
+/// É o que separa o 2 do nome do número em `app2-v1.0`.
+fn inicio_do_numero(texto: &str) -> Option<usize> {
+    let bytes = texto.as_bytes();
+    let mut inicios = (0..bytes.len())
+        .filter(|i| bytes[*i].is_ascii_digit())
+        .filter(|i| *i == 0 || !(bytes[i - 1].is_ascii_digit() || bytes[i - 1] == b'.'));
+    let primeiro = inicios.clone().next()?;
+    let com_ponto = |i: &usize| texto[*i..*i + fim_do_numero(&texto[*i..])].contains('.');
+    Some(inicios.find(com_ponto).unwrap_or(primeiro))
+}
+
+/// O nome do arquivo com `{versao}` no lugar do número da tag, que é o que muda de uma versão para outra.
+fn modelo(nome: &str, versao: &str) -> String {
+    for numero in [versao, &versao[..fim_do_numero(versao)]] {
+        let inteiro = |i: &usize| {
+            let antes = nome[..*i].chars().next_back();
+            let depois = nome[i + numero.len()..].chars().next();
+            // O 7 de armeabi-v7a, por exemplo, não é o da versão 7.
+            !antes.is_some_and(|c| c.is_ascii_digit() || c == '.')
+                && !depois.is_some_and(char::is_alphanumeric)
+        };
+        let achado = nome.match_indices(numero).map(|(i, _)| i).find(inteiro);
+        if let Some(i) = achado {
+            return format!("{}{VERSAO}{}", &nome[..i], &nome[i + numero.len()..]);
+        }
+    }
+    nome.to_owned()
+}
+
+/// Uma versão publicada no GitHub.
+#[derive(Debug)]
+struct Versao {
+    tag: String,
+    previa: bool,
+    apks: Vec<Arquivo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arquivo {
+    pub nome: String,
+    pub tamanho: u64,
+    /// O SHA-256 que o GitHub calculou, que ele não tem dos arquivos antigos.
+    resumo: Option<[u8; 32]>,
+    endereco: String,
+}
+
+impl Versao {
+    fn ler(lida: &Valor, tag: &str) -> Resultado<Versao> {
+        let campo = |de: &Valor, nome: &str| {
+            let texto = de.campo(nome).and_then(Valor::como_texto);
+            texto
+                .map(str::to_owned)
+                .ok_or_else(|| malformada(&format!("sem {nome}")))
+        };
+        if campo(lida, "tag_name")? != tag {
+            return Err(malformada("é a de outra versão"));
+        }
+        let arquivos = lida.campo("assets").and_then(Valor::como_lista);
+        let mut apks = Vec::new();
+        for arquivo in arquivos.ok_or_else(|| malformada("sem assets"))? {
+            let nome = campo(arquivo, "name")?;
+            // O arquivo que ainda está sendo enviado não serve.
+            if !eh_apk(&nome) || !mostravel(&nome) || campo(arquivo, "state")? != "uploaded" {
+                continue;
+            }
+            let tamanho = arquivo.campo("size").and_then(Valor::como_inteiro);
+            let resumo = arquivo.campo("digest").and_then(Valor::como_texto);
+            apks.push(Arquivo {
+                tamanho: tamanho
+                    .and_then(|t| u64::try_from(t).ok())
+                    .filter(|t| *t > 0)
+                    .ok_or_else(|| malformada("arquivo sem tamanho"))?,
+                resumo: resumo
+                    .map(|r| ler_resumo(r).ok_or_else(|| malformada("o resumo não é SHA-256")))
+                    .transpose()?,
+                endereco: campo(arquivo, "browser_download_url")?,
+                nome,
+            });
+        }
+        Ok(Versao {
+            tag: tag.to_owned(),
+            previa: lida.campo("prerelease") == Some(&Valor::Logico(true)),
+            apks,
+        })
+    }
+}
+
+fn ler_resumo(texto: &str) -> Option<[u8; 32]> {
+    let digitos = texto.strip_prefix("sha256:")?.as_bytes();
+    let mut resumo = [0; 32];
+    if digitos.len() != 64 {
+        return None;
+    }
+    for (byte, par) in resumo.iter_mut().zip(digitos.chunks(2)) {
+        let digito = |i: usize| (par[i] as char).to_digit(16);
+        *byte = (digito(0)? << 4 | digito(1)?) as u8;
+    }
+    Some(resumo)
+}
+
+/// O APK da versão que serve aqui; nada se ela não tem nenhum, e erro se não dá para saber qual é.
+fn escolher<'a>(
+    versao: &'a Versao,
+    comeco: &str,
+    esperado: Option<&str>,
+) -> Resultado<Option<&'a Arquivo>> {
+    let numero = &versao.tag[comeco.len()..];
+    let diz = |arquivo: &Arquivo, marcas: &[&str]| {
+        let nome = arquivo.nome.to_ascii_lowercase();
+        marcas.iter().any(|marca| nome.contains(marca))
+    };
+    let apks = versao.apks.iter();
+    // Do mais certo ao que se deduz: o mesmo nome de antes, o único, o deste processador e o que não é de
+    // nenhum outro.
+    let grupos: [Vec<&Arquivo>; 4] = [
+        apks.clone()
+            .filter(|a| esperado.is_some_and(|e| modelo(&a.nome, numero) == e))
+            .collect(),
+        apks.clone().collect(),
+        apks.clone()
+            .filter(|a| diz(a, &DESTE_PROCESSADOR))
+            .collect(),
+        apks.filter(|a| !diz(a, &DESTE_PROCESSADOR) && !diz(a, &DE_OUTRO_PROCESSADOR))
+            .collect(),
+    ];
+    let unico = grupos.iter().find(|grupo| grupo.len() == 1);
+    let Some(arquivo) = unico.map(|grupo| grupo[0]) else {
+        if versao.apks.is_empty() {
+            return Ok(None);
+        }
+        let nomes: Vec<&str> = versao.apks.iter().map(|a| a.nome.as_str()).collect();
+        return Err(format!(
+            "a versão {} tem mais de um APK, e não dá para saber qual é o do app: ligue de novo com o \
+             nome do arquivo ({})",
+            versao.tag,
+            nomes.join(", ")
+        ));
+    };
+    if arquivo.tamanho > MAIOR_APK {
+        return Err(format!(
+            "{} é grande demais para baixar por aqui",
+            arquivo.nome
+        ));
+    }
+    Ok(Some(arquivo))
+}
+
+/// De onde saem as versões de um app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origem {
+    pub dono: String,
+    pub repositorio: String,
+    /// O começo das tags do app, que separa as versões dele das de outros produtos do repositório.
+    pub comeco: String,
+    /// O nome do APK, com `{versao}` no lugar do número.
+    pub arquivo: String,
+}
+
+impl Origem {
+    /// Entende o endereço colado, conferindo no GitHub que a versão existe e tem um APK. `arquivo` é o
+    /// nome do APK, para quando a versão tem mais de um. Não guarda nada: quem chama mostra o que foi
+    /// entendido e, se a pessoa quiser, liga.
+    pub fn entender<R: Rede>(
+        github: &GitHub<R>,
+        colado: &str,
+        arquivo: Option<&str>,
+        cancelamento: &Cancelamento,
+    ) -> Result<Origem, Falha> {
+        let lido = Endereco::ler(colado)?;
+        let inicio = inicio_do_numero(&lido.tag).ok_or_else(|| {
+            format!(
+                "a versão {} não tem número, e sem ele não dá para saber qual é a mais nova",
+                lido.tag
+            )
+        })?;
+        let comeco = &lido.tag[..inicio];
+        let repositorio = (lido.dono.as_str(), lido.repositorio.as_str());
+        let versao = github.versao(repositorio, &lido.tag, cancelamento)?;
+        let versao = versao.ok_or_else(|| {
+            format!(
+                "o GitHub não tem a versão {} em {}/{}, ou o repositório não é público",
+                lido.tag, lido.dono, lido.repositorio
+            )
+        })?;
+        let escolhido = match arquivo.or(lido.arquivo.as_deref()) {
+            Some(nome) => {
+                let achado = versao.apks.iter().find(|a| a.nome == nome);
+                Some(achado.ok_or_else(|| {
+                    format!(
+                        "a versão {} não tem o arquivo {}",
+                        lido.tag,
+                        so_o_visivel(nome)
+                    )
+                })?)
+            }
+            None => escolher(&versao, comeco, None)?,
+        };
+        let escolhido =
+            escolhido.ok_or_else(|| format!("a versão {} não tem um APK", versao.tag))?;
+        Ok(Origem {
+            arquivo: modelo(&escolhido.nome, &lido.tag[inicio..]),
+            comeco: comeco.to_owned(),
+            dono: lido.dono,
+            repositorio: lido.repositorio,
+        })
+    }
+
+    fn repositorio(&self) -> (&str, &str) {
+        (&self.dono, &self.repositorio)
+    }
+
+    /// O número da tag, se ela é de uma versão deste app.
+    fn numero(&self, tag: &str) -> Option<Numero> {
+        Numero::ler(tag.strip_prefix(&self.comeco)?)
+    }
+}
+
+/// O número da versão instalada, para comparar com o das tags.
+enum Instalada {
+    /// O da tag de que ela foi baixada.
+    PelaTag(Numero),
+    /// O que o APK diz, com o nome inteiro. Quem publica pode numerar as tags de outro jeito.
+    PeloNome(Numero, String),
+    SemNumero,
+}
+
+impl Instalada {
+    fn numero(&self) -> Option<&Numero> {
+        match self {
+            Instalada::PelaTag(numero) | Instalada::PeloNome(numero, _) => Some(numero),
+            Instalada::SemNumero => None,
+        }
+    }
+}
+
+/// Uma versão mais nova que a instalada, pronta para baixar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Novidade {
+    pub tag: String,
+    /// A tag sem o começo.
+    pub versao: String,
+    /// Marcada no GitHub como prévia. Muitos apps só publicam assim, e por isso não a deixa de fora.
+    pub previa: bool,
+    pub arquivo: Arquivo,
+}
+
+/// O que uma procura achou; nada se não há versão nova.
+pub type Achada = Result<Option<Novidade>, Falha>;
+
+/// A origem de um app instalado, como está guardada.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ligada {
+    pub origem: Origem,
+    /// As tags de que saíram os últimos APKs instalados, com o código da versão de cada um: o em uso e o
+    /// que fica guardado para voltar. Dizem a que tag a instalada corresponde mesmo que o app se numere de
+    /// outro jeito.
+    instaladas: Vec<(String, i64)>,
+    /// A última procura, em segundos desde 1970, com ou sem resposta.
+    procurada_em: Option<i64>,
+    /// A tag mais nova que a última procura achou.
+    achada: Option<String>,
+    /// Até quando o GitHub pediu para esperar.
+    espera_ate: Option<i64>,
+}
+
+impl Ligada {
+    fn ler(texto: &str) -> Resultado<Ligada> {
+        let lida = json::valor(texto)?;
+        let opcional = |nome: &str| {
+            let texto = lida.campo(nome).and_then(Valor::como_texto);
+            texto.map(str::to_owned)
+        };
+        let campo = |nome: &str| opcional(nome).ok_or_else(|| format!("sem {nome}"));
+        let inteiro = |nome: &str| lida.campo(nome).and_then(Valor::como_inteiro);
+        if campo("formato")? != FORMATO {
+            return Err("não é uma origem de versões guardada pelo Instalador".into());
+        }
+        let instaladas = lida.campo("instaladas").and_then(Valor::como_lista);
+        let instaladas = instaladas.unwrap_or_default().iter().filter_map(|i| {
+            let tag = i.campo("tag")?.como_texto()?;
+            Some((tag.to_owned(), i.campo("codigo")?.como_inteiro()?))
+        });
+        Ok(Ligada {
+            origem: Origem {
+                dono: campo("dono")?,
+                repositorio: campo("repositorio")?,
+                comeco: campo("comeco")?,
+                arquivo: campo("arquivo")?,
+            },
+            instaladas: instaladas.collect(),
+            procurada_em: inteiro("procurada_em"),
+            achada: opcional("achada"),
+            espera_ate: inteiro("espera_ate"),
+        })
+    }
+
+    fn escrever(&self) -> String {
+        let instaladas = self.instaladas.iter().map(|(tag, codigo)| {
+            format!("{{\"tag\": {}, \"codigo\": {codigo}}}", json::texto(tag))
+        });
+        let instaladas = instaladas.collect::<Vec<_>>().join(", ");
+        let texto = |t: &str| Some(json::texto(t));
+        let numero = |n: Option<i64>| n.map(|n| n.to_string());
+        let campos = [
+            ("formato", texto(FORMATO)),
+            ("dono", texto(&self.origem.dono)),
+            ("repositorio", texto(&self.origem.repositorio)),
+            ("comeco", texto(&self.origem.comeco)),
+            ("arquivo", texto(&self.origem.arquivo)),
+            ("instaladas", Some(format!("[{instaladas}]"))),
+            ("procurada_em", numero(self.procurada_em)),
+            ("achada", self.achada.as_deref().and_then(texto)),
+            ("espera_ate", numero(self.espera_ate)),
+        ];
+        let campos: Vec<String> = campos
+            .into_iter()
+            .filter_map(|(nome, valor)| Some(format!("  \"{nome}\": {}", valor?)))
+            .collect();
+        format!("{{\n{}\n}}\n", campos.join(",\n"))
+    }
+
+    /// O que se sabe da versão instalada.
+    fn a_instalada(&self, registro: &Registro) -> Instalada {
+        let mut instaladas = self.instaladas.iter();
+        let da_tag = instaladas
+            .find(|(_, codigo)| *codigo == registro.codigo_da_versao)
+            .and_then(|(tag, _)| self.origem.numero(tag));
+        let nome = &registro.nome_da_versao;
+        da_tag
+            .map(Instalada::PelaTag)
+            .or_else(|| Some(Instalada::PeloNome(Numero::achar(nome)?, nome.clone())))
+            .unwrap_or(Instalada::SemNumero)
+    }
+
+    /// Se já passou um dia da última procura. Uma data no futuro é de quando o relógio estava errado.
+    fn na_hora(&self, agora: i64) -> bool {
+        self.procurada_em
+            .is_none_or(|ultima| !(ultima..ultima.saturating_add(UM_DIA)).contains(&agora))
+    }
+
+    fn falta_esperar(&self, agora: i64) -> Option<i64> {
+        let falta = self.espera_ate?.saturating_sub(agora);
+        (1..=MAIOR_ESPERA).contains(&falta).then_some(falta)
+    }
+}
+
+/// Um APK baixado para um app instalado, do mesmo pacote, e já examinado. Só serve para atualizar esse
+/// app: a primeira instalação fixa a chave, e é sempre de um arquivo que a pessoa escolheu.
+pub struct Baixada {
+    exame: Exame,
+    tag: String,
+}
+
+impl Baixada {
+    /// O que mostrar antes de atualizar. A chave e a versão ainda podem não servir: a situação diz.
+    pub fn exame(&self) -> &Exame {
+        &self.exame
+    }
+}
+
+impl Instalador {
+    /// Guarda a origem na Instalação do app, no lugar da que houver.
+    pub fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()> {
+        self.instalacao(pacote)?;
+        let raiz = Raiz::travar(&self.raiz)?;
+        let (_, pasta) = self.instalacao(pacote)?;
+        let ligada = Ligada {
+            origem,
+            instaladas: Vec::new(),
+            procurada_em: None,
+            achada: None,
+            espera_ate: None,
+        };
+        guardar(&raiz, &pasta, &ligada)
+    }
+
+    /// Esquece a origem do app. Devolve a que havia.
+    pub fn desligar(&self, pacote: &str) -> Resultado<Origem> {
+        self.instalacao(pacote)?;
+        let _raiz = Raiz::travar(&self.raiz)?;
+        let (_, pasta) = self.instalacao(pacote)?;
+        // O arquivo que não se lê também sai: senão não haveria como desfazer.
+        let ligada = ler_ligada(&pasta);
+        let arquivo = pasta.join(ARQUIVO);
+        if arquivo.symlink_metadata().is_ok() {
+            fs::remove_file(&arquivo).map_err(em(&arquivo))?;
+        }
+        ligada?
+            .map(|ligada| ligada.origem)
+            .ok_or_else(|| sem_origem(pacote))
+    }
+
+    /// A origem do app, se ele está ligado a uma. Não usa a rede.
+    pub fn origem(&self, pacote: &str) -> Resultado<Option<Origem>> {
+        let (_, pasta) = self.instalacao(pacote)?;
+        Ok(ler_ligada(&pasta)?.map(|ligada| ligada.origem))
+    }
+
+    /// A versão que a última procura achou, sem o começo da tag, se ainda é mais nova que a instalada. É o
+    /// sinal da lista de apps, e não usa a rede.
+    pub fn versao_achada(&self, pacote: &str) -> Resultado<Option<String>> {
+        let (registro, pasta) = self.instalacao(pacote)?;
+        Ok(ler_ligada(&pasta)?.and_then(|ligada| {
+            let tag = ligada.achada.as_ref()?;
+            let numero = ligada.origem.numero(tag)?;
+            let instalada = ligada.a_instalada(&registro);
+            let nova = instalada.numero().is_none_or(|i| numero > *i);
+            nova.then(|| tag[ligada.origem.comeco.len()..].to_owned())
+        }))
+    }
+
+    /// Procura agora, a pedido da pessoa, uma versão mais nova do app. Nada é baixado.
+    pub fn procurar<R: Rede>(
+        &self,
+        pacote: &str,
+        github: &GitHub<R>,
+        cancelamento: &Cancelamento,
+    ) -> Achada {
+        self.instalacao(pacote)?;
+        if let Some(segundos) = self.espera_do_github()? {
+            return Err(Falha::Limite { segundos });
+        }
+        let mudar = |mudanca: &dyn Fn(&mut Ligada)| {
+            let raiz = Raiz::travar(&self.raiz)?;
+            let (registro, pasta) = self.instalacao(pacote)?;
+            let mut ligada = ler_ligada(&pasta)?.ok_or_else(|| sem_origem(pacote))?;
+            mudanca(&mut ligada);
+            guardar(&raiz, &pasta, &ligada)?;
+            Ok::<_, String>((registro, ligada))
+        };
+        // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
+        let (registro, ligada) = mudar(&|ligada| ligada.procurada_em = Some(agora()))?;
+        let instalada = ligada.a_instalada(&registro);
+        let achada = github.procurar(&ligada.origem, &instalada, cancelamento);
+        let guardado = mudar(&|atual| {
+            // Enquanto a rede respondia, a pessoa pode ter ligado o app a outro endereço.
+            if atual.origem != ligada.origem {
+                return;
+            }
+            match &achada {
+                Ok(nova) => atual.achada = nova.as_ref().map(|n| n.tag.clone()),
+                Err(Falha::Limite { segundos }) => atual.espera_ate = Some(agora() + segundos),
+                Err(_) => {}
+            }
+        });
+        let achada = achada?;
+        guardado?;
+        Ok(achada)
+    }
+
+    /// Procura nos apps ligados a uma origem que não foram procurados neste dia, para a janela aberta
+    /// mostrar o sinal. Nada é baixado. Devolve o que houve com cada app procurado, e para no primeiro
+    /// limite do GitHub, que vale para todos.
+    pub fn procurar_as_do_dia<R: Rede>(
+        &self,
+        github: &GitHub<R>,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<Vec<(String, Achada)>> {
+        let mut procurados = Vec::new();
+        if self.espera_do_github()?.is_some() {
+            return Ok(procurados);
+        }
+        for registro in self.listar()? {
+            let pacote = registro.app.pacote;
+            // O arquivo que não se lê aparece quando a pessoa pede a procura.
+            let ligada = ler_ligada(&self.raiz.join(&pacote)).ok().flatten();
+            if !ligada.is_some_and(|ligada| ligada.na_hora(agora())) {
+                continue;
+            }
+            let achada = self.procurar(&pacote, github, cancelamento);
+            let parar = matches!(achada, Err(Falha::Cancelada | Falha::Limite { .. }));
+            procurados.push((pacote, achada));
+            if parar {
+                break;
+            }
+        }
+        Ok(procurados)
+    }
+
+    /// Procura a versão mais nova do app e, se há uma, a baixa e examina, sem mexer no app. É para um pedido
+    /// da pessoa. O que volta segue para `atualizar_baixada`, que confere a chave e a versão; `ao_andar`
+    /// recebe o andamento, na thread de quem chamou, e `cancelamento` vale até o fim. Nada se não há versão
+    /// nova.
+    pub fn baixar_da_origem<R: Rede>(
+        &self,
+        pacote: &str,
+        github: &GitHub<R>,
+        cancelamento: &Cancelamento,
+        ao_andar: &mut dyn FnMut(Passo),
+    ) -> Result<Option<Baixada>, Falha> {
+        // Com o app aberto a atualização seria recusada no fim, depois do download inteiro.
+        drop(self.fechada(pacote)?);
+        ao_andar(Passo::Procurando);
+        let Some(nova) = self.procurar(pacote, github, cancelamento)? else {
+            return Ok(None);
+        };
+        let dados = github.baixar(&nova, cancelamento, ao_andar)?;
+        let lido = Lido::dos_dados(PathBuf::from(nova.arquivo.nome), dados)?;
+        lido.conferir_o_pacote(pacote)?;
+        let exame = self.examinar_lido(lido)?;
+        cancelamento.conferir()?;
+        Ok(Some(Baixada {
+            exame,
+            tag: nova.tag,
+        }))
+    }
+
+    /// Atualiza o app com o que foi baixado para ele, pelas regras de `atualizar`, e anota de que tag saiu a
+    /// versão. Devolve o registro de antes e o novo.
+    pub fn atualizar_baixada(&self, baixada: &Baixada) -> Resultado<(Registro, Registro)> {
+        let trocados = self.atualizar_examinado(&baixada.exame)?;
+        let anotar = || {
+            let raiz = Raiz::travar(&self.raiz)?;
+            let (registro, pasta) = self.instalacao(&trocados.1.app.pacote)?;
+            if let Some(mut ligada) = ler_ligada(&pasta)? {
+                let codigo = registro.codigo_da_versao;
+                ligada.instaladas.retain(|(_, outro)| *outro != codigo);
+                ligada.instaladas.insert(0, (baixada.tag.clone(), codigo));
+                ligada.instaladas.truncate(2);
+                guardar(&raiz, &pasta, &ligada)?;
+            }
+            Ok::<_, String>(())
+        };
+        // A versão nova já vale. Sem a anotação, o pior é a mesma versão ser oferecida de novo.
+        let _ = anotar();
+        Ok(trocados)
+    }
+
+    /// Quantos segundos faltam da espera que o GitHub pediu. O limite é por endereço de internet: o de um
+    /// app vale para todos.
+    fn espera_do_github(&self) -> Resultado<Option<i64>> {
+        let agora = agora();
+        let esperas = self.listar()?.into_iter().filter_map(|registro| {
+            let ligada = ler_ligada(&self.raiz.join(registro.app.pacote)).ok()??;
+            ligada.falta_esperar(agora)
+        });
+        Ok(esperas.max())
+    }
+}
+
+fn sem_origem(pacote: &str) -> String {
+    format!("{pacote} não está ligado a um endereço de versões")
+}
+
+fn ler_ligada(pasta: &Path) -> Resultado<Option<Ligada>> {
+    let arquivo = pasta.join(ARQUIVO);
+    match fs::read_to_string(&arquivo) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(em(&arquivo)(e)),
+        Ok(texto) => Ligada::ler(&texto)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", arquivo.display())),
+    }
+}
+
+fn guardar(_raiz: &Raiz, pasta: &Path, ligada: &Ligada) -> Resultado<()> {
+    let provisorio = pasta.join(PROVISORIO);
+    gravar(&provisorio, ligada.escrever().as_bytes())?;
+    let arquivo = pasta.join(ARQUIVO);
+    fs::rename(&provisorio, &arquivo).map_err(em(&arquivo))
+}
+
+#[cfg(test)]
+mod testes;

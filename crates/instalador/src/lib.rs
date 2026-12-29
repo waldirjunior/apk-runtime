@@ -12,6 +12,8 @@
 //! aberto, ele não abre outra vez, não é atualizado nem removido. Um comando por vez mexe na raiz
 //! (`Raiz`); a troca do APK de uma Instalação está em `troca`.
 //!
+//! A versão nova de um app pode vir também de um endereço do GitHub ligado a ele (`origem`).
+//!
 //! Fora da raiz, um app tem o Lançador (`lancador`) e as credenciais no Keychain (`credenciais`). O
 //! Instalador só mexe neles se quem o cria diz onde ficam.
 #![forbid(unsafe_code)]
@@ -24,6 +26,7 @@ pub mod credenciais;
 mod lancador;
 mod leitura;
 pub mod lugares;
+pub mod origem;
 pub mod painel;
 mod quarentena;
 mod recursos;
@@ -121,12 +124,27 @@ impl Lido {
             return Err(format!("{}: não é um arquivo", arquivo.display()));
         }
         let dados = fs::read(arquivo).map_err(em(arquivo))?;
+        Lido::dos_dados(arquivo.to_owned(), dados)
+    }
+
+    fn dos_dados(arquivo: PathBuf, dados: Vec<u8>) -> Resultado<Lido> {
         let apk = Apk::ler(&dados).map_err(|e| format!("{}: {e}", arquivo.display()))?;
         Ok(Lido {
-            arquivo: arquivo.to_owned(),
+            arquivo,
             dados,
             apk,
         })
+    }
+
+    fn conferir_o_pacote(&self, pacote: &str) -> Resultado<()> {
+        if self.apk.pacote == pacote {
+            return Ok(());
+        }
+        Err(format!(
+            "{}: é o APK de {}, e não de {pacote}",
+            self.arquivo.display(),
+            self.apk.pacote
+        ))
     }
 
     /// Erro se algo impede o app de abrir. `voltar` não passa por aqui: o APK que ele repõe já foi o
@@ -222,7 +240,10 @@ impl Instalador {
     /// Lê e confere um APK, sem instalar nem deixar nada no disco. Erro se ele não é um app inteiro e
     /// assinado; o que só o impede de abrir aqui vem no exame.
     pub fn examinar(&self, apk: &Path) -> Resultado<Exame> {
-        let lido = Lido::ler(apk)?;
+        self.examinar_lido(Lido::ler(apk)?)
+    }
+
+    fn examinar_lido(&self, lido: Lido) -> Resultado<Exame> {
         let situacao = if self.raiz.join(&lido.apk.pacote).exists() {
             let (instalado, _) = self
                 .instalacao(&lido.apk.pacote)
@@ -314,12 +335,7 @@ impl Instalador {
         let raiz = Raiz::travar(&self.raiz)?;
         let (atual, pasta, _trava) = self.fechada(pacote)?;
         recusar_links(&pasta)?;
-        if lido.pacote != pacote {
-            return Err(format!(
-                "{arquivo}: é o APK de {}, e não de {pacote}",
-                lido.pacote
-            ));
-        }
+        novo.conferir_o_pacote(pacote)?;
         if lido.assinatura != atual.assinatura {
             return Err(format!(
                 "{arquivo}: assinado por outra chave, e não pela do {pacote} instalado"

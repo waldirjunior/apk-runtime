@@ -27,6 +27,7 @@ pub struct Opcoes {
     lancadores: Option<PathBuf>,
     chaveiro: Option<PathBuf>,
     runtimes: Option<PathBuf>,
+    github: Option<String>,
 }
 
 impl Opcoes {
@@ -34,11 +35,16 @@ impl Opcoes {
     pub fn tirar_de(argumentos: &mut Vec<String>) -> Resultado<Opcoes> {
         let mut opcoes = Opcoes::default();
         loop {
+            if argumentos.len() > 1 && argumentos[0] == "--github" {
+                opcoes.github = argumentos.drain(..2).nth(1);
+                continue;
+            }
             let destino = match argumentos.first().map(String::as_str) {
                 Some("--raiz") => &mut opcoes.raiz,
                 Some("--lancadores") => &mut opcoes.lancadores,
                 Some("--chaveiro") => &mut opcoes.chaveiro,
                 Some("--runtimes") => &mut opcoes.runtimes,
+                Some("--github") => return Err("--github pede o endereço".into()),
                 _ => return Ok(opcoes),
             };
             if argumentos.len() < 2 {
@@ -72,6 +78,7 @@ impl Opcoes {
                 .runtimes
                 .or_else(|| padrao.then(|| do_runtime.join("Runtime")))
                 .map(Runtimes::novo),
+            github: self.github,
         })
     }
 }
@@ -82,6 +89,8 @@ pub struct Lugares {
     lancadores: Option<(PathBuf, Vec<PathBuf>)>,
     chaveiro: Option<Chaveiro>,
     pub runtimes: Option<Runtimes>,
+    /// O servidor de teste no lugar do GitHub.
+    pub github: Option<String>,
 }
 
 impl Lugares {
