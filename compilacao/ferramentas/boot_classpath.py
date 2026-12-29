@@ -316,12 +316,15 @@ def compilar(argumentos: argparse.Namespace) -> None:
 
 
 def _copiar_recursos(origem: Path, destino: Path) -> None:
-    """O d8 grava só os DEX no jar de saída; os recursos Java vão junto, como no AOSP."""
+    """O d8 grava só os DEX no jar de saída; os recursos Java vão junto, como no AOSP. A
+    hora é sempre a mesma: o jar é igual em todo build, e quem atualiza o Runtime não o baixa de
+    novo à toa."""
     with zipfile.ZipFile(origem) as entrada, zipfile.ZipFile(destino, "a") as saida:
         existentes = set(saida.namelist())
         for nome in entrada.namelist():
             if not nome.endswith(".class") and not nome.endswith("/") and nome not in existentes:
-                saida.writestr(nome, entrada.read(nome))
+                info = zipfile.ZipInfo(nome, date_time=(1980, 1, 1, 0, 0, 0))
+                saida.writestr(info, entrada.read(nome))
 
 
 def main(argumentos: list[str] | None = None) -> int:
