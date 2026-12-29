@@ -15,6 +15,7 @@ falta! {
     "painel" com_erro;
     pub fn abrir(conteudo: Arc<dyn Conteudo>, de_teste: bool) -> io::Result<()>;
     pub fn abrir_app(app: &Path) -> Result<(), String>;
+    pub fn so_de_leitura(pasta: &Path) -> io::Result<bool>;
 }
 
 falta! {

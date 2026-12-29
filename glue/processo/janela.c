@@ -4,12 +4,14 @@
 
 // O programa do APK Runtime.app (ADR 0049). Só acha o Runtime em vigor do usuário e lhe entrega o
 // processo: a janela é a da libjanela dele. Assim, atualizar o Runtime atualiza a janela, e o .app
-// não precisa ser trocado.
+// não precisa ser trocado. Sem um Runtime em vigor que abra a janela, ela é a do que vem dentro do
+// .app, que a janela então instala.
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
 #include <host/painel.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -26,39 +28,54 @@ static int Falhar(const char* motivo) {
   return 1;
 }
 
+// Acha o Runtime que vem dentro do .app, se este é um que o traz.
+static bool AcharDoPrograma(char* caminho, size_t tamanho) {
+  CFURLRef pasta = CFBundleCopyResourceURL(CFBundleGetMainBundle(), CFSTR("Runtime"), NULL, NULL);
+  if (pasta == NULL) return false;
+  const bool achou =
+      CFURLGetFileSystemRepresentation(pasta, true, (UInt8*)caminho, (CFIndex)tamanho);
+  CFRelease(pasta);
+  return achou;
+}
+
+static void* Carregar(const char* runtime) {
+  char biblioteca[PATH_MAX + 64];
+  snprintf(biblioteca, sizeof(biblioteca), "%s/system/lib64/libjanela.dylib", runtime);
+  void* carregada = dlopen(biblioteca, RTLD_NOW | RTLD_LOCAL);
+  if (carregada == NULL) fprintf(stderr, "APK Runtime: %s\n", dlerror());
+  return carregada;
+}
+
 int main(int argc, char** argv) {
-  char erro[PATH_MAX + 512];
-  char runtime[PATH_MAX];
-#ifdef JANELA_DE_TESTE
-  // Só o programa que os testes compilam para eles recebe a pasta do Runtime e opções.
-  if (argc < 2) return Falhar("falta a pasta do Runtime.");
-  snprintf(runtime, sizeof(runtime), "%s", argv[1]);
-#else
+#ifndef JANELA_DE_TESTE
+  // Só o programa que os testes compilam para eles recebe opções.
   (void)argv;
   if (argc > 1) return Falhar("o programa não recebe opções.");
+#endif
+  char erro[PATH_MAX + 512];
   const char* casa = getenv("HOME");
   if (casa == NULL || casa[0] != '/') {
     return Falhar("o macOS não disse qual é a pasta pessoal do usuário (HOME).");
   }
-  snprintf(runtime, sizeof(runtime), "%s/Library/Application Support/APK Runtime/Runtime/atual",
+  char em_vigor[PATH_MAX];
+  snprintf(em_vigor, sizeof(em_vigor), "%s/Library/Application Support/APK Runtime/Runtime/atual",
            casa);
-#endif
-  char biblioteca[PATH_MAX + 64];
-  snprintf(biblioteca, sizeof(biblioteca), "%s/system/lib64/libjanela.dylib", runtime);
-  void* carregada = dlopen(biblioteca, RTLD_NOW | RTLD_LOCAL);
+  char espaco[PATH_MAX];
+  const char* do_programa = AcharDoPrograma(espaco, sizeof(espaco)) ? espaco : NULL;
+  void* carregada = Carregar(em_vigor);
+  if (carregada == NULL && do_programa != NULL) carregada = Carregar(do_programa);
   if (carregada == NULL) {
-    fprintf(stderr, "APK Runtime: %s\n", dlerror());
-    snprintf(erro, sizeof(erro), "o Runtime não está em %s ou está incompleto.", runtime);
+    snprintf(erro, sizeof(erro), "o Runtime não está em %s ou está incompleto.", em_vigor);
     return Falhar(erro);
   }
 #ifdef JANELA_DE_TESTE
-  __typeof__(&janela_abrir_no_teste) abrir = dlsym(carregada, "janela_abrir_no_teste");
+  __typeof__(&janela_do_programa_no_teste) abrir = dlsym(carregada, "janela_do_programa_no_teste");
   if (abrir == NULL) return Falhar(dlerror());
-  const int codigo = abrir(runtime, argc - 2, (const char* const*)argv + 2, erro, sizeof(erro));
+  const int codigo = abrir(do_programa, argc - 1, (const char* const*)argv + 1, erro, sizeof(erro));
 #else
-  __typeof__(&janela_abrir) abrir = dlsym(carregada, "janela_abrir");
+  __typeof__(&janela_do_programa) abrir = dlsym(carregada, "janela_do_programa");
   if (abrir == NULL) return Falhar(dlerror());
-  const int codigo = abrir(runtime, erro, sizeof(erro));
+  const int codigo = abrir(do_programa, erro, sizeof(erro));
 #endif
   return codigo < 0 ? Falhar(erro) : 0;
 }

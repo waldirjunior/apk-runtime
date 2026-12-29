@@ -15,7 +15,8 @@
 //! - `anuncios`: o que o VoiceOver diria desde a última vez.
 //! - `recarregar`: o que a janela faz quando volta para a frente.
 //! - `tecla TECLA`: aperta e solta.
-//! - `aparencia clara|escura` e `foto janela|folha ARQUIVO`.
+//! - `licencas`: aciona o item do menu do programa e diz o que a janela dele mostra.
+//! - `aparencia clara|escura` e `foto janela|folha|licencas ARQUIVO`.
 //! - `encerrar`: o mesmo que Encerrar, no menu.
 //! - `fechar`: clica no botão de fechar da janela.
 
@@ -33,7 +34,8 @@ use objc2::{
 use objc2_app_kit::{
     NSApplication, NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSButton,
     NSDeviceRGBColorSpace, NSDragOperation, NSEvent, NSEventModifierFlags, NSEventType,
-    NSPasteboard, NSPasteboardTypeFileURL, NSView, NSWindow, NSWindowButton, NSWindowStyleMask,
+    NSPasteboard, NSPasteboardTypeFileURL, NSScrollView, NSTextView, NSView, NSWindow,
+    NSWindowButton, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSArray, NSDictionary, NSNumber, NSObject, NSPoint, NSProcessInfo, NSRect, NSString, NSURL,
@@ -135,6 +137,7 @@ fn responder(controle: &Controle, linha: &str) -> Result<String, String> {
             fixar_aparencia(controle.mtm(), resto == "escura");
             Ok(feito(()))
         }
+        "licencas" => licencas(controle).map(|t| texto(&t)),
         "foto" => fotografar(controle, resto).map(feito),
         "anuncios" => {
             let ditos = do_teste(controle).anuncios.take();
@@ -394,6 +397,23 @@ fn pelo_menu(controle: &Controle, resto: &str) -> Result<(), String> {
     }
 }
 
+fn licencas(controle: &Controle) -> Result<String, String> {
+    let menus = NSApplication::sharedApplication(controle.mtm()).mainMenu();
+    let do_programa = menus.and_then(|m| m.itemAtIndex(0)?.submenu());
+    let do_programa = do_programa.ok_or("sem o menu do programa")?;
+    let lugar = do_programa.indexOfItemWithTitle(ns_string!("Licenças e avisos"));
+    if lugar < 0 {
+        return Err("o item não está no menu do programa".into());
+    }
+    do_programa.performActionForItemAtIndex(lugar);
+    let aberta = controle.ivars().licencas.borrow();
+    let rolagem = aberta.as_ref().and_then(|j| j.contentView());
+    let rolagem = rolagem.and_then(|v| v.downcast::<NSScrollView>().ok());
+    let texto = rolagem.and_then(|r| r.documentView()?.downcast::<NSTextView>().ok());
+    let texto = texto.ok_or("a janela das licenças não abriu")?;
+    Ok(texto.string().to_string())
+}
+
 define_class!(
     // SAFETY: NSObject não tem exigência para subclasse, e o arrasto não implementa Drop.
     #[unsafe(super(NSObject))]
@@ -482,10 +502,14 @@ fn apertar(controle: &Controle, nome: &str) -> Result<(), String> {
 fn fotografar(controle: &Controle, resto: &str) -> Result<(), String> {
     let (qual, arquivo) = resto
         .split_once(' ')
-        .ok_or("foto pede janela|folha e o arquivo")?;
+        .ok_or("foto pede janela|folha|licencas e o arquivo")?;
     let principal = &controle.partes().janela;
     let janela = match qual {
         "folha" => principal.attachedSheet().ok_or("não há folha aberta")?,
+        "licencas" => {
+            let aberta = controle.ivars().licencas.borrow();
+            aberta.clone().ok_or("as licenças não estão abertas")?
+        }
         _ => principal.clone(),
     };
     let do_teste = janela.title();

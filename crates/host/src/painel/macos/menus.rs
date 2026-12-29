@@ -56,6 +56,15 @@ impl Menus {
             ],
         );
         do_programa.addItem(&NSMenuItem::separatorItem(mtm));
+        let licencas = NSMenuItem::new(mtm);
+        licencas.setTitle(ns_string!("Licenças e avisos"));
+        // SAFETY: o controle atende a ação e vive até o fim do processo.
+        unsafe {
+            licencas.setTarget(Some(controle));
+            licencas.setAction(Some(sel!(mostrarLicencas:)));
+        }
+        do_programa.addItem(&licencas);
+        do_programa.addItem(&NSMenuItem::separatorItem(mtm));
         itens(
             &do_programa,
             &[(&format!("Encerrar {titulo}"), sel!(terminate:), "q")],

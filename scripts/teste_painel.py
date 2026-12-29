@@ -8,7 +8,7 @@ e o resultado no disco.
 A janela é a do pacote, aberta pelo programa do APK Runtime.app compilado com JANELA_DE_TESTE, que o
 pacote não leva: ela não aparece, não toma o foco e obedece à entrada padrão. Os cliques e as teclas
 são eventos criados dentro do processo dela, e as fotos são ela mesma se desenhando na memória
-(crates/host/src/painel/macos/teste.rs). Raiz, Lançadores e chaveiro são temporários.
+(crates/host/src/painel/macos/teste.rs). Tudo o que ela lê e escreve é de uma pasta temporária.
 
 Dois pedaços não rodam aqui, porque apareceriam na tela: a escolha de arquivo do macOS, que o teste
 responde no lugar da pessoa, e o menu Mais ações aberto, de que o teste aciona os itens."""
@@ -100,10 +100,13 @@ class Tela:
 
 
 class JanelaDeTeste:
-    def __init__(self, caso: Painel, *opcoes: str | Path) -> None:
+    def __init__(self, caso: ComJanela, programa: Path) -> None:
         self.caso = caso
+        lugares = ("--raiz", caso.raiz, "--lancadores", caso.lancadores)
+        lugares += ("--chaveiro", caso.chaveiro, "--runtimes", caso.runtimes)
         self.processo = subprocess.Popen(
-            [str(caso.programa), str(caso.runtime), *map(str, opcoes)],
+            [str(programa), *map(str, lugares)],
+            env={**os.environ, "HOME": str(caso.casa)},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -158,17 +161,52 @@ class JanelaDeTeste:
         self.fazer("aparencia clara")
 
 
-class Painel(ComInstalador):
+class ComJanela(ComInstalador):
+    def setUp(self) -> None:
+        super().setUp()
+        self.casa = self.pasta / "casa"
+        self.runtimes = self.casa / "Library/Application Support/APK Runtime/Runtime"
+        self.runtimes.mkdir(parents=True)
+        # Numa pasta só dele: um Runtime ao lado seria o que vem com o programa.
+        (self.pasta / "programa").mkdir()
+        self.programa = compilar_janela(self.pasta / "programa/janela", "-DJANELA_DE_TESTE")
+        criar_chaveiro(self, self.chaveiro)
+
+    def fechar_o_app(self, janela: JanelaDeTeste) -> None:
+        for pid in pids_do_grupo(janela.processo.pid) - {janela.processo.pid}:
+            os.kill(pid, signal.SIGTERM)
+        limite = time.monotonic() + PRAZO_S
+        while pids_do_grupo(janela.processo.pid) != {janela.processo.pid}:
+            self.assertLess(time.monotonic(), limite, "o app não terminou")
+            time.sleep(0.05)
+
+    def abrir_o_app(self, janela: JanelaDeTeste, comando: str) -> None:
+        """Abre pela janela. Com o app aberto, só Abrir continua ligado."""
+        janela.fazer(comando)
+        limite = time.monotonic() + PRAZO_S
+        while not (self.raiz / PACOTE / "dados/shared_prefs/hello.xml").is_file():
+            self.assertLess(time.monotonic(), limite, "o app não abriu")
+            time.sleep(0.05)
+        janela.fazer("recarregar")
+        janela.esperar(lambda t: "Versão 1.0, aberto" in t.textos(), "o app aberto na lista")
+        for acao in ("Atualizar…", "Remover…"):
+            self.assertEqual(
+                janela.pedir(f"menu {NOME};{acao}"), {"erro": f"{acao} está desligado"}
+            )
+        self.fechar_o_app(janela)
+        janela.fazer("recarregar")
+        janela.esperar(lambda t: "Versão 1.0" in t.textos(), "o app fechado na lista")
+
+
+class Painel(ComJanela):
     def setUp(self) -> None:
         super().setUp()
         self.runtime = runtime_de_teste(self.pasta)
         self.apk_runtime = self.runtime / COMANDO.name
-        self.programa = compilar_janela(self.pasta / "janela", "-DJANELA_DE_TESTE")
-        criar_chaveiro(self, self.chaveiro)
+        (self.runtimes / "atual").symlink_to(self.runtime)
 
     def abrir(self) -> JanelaDeTeste:
-        lugares = ("--raiz", self.raiz, "--lancadores", self.lancadores)
-        return JanelaDeTeste(self, *lugares, "--chaveiro", self.chaveiro)
+        return JanelaDeTeste(self, self.programa)
 
     def nova_versao(self) -> Path:
         return apk_de_teste.assinar(
@@ -255,6 +293,10 @@ class Painel(ComInstalador):
         janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia de novo")
         self.assertEqual(list(self.raiz.iterdir()), [])
         self.assertEqual(list(self.lancadores.iterdir()), [])
+
+        # As licenças e os avisos do que o Runtime leva, no menu do programa.
+        avisos = (self.runtime / "AVISOS.txt").read_text(encoding="utf-8")
+        self.assertEqual(janela.fazer("licencas"), avisos)
 
         # Fechar a janela termina o programa.
         self.assertNotIn(app_em_primeiro_plano(), pids_do_grupo(janela.processo.pid))
@@ -437,28 +479,6 @@ class Painel(ComInstalador):
             for e in tela.frente
             if e["papel"] not in CAIXAS and e["tipo"] not in DA_JANELA and TITULO not in e["nome"]
         ]
-
-    def abrir_o_app(self, janela: JanelaDeTeste, comando: str) -> None:
-        """Abre pela janela. Com o app aberto, só Abrir continua ligado."""
-        janela.fazer(comando)
-        limite = time.monotonic() + PRAZO_S
-        while not (self.raiz / PACOTE / "dados/shared_prefs/hello.xml").is_file():
-            self.assertLess(time.monotonic(), limite, "o app não abriu")
-            time.sleep(0.05)
-        janela.fazer("recarregar")
-        janela.esperar(lambda t: "Versão 1.0, aberto" in t.textos(), "o app aberto na lista")
-        for acao in ("Atualizar…", "Remover…"):
-            self.assertEqual(
-                janela.pedir(f"menu {NOME};{acao}"), {"erro": f"{acao} está desligado"}
-            )
-        for pid in pids_do_grupo(janela.processo.pid) - {janela.processo.pid}:
-            os.kill(pid, signal.SIGTERM)
-        limite = time.monotonic() + PRAZO_S
-        while pids_do_grupo(janela.processo.pid) != {janela.processo.pid}:
-            self.assertLess(time.monotonic(), limite, "o app não terminou")
-            time.sleep(0.05)
-        janela.fazer("recarregar")
-        janela.esperar(lambda t: "Versão 1.0" in t.textos(), "o app fechado na lista")
 
 
 class SemRuntime(unittest.TestCase):

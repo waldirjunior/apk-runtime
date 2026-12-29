@@ -11,6 +11,8 @@ mod faixa;
 mod folha;
 #[path = "macos/fundo.rs"]
 mod fundo;
+#[path = "macos/licencas.rs"]
+mod licencas;
 #[path = "macos/lista.rs"]
 mod lista;
 #[path = "macos/menus.rs"]
@@ -21,7 +23,10 @@ mod pecas;
 mod teste;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::ffi::CString;
 use std::io;
+use std::mem::MaybeUninit;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
@@ -48,7 +53,7 @@ use self::folha::JanelaDaFolha;
 use self::fundo::Fundo;
 use self::lista::Lista;
 use self::menus::Menus;
-use super::{Acao, Botao, Comando, Conteudo, Tela};
+use super::{Acao, Botao, Comando, Conteudo, Simbolo, Tela};
 use crate::hospedeiro::macos::{fixar_aparencia, na_principal, sessao_grafica, usar_area_de_teste};
 
 /// O código da tecla Esc no teclado do Mac.
@@ -67,6 +72,7 @@ struct Estado {
     partes: OnceCell<Partes>,
     folha: RefCell<Option<JanelaDaFolha>>,
     tela: RefCell<Tela>,
+    licencas: RefCell<Option<Retained<NSWindow>>>,
     /// A pessoa mandou encerrar no meio de um trabalho: o processo termina quando ele acabar.
     encerrando: Cell<bool>,
     /// O último trabalho ou aviso que o VoiceOver disse.
@@ -126,13 +132,30 @@ define_class!(
         }
     }
 
+    impl Controle {
+        #[unsafe(method(mostrarLicencas:))]
+        fn mostrar_licencas(&self, _quem: Option<&AnyObject>) {
+            let mut aberta = self.ivars().licencas.borrow_mut();
+            let janela = aberta.get_or_insert_with(|| {
+                let arquivo = self.ivars().conteudo.licencas();
+                licencas::janela(self.mtm(), &arquivo, self.de_teste())
+            });
+            if self.de_teste() {
+                janela.orderBack(None);
+            } else {
+                janela.makeKeyAndOrderFront(None);
+            }
+        }
+    }
+
     unsafe impl NSApplicationDelegate for Controle {
         #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
         fn terminar_sem_janela(&self, _aplicacao: &NSApplication) -> bool {
             true
         }
 
-        // Instalar, trocar o APK e remover vão até o fim, se já começaram a mudar o app.
+        // Instalar, trocar o APK e remover vão até o fim, se já começaram a mudar o app. O preparo do Runtime
+        // pode parar em qualquer ponto.
         #[unsafe(method(applicationShouldTerminate:))]
         fn encerrar(&self, _aplicacao: &NSApplication) -> NSApplicationTerminateReply {
             if self.ivars().conteudo.encerrar() {
@@ -149,7 +172,15 @@ define_class!(
         }
     }
 
-    unsafe impl NSWindowDelegate for Controle {}
+    unsafe impl NSWindowDelegate for Controle {
+        // Sem a principal, a das licenças não segura o programa aberto.
+        #[unsafe(method(windowWillClose:))]
+        fn fechou(&self, _aviso: &NSNotification) {
+            if let Some(licencas) = self.ivars().licencas.take() {
+                licencas.close();
+            }
+        }
+    }
 
     unsafe impl NSToolbarDelegate for Controle {
         #[unsafe(method_id(toolbarDefaultItemIdentifiers:))]
@@ -251,6 +282,7 @@ impl Controle {
             conteudo,
             partes: OnceCell::new(),
             folha: RefCell::new(None),
+            licencas: RefCell::new(None),
             tela,
             encerrando: Cell::new(false),
             anunciado: RefCell::default(),
@@ -347,7 +379,16 @@ impl Controle {
             trabalho.filter(|_| !com_folha),
             aviso.filter(|_| !com_folha),
         );
-        self.anunciar(trabalho.or(aviso.map(|a| a.texto.as_str())));
+        let preparo = tela.centro.as_ref().and_then(|c| match c.simbolo {
+            Simbolo::App => None,
+            Simbolo::Preparo => Some(c.titulo.clone()),
+            Simbolo::Falha => Some(format!("{}. {}", c.titulo, c.texto)),
+        });
+        self.anunciar(
+            trabalho
+                .or(aviso.map(|a| a.texto.as_str()))
+                .or(preparo.as_deref()),
+        );
         let mut aberta = self.ivars().folha.borrow_mut();
         let mesma = match (&*aberta, &tela.folha) {
             (Some(aberta), Some(folha)) => aberta.serve(folha),
@@ -536,4 +577,16 @@ pub fn abrir_app(app: &Path) -> Result<(), String> {
     espera
         .recv()
         .unwrap_or_else(|_| Err("o macOS não respondeu".into()))
+}
+
+pub fn so_de_leitura(pasta: &Path) -> io::Result<bool> {
+    let caminho = CString::new(pasta.as_os_str().as_bytes())?;
+    let mut disco = MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: o caminho termina em NUL, e a chamada preenche a estrutura quando devolve zero.
+    unsafe {
+        if libc::statfs(caminho.as_ptr(), disco.as_mut_ptr()) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(disco.assume_init().f_flags & libc::MNT_RDONLY as u32 != 0)
+    }
 }

@@ -12,20 +12,32 @@
 //! Uma ação só vale se for um botão ligado na tela deste momento. É o que faz o clique repetido, o botão
 //! de uma folha que já fechou e o de um app que já saiu da lista não terem efeito.
 
+use std::fs::File;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use host::painel::{Acao, Aviso, Botao, Comando, Conteudo, Folha, LinhaDeApp, SemApps, Tela, Tom};
+use host::painel::{
+    Acao, Aviso, Botao, Centro, Comando, Conteudo, Folha, LinhaDeApp, Simbolo, Tela, TipoDeAviso,
+    Tom,
+};
 use instalacao::Registro;
-
-use crate::origem::Cancelamento;
-use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
 use instalacao::de_fora::{MAIOR_MENSAGEM, MAIOR_NOME, citado, limpo, termo};
+use instalacao::runtime::usar;
+
+use crate::lugares::Lugares;
+use crate::origem::Cancelamento;
+use crate::runtimes::{Falta, Passo, Runtimes};
+use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
 
 /// O lado, em pixels, do ícone do APK que a folha mostra.
 const LADO_DO_ICONE: u32 = 256;
+
+/// O arquivo do Runtime com as licenças e os avisos do que ele leva.
+const LICENCAS: &str = "AVISOS.txt";
+/// Em quantas partes o andamento do preparo é mostrado.
+const PARTES_DO_ANDAMENTO: f64 = 200.0;
 
 /// O que o painel manda fazer. Com o Instalador de verdade é o `ComInstalador`.
 pub trait Motor: Send + Sync + 'static {
@@ -44,12 +56,49 @@ pub trait Motor: Send + Sync + 'static {
     fn ocupado(&self) -> bool;
     /// Espera esse comando terminar, ou a pessoa desistir.
     fn esperar_a_vez(&self, desistir: &Cancelamento);
+    /// Por que o Runtime que vem com o programa da janela tem de ser instalado, se tem.
+    fn a_preparar(&self) -> Option<Falta>;
+    /// Instala esse Runtime, dizendo o passo e quanto já foi, de 0 a 1. Com ele no lugar, devolve o que mais
+    /// não deu certo, se algo não deu.
+    fn preparar(&self, dizer: &dyn Fn(Passo, f64)) -> Resultado<Option<String>>;
+    /// O arquivo com as licenças e os avisos.
+    fn licencas(&self) -> PathBuf;
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
 pub struct ComInstalador<F> {
-    pub instalador: Instalador,
-    pub abrir: F,
+    instalador: Instalador,
+    abrir: F,
+    runtimes: Runtimes,
+    /// O Runtime que vem com o programa da janela.
+    do_programa: Option<PathBuf>,
+    /// Enquanto a janela usa o Runtime em vigor, ninguém o apaga.
+    uso: Mutex<Option<File>>,
+}
+
+impl<F> ComInstalador<F> {
+    pub fn novo(
+        mut lugares: Lugares,
+        do_programa: Option<PathBuf>,
+        abrir: F,
+    ) -> Resultado<ComInstalador<F>> {
+        let runtimes = lugares.runtimes.take();
+        let runtimes = runtimes.ok_or("falta dizer onde ficam os Runtimes")?;
+        let em_vigor = runtimes.caminho_do_em_vigor();
+        let falta = do_programa.as_deref().and_then(|p| runtimes.falta(p));
+        // Preso, o que está incompleto não poderia ser posto de novo no lugar.
+        let uso = match falta {
+            Some(Falta::Nenhum | Falta::Incompleto) => None,
+            Some(Falta::MaisVelho) | None => Some(usar(&em_vigor)?),
+        };
+        Ok(ComInstalador {
+            instalador: lugares.instalador(em_vigor),
+            abrir,
+            runtimes,
+            do_programa,
+            uso: Mutex::new(uso),
+        })
+    }
 }
 
 impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstalador<F> {
@@ -100,6 +149,27 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
     fn esperar_a_vez(&self, desistir: &Cancelamento) {
         self.instalador.esperar_a_vez(desistir);
     }
+
+    fn a_preparar(&self) -> Option<Falta> {
+        self.runtimes.falta(self.do_programa.as_deref()?)
+    }
+
+    fn preparar(&self, dizer: &dyn Fn(Passo, f64)) -> Resultado<Option<String>> {
+        let do_programa = self.do_programa.as_deref();
+        let do_programa = do_programa.ok_or("o programa não traz um Runtime")?;
+        self.runtimes.instalar_dizendo(do_programa, dizer)?;
+        let em_vigor = self.runtimes.caminho_do_em_vigor();
+        *self.uso.lock().unwrap_or_else(PoisonError::into_inner) = Some(usar(&em_vigor)?);
+        Ok(self.instalador.apontar_lancadores(&em_vigor).err())
+    }
+
+    fn licencas(&self) -> PathBuf {
+        let do_em_vigor = self.runtimes.caminho_do_em_vigor().join(LICENCAS);
+        match &self.do_programa {
+            Some(do_programa) if !do_em_vigor.is_file() => do_programa.join(LICENCAS),
+            _ => do_em_vigor,
+        }
+    }
 }
 
 /// O painel de uma janela. As cópias são do mesmo painel.
@@ -122,10 +192,21 @@ struct Estado {
     folhas: u64,
     /// Quantas leituras da lista já foram pedidas. Só a última pedida vale.
     leituras: u64,
+    /// Enquanto o Runtime do programa não está no lugar.
+    preparo: Option<Preparo>,
 }
 
-/// O texto de um aviso e se é um erro.
-type Dito = (String, bool);
+struct Preparo {
+    falta: Falta,
+    passo: Passo,
+    /// Quanto já foi, de 0 a 1.
+    fracao: f64,
+    /// Por que parou.
+    falha: Option<String>,
+}
+
+/// O texto de um aviso e o que ele é.
+type Dito = (String, TipoDeAviso);
 
 struct Trabalho {
     texto: String,
@@ -184,17 +265,35 @@ impl<M: Motor> Conteudo for Painel<M> {
     fn encerrar(&self) -> bool {
         Painel::encerrar(self)
     }
+
+    fn licencas(&self) -> PathBuf {
+        self.0.motor.licencas()
+    }
 }
 
 impl<M: Motor> Painel<M> {
-    /// O painel, com a primeira leitura da lista já pedida.
-    pub fn novo(motor: M, ao_mudar: impl Fn() + Send + Sync + 'static) -> Painel<M> {
+    /// O painel, com a primeira leitura da lista já pedida ou, se falta o Runtime, com o preparo dele já em
+    /// curso. `recado` é o que a janela diz ao abrir.
+    pub fn novo(
+        motor: M,
+        recado: Option<String>,
+        ao_mudar: impl Fn() + Send + Sync + 'static,
+    ) -> Painel<M> {
+        let falta = motor.a_preparar();
         let painel = Painel(Arc::new(Dentro {
             motor,
-            estado: Mutex::default(),
+            estado: Mutex::new(Estado {
+                aviso: recado.map(|texto| (texto, TipoDeAviso::Recado)),
+                ..Estado::default()
+            }),
             ao_mudar: Box::new(ao_mudar),
         }));
-        painel.fazer(Acao::Recarregar);
+        match falta {
+            Some(falta) => painel.preparar(painel.estado(), falta),
+            None => {
+                painel.fazer(Acao::Recarregar);
+            }
+        }
         painel
     }
 
@@ -220,7 +319,7 @@ impl<M: Motor> Painel<M> {
         let mut estado = self.estado();
         let tela = estado.tela();
         let vale = match &acao {
-            Acao::Recarregar => true,
+            Acao::Recarregar => estado.preparo.is_none(),
             Acao::Examinar { .. } => tela.aceita_arquivo,
             outra => oferece(&tela, outra),
         };
@@ -305,6 +404,12 @@ impl<M: Motor> Painel<M> {
                 estado.aviso = None;
                 drop(estado);
             }
+            Acao::Preparar => {
+                let Some(falta) = estado.preparo.as_ref().map(|p| p.falta) else {
+                    return false;
+                };
+                self.preparar(estado, falta);
+            }
         }
         self.avisar();
         true
@@ -317,6 +422,64 @@ impl<M: Motor> Painel<M> {
 
     fn avisar(&self) {
         (self.0.ao_mudar)();
+    }
+
+    /// Instala o Runtime do programa em outra thread e, com ele no lugar, lê a lista.
+    fn preparar(&self, mut estado: MutexGuard<Estado>, falta: Falta) {
+        estado.preparo = Some(Preparo {
+            falta,
+            passo: Passo::Copiando,
+            fracao: 0.0,
+            falha: None,
+        });
+        drop(estado);
+        let painel = self.clone();
+        thread::spawn(move || {
+            let feito = a_salvo(|| {
+                painel
+                    .0
+                    .motor
+                    .preparar(&|passo, fracao| painel.andou(passo, fracao))
+            });
+            // Sem a versão nova, a que já estava em vigor serve.
+            let segue = feito.is_ok() || painel.0.motor.a_preparar() == Some(Falta::MaisVelho);
+            if segue {
+                painel.ler_a_lista();
+            }
+            let mut estado = painel.estado();
+            let dito = match feito {
+                Ok(None) => None,
+                Ok(Some(ressalva)) => Some(format!("O APK Runtime está pronto, mas {ressalva}")),
+                Err(motivo) if segue => Some(format!("O APK Runtime não foi atualizado: {motivo}")),
+                Err(motivo) => Some(motivo),
+            };
+            let dito = dito.map(com_ponto);
+            if segue {
+                estado.preparo = None;
+                if let Some(texto) = dito {
+                    estado.aviso = Some((texto, TipoDeAviso::Falha));
+                }
+            } else if let Some(preparo) = &mut estado.preparo {
+                preparo.falha = dito;
+            }
+            drop(estado);
+            painel.avisar();
+        });
+    }
+
+    fn andou(&self, passo: Passo, fracao: f64) {
+        let mut estado = self.estado();
+        let Some(preparo) = &mut estado.preparo else {
+            return;
+        };
+        let parte = |fracao: f64| (fracao * PARTES_DO_ANDAMENTO).floor();
+        let mostrado = (preparo.passo, parte(preparo.fracao));
+        if mostrado == (passo, parte(fracao)) {
+            return;
+        }
+        (preparo.passo, preparo.fracao) = (passo, fracao);
+        drop(estado);
+        self.avisar();
     }
 
     /// Põe o trabalho em outra thread. O que ele devolve vira o aviso, e a lista é lida de novo no fim. A
@@ -340,8 +503,7 @@ impl<M: Motor> Painel<M> {
         thread::spawn(move || {
             painel.esperar_a_vez(texto, &desistencia);
             // O APK é de quem a pessoa quis, e pode ser feito para derrubar quem o lê.
-            let feito = catch_unwind(AssertUnwindSafe(|| trabalho(&painel, &desistencia)))
-                .unwrap_or_else(|_| Err("O APK Runtime teve uma falha interna".into()));
+            let feito = a_salvo(|| trabalho(&painel, &desistencia));
             let antes = painel.estado().app_da_folha();
             painel.ler_a_lista();
             let mut estado = painel.estado();
@@ -351,7 +513,7 @@ impl<M: Motor> Painel<M> {
                 // A pessoa sabe que cancelou.
                 Err(_) if desistencia.cancelado() => estado.folha = None,
                 Err(motivo) => {
-                    estado.aviso = Some((com_ponto(motivo), true));
+                    estado.aviso = Some((com_ponto(motivo), TipoDeAviso::Falha));
                     if estado.app_da_folha() != antes {
                         estado.folha = None;
                     }
@@ -396,7 +558,7 @@ impl<M: Motor> Painel<M> {
             Err(motivo) => {
                 estado.apps.get_or_insert_default();
                 let motivo = format!("A lista de apps não foi lida: {motivo}");
-                estado.aviso = Some((com_ponto(motivo), true));
+                estado.aviso = Some((com_ponto(motivo), TipoDeAviso::Falha));
             }
         }
     }
@@ -447,8 +609,11 @@ impl<M: Motor> Painel<M> {
         let app = citado(&assunto.nome());
         // O que valeu, com a ressalva no lugar do que se diria a mais.
         let dito = |feito: String, fim: &str, ressalva: Option<String>| match ressalva {
-            None => (format!("{feito}.{fim}"), false),
-            Some(ressalva) => (com_ponto(format!("{feito}, mas {ressalva}")), true),
+            None => (format!("{feito}.{fim}"), TipoDeAviso::Feito),
+            Some(ressalva) => (
+                com_ponto(format!("{feito}, mas {ressalva}")),
+                TipoDeAviso::Falha,
+            ),
         };
         let trocado = |verbo: &str, troca: Feito<Troca>, fim: &str| {
             let (de, para) = troca.feito;
@@ -493,7 +658,10 @@ impl<M: Motor> Painel<M> {
             Assunto::Remocao { app: atual } => motor
                 .remover(&atual.app.pacote)
                 .map(|removido| match removido.ressalva {
-                    None => (format!("{app} removido, com os dados dele."), false),
+                    None => (
+                        format!("{app} removido, com os dados dele."),
+                        TipoDeAviso::Feito,
+                    ),
                     ressalva => dito(format!("{app} removido"), "", ressalva),
                 })
                 .map_err(|e| format!("{app} não foi removido: {e}")),
@@ -503,14 +671,21 @@ impl<M: Motor> Painel<M> {
     }
 }
 
+fn a_salvo<T>(trabalho: impl FnOnce() -> Resultado<T>) -> Resultado<T> {
+    catch_unwind(AssertUnwindSafe(trabalho))
+        .unwrap_or_else(|_| Err("O APK Runtime teve uma falha interna".into()))
+}
+
 /// Se a ação é a de um botão ligado da tela.
 fn oferece(tela: &Tela, acao: &Acao) -> bool {
     let da_folha = tela.folha.iter().flat_map(|f| &f.botoes);
     let da_lista = tela.apps.iter().flat_map(|a| &a.botoes);
     let do_aviso = tela.aviso.iter().map(|a| &a.fechar);
+    let do_centro = tela.centro.iter().flat_map(|c| &c.botao);
     da_folha
         .chain(da_lista)
         .chain(do_aviso)
+        .chain(do_centro)
         .any(|b| matches!(&b.comando, Comando::Fazer(oferecida) if b.ligado && oferecida == acao))
 }
 
@@ -562,6 +737,7 @@ impl Estado {
         for texto in da_folha
             .chain(da_lista)
             .chain(do_aviso)
+            .chain(tela.centro.iter_mut().map(|c| &mut c.texto))
             .chain(&mut tela.trabalho)
         {
             *texto = limpo(texto, MAIOR_MENSAGEM);
@@ -571,29 +747,35 @@ impl Estado {
 
     fn montar_a_tela(&self) -> Tela {
         // Com uma folha aberta, a lista atrás dela não responde.
-        let livre = self.trabalho.is_none() && self.folha.is_none();
+        let parado = self.trabalho.is_none() && self.preparo.is_none();
+        let livre = parado && self.folha.is_none();
         let apps = self.apps.iter().flatten();
+        let escolher = Botao {
+            ligado: livre,
+            ..botao("Escolher APK…", Comando::EscolherArquivo { para: None })
+        };
         Tela {
-            escolher: Botao {
-                ligado: livre,
-                ..botao("Escolher APK…", Comando::EscolherArquivo { para: None })
-            },
-            apps: apps.map(|app| linha(app, livre)).collect(),
-            sem_apps: match &self.apps {
-                Some(apps) if apps.is_empty() => Some(SemApps {
+            centro: match (&self.preparo, &self.apps) {
+                (Some(preparo), _) => Some(preparo.centro()),
+                (None, Some(apps)) if apps.is_empty() => Some(Centro {
+                    simbolo: Simbolo::App,
                     titulo: "Nenhum app instalado".into(),
                     texto: "Escolha um APK deste computador ou arraste-o para cá.".into(),
+                    fracao: None,
+                    botao: Some(escolher.clone()),
                 }),
                 _ => None,
             },
+            escolher,
+            apps: apps.map(|app| linha(app, livre)).collect(),
             trabalho: self.trabalho.as_ref().map(|t| t.texto.clone()),
-            aviso: self.aviso.as_ref().map(|(texto, erro)| Aviso {
+            aviso: self.aviso.as_ref().map(|(texto, tipo)| Aviso {
                 texto: texto.clone(),
-                erro: *erro,
+                tipo: *tipo,
                 fechar: botao("Fechar", Comando::Fazer(Acao::FecharAviso)),
             }),
             folha: self.folha.as_ref().map(|folha| self.folha(folha)),
-            aceita_arquivo: self.trabalho.is_none(),
+            aceita_arquivo: parado,
         }
     }
 
@@ -752,6 +934,36 @@ impl Estado {
                  com os dados."
                     .into(),
             ]),
+        }
+    }
+}
+
+impl Preparo {
+    fn centro(&self) -> Centro {
+        if let Some(motivo) = &self.falha {
+            return Centro {
+                simbolo: Simbolo::Falha,
+                titulo: "O APK Runtime não ficou pronto".into(),
+                texto: frase(motivo),
+                fracao: None,
+                botao: Some(botao("Tentar de novo", Comando::Fazer(Acao::Preparar))),
+            };
+        }
+        let titulo = match self.falta {
+            Falta::Nenhum => "Preparando o APK Runtime",
+            Falta::Incompleto => "Consertando o APK Runtime",
+            Falta::MaisVelho => "Atualizando o APK Runtime",
+        };
+        let texto = match self.passo {
+            Passo::Copiando => "Copiando os arquivos…",
+            Passo::Conferindo => "Conferindo os arquivos…",
+        };
+        Centro {
+            simbolo: Simbolo::Preparo,
+            titulo: titulo.into(),
+            texto: texto.into(),
+            fracao: Some(self.fracao),
+            botao: None,
         }
     }
 }
