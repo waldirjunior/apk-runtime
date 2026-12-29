@@ -187,8 +187,11 @@ fn a_procura_do_dia_so_poe_o_sinal_na_lista() {
     let tela = j.esperar(|t| t.apps.len() == 1);
     assert_eq!((&tela.apps[0].novidade, dito(&tela)), (&None, None));
     assert!(tela.escolher.ligado, "a procura não ocupa a janela");
-    // Outra vez para a frente no meio da procura: não começa outra.
-    assert!(j.painel.fazer(Acao::Recarregar));
+    // Outra no meio desta não começa.
+    while j.falso.mundo().procuras_do_dia == 0 {
+        thread::sleep(Duration::from_millis(5));
+    }
+    j.painel.procurar_as_do_dia();
     j.falso.mudar(|m| m.presas.clear());
     let tela = j.esperar(|t| t.apps[0].novidade.is_some());
     assert_eq!((tela.aviso, tela.folha), (None, None), "é só um sinal");

@@ -339,12 +339,12 @@ impl Motor for Falso {
     }
 
     fn procurar_as_do_dia(&self) -> bool {
+        self.mudar(|m| m.procuras_do_dia += 1);
         self.passar("procurar as do dia").unwrap();
         let do_dia = std::mem::take(&mut self.mundo().do_dia);
         for (pacote, nova) in &do_dia {
             self.mundo().achar(pacote, Some(*nova));
         }
-        self.mudar(|m| m.procuras_do_dia += 1);
         !do_dia.is_empty()
     }
 
