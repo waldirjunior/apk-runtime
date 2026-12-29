@@ -43,8 +43,9 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.5, pronta em 2026-12-29**, com a janela e o programa do `APK Runtime.app`. O pacote dele é da DI.9.
 - **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
 - **DI.7, com a lógica, a rede do macOS e os comandos prontos em 2026-12-29.** Falta a janela usá-la.
-- **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Dez estão corrigidos, cada um com um teste que falha sem o conserto; o da reinstalação do Runtime vai com a DI.9. O que mudou está no [guia](../guias/instalar-e-abrir.md).
-- **DI.11, com a conferência pronta em 2026-12-29.** Faltam as respostas do dono do projeto, os avisos na janela e o fonte do CEF.
+- **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Os onze estão corrigidos, cada um com um teste que falha sem o conserto. O que mudou está no [guia](../guias/instalar-e-abrir.md).
+- **DI.9, com o DMG e os testes prontos em 2026-12-29.** Falta [o que só uma pessoa vê](#o-pacote-para-baixar), numa conta nova do macOS.
+- **DI.11, com a conferência pronta em 2026-12-29.** Faltam as respostas do dono do projeto e o fonte do CEF.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
@@ -87,7 +88,42 @@ Atualizar e Voltar estão no menu App, que é do app escolhido. O VoiceOver diz 
 
 
 
-**Como ficaram as licenças (DI.11).** A conferência está em [`licencas-do-pacote.md`](../pesquisa/licencas-do-pacote.md), e as perguntas ao dono do projeto, numa página, em [`licencas-do-pacote-resumo.md`](../pesquisa/licencas-do-pacote-resumo.md). O pacote leva o `AVISOS.txt`, e a verificação completa falha com o nome do arquivo sem licença ou sem aviso. Enquanto uma pergunta estiver aberta, `scripts/licencas_do_pacote.py --para-publicar` falha. `scripts/juntar_fontes.py` junta os fontes. Falta a revisão do dono do projeto, mostrar os avisos na janela e baixar o fonte do CEF.
+**Como ficaram as licenças (DI.11).** A conferência está em [`licencas-do-pacote.md`](../pesquisa/licencas-do-pacote.md), e as perguntas ao dono do projeto, numa página, em [`licencas-do-pacote-resumo.md`](../pesquisa/licencas-do-pacote-resumo.md). O pacote leva o `AVISOS.txt`, e a verificação completa falha com o nome do arquivo sem licença ou sem aviso. Enquanto uma pergunta estiver aberta, `scripts/licencas_do_pacote.py --para-publicar` falha. `scripts/juntar_fontes.py` junta os fontes. A janela mostra o `AVISOS.txt` em Licenças e avisos, no menu do programa. Faltam a revisão do dono do projeto e baixar o fonte do CEF.
+
+### O pacote para baixar
+
+`scripts/gerar-dmg` faz de `saida/pacote` o `saida/dmg/APK-Runtime-<versão>.dmg`: [175 MB para baixar e 514 MB instalados](../../evidencias/instalador/pacote.txt). O Runtime instalado é um clone do que vai dentro do app, e no APFS não ocupa outra vez.
+
+**A primeira abertura.** Sem um Runtime em vigor que abra a janela, o programa usa a biblioteca do que vai dentro do app, e a janela instala esse Runtime com o andamento à vista.
+
+| Caso | O que a janela faz |
+|---|---|
+| Nenhum Runtime, ou ele foi apagado | Instala o do app e segue |
+| Falta um pedaço do que está em vigor | O mesmo. A janela não o segura, porque preso ele não poderia ser trocado |
+| O em vigor é mais velho que o do app | Atualiza, e o de antes fica guardado para `voltar`. Se falhar, diz por quê e segue com ele |
+| O em vigor é mais novo, ou igual | Usa o que está |
+| A pessoa voltou de uma versão para outra | Não põe de novo a de que ela voltou, só por abrir o app |
+| Aberto direto do DMG, ou da cópia de onde o macOS abre o que ninguém arrastou | Funciona, e pede para arrastar para Aplicativos |
+| Disco cheio | Diz quanto o APK Runtime ocupa, e **Tentar de novo** |
+| Parada no meio | Nada pela metade entra em vigor. A abertura seguinte apaga o resto e recomeça |
+
+| | Claro | Escuro |
+|---|---|---|
+| O preparo | ![O preparo, no claro](../../evidencias/instalador/janela/preparo-clara.png) | ![O preparo, no escuro](../../evidencias/instalador/janela/preparo-escura.png) |
+| Disco cheio | ![Disco cheio, no claro](../../evidencias/instalador/janela/disco-cheio-clara.png) | ![Disco cheio, no escuro](../../evidencias/instalador/janela/disco-cheio-escura.png) |
+
+**O número da versão** são três números, `X.Y.Z`, em [`compilacao/pacote/versao`](../../compilacao/pacote/versao), mudado à mão ao preparar uma versão. É o que o macOS aceita num app, é comparado número a número pelo mesmo código da origem de versões, e quem relata um defeito consegue dizê-lo. O commit e o resumo continuam no nome da pasta: dizem qual é o build, e não qual é mais novo. Dois builds com o mesmo número contam como a mesma versão.
+
+**O Lançador congelado.** O SHA-256 está em [`lancador.sha256`](../../compilacao/pacote/lancador.sha256). Os testes e o `scripts/gerar-dmg` falham se o build der outro, também por causa de um compilador novo. Mudar o número é decisão do dono do projeto.
+
+**A assinatura** é ad hoc em tudo. Os nove programas têm hardened runtime, cada um só com as permissões de que precisa, e o framework do CEF passa em `codesign --verify --strict`. A conta da Apple entra no lugar do `-` dos comandos de assinar. Com ela, sai a permissão que dispensa a validação de bibliotecas.
+
+O teste ([`teste_dmg.py`](../../scripts/teste_dmg.py)) monta o DMG fora da vista, copia o app, faz a primeira abertura, instala o `hello-kotlin` e o abre. O que só uma pessoa vê, numa conta nova do macOS, que o teste não cria porque pediria senha de administrador:
+
+- O aviso do Gatekeeper e o **Abrir Mesmo Assim**, e se depois dele o macOS deixa o programa carregar a biblioteca de dentro do app, ainda com a quarentena. No teste, ela e os programas que rodam ficam sem a marca: rodá-los com ela abriria o aviso na tela.
+- O app aberto pelo Finder a partir da cópia escondida que o macOS faz. O teste cobre o caso de um disco em que não se grava, que é o que ela é.
+- O DMG aberto no Finder: o fundo, os ícones no lugar e os nomes legíveis no claro e no escuro. O teste confere os dados que o Finder lê, e não o Finder.
+
 ## A prova da quarentena
 
 Dez minutos, por alguém na frente do Mac. Mostra avisos na tela. Não muda configuração nenhuma: o botão autoriza só a Sonda. Repetir num macOS 27.

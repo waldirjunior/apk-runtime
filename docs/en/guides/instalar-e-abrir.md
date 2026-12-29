@@ -2,7 +2,7 @@
 
 This guide explains how an APK file becomes an app with a name and an icon on macOS, how it is updated without losing its data, how it opens and closes, and what is missing before it can be distributed.
 
-Status: in `main`, the `apk-runtime` command and a window install, update, roll back and remove an APK; the Installer creates a macOS app for each one and keeps the Runtime in a folder of its own; nothing is signed with an Apple certificate or notarised.
+Status: in `main`, the `apk-runtime` command and a window install, update, roll back and remove an APK; the Installer creates a macOS app for each one and keeps the Runtime in a folder of its own; `scripts/gerar-dmg` makes the file to download, which has not been published yet; nothing is signed with an Apple certificate or notarised.
 
 ## The problem
 
@@ -188,13 +188,39 @@ The window disappears on the request. If the app has a page open, the process ca
 
 ## The Installer's window
 
-It does what the command does, for people who don't use the terminal ([ADR 0049](../../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). There is nothing to download yet: the DMG package is a later goal. The window has three parts:
+It does what the command does, for people who don't use the terminal ([ADR 0049](../../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). The window has three parts:
 
 - **What it shows and what each button does** is plain data that knows no operating system ([`painel.rs`](../../../crates/instalador/src/painel.rs)). Reading an APK, installing and drawing the icon run on another thread. Cancelling and closing the window take effect at once, as long as the work hasn't started changing the app.
 - **The drawing** belongs to each system, in the host layer ([`host/src/painel.rs`](../../../crates/host/src/painel.rs)). On macOS it uses AppKit's controls. On Linux and Windows, opening the window fails with the name of what is missing.
-- **The program** of `APK Runtime.app` is a few lines of C ([`janela.c`](../../../glue/processo/janela.c)). Like the Launcher, it loads a library from the Runtime in use, `libjanela`. Updating the Runtime updates the window.
+- **The program** of `APK Runtime.app` is a few lines of C ([`janela.c`](../../../glue/processo/janela.c)). Like the Launcher, it loads a library from the Runtime in use, `libjanela`. Updating the Runtime updates the window. With no Runtime fit for use, it takes the one [inside the app](#the-file-to-download).
 
 The test uses the window without it ever appearing ([`teste_painel.py`](../../../scripts/teste_painel.py)). Clicks are events created inside its own process, its text is read from what it tells accessibility, and the picture is the window drawing itself in memory.
+
+## The file to download
+
+People who download a Mac app expect a DMG: open it, drag to Applications, use it. [`scripts/gerar-dmg`](../../../scripts/gerar-dmg) makes that file. `APK Runtime.app` carries a whole Runtime inside.
+
+The problem is the first launch. The window is a library of the installed Runtime, and there isn't one yet. So the program looks for the library first in the Runtime in use, then in the one inside the app. Opened from the latter, the window installs it, showing the progress, and carries on.
+
+```mermaid
+flowchart TD
+    a["Open APK Runtime.app"] --> b{"Can the Runtime in use open the window?"}
+    b -->|yes| c["Window from the one in use"]
+    b -->|no| d["Window from the one in the app"]
+    c --> e{"Is a piece missing, or is it older than the app's?"}
+    d --> f["Install the app's"]
+    e -->|yes| f
+    e -->|no| g["List of apps"]
+    f --> g
+```
+
+**Which one is newer** is said by the package's `versao` file, with three numbers. The folder's name, a commit and a digest, has no order. Someone who used `voltar` (go back) doesn't get the version they left again just by opening the app.
+
+**The Launcher is frozen.** Its program's digest is in [`lancador.sha256`](../../../compilacao/pacote/lancador.sha256), and a build that gives another one doesn't become a DMG. That is what keeps an app's [identity](#the-identity-cant-change) when another version of the Runtime rebuilds it.
+
+**The DMG's window** is written by us, not by the Finder: asking the Finder would open a window and a permission prompt. The place of the icons and the background live in a `.DS_Store`, in a format that is known but not documented by Apple ([`pasta_do_dmg.py`](../../../scripts/pasta_do_dmg.py)).
+
+Reinstalling the same version, when its folder was touched, doesn't leave the apps without a Runtime either: the new copy is made ready alongside, and the two swap names in a single operation ([`pastas.rs`](../../../crates/host/src/pastas.rs)).
 
 ## Removing
 
@@ -221,12 +247,16 @@ The project hasn't opened an Apple developer account, and the goal of signing an
 | VoiceOver would read just "Abrir" (Open) on every row, without the app's name | In AppKit a button's cell speaks for it, and the label had been set on the view | Set the label on the cell ([`pecas.rs`](../../../crates/host/src/painel/macos/pecas.rs)) |
 | Quit from the Dock never reached the application's `terminate:` | AppKit serves the macOS quit event by another path | Handle the event ([`macos.rs`](../../../crates/host/src/hospedeiro/macos.rs)) |
 | ⌘⌫ worked in the menu but not on the button | AppKit only recognises the key as `0x08` in a menu item and as `0x7F` on a button | One code for each ([`folha.rs`](../../../crates/host/src/painel/macos/folha.rs)) |
+| The DMG's background vanishes on macOS 26.2, according to the people behind other tools | They write two references to the image, and the Finder first tries `pBBk`, which isn't valid outside the Mac that made it ([report](https://github.com/kortix-ai/suna/pull/9194)) | Write only the alias ([`pasta_do_dmg.py`](../../../scripts/pasta_do_dmg.py)) |
+| The `.DS_Store` would carry the disk name and the folder of whoever made the DMG | The alias macOS makes records where the volume and the image are | Remove those parts. The test looks for them ([`teste_dmg.py`](../../../scripts/teste_dmg.py)) |
+| Reinstalling the Runtime left every app without it during the copy | The touched folder, for example by the Finder, was deleted before the new one existed | Swap the two at once ([`runtimes.rs`](../../../crates/instalador/src/runtimes.rs)) |
 
 ## Measured numbers
 
 | What | Value | Where it was measured |
 |---|---|---|
 | Installing a 482 MB Runtime | 1.7 s (on APFS the copy is a clone) | [ADR 0047](../../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#o-que-foi-medido), the project's MacBook, 2026-12-23 |
+| The DMG, and the installed app | 175 MB and 514 MB | [Measurement](../../../evidencias/instalador/pacote.txt), 2026-12-29 |
 | Reading the master key from the Keychain | 1 to 3 ms | [ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), test keychain |
 | Creating the key, once per Installation | about 170 ms | [ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), test keychain |
 | Reading the Mac's trust settings on each launch | 0.12 to 0.14 s | [Step 6](../../medicoes/degrau-6.md), 10-core arm64 MacBook |
@@ -241,7 +271,7 @@ App launch times are in [performance](desempenho.md).
 - Ending the session or shutting the Mac down with an app open hasn't been done for real. The test gives the app the same event macOS sends.
 - The macOS file picker and the open More actions menu have no automated test, because they would appear on screen: the test answers the picker and triggers the menu items.
 - The on-screen messages (deleted Runtime, Keychain that refuses) are only read from the log by the tests.
-- What macOS does with a Runtime downloaded from the internet, without notarisation, hasn't been proven.
+- What macOS does with the DMG downloaded from the internet, without notarisation, hasn't been proven. Someone still has to open it on a new account ([what to check](../../roadmap/degrau-i-instalador.md#o-pacote-para-baixar)).
 - An app numbered above its own GitHub tags isn't updated through the address: the command says so, and the new version comes from a file.
 - Changing the signing key with proof of rotation, which scheme 3 allows, is refused until an app needs it.
 - Taking the Installation folder to another Mac doesn't take the credentials, which stay in the Keychain.

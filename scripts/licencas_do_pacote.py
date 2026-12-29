@@ -8,6 +8,7 @@
   licencas_do_pacote.py                    confere o pacote e o AVISOS.txt dele
   licencas_do_pacote.py --para-publicar    o mesmo, e falha se alguma peça espera decisão
   licencas_do_pacote.py --gerar            grava o AVISOS.txt e a LICENSE no pacote
+  licencas_do_pacote.py --dmg VOLUME       confere o que o DMG acrescenta ao pacote
 
 compilacao/licencas/pecas.json diz de que peças cada arquivo é feito, e a licença e o aviso de cada
 peça. O que dá para tirar do build não se declara: `ninja:` são os projetos cujos fontes o ninja
@@ -43,6 +44,7 @@ import guardrails
 import licencas_do_build as build
 
 REGISTRO = Path("compilacao") / "licencas"
+RUNTIME_NO_DMG = Path("APK Runtime.app") / "Contents" / "Resources" / "Runtime"
 APACHE = "third_party/apksim/LICENSE"
 SEM_AVISO_PROPRIO = "Copyright (C) The Android Open Source Project"
 CLASSPATH = "GPL-2.0-only-WITH-Classpath-exception-2.0"
@@ -598,6 +600,29 @@ class Conferencia:
         return f"{peca.nome}\n    {peca.licenca}\n    {origem}"
 
 
+def problemas_do_dmg(raiz: Path, volume: Path) -> list[str]:
+    """Todo arquivo do DMG fora do Runtime tem peça, e ela já está no AVISOS.txt do pacote."""
+    registro = json.loads((raiz / REGISTRO / "pecas.json").read_text(encoding="utf-8"))
+    regras = {regra["caminho"]: regra["pecas"] for regra in registro["dmg"]}
+    runtime = volume / RUNTIME_NO_DMG
+    achados = {
+        caminho.relative_to(volume).as_posix()
+        for caminho in volume.rglob("*")
+        if (caminho.is_symlink() or not caminho.is_dir()) and runtime not in caminho.parents
+    }
+    avisos = (runtime / "AVISOS.txt").read_text(encoding="utf-8")
+    declaradas = {peca for pecas in regras.values() for peca in pecas}
+    return [
+        *(f"{nome}: sem peça em {REGISTRO}/pecas.json" for nome in sorted(achados - set(regras))),
+        *(f"{nome}: regra sem arquivo no DMG" for nome in sorted(set(regras) - achados)),
+        *(
+            f"{peca}: fora do AVISOS.txt do pacote"
+            for peca in sorted(declaradas)
+            if f"\n{registro['pecas'][peca]['nome']}\n" not in avisos
+        ),
+    ]
+
+
 def gerar(raiz: Path, pacote: Path) -> None:
     (pacote / "LICENSE").write_bytes((raiz / "LICENSE").read_bytes())
     # Existe antes da composição, para constar dela.
@@ -619,8 +644,14 @@ def main(argumentos: list[str] | None = None) -> int:
     analisador.add_argument("--raiz", type=Path, default=Path(__file__).resolve().parent.parent)
     analisador.add_argument("--gerar", action="store_true")
     analisador.add_argument("--para-publicar", action="store_true")
+    analisador.add_argument("--dmg", type=Path, metavar="VOLUME")
     opcoes = analisador.parse_args(argumentos)
     raiz = opcoes.raiz.resolve()
+    if opcoes.dmg:
+        problemas = problemas_do_dmg(raiz, opcoes.dmg)
+        for problema in problemas:
+            print(f"      {problema}", file=sys.stderr)
+        return 1 if problemas else 0
     pacote = raiz / "saida" / "pacote"
     if not (pacote / "commit").is_file():
         print("ERRO: saida/pacote ausente: rode scripts/empacotar", file=sys.stderr)
