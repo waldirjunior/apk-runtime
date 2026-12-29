@@ -32,7 +32,7 @@ Uma linha por subpasta de [`third_party/`](third_party/). **Tipo** é `código` 
 
 ## Projetos do AOSP no produto com aviso de atribuição
 
-Projetos baixados em `fontes/aosp/` (registrados em `fontes.json`, com o que fica fora do download e o motivo) cujo código ou dado entra no Runtime sob licença que pede aviso no produto. Esta tabela e os avisos abaixo são a fonte do arquivo de avisos do produto. A verificação local confere cada linha contra `fontes.json` (mesmo commit, mesma licença) e a licença contra o G1: FTL, a licença do libpng, IJG e OFL valem só para o projeto que o G1 cita.
+Projetos baixados em `fontes/aosp/` (registrados em `fontes.json`, com o que fica fora do download e o motivo) cujo código ou dado entra no Runtime sob licença que pede aviso no produto. O arquivo de avisos do produto, o `AVISOS.txt` do pacote, é montado por [`scripts/licencas_do_pacote.py`](scripts/licencas_do_pacote.py) a partir de [`compilacao/licencas/pecas.json`](compilacao/licencas/pecas.json), que repete as citações pedidas aqui e junta as de todas as outras peças. A verificação local confere cada linha contra `fontes.json` (mesmo commit, mesma licença) e a licença contra o G1: FTL, a licença do libpng, IJG e OFL valem só para o projeto que o G1 cita.
 
 | Projeto | Tipo | Tag | Commit | Licença |
 |---|---|---|---|---|
@@ -98,7 +98,11 @@ A OFL aceita no G1 para a Roboto fica sem uso: o arquivo que o Runtime embarca �
 
 O `libcore/ojluni`, que vem do OpenJDK, e o `openjdkjvm/OpenjdkJvm.cc` do `art` estão sob a GPLv2 com Classpath Exception, com o texto em [`patches/libcore/LICENSE`](patches/libcore/LICENSE). Um binário que os leva vai com esse texto e com a oferta do fonte dos dois, com os nossos patches.
 
-## Dados dentro do framework
+## O framework
+
+O `framework.jar` e o `framework-res.apk` do Runtime saem do `android-all` do Robolectric, que não traz fonte. O inventário deles está em [`compilacao/licencas/framework.tsv`](compilacao/licencas/framework.tsv): cada pacote e cada pasta de recursos, com o projeto do AOSP, a licença e a prova. Os avisos dos projetos estão em [`compilacao/licencas/framework/`](compilacao/licencas/framework/). Como foi feito e o que saiu do jar por causa da licença está em [`docs/pesquisa/licencas-do-pacote.md`](docs/pesquisa/licencas-do-pacote.md).
+
+### Dados dentro do framework
 
 O `framework.jar` do Runtime sai do `android-all` do Robolectric ([ADR 0006](docs/adr/0006-origem-do-framework.md)), que traz os dados do mapa de tipos de arquivo do AOSP. Conferi que são os da tag `android-16.0.0_r1`, sem os comentários, como o build do AOSP os gera:
 
@@ -107,6 +111,14 @@ O `framework.jar` do Runtime sai do `android-all` do Robolectric ([ADR 0006](doc
 | `res/debian.mime.types` | `external/mime-support` (Debian 3.63) | Domínio público (`LICENSE`: "Copyright: public-domain") | `a52edb1b29dbe9b75de7ae5db280201fc9d8df1bb8b39b2caaea951cb8e34604` |
 | `res/android.mime.types` | `frameworks/base/mime` | Apache-2.0 | `e33f53bb73d3d2bc0f9717d27fbf960953aa3c012e08da4cb1f168957e5ae4bb` |
 | `res/vendor.mime.types` | `frameworks/base/mime` | Apache-2.0 | Vazio: no AOSP só tem comentários |
+
+## Textos de licença guardados em `compilacao/licencas/textos/`
+
+| Arquivo | Origem | Commit | Para que serve |
+|---|---|---|---|
+| `chromium.txt` | https://chromium.googlesource.com/chromium/src, `LICENSE` | tag `158.0.8127.108` | As classes do Cronet no framework, que remetem a este arquivo |
+| `kotlin.txt` | https://github.com/JetBrains/kotlin, `license/` | `9e595e8c8769c928d75875e38cf9daa27f10105e` | O `kotlin-stdlib` do `servicos.jar`: o `NOTICE`, a licença da Boost (`kotlin.math`) e a do ThreeTen (`kotlin.time`) |
+| `objc2.txt` | https://github.com/madsmtm/objc2, `LICENSE-MIT.txt` | `7ae07cf7fd238026137ace8e62f94a43cab4870a` | Os crates da família do `objc2`, que não trazem o texto |
 
 ## Binários de terceiros no produto
 

@@ -570,7 +570,9 @@ def _recursos(do_base: list[Arquivo]) -> Counter[tuple[str, ...]]:
                 prova = FONTE
             else:
                 # O aapt2 junta os valores no resources.arsc e corta os desenhos aninhados (`$`).
-                aninhado = arquivo.startswith("$") and f"{arquivo[1:].partition('__')[0]}.xml"
+                aninhado = arquivo.startswith("$") and re.sub(
+                    r"^\$+|(?:__\d+)+(?=\.xml$)", "", arquivo
+                )
                 gerado = not pasta or arquivo.endswith(".arsc") or aninhado in nomes
                 prova = GERADO if gerado else LEITURA
             linhas["framework-res.apk", pasta or "-", base, APACHE, prova] += 1
