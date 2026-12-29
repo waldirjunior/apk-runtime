@@ -366,6 +366,10 @@ class Origem(unittest.TestCase):
                 "libiconv.2.dylib",
             },
         )
+        avisos = (COMANDO.parent / "AVISOS.txt").read_text(encoding="utf-8")
+        [dele] = re.findall(r"^apk-runtime\n    (.+)$", avisos, re.M)
+        self.assertIn("objc2-foundation ", dele)
+        self.assertNotIn("objc2-app-kit ", dele)
 
 
 if __name__ == "__main__":
