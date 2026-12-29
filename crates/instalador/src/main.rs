@@ -293,7 +293,7 @@ fn mexer_na_origem(
                 "repositório: {}/{}\nversões: {versoes}\narquivo: {}",
                 origem.dono, origem.repositorio, origem.arquivo
             );
-            instalador.ligar(pacote, origem)?;
+            instalador.ligar(pacote, origem, &sem_cancelar)?;
             println!("{pacote} ligado a esta origem");
         }
         "procurar" => {
@@ -325,7 +325,7 @@ fn mexer_na_origem(
         }
         "desligar" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
-            let origem = instalador.desligar(&pacote)?;
+            let origem = instalador.desligar(&pacote, &sem_cancelar)?;
             println!(
                 "{pacote} desligado de {}/{}",
                 origem.dono, origem.repositorio

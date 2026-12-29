@@ -278,8 +278,8 @@ impl Motor for Falso {
         Ok(versoes::origem())
     }
 
-    fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()> {
-        self.passar("ligar")?;
+    fn ligar(&self, pacote: &str, origem: Origem, desistir: &Cancelamento) -> Resultado<()> {
+        self.passar_ou_desistir("ligar", desistir)?;
         self.mudar(|m| {
             m.feitos.push(format!("ligar {pacote}"));
             let mut apps = m.apps.iter_mut();
@@ -292,8 +292,8 @@ impl Motor for Falso {
         Ok(())
     }
 
-    fn desligar(&self, pacote: &str) -> Resultado<()> {
-        self.passar("desligar")?;
+    fn desligar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<()> {
+        self.passar_ou_desistir("desligar", desistir)?;
         self.mudar(|m| {
             m.feitos.push(format!("desligar {pacote}"));
             let mut apps = m.apps.iter_mut();
@@ -854,7 +854,6 @@ fn a_janela_fecha_na_hora_se_nada_esta_mudando_um_app() {
     j.falso.mudar(|m| m.presas = vec!["examinar"]);
     assert!(j.painel.fazer(examinar("a.apk", None)));
     assert!(j.painel.encerrar(), "lendo um APK");
-    desistiu(&j, "examinar");
     assert_eq!(j.pronta().folha, None);
 
     j.falso.mudar(|m| m.presas.clear());
@@ -862,7 +861,6 @@ fn a_janela_fecha_na_hora_se_nada_esta_mudando_um_app() {
     j.falso.mudar(|m| m.presas.push("instalar"));
     j.clicar("Instalar");
     assert!(!j.painel.encerrar(), "espera o trabalho parar");
-    desistiu(&j, "instalar");
     j.pronta();
     assert!(j.painel.encerrar());
     assert_eq!(j.feitos(), Vec::<String>::new());

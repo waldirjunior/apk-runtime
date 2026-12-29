@@ -1170,10 +1170,16 @@ impl From<Baixada> for Exame {
 }
 
 impl Instalador {
-    /// Guarda a origem na Instalação do app, no lugar da que houver.
-    pub fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()> {
+    /// Guarda a origem na Instalação do app, no lugar da que houver. O cancelamento vale até ela ser guardada.
+    pub fn ligar(
+        &self,
+        pacote: &str,
+        origem: Origem,
+        cancelamento: &Cancelamento,
+    ) -> Resultado<()> {
         self.instalacao(pacote)?;
         let raiz = self.travar()?;
+        cancelamento.conferir()?;
         let (_, pasta) = self.instalacao(pacote)?;
         let ligada = Ligada {
             origem,
@@ -1184,10 +1190,11 @@ impl Instalador {
         guardar(&raiz, &pasta, &ligada)
     }
 
-    /// Esquece a origem do app. Devolve a que havia.
-    pub fn desligar(&self, pacote: &str) -> Resultado<Origem> {
+    /// Esquece a origem do app. Devolve a que havia. O cancelamento vale até ela sair.
+    pub fn desligar(&self, pacote: &str, cancelamento: &Cancelamento) -> Resultado<Origem> {
         self.instalacao(pacote)?;
         let _raiz = self.travar()?;
+        cancelamento.conferir()?;
         let (_, pasta) = self.instalacao(pacote)?;
         // O arquivo que não se lê também sai: senão não haveria como desfazer.
         let ligada = ler_ligada(&pasta);

@@ -194,7 +194,9 @@ impl Cenario {
         c.rede
             .publicar("app-v0.0.7", &[("app-0.0.7.apk", b"o da 7")]);
         let origem = c.entender(COLADO, None).unwrap();
-        c.instalador.ligar(PACOTE, origem).unwrap();
+        c.instalador
+            .ligar(PACOTE, origem, &Cancelamento::default())
+            .unwrap();
         c.rede.pedidos();
         c
     }
@@ -524,18 +526,41 @@ fn ligar_mostra_o_que_entendeu_e_guarda_na_instalacao() {
         }
     );
     c.rede.pedidos();
-    c.instalador.ligar(PACOTE, origem.clone()).unwrap();
+    c.instalador
+        .ligar(PACOTE, origem.clone(), &Cancelamento::default())
+        .unwrap();
     assert_eq!(c.instalador.origem(PACOTE), Ok(Some(origem.clone())));
     let pasta = c.instalador.raiz.join(PACOTE);
     assert!(pasta.join("origem.json").is_file(), "ao lado do registro");
     assert!(!pasta.join("dados/origem.json").exists());
-    assert!(c.instalador.ligar("a.b", origem.clone()).is_err());
+    assert!(
+        c.instalador
+            .ligar("a.b", origem.clone(), &Cancelamento::default())
+            .is_err()
+    );
 
-    assert_eq!(c.instalador.desligar(PACOTE), Ok(origem));
+    let desistiu = Cancelamento::default();
+    desistiu.cancelar();
+    let outra = Origem {
+        dono: "outro".into(),
+        ..origem.clone()
+    };
+    for feito in [
+        c.instalador.ligar(PACOTE, outra, &desistiu),
+        c.instalador.desligar(PACOTE, &desistiu).map(drop),
+    ] {
+        assert_eq!(feito, Err("cancelado".into()));
+        assert_eq!(c.instalador.origem(PACOTE), Ok(Some(origem.clone())));
+    }
+
+    assert_eq!(
+        c.instalador.desligar(PACOTE, &Cancelamento::default()),
+        Ok(origem)
+    );
     assert_eq!(c.instalador.origem(PACOTE), Ok(None));
     assert!(
         c.instalador
-            .desligar(PACOTE)
+            .desligar(PACOTE, &Cancelamento::default())
             .unwrap_err()
             .contains("não está ligado")
     );
@@ -545,7 +570,11 @@ fn ligar_mostra_o_que_entendeu_e_guarda_na_instalacao() {
     // O que não se lê é erro, e ainda assim dá para desligar.
     fs::write(pasta.join("origem.json"), "{}").unwrap();
     assert!(c.instalador.origem(PACOTE).is_err());
-    assert!(c.instalador.desligar(PACOTE).is_err());
+    assert!(
+        c.instalador
+            .desligar(PACOTE, &Cancelamento::default())
+            .is_err()
+    );
     assert_eq!(c.instalador.origem(PACOTE), Ok(None));
 }
 
@@ -849,7 +878,7 @@ fn o_limite_de_pedidos_vale_para_todos_os_apps_ate_passar() {
     c.rede.pedidos();
     c.instalar("br.com.outro");
     c.instalador
-        .ligar("br.com.outro", c.ligada().origem)
+        .ligar("br.com.outro", c.ligada().origem, &Cancelamento::default())
         .unwrap();
     for pacote in [PACOTE, "br.com.outro"] {
         let achada = c.instalador.procurar(pacote, &c.github(), &c.cancelamento);
@@ -998,7 +1027,7 @@ fn a_ligacao_trocada_durante_a_procura_nao_recebe_a_resposta() {
     let (raiz, origem) = (c.instalador.raiz.clone(), nova.clone());
     *c.rede.a_cada_pedaco.lock().unwrap() = Some(Box::new(move || {
         Instalador::novo(raiz.clone())
-            .ligar(PACOTE, origem.clone())
+            .ligar(PACOTE, origem.clone(), &Cancelamento::default())
             .unwrap();
     }));
     assert!(c.procurar().unwrap().is_some());
@@ -1123,7 +1152,9 @@ fn a_tag_com_a_mesma_versao_escrita_de_outro_jeito_nao_volta_para_sempre() {
     c.rede
         .publicar("app-v0.0.7", &[("app-0.0.7.apk", b"o da 7")]);
     let origem = c.entender(COLADO, None).unwrap();
-    c.instalador.ligar(PACOTE, origem).unwrap();
+    c.instalador
+        .ligar(PACOTE, origem, &Cancelamento::default())
+        .unwrap();
     c.rede.tags(&["app-v0.0.8"]);
     c.rede.publicar(
         "app-v0.0.8",
