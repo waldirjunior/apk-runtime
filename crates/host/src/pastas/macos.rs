@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O que protege um item do disco contra o próprio dono, no macOS: as marcas, a lista de acesso e as
+//! A troca de duas pastas e o que protege um item do disco contra o próprio dono, no macOS: as marcas, a lista de acesso e as
 //! permissões.
 
 use std::ffi::{CString, c_char, c_int, c_uint, c_void};
+use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
@@ -39,5 +40,16 @@ pub fn liberar(caminho: &Path, pasta: bool) {
         if pasta {
             fchmodat(AT_FDCWD, caminho.as_ptr(), 0o700, AT_SYMLINK_NOFOLLOW);
         }
+    }
+}
+
+pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()> {
+    let uma = CString::new(uma.as_os_str().as_bytes())?;
+    let outra = CString::new(outra.as_os_str().as_bytes())?;
+    // SAFETY: os dois caminhos terminam em NUL.
+    let trocado = unsafe { libc::renamex_np(uma.as_ptr(), outra.as_ptr(), libc::RENAME_SWAP) };
+    match trocado {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
     }
 }

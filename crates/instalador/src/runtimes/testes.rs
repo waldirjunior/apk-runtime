@@ -49,6 +49,7 @@ impl Cenario {
             "system/lib64/libhost.dylib",
             "system/lib64/libprocesso-do-app.dylib",
             "system/lib64/libart.dylib",
+            "system/lib64/libjanela.dylib",
             "system/bin/lancador",
             "system/framework/framework.jar",
             "system/framework/servicos.jar",
@@ -304,4 +305,130 @@ fn o_runtime_de_um_pacote_baixado_fica_sem_a_quarentena() {
     }
     // O pacote é da pessoa, e fica como estava.
     assert!(marcas(&pacote).contains("quarantine"));
+}
+
+/// O pacote de um commit, com o número dado, instalado.
+fn com_numero(c: &Cenario, commit: &str, numero: &str) -> PathBuf {
+    let pacote = c.pacote(commit, numero);
+    fs::write(pacote.join(NUMERO), format!("{numero}\n")).unwrap();
+    pacote
+}
+
+#[test]
+fn o_runtime_do_programa_entra_quando_falta_um_ou_ele_e_mais_novo() {
+    let c = Cenario::novo();
+    let instalar = |numero: &str| {
+        let pacote = com_numero(&c, COMMIT_A, numero);
+        c.runtimes.instalar(&pacote).unwrap();
+    };
+    let falta = |numero: &str| c.runtimes.falta(&com_numero(&c, COMMIT_B, numero));
+    assert_eq!(falta("0.1.0"), Some(Falta::Nenhum));
+    // O que está em vigor não diz o número: é de antes de os pacotes o terem.
+    c.instalar(COMMIT_A, "sem número");
+    assert_eq!(falta("0.1.0"), Some(Falta::MaisVelho));
+
+    instalar("0.9.0");
+    assert_eq!(falta("0.9.0"), None);
+    assert_eq!(falta("0.8.5"), None);
+    assert_eq!(falta("0.10.0"), Some(Falta::MaisVelho));
+
+    // Quem voltou de uma versão não a recebe de novo só por abrir o programa.
+    instalar("0.10.0");
+    c.runtimes.voltar().unwrap();
+    assert_eq!(numero_do(&c.runtimes.em_vigor().unwrap()).unwrap(), "0.9.0");
+    assert_eq!(falta("0.10.0"), None);
+    assert_eq!(falta("0.11.0"), Some(Falta::MaisVelho));
+
+    let em_vigor = c.runtimes.em_vigor().unwrap();
+    for item in [JANELA, "system/framework/framework.jar"] {
+        let conteudo = fs::read(em_vigor.join(item)).unwrap();
+        fs::remove_file(em_vigor.join(item)).unwrap();
+        assert_eq!(falta("0.8.5"), Some(Falta::Incompleto), "{item}");
+        fs::write(em_vigor.join(item), conteudo).unwrap();
+    }
+    fs::remove_dir_all(em_vigor.canonicalize().unwrap()).unwrap();
+    assert_eq!(falta("0.8.5"), Some(Falta::Nenhum));
+}
+
+#[test]
+fn a_instalacao_diz_o_andamento_do_comeco_ao_fim() {
+    let c = Cenario::novo();
+    let pacote = c.pacote(COMMIT_A, "1");
+    let roteiro = "#!/bin/sh\necho '1 4'; echo 'outra coisa'; echo '4 4'\n";
+    fs::write(pacote.join(PREPARADOR), roteiro).unwrap();
+    let ditos = Mutex::new(Vec::new());
+    let dizer = |passo, fracao| ditos.lock().unwrap().push((passo, fracao));
+    c.runtimes.instalar_dizendo(&pacote, &dizer).unwrap();
+    let ditos = ditos.into_inner().unwrap();
+    assert!(ditos.is_sorted_by(|a, b| a.1 <= b.1), "{ditos:?}");
+    assert_eq!(ditos[0].0, Passo::Copiando);
+    let conferindo: Vec<f64> = ditos
+        .iter()
+        .filter(|d| d.0 == Passo::Conferindo)
+        .map(|d| d.1)
+        .collect();
+    assert_eq!(conferindo, [0.5, 0.625, 1.0]);
+}
+
+#[test]
+fn instalacao_interrompida_nao_deixa_nada_em_vigor_e_a_seguinte_a_refaz() {
+    let c = Cenario::novo();
+    let pacote = c.pacote(COMMIT_A, "1");
+    let parada = std::panic::AssertUnwindSafe(|| {
+        c.runtimes.instalar_dizendo(&pacote, &|passo, _| {
+            assert_eq!(passo, Passo::Copiando, "parou aqui");
+        })
+    });
+    assert!(std::panic::catch_unwind(parada).is_err());
+    let restos = || {
+        let itens = fs::read_dir(&c.runtimes.pasta).unwrap();
+        let nomes = itens.map(|i| nome_de(&i.unwrap().path()));
+        nomes.filter(|n| n.starts_with(TEMPORARIA)).count()
+    };
+    assert_eq!((c.runtimes.em_vigor(), restos()), (None, 1));
+    c.runtimes.instalar(&pacote).unwrap();
+    assert_eq!((c.em_vigor(), restos()), ("1".to_owned(), 0));
+}
+
+/// O Finder escreve na pasta que mostra, e isso basta para o nome dela não conferir mais.
+#[test]
+fn reinstalar_a_mesma_versao_nunca_deixa_os_apps_sem_runtime() {
+    let c = Cenario::novo();
+    let versao = c.instalar(COMMIT_A, "1");
+    let mexido = c.runtimes.pasta.join(&versao).join(".DS_Store");
+    fs::write(&mexido, "x").unwrap();
+    let pacote = c.pacote(COMMIT_A, "1");
+
+    // Parada depois da cópia, com a nova ainda por conferir.
+    let parada = std::panic::AssertUnwindSafe(|| {
+        c.runtimes.instalar_dizendo(&pacote, &|passo, _| {
+            assert_eq!(c.em_vigor(), "1");
+            assert_eq!(passo, Passo::Copiando, "parou aqui");
+        })
+    });
+    assert!(std::panic::catch_unwind(parada).is_err());
+    assert_eq!(c.em_vigor(), "1");
+
+    let vistos = std::cell::Cell::new(0);
+    let instalada = c.runtimes.instalar_dizendo(&pacote, &|_, _| {
+        vistos.set(vistos.get() + 1);
+        assert_eq!(c.em_vigor(), "1");
+    });
+    assert_eq!(instalada.unwrap(), (versao.clone(), None));
+    assert!(vistos.get() > 0);
+    assert!(!mexido.exists(), "a pasta mexida ficou no lugar");
+    assert_eq!(c.papeis(), [(versao.clone(), Papel::EmVigor)]);
+    let restos = fs::read_dir(&c.runtimes.pasta).unwrap();
+    let restos = restos.filter(|i| nome_de(&i.as_ref().unwrap().path()).starts_with(TEMPORARIA));
+    assert_eq!(restos.count(), 0);
+
+    // Com um app aberto nela, ela fica como está, e isso é dito antes de copiar.
+    fs::write(&mexido, "x").unwrap();
+    let em_uso = instalacao::runtime::usar(&c.runtimes.pasta.join(&versao)).unwrap();
+    let erro = c.runtimes.instalar_dizendo(&pacote, &|_, fracao| {
+        assert!(fracao <= PESOS[0], "copiou com a pasta em uso");
+    });
+    assert!(erro.unwrap_err().contains("em uso por um app aberto"));
+    assert!(mexido.exists());
+    drop(em_uso);
 }

@@ -13,6 +13,9 @@ use std::path::Path;
 /// A biblioteca que o Lançador carrega.
 pub const BIBLIOTECA: &str = "system/lib64/libhost.dylib";
 
+/// A biblioteca da janela do APK Runtime. Os apps abrem sem ela.
+pub const JANELA: &str = "system/lib64/libjanela.dylib";
+
 /// O que falta primeiro num Runtime apagado pela metade ou ainda por montar: um item de cada parte dele.
 pub const ESSENCIAIS: [&str; 7] = [
     BIBLIOTECA,
