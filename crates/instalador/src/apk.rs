@@ -9,12 +9,14 @@
 //! `PackageInstallerSession` e `SharedLibrariesImpl`): parte de um app dividido, Android mais novo,
 //! biblioteca obrigatória que o aparelho não tem e código só para outro processador.
 
+use std::collections::BTreeSet;
+
 use instalacao::conferir_pacote;
 
 use crate::assinatura::{self, API, Impressao};
 use crate::bibliotecas;
 use crate::leitura::Resultado;
-use crate::recursos::{Atributo, Elemento, Valor, ler_xml, valor_do_recurso};
+use crate::recursos::{Atributo, Elemento, Tabela, Valor, ler_xml};
 use crate::zip::Zip;
 
 /// Ids dos atributos do Android no manifesto.
@@ -69,6 +71,11 @@ const DO_GOOGLE: [(&[&str], &[&str]); 3] = [
 /// A partir de que alvo o Android confere as bibliotecas nativas do aparelho que o app pede.
 const API_DAS_NATIVAS: u32 = 31;
 
+/// O maior manifesto e a maior tabela de recursos que se leem, já abertos. Os dos maiores apps ficam na casa
+/// de um e de quarenta megabytes.
+const MAIOR_MANIFESTO: usize = 8 * 1024 * 1024;
+const MAIOR_TABELA: usize = 128 * 1024 * 1024;
+
 const O_APP_INTEIRO: &str =
     "procure com quem publica o app um APK único, às vezes chamado de universal";
 
@@ -92,7 +99,7 @@ impl Apk {
     /// pacote não vale.
     pub fn ler(dados: &[u8]) -> Resultado<Apk> {
         let zip = Zip::ler(dados)?;
-        let Some(manifesto) = zip.conteudo("AndroidManifest.xml")? else {
+        let Some(manifesto) = zip.conteudo("AndroidManifest.xml", MAIOR_MANIFESTO)? else {
             return Err(if zip.nomes().any(|n| n.ends_with(".apk")) {
                 format!(
                     "é um arquivo com vários APKs dentro (.apks, .xapk ou .apkm), que o APK Runtime não \
@@ -106,12 +113,12 @@ impl Apk {
         let atributos = |caminho: &[&str]| {
             elementos
                 .iter()
-                .find(|e| e.caminho == caminho)
+                .find(|e| e.esta_em(caminho))
                 .map(|e| e.atributos.as_slice())
                 .ok_or_else(|| format!("manifesto sem {}", caminho.join("/")))
         };
         let raiz = atributos(&["manifest"])?;
-        let parte = raiz.iter().find(|a| a.id == 0 && a.nome == "split");
+        let parte = raiz.iter().find(|a| a.id == 0 && &*a.nome == "split");
         if let Some(Valor::Texto(parte)) = parte.and_then(|a| a.valor.as_ref())
             && !parte.is_empty()
         {
@@ -120,18 +127,18 @@ impl Apk {
             ));
         }
         let aplicacao = atributos(&["manifest", "application"])?;
-        let pacote = match raiz.iter().find(|a| a.id == 0 && a.nome == "package") {
+        let pacote = match raiz.iter().find(|a| a.id == 0 && &*a.nome == "package") {
             Some(Atributo {
                 valor: Some(Valor::Texto(p)),
                 ..
-            }) => p.clone(),
+            }) => p.to_string(),
             _ => return Err("manifesto sem o nome do pacote".into()),
         };
         conferir_pacote(&pacote)?;
         let assinado = assinatura::conferir(dados, &zip)?;
-        let tabela = zip.conteudo("resources.arsc")?;
+        let tabela = zip.conteudo("resources.arsc", MAIOR_TABELA)?;
         let leitor = Leitor {
-            tabela: tabela.as_deref(),
+            tabela: tabela.as_deref().map(Tabela::ler).transpose()?,
         };
         let versao = |id| leitor.inteiro(raiz, id).map(|n| i64::from(n.unwrap_or(0)));
         Ok(Apk {
@@ -151,14 +158,14 @@ impl Apk {
 
 /// Os atributos do manifesto, com o valor dos que apontam para um recurso do app.
 struct Leitor<'a> {
-    tabela: Option<&'a [u8]>,
+    tabela: Option<Tabela<'a>>,
 }
 
 impl Leitor<'_> {
     fn valor(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<Valor>> {
         let atributo = atributos.iter().find(|a| a.id == id);
-        match (atributo.and_then(|a| a.valor.clone()), self.tabela) {
-            (Some(Valor::Referencia(recurso)), Some(tabela)) => valor_do_recurso(tabela, recurso),
+        match (atributo.and_then(|a| a.valor.clone()), &self.tabela) {
+            (Some(Valor::Referencia(recurso)), Some(tabela)) => tabela.valor(recurso),
             (Some(Valor::Referencia(_)), None) => Ok(None),
             (valor, _) => Ok(valor),
         }
@@ -166,7 +173,7 @@ impl Leitor<'_> {
 
     fn texto(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<String>> {
         Ok(match self.valor(atributos, id)? {
-            Some(Valor::Texto(texto)) => Some(texto),
+            Some(Valor::Texto(texto)) => Some(texto.to_string()),
             _ => None,
         })
     }
@@ -278,7 +285,7 @@ impl Leitor<'_> {
                 .or(minima)
                 .unwrap_or(1);
         }
-        let mut ausentes = Vec::new();
+        let mut ausentes = BTreeSet::new();
         for (elemento, conferida) in [
             ("uses-library", true),
             ("uses-static-library", true),
@@ -291,13 +298,12 @@ impl Leitor<'_> {
                 if conferida
                     && self.logico(biblioteca, REQUIRED, true)?
                     && !SEM_EFEITO.contains(&nome.as_str())
-                    && !ausentes.contains(&nome)
                 {
-                    ausentes.push(nome);
+                    ausentes.insert(nome);
                 }
             }
         }
-        Ok(ausentes)
+        Ok(ausentes.into_iter().collect())
     }
 }
 
@@ -308,7 +314,7 @@ fn filhos<'a>(
 ) -> impl Iterator<Item = &'a [Atributo]> {
     elementos
         .iter()
-        .filter(move |e| e.caminho == caminho)
+        .filter(move |e| e.esta_em(caminho))
         .map(|e| e.atributos.as_slice())
 }
 

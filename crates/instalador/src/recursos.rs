@@ -6,7 +6,11 @@
 //! elementos e atributos de um XML compilado (o manifesto) e o texto de um recurso da tabela
 //! `resources.arsc`, na configuração padrão.
 
-use crate::leitura::{Resultado, bytes, u8_em, u16_em, u32_em};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::leitura::{Folego, Resultado, bytes, u8_em, u16_em, u32_em};
 
 const TEXTOS: u16 = 0x0001;
 const TABELA: u16 = 0x0002;
@@ -18,6 +22,19 @@ const PACOTE: u16 = 0x0200;
 const TIPO: u16 = 0x0201;
 
 const NENHUM: u32 = 0xffff_ffff;
+
+/// O tamanho de um atributo (`ResXMLTree_attribute`), o menor que o Android aceita.
+const ATRIBUTO: usize = 20;
+/// O que há num começo de elemento antes dos atributos (`ResXMLTree_attrExt`).
+const ELEMENTO: usize = 20;
+/// Quantos elementos cabem um dentro do outro. Um manifesto usa cinco.
+const MAIOR_PROFUNDIDADE: usize = 16;
+/// Quantos bytes de texto se leem por byte do arquivo. Cada texto é lido uma vez, e o UTF-16 vira no máximo
+/// uma vez e meia o tamanho dele: passar disto é ter textos uns por cima dos outros.
+const TEXTO_POR_BYTE: usize = 4;
+/// Quantos blocos e entradas da tabela de recursos se olham por APK. A tabela dos maiores apps tem uns dez mil
+/// blocos, vistos uma vez por recurso que o manifesto cita.
+const PASSOS_NA_TABELA: usize = 20_000_000;
 
 /// Um bloco: o tipo, a posição, o tamanho do cabeçalho e o tamanho inteiro.
 #[derive(Clone, Copy)]
@@ -42,16 +59,25 @@ fn bloco(dados: &[u8], inicio: usize) -> Resultado<Bloco> {
     Ok(b)
 }
 
-/// Os blocos dentro de outro, a partir do fim do cabeçalho dele.
-fn blocos(dados: &[u8], pai: Bloco) -> Resultado<Vec<Bloco>> {
-    let mut filhos = Vec::new();
+/// Os blocos dentro de outro, a partir do fim do cabeçalho dele. Depois de um erro não vem mais nenhum.
+fn blocos(dados: &[u8], pai: Bloco) -> impl Iterator<Item = Resultado<Bloco>> {
+    let fim = pai.inicio + pai.tamanho;
     let mut posicao = pai.inicio + pai.cabecalho;
-    while posicao < pai.inicio + pai.tamanho {
-        let filho = bloco(dados, posicao)?;
-        posicao += filho.tamanho;
-        filhos.push(filho);
-    }
-    Ok(filhos)
+    std::iter::from_fn(move || {
+        if posicao >= fim {
+            return None;
+        }
+        let filho = bloco(dados, posicao);
+        posicao = filho.as_ref().map_or(fim, |f| posicao + f.tamanho);
+        Some(filho)
+    })
+}
+
+/// O primeiro bloco deste tipo dentro de outro.
+fn primeiro(dados: &[u8], pai: Bloco, tipo: u16) -> Resultado<Option<Bloco>> {
+    blocos(dados, pai)
+        .find(|b| b.as_ref().map_or(true, |b| b.tipo == tipo))
+        .transpose()
 }
 
 /// O conjunto de textos de um bloco `TEXTOS`, em UTF-8 ou UTF-16.
@@ -61,6 +87,9 @@ struct Textos<'a> {
     quantos: usize,
     utf8: bool,
     comeco: usize,
+    /// Os já lidos. Um nome se repete em milhares de elementos, e é um só na memória.
+    lidos: RefCell<HashMap<u32, Rc<str>>>,
+    folego: Folego,
 }
 
 impl<'a> Textos<'a> {
@@ -71,11 +100,21 @@ impl<'a> Textos<'a> {
             quantos: u32_em(dados, b.inicio + 8)? as usize,
             utf8: u32_em(dados, b.inicio + 16)? & 0x100 != 0,
             comeco: b.inicio + u32_em(dados, b.inicio + 20)? as usize,
+            lidos: RefCell::default(),
+            folego: Folego::novo(TEXTO_POR_BYTE * dados.len()),
         })
     }
 
-    fn texto(&self, indice: u32) -> Resultado<String> {
-        let indice = indice as usize;
+    fn texto(&self, indice: u32) -> Resultado<Rc<str>> {
+        if let Some(lido) = self.lidos.borrow().get(&indice) {
+            return Ok(Rc::clone(lido));
+        }
+        let lido: Rc<str> = self.ler_texto(indice as usize)?.into();
+        self.lidos.borrow_mut().insert(indice, Rc::clone(&lido));
+        Ok(lido)
+    }
+
+    fn ler_texto(&self, indice: usize) -> Resultado<String> {
         if indice >= self.quantos {
             return Err(format!("texto {indice} fora do conjunto"));
         }
@@ -94,6 +133,7 @@ impl<'a> Textos<'a> {
                     p += 1;
                 }
             }
+            self.folego.gastar(tamanho)?;
             return Ok(de_utf8_modificado(bytes(self.dados, p, tamanho)?));
         }
         let mut tamanho = usize::from(u16_em(self.dados, p)?);
@@ -102,6 +142,7 @@ impl<'a> Textos<'a> {
             tamanho = (tamanho & 0x7fff) << 16 | usize::from(u16_em(self.dados, p)?);
             p += 2;
         }
+        self.folego.gastar(2 * tamanho)?;
         let unidades: Vec<u16> = bytes(self.dados, p, 2 * tamanho)?
             .chunks_exact(2)
             .map(|u| u16::from_le_bytes([u[0], u[1]]))
@@ -149,7 +190,7 @@ fn de_utf8_modificado(dados: &[u8]) -> String {
 /// O valor de um atributo ou de um recurso.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Valor {
-    Texto(String),
+    Texto(Rc<str>),
     Referencia(u32),
     Inteiro(u32),
 }
@@ -168,15 +209,24 @@ fn valor(dados: &[u8], posicao: usize, textos: &Textos) -> Resultado<Option<Valo
 pub struct Atributo {
     /// O id do atributo do Android (`android:label`), ou 0 se ele não é do Android.
     pub id: u32,
-    pub nome: String,
+    pub nome: Rc<str>,
     pub valor: Option<Valor>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Elemento {
     /// Os nomes dos elementos da raiz até este.
-    pub caminho: Vec<String>,
+    pub caminho: Vec<Rc<str>>,
     pub atributos: Vec<Atributo>,
+}
+
+impl Elemento {
+    pub fn esta_em(&self, caminho: &[&str]) -> bool {
+        self.caminho
+            .iter()
+            .map(|nome| &**nome)
+            .eq(caminho.iter().copied())
+    }
 }
 
 /// Os elementos de um XML compilado, na ordem em que começam.
@@ -185,13 +235,9 @@ pub fn ler_xml(dados: &[u8]) -> Resultado<Vec<Elemento>> {
     if raiz.tipo != XML {
         return Err("não é um XML compilado do Android".into());
     }
-    let filhos = blocos(dados, raiz)?;
-    let textos = filhos
-        .iter()
-        .find(|b| b.tipo == TEXTOS)
-        .ok_or("XML compilado sem textos")?;
-    let textos = Textos::ler(dados, *textos)?;
-    let ids = filhos.iter().find(|b| b.tipo == IDS_DOS_ATRIBUTOS);
+    let textos = primeiro(dados, raiz, TEXTOS)?.ok_or("XML compilado sem textos")?;
+    let textos = Textos::ler(dados, textos)?;
+    let ids = primeiro(dados, raiz, IDS_DOS_ATRIBUTOS)?;
     let id_do_nome = |indice: u32| match ids {
         Some(b) if b.cabecalho + 4 * indice as usize + 4 <= b.tamanho => {
             u32_em(dados, b.inicio + b.cabecalho + 4 * indice as usize)
@@ -200,14 +246,31 @@ pub fn ler_xml(dados: &[u8]) -> Resultado<Vec<Elemento>> {
     };
     let mut caminho = Vec::new();
     let mut elementos = Vec::new();
-    for b in &filhos {
+    for b in blocos(dados, raiz) {
+        let b = b?;
         let corpo = b.inicio + b.cabecalho;
         match b.tipo {
             COMECO_DE_ELEMENTO => {
+                if caminho.len() == MAIOR_PROFUNDIDADE {
+                    return Err(format!(
+                        "mais de {MAIOR_PROFUNDIDADE} elementos um dentro do outro"
+                    ));
+                }
                 caminho.push(textos.texto(u32_em(dados, corpo + 4)?)?);
                 let primeiro = corpo + usize::from(u16_em(dados, corpo + 8)?);
                 let tamanho = usize::from(u16_em(dados, corpo + 10)?);
                 let quantos = usize::from(u16_em(dados, corpo + 12)?);
+                // Como no Android: os atributos têm um tamanho mínimo e ficam dentro do elemento.
+                let cabem = b.tamanho >= b.cabecalho + ELEMENTO
+                    && (quantos == 0
+                        || tamanho >= ATRIBUTO
+                            && primeiro + quantos * tamanho <= b.inicio + b.tamanho);
+                if !cabem {
+                    return Err(format!(
+                        "elemento com atributos fora dele na posição {}",
+                        b.inicio
+                    ));
+                }
                 let mut atributos = Vec::with_capacity(quantos);
                 for i in 0..quantos {
                     let p = primeiro + i * tamanho;
@@ -238,83 +301,126 @@ pub fn ler_xml(dados: &[u8]) -> Resultado<Vec<Elemento>> {
     Ok(elementos)
 }
 
-/// O valor do recurso na configuração padrão do app ou, sem ela, na primeira que o tiver; segue as
-/// referências dentro da tabela. Nulo se a tabela não tem o recurso (os do sistema, `0x01`).
-pub fn valor_do_recurso(tabela: &[u8], recurso: u32) -> Resultado<Option<Valor>> {
-    let mut recurso = recurso;
-    for _ in 0..10 {
-        match valor_na_tabela(tabela, recurso)? {
-            Some(Valor::Referencia(outro)) => recurso = outro,
-            achado => return Ok(achado),
-        }
-    }
-    Err(format!(
-        "referências demais a partir do recurso {recurso:#x}"
-    ))
+/// A tabela `resources.arsc` de um APK.
+pub struct Tabela<'a> {
+    dados: &'a [u8],
+    raiz: Bloco,
+    textos: Textos<'a>,
+    folego: Folego,
 }
 
-fn valor_na_tabela(tabela: &[u8], recurso: u32) -> Resultado<Option<Valor>> {
-    let raiz = bloco(tabela, 0)?;
-    if raiz.tipo != TABELA {
-        return Err("resources.arsc não é uma tabela de recursos".into());
-    }
-    let filhos = blocos(tabela, raiz)?;
-    let textos = filhos
-        .iter()
-        .find(|b| b.tipo == TEXTOS)
-        .ok_or("tabela de recursos sem textos")?;
-    let textos = Textos::ler(tabela, *textos)?;
-    let mut achado = None;
-    for pacote in filhos.iter().filter(|b| b.tipo == PACOTE) {
-        if u32_em(tabela, pacote.inicio + 8)? != recurso >> 24 {
-            continue;
+impl<'a> Tabela<'a> {
+    pub fn ler(dados: &'a [u8]) -> Resultado<Tabela<'a>> {
+        let raiz = bloco(dados, 0)?;
+        if raiz.tipo != TABELA {
+            return Err("resources.arsc não é uma tabela de recursos".into());
         }
-        for tipo in blocos(tabela, *pacote)?.iter().filter(|b| b.tipo == TIPO) {
-            if u32::from(u8_em(tabela, tipo.inicio + 8)?) != (recurso >> 16) & 0xff {
-                continue;
-            }
-            let Some(p) = entrada_do_tipo(tabela, *tipo, recurso & 0xffff)? else {
-                continue;
-            };
-            let Some(lido) = valor_da_entrada(tabela, p, &textos)? else {
-                continue;
-            };
-            if configuracao_padrao(tabela, *tipo)? {
-                return Ok(Some(lido));
-            }
-            achado.get_or_insert(lido);
-        }
+        let textos = primeiro(dados, raiz, TEXTOS)?.ok_or("tabela de recursos sem textos")?;
+        Ok(Tabela {
+            dados,
+            raiz,
+            textos: Textos::ler(dados, textos)?,
+            folego: Folego::novo(PASSOS_NA_TABELA),
+        })
     }
-    Ok(achado)
-}
 
-/// A posição da entrada no bloco de um tipo numa configuração; nula se ela não tem valor ali.
-fn entrada_do_tipo(tabela: &[u8], tipo: Bloco, entrada: u32) -> Resultado<Option<usize>> {
-    const ESPARSA: u8 = 1;
-    const DE_16_BITS: u8 = 2;
-    let sinais = u8_em(tabela, tipo.inicio + 9)?;
-    let quantas = u32_em(tabela, tipo.inicio + 12)?;
-    let entradas = tipo.inicio + u32_em(tabela, tipo.inicio + 16)? as usize;
-    let indice = tipo.inicio + tipo.cabecalho;
-    let desvio = if sinais & ESPARSA != 0 {
+    /// O valor do recurso na configuração padrão do app ou, sem ela, na primeira que o tiver; segue as
+    /// referências dentro da tabela. Nulo se a tabela não tem o recurso (os do sistema, `0x01`).
+    pub fn valor(&self, recurso: u32) -> Resultado<Option<Valor>> {
+        let mut recurso = recurso;
+        for _ in 0..10 {
+            match self.valor_direto(recurso)? {
+                Some(Valor::Referencia(outro)) => recurso = outro,
+                achado => return Ok(achado),
+            }
+        }
+        Err(format!(
+            "referências demais a partir do recurso {recurso:#x}"
+        ))
+    }
+
+    /// Os blocos dentro de outro, cada um contado.
+    fn blocos(&self, pai: Bloco) -> impl Iterator<Item = Resultado<Bloco>> {
+        blocos(self.dados, pai).map(|b| {
+            self.folego.gastar(1)?;
+            b
+        })
+    }
+
+    fn valor_direto(&self, recurso: u32) -> Resultado<Option<Valor>> {
         let mut achado = None;
-        for i in 0..quantas as usize {
-            if u32::from(u16_em(tabela, indice + 4 * i)?) == entrada {
-                achado = Some(4 * usize::from(u16_em(tabela, indice + 4 * i + 2)?));
-                break;
+        for pacote in self.blocos(self.raiz) {
+            let pacote = pacote?;
+            if pacote.tipo != PACOTE || u32_em(self.dados, pacote.inicio + 8)? != recurso >> 24 {
+                continue;
+            }
+            for tipo in self.blocos(pacote) {
+                let tipo = tipo?;
+                if tipo.tipo != TIPO
+                    || u32::from(u8_em(self.dados, tipo.inicio + 8)?) != (recurso >> 16) & 0xff
+                {
+                    continue;
+                }
+                let Some(p) = self.entrada_do_tipo(tipo, recurso & 0xffff)? else {
+                    continue;
+                };
+                let Some(lido) = valor_da_entrada(self.dados, p, &self.textos)? else {
+                    continue;
+                };
+                if self.configuracao_padrao(tipo)? {
+                    return Ok(Some(lido));
+                }
+                achado.get_or_insert(lido);
             }
         }
-        achado
-    } else if entrada >= quantas {
-        None
-    } else if sinais & DE_16_BITS != 0 {
-        let desvio = u16_em(tabela, indice + 2 * entrada as usize)?;
-        (desvio != 0xffff).then_some(4 * usize::from(desvio))
-    } else {
-        let desvio = u32_em(tabela, indice + 4 * entrada as usize)?;
-        (desvio != NENHUM).then_some(desvio as usize)
-    };
-    Ok(desvio.map(|d| entradas + d))
+        Ok(achado)
+    }
+
+    /// A posição da entrada no bloco de um tipo numa configuração; nula se ela não tem valor ali.
+    fn entrada_do_tipo(&self, tipo: Bloco, entrada: u32) -> Resultado<Option<usize>> {
+        const ESPARSA: u8 = 1;
+        const DE_16_BITS: u8 = 2;
+        let tabela = self.dados;
+        let sinais = u8_em(tabela, tipo.inicio + 9)?;
+        let quantas = u32_em(tabela, tipo.inicio + 12)?;
+        let entradas = tipo.inicio + u32_em(tabela, tipo.inicio + 16)? as usize;
+        let indice = tipo.inicio + tipo.cabecalho;
+        let desvio = if sinais & ESPARSA != 0 {
+            let mut achado = None;
+            for i in 0..quantas as usize {
+                self.folego.gastar(1)?;
+                if u32::from(u16_em(tabela, indice + 4 * i)?) == entrada {
+                    achado = Some(4 * usize::from(u16_em(tabela, indice + 4 * i + 2)?));
+                    break;
+                }
+            }
+            achado
+        } else if entrada >= quantas {
+            None
+        } else if sinais & DE_16_BITS != 0 {
+            let desvio = u16_em(tabela, indice + 2 * entrada as usize)?;
+            (desvio != 0xffff).then_some(4 * usize::from(desvio))
+        } else {
+            let desvio = u32_em(tabela, indice + 4 * entrada as usize)?;
+            (desvio != NENHUM).then_some(desvio as usize)
+        };
+        Ok(desvio.map(|d| entradas + d))
+    }
+
+    /// Se a configuração do bloco do tipo é a padrão: sem idioma, tamanho nem outro qualificador.
+    fn configuracao_padrao(&self, tipo: Bloco) -> Resultado<bool> {
+        let inicio = tipo.inicio + 20;
+        let tamanho = u32_em(self.dados, inicio)? as usize;
+        if 20 + tamanho > tipo.cabecalho {
+            return Err(format!(
+                "configuração fora do cabeçalho na posição {}",
+                tipo.inicio
+            ));
+        }
+        self.folego.gastar(tamanho)?;
+        let resto = bytes(self.dados, inicio + 4, tamanho.saturating_sub(4))?;
+        Ok(resto.iter().all(|&b| b == 0))
+    }
 }
 
 fn valor_da_entrada(tabela: &[u8], p: usize, textos: &Textos) -> Resultado<Option<Valor>> {
@@ -337,14 +443,6 @@ fn valor_da_entrada(tabela: &[u8], p: usize, textos: &Textos) -> Resultado<Optio
     valor(tabela, p + usize::from(u16_em(tabela, p)?), textos)
 }
 
-/// Se a configuração do bloco do tipo é a padrão: sem idioma, tamanho nem outro qualificador.
-fn configuracao_padrao(tabela: &[u8], tipo: Bloco) -> Resultado<bool> {
-    let inicio = tipo.inicio + 20;
-    let tamanho = u32_em(tabela, inicio)? as usize;
-    let resto = bytes(tabela, inicio + 4, tamanho.saturating_sub(4))?;
-    Ok(resto.iter().all(|&b| b == 0))
-}
-
 #[cfg(test)]
 pub mod testes {
     use super::*;
@@ -357,6 +455,10 @@ pub mod testes {
         b.extend(cabecalho);
         b.extend(corpo);
         b
+    }
+
+    fn valor_do_recurso(tabela: &[u8], recurso: u32) -> Resultado<Option<Valor>> {
+        Tabela::ler(tabela)?.valor(recurso)
     }
 
     fn u32s(valores: &[u32]) -> Vec<u8> {
@@ -542,7 +644,7 @@ pub mod testes {
         ));
         let elementos = ler_xml(&dados).unwrap();
         assert_eq!(elementos.len(), 2);
-        assert_eq!(elementos[0].caminho, ["manifest"]);
+        assert!(elementos[0].esta_em(&["manifest"]));
         assert_eq!(
             elementos[0].atributos,
             [Atributo {
@@ -551,7 +653,7 @@ pub mod testes {
                 valor: Some(Valor::Texto("a.b".into())),
             }]
         );
-        assert_eq!(elementos[1].caminho, ["manifest", "application"]);
+        assert!(elementos[1].esta_em(&["manifest", "application"]));
         assert_eq!(elementos[1].atributos[0].id, 0x0101_0001);
         assert_eq!(
             elementos[1].atributos[0].valor,
@@ -600,7 +702,7 @@ pub mod testes {
             ("en", &[None, None, Some(Dado::Texto("só inglês"))]),
         ]);
         let valor = |id| valor_do_recurso(&dados, id).unwrap();
-        let texto = |t: &str| Some(Valor::Texto(t.to_owned()));
+        let texto = |t: &str| Some(Valor::Texto(t.into()));
         assert_eq!(valor(0x7f01_0000), texto(&longo));
         assert_eq!(valor(0x7f01_0001), texto(&longo));
         assert_eq!(valor(0x7f01_0002), texto("só inglês"));
@@ -613,5 +715,123 @@ pub mod testes {
             valor_do_recurso(&logico, 0x7f01_0000),
             Ok(Some(Valor::Inteiro(1)))
         );
+    }
+
+    /// Um elemento com o nome 0 e tantos atributos quantos ele diz, do tamanho que ele diz, com os bytes
+    /// dados.
+    fn elemento(quantos: u16, tamanho: u16, atributos: &[u8]) -> Vec<u8> {
+        let mut corpo = u32s(&[NENHUM, 0]);
+        for v in [20, tamanho, quantos, 0, 0, 0] {
+            corpo.extend(v.to_le_bytes());
+        }
+        com_cabecalho(
+            COMECO_DE_ELEMENTO,
+            &[0; 8],
+            &[corpo, atributos.to_vec()].concat(),
+        )
+    }
+
+    fn atributo(texto: u32) -> Vec<u8> {
+        u32s(&[NENHUM, 0, texto, 0x0300_0008, texto])
+    }
+
+    fn xml_cru(textos: Vec<u8>, elementos: &[Vec<u8>]) -> Vec<u8> {
+        com_cabecalho(XML, &[], &[textos, elementos.concat()].concat())
+    }
+
+    #[test]
+    fn o_xml_nao_diz_ter_mais_atributos_do_que_cabem_nele() {
+        let com = |quantos, tamanho, bytes: &[u8]| {
+            let dados = xml_cru(textos(&["a"], true), &[elemento(quantos, tamanho, bytes)]);
+            ler_xml(&dados).map(|e| e[0].atributos.len())
+        };
+        let dois = [atributo(0), atributo(0)].concat();
+        assert_eq!(com(0, 0, &[]), Ok(0));
+        assert_eq!(com(2, 20, &dois), Ok(2));
+        assert_eq!(com(1, 40, &dois), Ok(1));
+        // Todos no mesmo lugar, uns por cima dos outros e para fora do elemento.
+        for (quantos, tamanho) in [
+            (u16::MAX, 0),
+            (2, 19),
+            (3, 20),
+            (2, 40),
+            (u16::MAX, u16::MAX),
+        ] {
+            let erro = com(quantos, tamanho, &dois).unwrap_err();
+            assert!(erro.contains("atributos fora dele"), "{erro}");
+        }
+        let curto = com_cabecalho(COMECO_DE_ELEMENTO, &[], &[]);
+        assert!(ler_xml(&xml_cru(textos(&["a"], true), &[curto, atributo(0)])).is_err());
+    }
+
+    #[test]
+    fn um_texto_repetido_e_um_so_na_memoria() {
+        let longo = "a".repeat(30_000);
+        let repetidos = elemento(1000, 20, &atributo(1).repeat(1000));
+        let dados = xml_cru(textos(&["a", &longo], true), &[repetidos]);
+        let elementos = ler_xml(&dados).unwrap();
+        let valores = elementos[0].atributos.iter().map(|a| match &a.valor {
+            Some(Valor::Texto(texto)) => texto,
+            outro => panic!("{outro:?}"),
+        });
+        let valores: Vec<_> = valores.collect();
+        assert_eq!(valores[0].len(), longo.len());
+        assert!(valores.iter().all(|v| Rc::ptr_eq(v, valores[0])));
+    }
+
+    #[test]
+    fn textos_uns_por_cima_dos_outros_nao_crescem_mais_que_o_arquivo() {
+        // Mil índices para o mesmo texto de trinta mil letras: trinta megabytes, num arquivo de quarenta mil.
+        for utf8 in [true, false] {
+            let longo = "a".repeat(30_000);
+            let mut conjunto = textos(&[&["a", &longo], &["b"; 1000][..]].concat(), utf8);
+            let mesmo = conjunto[32..36].to_vec();
+            for i in 2..1002 {
+                conjunto[28 + 4 * i..32 + 4 * i].copy_from_slice(&mesmo);
+            }
+            let atributos: Vec<u8> = (2..1002).flat_map(atributo).collect();
+            let erro = ler_xml(&xml_cru(conjunto, &[elemento(1000, 20, &atributos)])).unwrap_err();
+            assert!(erro.contains("mais trabalho"), "{erro}");
+        }
+    }
+
+    #[test]
+    fn elementos_um_dentro_do_outro_tem_limite() {
+        let de = |quantos: usize| {
+            ler_xml(&xml_cru(
+                textos(&["a"], true),
+                &vec![elemento(0, 0, &[]); quantos],
+            ))
+        };
+        assert_eq!(de(MAIOR_PROFUNDIDADE).unwrap().len(), MAIOR_PROFUNDIDADE);
+        assert!(
+            de(MAIOR_PROFUNDIDADE + 1)
+                .unwrap_err()
+                .contains("um dentro do outro")
+        );
+    }
+
+    #[test]
+    fn a_tabela_nao_e_varrida_sem_fim() {
+        // Um pacote com muitos blocos do tipo do recurso, nenhum com ele, e muitas perguntas.
+        let vazio = com_cabecalho(TIPO, &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], &[]);
+        let pacote = com_cabecalho(PACOTE, &u32s(&[0x7f]), &vazio.repeat(100_000));
+        let dados = com_cabecalho(
+            TABELA,
+            &u32s(&[1]),
+            &[textos(&["a"], true), pacote].concat(),
+        );
+        let tabela = Tabela::ler(&dados).unwrap();
+        assert_eq!(tabela.valor(0x7f01_0000), Ok(None));
+        let erro = (0..1000).find_map(|_| tabela.valor(0x7f01_0000).err());
+        assert!(erro.unwrap().contains("mais trabalho"));
+
+        // A configuração que se diz maior que o cabeçalho leria o resto do arquivo a cada bloco.
+        let mut dados = super::testes::tabela(&[("", &[Some(Dado::Inteiro(1))])]);
+        let tamanho = 64u32.to_le_bytes();
+        let configuracao = dados.windows(4).rposition(|w| w == tamanho).unwrap();
+        dados[configuracao..configuracao + 4].copy_from_slice(&1_000u32.to_le_bytes());
+        let erro = valor_do_recurso(&dados, 0x7f01_0000).unwrap_err();
+        assert!(erro.contains("fora do cabeçalho"), "{erro}");
     }
 }

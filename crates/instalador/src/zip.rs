@@ -5,6 +5,8 @@
 //! O APK como arquivo ZIP: as entradas do diretório central e o conteúdo de uma delas. Só o que um
 //! APK usa: sem ZIP64, sem cifra, entradas guardadas ou comprimidas por deflate.
 
+use std::collections::HashMap;
+
 use crate::leitura::{Resultado, bytes, u16_em, u32_em};
 
 const FIM_DO_DIRETORIO: u32 = 0x0605_4b50;
@@ -14,9 +16,6 @@ const TAMANHO_DO_FIM: usize = 22;
 const MAIOR_COMENTARIO: usize = 0xffff;
 const GUARDADA: u16 = 0;
 const DEFLATE: u16 = 8;
-
-/// O maior conteúdo que o Instalador descomprime: o manifesto e a tabela de recursos.
-const MAIOR_CONTEUDO: usize = 256 * 1024 * 1024;
 
 #[derive(Debug)]
 struct Entrada {
@@ -32,6 +31,8 @@ struct Entrada {
 pub struct Zip<'a> {
     dados: &'a [u8],
     entradas: Vec<Entrada>,
+    /// O lugar de cada uma na lista.
+    lugares: HashMap<String, usize>,
     /// Onde começa o diretório central; antes dele fica o bloco de assinatura do APK.
     pub diretorio: usize,
     /// Onde começa o registro de fim do diretório.
@@ -59,6 +60,7 @@ impl<'a> Zip<'a> {
             return Err("diretório do ZIP inválido".into());
         }
         let mut entradas = Vec::with_capacity(usize::from(quantas));
+        let mut lugares = HashMap::with_capacity(usize::from(quantas));
         let mut p = diretorio;
         for _ in 0..quantas {
             if u32_em(dados, p)? != ENTRADA_DO_DIRETORIO {
@@ -67,19 +69,28 @@ impl<'a> Zip<'a> {
             let nome = usize::from(u16_em(dados, p + 28)?);
             let extra = usize::from(u16_em(dados, p + 30)?);
             let comentario = usize::from(u16_em(dados, p + 32)?);
-            entradas.push(Entrada {
+            let entrada = Entrada {
                 metodo: u16_em(dados, p + 10)?,
                 crc: u32_em(dados, p + 16)?,
                 comprimido: u32_em(dados, p + 20)? as usize,
                 tamanho: u32_em(dados, p + 24)? as usize,
                 local: u32_em(dados, p + 42)? as usize,
                 nome: String::from_utf8_lossy(bytes(dados, p + 46, nome)?).into_owned(),
-            });
+            };
+            // O Android também recusa: qual das duas valeria dependeria de quem lê.
+            if lugares
+                .insert(entrada.nome.clone(), entradas.len())
+                .is_some()
+            {
+                return Err("ZIP com dois arquivos de mesmo nome".into());
+            }
+            entradas.push(entrada);
             p += 46 + nome + extra + comentario;
         }
         Ok(Zip {
             dados,
             entradas,
+            lugares,
             diretorio,
             fim,
         })
@@ -89,9 +100,24 @@ impl<'a> Zip<'a> {
         self.entradas.iter().map(|e| e.nome.as_str())
     }
 
-    /// O conteúdo da entrada, conferido pelo tamanho e pelo CRC; nulo se ela não existe.
-    pub fn conteudo(&self, nome: &str) -> Resultado<Option<Vec<u8>>> {
-        let Some(e) = self.entradas.iter().find(|e| e.nome == nome) else {
+    /// O tamanho do arquivo.
+    pub fn tamanho(&self) -> usize {
+        self.dados.len()
+    }
+
+    fn entrada(&self, nome: &str) -> Option<&Entrada> {
+        self.lugares.get(nome).map(|lugar| &self.entradas[*lugar])
+    }
+
+    /// O tamanho que a entrada diz ter, aberta.
+    pub fn tamanho_de(&self, nome: &str) -> Option<usize> {
+        self.entrada(nome).map(|e| e.tamanho)
+    }
+
+    /// O conteúdo da entrada, conferido pelo tamanho e pelo CRC; nulo se ela não existe, e erro se passa de
+    /// `maior` bytes.
+    pub fn conteudo(&self, nome: &str, maior: usize) -> Resultado<Option<Vec<u8>>> {
+        let Some(e) = self.entrada(nome) else {
             return Ok(None);
         };
         if u32_em(self.dados, e.local)? != ENTRADA_LOCAL {
@@ -102,7 +128,7 @@ impl<'a> Zip<'a> {
             + usize::from(u16_em(self.dados, e.local + 26)?)
             + usize::from(u16_em(self.dados, e.local + 28)?);
         let guardado = bytes(self.dados, inicio, e.comprimido)?;
-        if e.tamanho > MAIOR_CONTEUDO {
+        if e.tamanho > maior {
             return Err(format!("{nome}: {} bytes é demais", e.tamanho));
         }
         let conteudo = match e.metodo {
@@ -189,11 +215,39 @@ pub mod testes {
         let dados = zip(&[("um", b"1"), ("pasta/dois+", &longo)]);
         let lido = Zip::ler(&dados).unwrap();
         assert_eq!(lido.nomes().collect::<Vec<_>>(), ["um", "pasta/dois"]);
-        assert_eq!(lido.conteudo("um").unwrap().unwrap(), b"1");
-        assert_eq!(lido.conteudo("pasta/dois").unwrap().unwrap(), longo);
-        assert_eq!(lido.conteudo("três").unwrap(), None);
+        assert_eq!(lido.conteudo("um", usize::MAX).unwrap().unwrap(), b"1");
+        assert_eq!(
+            lido.conteudo("pasta/dois", usize::MAX).unwrap().unwrap(),
+            longo
+        );
+        assert_eq!(lido.conteudo("três", usize::MAX).unwrap(), None);
         assert_eq!(u32_em(&dados, lido.diretorio), Ok(ENTRADA_DO_DIRETORIO));
         assert_eq!(u32_em(&dados, lido.fim), Ok(FIM_DO_DIRETORIO));
+    }
+
+    #[test]
+    fn o_tamanho_do_conteudo_tem_limite() {
+        let dados = zip(&[("um+", &[0; 100_000])]);
+        assert!(dados.len() < 1000);
+        let lido = Zip::ler(&dados).unwrap();
+        assert_eq!(lido.tamanho_de("um"), Some(100_000));
+        assert!(lido.conteudo("um", 100_000).unwrap().is_some());
+        let erro = lido.conteudo("um", 99_999).unwrap_err();
+        assert!(erro.contains("100000 bytes é demais"), "{erro}");
+        // O que o conteúdo passa do tamanho dito também não sai.
+        let mut mentira = dados.clone();
+        for p in 0..mentira.len() - 4 {
+            if mentira[p..p + 4] == 100_000u32.to_le_bytes() {
+                mentira[p..p + 4].copy_from_slice(&10u32.to_le_bytes());
+            }
+        }
+        assert!(Zip::ler(&mentira).unwrap().conteudo("um", 10).is_err());
+    }
+
+    #[test]
+    fn dois_arquivos_de_mesmo_nome_nao_passam() {
+        let erro = Zip::ler(&zip(&[("um", b"1"), ("dois", b""), ("um", b"2")])).unwrap_err();
+        assert!(erro.contains("mesmo nome"), "{erro}");
     }
 
     #[test]
@@ -207,6 +261,6 @@ pub mod testes {
         let mut corrompido = dados.clone();
         corrompido[34] ^= 0xff;
         let lido = Zip::ler(&corrompido).unwrap();
-        assert!(lido.conteudo("um").is_err());
+        assert!(lido.conteudo("um", usize::MAX).is_err());
     }
 }

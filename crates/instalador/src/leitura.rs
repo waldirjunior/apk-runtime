@@ -4,7 +4,28 @@
 
 //! Leitura de inteiros little-endian de um arquivo, com erro no lugar de pânico no fim dele.
 
+use std::cell::Cell;
+
 pub type Resultado<T> = Result<T, String>;
+
+/// Quanto ainda se faz com um arquivo. Os formatos dizem quantos itens há e onde cada um está, e um arquivo
+/// pequeno pode apontar milhões de vezes para o mesmo lugar: quem o lê gasta daqui, e o que acabaria com a
+/// memória ou com o tempo é só um erro.
+pub struct Folego(Cell<usize>);
+
+impl Folego {
+    pub fn novo(quanto: usize) -> Folego {
+        Folego(Cell::new(quanto))
+    }
+
+    pub fn gastar(&self, quanto: usize) -> Resultado<()> {
+        let resto = self.0.get().checked_sub(quanto);
+        self.0.set(resto.unwrap_or(0));
+        resto
+            .map(|_| ())
+            .ok_or_else(|| "pede mais trabalho do que um arquivo deste tamanho daria".into())
+    }
+}
 
 pub fn bytes(dados: &[u8], posicao: usize, tamanho: usize) -> Resultado<&[u8]> {
     posicao
