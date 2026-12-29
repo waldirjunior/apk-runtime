@@ -196,6 +196,9 @@ guardrails() {
   if [[ $modo == completa ]]; then
     etapa "Guardrails: licença do que o build compilou (G1)"
     leve /usr/bin/python3 "$RAIZ/scripts/licencas_do_build.py"
+
+    etapa "Guardrails: licença e aviso de cada arquivo do pacote (G1)"
+    leve /usr/bin/python3 "$RAIZ/scripts/licencas_do_pacote.py"
   fi
 }
 

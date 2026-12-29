@@ -14,8 +14,10 @@
 # também os arquivos ELF de fachada das bibliotecas de sistema do Android, que o loader gera das
 # tabelas de símbolos dele (ADR 0004). Requer scripts/compilar-art, scripts/compilar-boot-classpath,
 # scripts/compilar-framework, scripts/compilar-servicos e scripts/compilar-cef. Compila e põe na raiz
-# do pacote o comando do Instalador (crates/instalador), apk-runtime, ao lado do lançador que ele usa, e
-# em system a janela dele (crates/janela) e o programa que a abre (glue/processo/janela.c, ADR 0049).
+# do pacote o comando do Instalador (crates/instalador), apk-runtime, ao lado do lançador que ele usa, a
+# LICENSE do projeto e o AVISOS.txt, com as licenças e os avisos de tudo (scripts/licencas_do_pacote.py).
+# Em system vão a janela do Instalador (crates/janela) e o programa que a abre (glue/processo/janela.c,
+# ADR 0049).
 #
 #   scripts/empacotar            monta o pacote e imprime o tamanho
 #
@@ -108,5 +110,7 @@ copiar "$RAIZ_DO_BUILD/tzdata/etc" "$PACOTE/apex/com.android.tzdata/etc"
 commit="$(git -C "$RAIZ" rev-parse HEAD)"
 [[ -z "$(git -C "$RAIZ" status --porcelain)" ]] || commit+="-modificado"
 printf '%s\n' "$commit" >"$PACOTE/commit"
+# O que cada arquivo leva dentro, com as licenças e os avisos (docs/guardrails.md, G1).
+leve /usr/bin/python3 "$RAIZ/scripts/licencas_do_pacote.py" --gerar
 printf 'pacote em %s: %s (du, clones do APFS contados inteiros)\n' "${PACOTE/#$RAIZ/<raiz>}" \
   "$(du -sh "$PACOTE" | cut -f1)"
