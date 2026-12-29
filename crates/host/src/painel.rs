@@ -165,14 +165,34 @@ pub enum Acao {
     FecharAviso,
     /// Tentar outra vez o preparo que falhou.
     Preparar,
+    /// Dizer de que endereço saem as versões novas do app.
+    PedirLigacao(String),
+    /// O que a pessoa escreveu no campo da folha com este número.
+    Entender {
+        folha: u64,
+        endereco: String,
+    },
+    PedirDesligamento(String),
+    /// Procurar uma versão nova do app no endereço dele.
+    Procurar(String),
+    /// Baixar a versão nova do app, para a pessoa a conferir.
+    Baixar(String),
+    ProcurarRuntime,
+    AtualizarRuntime,
+    /// Parar o trabalho em curso.
+    Cancelar,
 }
 
 /// O que um botão pede: algo do painel, ou que a janela mostre a escolha de arquivo e mande o escolhido
-/// em `Acao::Examinar`, com o mesmo `para`.
+/// em `Acao::Examinar`, com o mesmo `para`, ou o texto do campo da folha, em `Acao::Entender`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Comando {
     Fazer(Acao),
-    EscolherArquivo { para: Option<String> },
+    EscolherArquivo {
+        para: Option<String>,
+    },
+    /// O número é o da folha.
+    EnviarCampo(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,8 +213,12 @@ pub struct Tela {
     pub apps: Vec<LinhaDeApp>,
     /// O que aparece no lugar da lista, quando não há nenhum app ou o APK Runtime ainda se prepara.
     pub centro: Option<Centro>,
+    /// Que há uma versão mais nova do próprio APK Runtime.
+    pub novidade: Option<Novidade>,
+    /// Procurar uma versão mais nova do próprio APK Runtime, no menu do programa.
+    pub procurar: Botao,
     /// O que está sendo feito, enquanto dura.
-    pub trabalho: Option<String>,
+    pub trabalho: Option<Andamento>,
     pub aviso: Option<Aviso>,
     /// O que está por cima da lista, à espera de uma resposta.
     pub folha: Option<Folha>,
@@ -203,13 +227,31 @@ pub struct Tela {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Novidade {
+    pub texto: String,
+    pub botao: Botao,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Andamento {
+    /// Não muda a cada passo, porque o leitor de tela o lê de novo quando muda.
+    pub texto: String,
+    /// Quanto já veio e de quanto, em palavras.
+    pub quanto: Option<String>,
+    /// Quanto já foi, de 0 a 1.
+    pub fracao: Option<f64>,
+    /// Com uma folha aberta, quem cancela é o botão dela.
+    pub cancelar: Option<Botao>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinhaDeApp {
     pub pacote: String,
     pub nome: String,
     /// A versão e, se está aberto, que está.
     pub descricao: String,
-    /// Que há uma versão mais nova na Origem de versões do app.
-    pub novidade: Option<String>,
+    /// O que baixa a versão mais nova achada na Origem de versões do app, e diz qual é.
+    pub novidade: Option<Botao>,
     pub icone: Option<Vec<u8>>,
     pub botoes: Vec<Botao>,
 }
@@ -261,10 +303,19 @@ pub struct Folha {
     pub titulo: String,
     pub icone: Option<Vec<u8>>,
     pub linhas: Vec<(Tom, String)>,
+    /// Onde a pessoa escreve a resposta, se a folha pede uma.
+    pub campo: Option<Campo>,
     /// O que só interessa a quem quer conferir: o nome e o valor.
     pub detalhes: Vec<(String, String)>,
     /// O que sai sem mudar nada e, se dá para seguir, o principal.
     pub botoes: Vec<Botao>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Campo {
+    pub nome: String,
+    /// O que aparece nele enquanto está vazio.
+    pub exemplo: String,
 }
 
 #[cfg(all(test, feature = "app"))]

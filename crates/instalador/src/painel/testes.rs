@@ -13,6 +13,9 @@ use instalacao::App;
 
 use super::*;
 use crate::Lido;
+use crate::origem::Ligacao;
+
+mod versoes;
 
 const PRAZO: Duration = Duration::from_secs(20);
 
@@ -37,6 +40,7 @@ fn instalado(pacote: &str, versao: i64) -> Instalado {
         aberto: false,
         tem_anterior: false,
         icone: None,
+        ligacao: None,
     }
 }
 
@@ -72,9 +76,28 @@ struct Mundo {
     desistencias: Vec<&'static str>,
     /// Quantas vezes o painel avisou que mudou.
     avisos: usize,
+    procuras_do_dia: usize,
     /// O que falta do Runtime, e a que ponto o preparo dele chega antes de esperar.
     falta: Option<Falta>,
     andamento: Vec<(Passo, f64)>,
+    /// A versão nova que o endereço de cada app tem, e as que as procuras do dia vão achar.
+    novas: HashMap<String, i64>,
+    do_dia: Vec<(String, i64)>,
+    do_runtime: DoRuntime,
+    /// O APK Runtime mais novo que há para baixar.
+    runtime_novo: Option<String>,
+}
+
+impl Mundo {
+    /// A procura anota no app o que achou.
+    fn achar(&mut self, pacote: &str, nova: Option<i64>) -> Option<String> {
+        let nova = nova.map(|v| format!("1.{v}"));
+        let mut apps = self.apps.iter_mut();
+        let app = apps.find(|a| a.registro.app.pacote == pacote).unwrap();
+        let ligacao = app.ligacao.as_mut().unwrap().as_mut().unwrap();
+        ligacao.versao_nova = nova.clone();
+        nova
+    }
 }
 
 /// Compartilhado entre o teste e o painel; quem muda algo acorda quem espera.
@@ -245,6 +268,120 @@ impl Motor for Falso {
     fn licencas(&self) -> PathBuf {
         "AVISOS.txt".into()
     }
+
+    fn entender(&self, endereco: &str, desistir: &Cancelamento) -> Resultado<Origem> {
+        self.passar_ou_desistir("entender", desistir)?;
+        self.mudar(|m| m.feitos.push(format!("entender {endereco}")));
+        Ok(versoes::origem())
+    }
+
+    fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()> {
+        self.passar("ligar")?;
+        self.mudar(|m| {
+            m.feitos.push(format!("ligar {pacote}"));
+            let mut apps = m.apps.iter_mut();
+            let app = apps.find(|a| a.registro.app.pacote == pacote).unwrap();
+            app.ligacao = Some(Ok(Ligacao {
+                origem,
+                versao_nova: None,
+            }));
+        });
+        Ok(())
+    }
+
+    fn desligar(&self, pacote: &str) -> Resultado<()> {
+        self.passar("desligar")?;
+        self.mudar(|m| {
+            m.feitos.push(format!("desligar {pacote}"));
+            let mut apps = m.apps.iter_mut();
+            let app = apps.find(|a| a.registro.app.pacote == pacote).unwrap();
+            app.ligacao = None;
+        });
+        Ok(())
+    }
+
+    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Option<String>> {
+        self.passar_ou_desistir("procurar", desistir)?;
+        let mut mundo = self.mundo();
+        mundo.feitos.push(format!("procurar {pacote}"));
+        let nova = mundo.novas.get(pacote).copied();
+        Ok(mundo.achar(pacote, nova))
+    }
+
+    fn baixar(
+        &self,
+        pacote: &str,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(PassoDaOrigem),
+    ) -> Resultado<Option<Exame>> {
+        dizer(PassoDaOrigem::Procurando);
+        let Some(nova) = self.mundo().novas.get(pacote).copied() else {
+            return Ok(None);
+        };
+        dizer(PassoDaOrigem::Baixando {
+            versao: format!("1.{nova}"),
+            recebidos: 12_340_000,
+            total: 49_360_000,
+        });
+        self.passar_ou_desistir("baixar", desistir)?;
+        dizer(PassoDaOrigem::Conferindo);
+        self.mudar(|m| m.feitos.push(format!("baixar {pacote}")));
+        let mundo = self.mundo();
+        let instalado = mundo.apps.iter().find(|a| a.registro.app.pacote == pacote);
+        Ok(Some(Exame {
+            lido: Lido {
+                arquivo: PathBuf::from("app.apk"),
+                dados: Vec::new(),
+                apk: apk(pacote, nova),
+            },
+            situacao: Situacao::MaisNovo(instalado.unwrap().registro.clone()),
+        }))
+    }
+
+    fn procurar_as_do_dia(&self) -> bool {
+        self.passar("procurar as do dia").unwrap();
+        let do_dia = std::mem::take(&mut self.mundo().do_dia);
+        for (pacote, nova) in &do_dia {
+            self.mundo().achar(pacote, Some(*nova));
+        }
+        self.mudar(|m| m.procuras_do_dia += 1);
+        !do_dia.is_empty()
+    }
+
+    fn do_runtime(&self) -> DoRuntime {
+        self.mundo().do_runtime.clone()
+    }
+
+    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Option<String>> {
+        self.passar_ou_desistir("procurar o Runtime", desistir)?;
+        let mut mundo = self.mundo();
+        mundo.do_runtime.versao_nova = mundo.runtime_novo.clone();
+        Ok(mundo.runtime_novo.clone())
+    }
+
+    fn atualizar_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<String>> {
+        dizer(runtime::Passo::Procurando);
+        let Some(nova) = self.mundo().runtime_novo.clone() else {
+            return Ok(None);
+        };
+        dizer(runtime::Passo::Baixando {
+            versao: nova.clone(),
+            recebidos: 1_000_000,
+            total: 13_300_000,
+        });
+        self.passar_ou_desistir("baixar o Runtime", desistir)?;
+        dizer(runtime::Passo::Instalando(Passo::Copiando, 0.5));
+        self.passar_ou_desistir("instalar o Runtime", desistir)?;
+        self.mudar(|m| {
+            m.feitos.push("atualizar o Runtime".into());
+            m.do_runtime.versao_nova = None;
+        });
+        Ok(Some(nova))
+    }
 }
 
 /// Um painel com o motor de mentira. A espera por uma tela acorda a cada mudança que ele avisa.
@@ -334,12 +471,19 @@ fn examinar(arquivo: &str, para: Option<&str>) -> Acao {
     }
 }
 
+/// O que a tela diz que está sendo feito.
+fn dito(tela: &Tela) -> Option<&str> {
+    tela.trabalho.as_ref().map(|t| t.texto.as_str())
+}
+
 fn botoes(tela: &Tela) -> Vec<Botao> {
     let da_folha = tela.folha.iter().flat_map(|f| &f.botoes);
     let da_lista = tela.apps.iter().flat_map(|a| &a.botoes);
     let do_centro = tela.centro.iter().flat_map(|c| &c.botao);
     let mut todos: Vec<Botao> = da_folha.chain(da_lista).chain(do_centro).cloned().collect();
     todos.extend(tela.aviso.iter().map(|a| a.fechar.clone()));
+    todos.extend(tela.trabalho.iter().flat_map(|t| t.cancelar.clone()));
+    todos.extend(tela.novidade.iter().map(|n| n.botao.clone()));
     todos
 }
 
@@ -382,7 +526,13 @@ fn a_lista_mostra_cada_app_e_o_que_da_para_fazer_com_ele() {
     assert_eq!(a.icone.as_deref(), Some(&b"png"[..]));
     assert_eq!(
         textos(&a.botoes),
-        ["Abrir", "Atualizar…", "Voltar…", "Remover…"]
+        [
+            "Abrir",
+            "Atualizar…",
+            "Voltar…",
+            "Ligar a um endereço do GitHub…",
+            "Remover…"
+        ]
     );
     assert!(a.botoes.iter().all(|b| b.ligado && b.motivo.is_none()));
     let para = Some("a.a".to_owned());
@@ -390,9 +540,11 @@ fn a_lista_mostra_cada_app_e_o_que_da_para_fazer_com_ele() {
 
     // Aberto, ele só pode ser aberto, que o traz para a frente.
     assert_eq!(b.descricao, "Versão 1.3, aberto");
-    assert_eq!(textos(&b.botoes), ["Abrir", "Atualizar…", "Remover…"]);
-    assert!(b.botoes[0].ligado);
-    for botao in &b.botoes[1..] {
+    let [abrir, atualizar, ligar, remover] = &b.botoes[..] else {
+        panic!("{b:#?}");
+    };
+    assert!(abrir.ligado && ligar.ligado);
+    for botao in [atualizar, remover] {
         assert_eq!(
             (botao.ligado, botao.motivo.as_deref()),
             (false, Some(FECHE_O_APP))
@@ -604,7 +756,7 @@ fn um_trabalho_por_vez_e_o_clique_repetido_nao_conta() {
     };
     assert!(j.painel.fazer(confirmar.clone()));
     let tela = j.painel.tela();
-    assert_eq!(tela.trabalho.as_deref(), Some("Instalando “App a.b”…"));
+    assert_eq!(dito(&tela), Some("Instalando “App a.b”…"));
     let ligados: Vec<String> = botoes(&tela)
         .iter()
         .filter(|b| b.ligado)
@@ -863,9 +1015,9 @@ fn espera_outro_comando_e_diz_que_espera() {
     j.falso.mudar(|m| m.presas = vec!["vez", "abrir"]);
     j.clicar("Abrir");
     let esperando = "Esperando outro trabalho do APK Runtime terminar…";
-    j.esperar(|t| t.trabalho.as_deref() == Some(esperando));
+    j.esperar(|t| dito(t) == Some(esperando));
     j.falso.mudar(|m| m.presas.retain(|p| *p != "vez"));
-    j.esperar(|t| t.trabalho.as_deref() == Some("Abrindo “App a.a”…"));
+    j.esperar(|t| dito(t) == Some("Abrindo “App a.a”…"));
     j.falso.mudar(|m| m.presas.clear());
     j.pronta();
     assert_eq!(j.feitos(), ["abrir a.a"]);
@@ -954,7 +1106,7 @@ fn o_que_o_apk_e_o_erro_dizem_fica_entre_aspas_numa_linha_e_curto() {
         m.falhas.insert("instalar", "caminho\ncom\u{202e} linhas");
     });
     j.clicar("Instalar");
-    let trabalho = j.painel.tela().trabalho.unwrap();
+    let trabalho = j.painel.tela().trabalho.unwrap().texto;
     assert_eq!(trabalho, format!("Instalando {citado}…"));
     j.falso.mudar(|m| m.presas.clear());
     assert_eq!(
@@ -1090,6 +1242,7 @@ fn com_o_instalador_de_verdade() {
         instalador: Instalador::novo(pasta.join("Instalacoes")),
         abrir: |_: &Path| Ok(()),
         runtimes: Runtimes::novo(pasta.join("Runtime")),
+        github: GitHub::do_sistema(Some("http://127.0.0.1:1")).unwrap(),
         do_programa: None,
         uso: Mutex::default(),
     };

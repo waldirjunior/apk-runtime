@@ -14,7 +14,6 @@ metade do tempo. A lógica, caso a caso e sem rede, está nos testes de crates/i
 from __future__ import annotations
 
 import errno
-import json
 import os
 import shutil
 import signal
@@ -32,7 +31,7 @@ from teste_dmg import montar
 from teste_instalador import PACOTE
 from teste_janela import APK, RAIZ
 from teste_lancador import trocar_lancador
-from teste_origem import Resposta, Servidor
+from teste_origem import Servidor
 from teste_runtime import sem_preparo
 
 DO_BUILD = RAIZ / "saida" / "pacote"
@@ -60,6 +59,7 @@ class ComVersoes(unittest.TestCase):
     """Uma versão 0.1.0 e uma 0.2.0, assinada, feitas uma vez para todos os testes da classe."""
 
     pasta_da_classe: tempfile.TemporaryDirectory[str]
+    servidor: Servidor
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -117,6 +117,26 @@ class ComVersoes(unittest.TestCase):
         ):
             (pacote / nome).write_text(f"{conteudo}\n", encoding="utf-8")
         return pacote
+
+    def publicar(self, trocados: dict[Path, bytes] | None = None) -> None:
+        """Põe a versão 0.2.0 no servidor do teste."""
+        responder = self.servidor.responder
+        anexos = []
+        for arquivo in (self.lista, *self.partes):
+            dados = (trocados or {}).get(arquivo)
+            caminho, guardado = f"/baixar/{arquivo.name}", f"/guardado/{arquivo.name}"
+            endereco = self.servidor.endereco
+            responder(caminho, b"", estado=302, cabecalhos={"Location": endereco + guardado})
+            responder(guardado, arquivo.read_bytes() if dados is None else dados)
+            anexos.append(
+                {
+                    "name": arquivo.name,
+                    "state": "uploaded",
+                    "browser_download_url": endereco + caminho,
+                }
+            )
+        responder(TAGS, [{"ref": "refs/tags/v0.2.0"}, {"ref": "refs/tags/v0.1.0"}])
+        responder(f"{REPOSITORIO}/releases/tags/v0.2.0", {"prerelease": False, "assets": anexos})
 
 
 class Publicar(ComVersoes):
@@ -252,28 +272,6 @@ class Atualizar(ComVersoes):
         codigo, saida, erro = self.comando(*argumentos)
         self.assertEqual(codigo, 0, erro)
         return saida
-
-    def publicar(self, trocados: dict[Path, bytes] | None = None) -> None:
-        def responder(caminho: str, corpo: object, **resto: object) -> None:
-            dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
-            self.servidor.respostas[caminho] = Resposta(dados, **resto)  # type: ignore[arg-type]
-
-        anexos = []
-        for arquivo in (self.lista, *self.partes):
-            dados = (trocados or {}).get(arquivo)
-            caminho, guardado = f"/baixar/{arquivo.name}", f"/guardado/{arquivo.name}"
-            endereco = self.servidor.endereco
-            responder(caminho, b"", estado=302, cabecalhos={"Location": endereco + guardado})
-            responder(guardado, arquivo.read_bytes() if dados is None else dados)
-            anexos.append(
-                {
-                    "name": arquivo.name,
-                    "state": "uploaded",
-                    "browser_download_url": endereco + caminho,
-                }
-            )
-        responder(TAGS, [{"ref": "refs/tags/v0.2.0"}, {"ref": "refs/tags/v0.1.0"}])
-        responder(f"{REPOSITORIO}/releases/tags/v0.2.0", {"prerelease": False, "assets": anexos})
 
     def em_vigor(self) -> str:
         return (self.runtimes / "atual/versao").read_text(encoding="utf-8").strip()

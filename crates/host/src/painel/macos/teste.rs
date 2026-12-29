@@ -15,6 +15,8 @@
 //! - `anuncios`: o que o VoiceOver diria desde a última vez.
 //! - `recarregar`: o que a janela faz quando volta para a frente.
 //! - `tecla TECLA`: aperta e solta.
+//! - `colar TEXTO`: troca o que está no campo da folha pelo texto, como quem o cola.
+//! - `programa ITEM`: aciona um item do menu do programa.
 //! - `licencas`: aciona o item do menu do programa e diz o que a janela dele mostra.
 //! - `aparencia clara|escura` e `foto janela|folha|licencas ARQUIVO`.
 //! - `encerrar`: o mesmo que Encerrar, no menu.
@@ -33,9 +35,9 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSButton,
-    NSDeviceRGBColorSpace, NSDragOperation, NSEvent, NSEventModifierFlags, NSEventType,
-    NSPasteboard, NSPasteboardTypeFileURL, NSScrollView, NSTextView, NSView, NSWindow,
-    NSWindowButton, NSWindowStyleMask,
+    NSDeviceRGBColorSpace, NSDragOperation, NSEvent, NSEventModifierFlags, NSEventType, NSMenu,
+    NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypeString, NSScrollView, NSTextView,
+    NSView, NSWindow, NSWindowButton, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSArray, NSDictionary, NSNumber, NSObject, NSPoint, NSProcessInfo, NSRect, NSString, NSURL,
@@ -137,6 +139,8 @@ fn responder(controle: &Controle, linha: &str) -> Result<String, String> {
             fixar_aparencia(controle.mtm(), resto == "escura");
             Ok(feito(()))
         }
+        "colar" => colar(controle, resto).map(feito),
+        "programa" => pelo_menu_do_programa(controle, resto).map(feito),
         "licencas" => licencas(controle).map(|t| texto(&t)),
         "foto" => fotografar(controle, resto).map(feito),
         "anuncios" => {
@@ -385,27 +389,50 @@ fn pelo_menu(controle: &Controle, resto: &str) -> Result<(), String> {
     let (app, item) = resto.split_once(';').ok_or("menu pede APP;ITEM")?;
     let menu = controle.partes().lista.menu_de(app);
     let menu = menu.ok_or_else(|| format!("{app} não está na lista"))?;
-    let lugar = menu.indexOfItemWithTitle(&NSString::from_str(item));
-    let ligado = menu.itemAtIndex(lugar).map(|i| i.isEnabled());
-    match ligado {
-        None => Err(format!("{item} não está no menu de {app}")),
-        Some(false) => Err(format!("{item} está desligado")),
-        Some(true) => {
-            menu.performActionForItemAtIndex(lugar);
-            Ok(())
-        }
-    }
+    acionar(&menu, item)
 }
 
-fn licencas(controle: &Controle) -> Result<String, String> {
+fn acionar(menu: &NSMenu, item: &str) -> Result<(), String> {
+    let lugar = menu.indexOfItemWithTitle(&NSString::from_str(item));
+    if lugar < 0 {
+        return Err(format!("{item} não está no menu"));
+    }
+    if !menu.itemAtIndex(lugar).is_some_and(|i| i.isEnabled()) {
+        return Err(format!("{item} está desligado"));
+    }
+    menu.performActionForItemAtIndex(lugar);
+    Ok(())
+}
+
+fn pelo_menu_do_programa(controle: &Controle, item: &str) -> Result<(), String> {
     let menus = NSApplication::sharedApplication(controle.mtm()).mainMenu();
     let do_programa = menus.and_then(|m| m.itemAtIndex(0)?.submenu());
     let do_programa = do_programa.ok_or("sem o menu do programa")?;
-    let lugar = do_programa.indexOfItemWithTitle(ns_string!("Licenças e avisos"));
-    if lugar < 0 {
-        return Err("o item não está no menu do programa".into());
+    acionar(&do_programa, item)
+}
+
+/// Pela área de transferência do teste, e a quem está com o teclado na folha: é o que os itens do menu Editar
+/// fazem. Eles não passam por aqui porque a aplicação só os entrega à janela do teclado para o macOS.
+fn colar(controle: &Controle, texto: &str) -> Result<(), String> {
+    let area = NSPasteboard::generalPasteboard();
+    area.clearContents();
+    // SAFETY: constante do AppKit.
+    area.setString_forType(&NSString::from_str(texto), unsafe {
+        NSPasteboardTypeString
+    });
+    let com_teclado = da_frente(controle).firstResponder();
+    let com_teclado = com_teclado.ok_or("ninguém está com o teclado")?;
+    for acao in [sel!(selectAll:), sel!(paste:)] {
+        // SAFETY: as duas ações recebem quem pede, que pode ser nulo.
+        if !unsafe { com_teclado.tryToPerform_with(acao, None) } {
+            return Err("quem está com o teclado não aceita um texto".into());
+        }
     }
-    do_programa.performActionForItemAtIndex(lugar);
+    Ok(())
+}
+
+fn licencas(controle: &Controle) -> Result<String, String> {
+    pelo_menu_do_programa(controle, "Licenças e avisos")?;
     let aberta = controle.ivars().licencas.borrow();
     let rolagem = aberta.as_ref().and_then(|j| j.contentView());
     let rolagem = rolagem.and_then(|v| v.downcast::<NSScrollView>().ok());
@@ -467,6 +494,18 @@ fn tecla(nome: &str) -> Option<u16> {
     })
 }
 
+/// Num campo de texto, a tecla passa antes pelo método de entrada, que só atende o programa ativo. O que ele
+/// devolve ao texto é a ordem que corresponde à tecla.
+fn ordem_do_texto(janela: &NSWindow, tecla: &str) -> Option<(Retained<NSTextView>, Sel)> {
+    let texto = janela.firstResponder()?.downcast::<NSTextView>().ok()?;
+    let ordem = match tecla {
+        "return" => sel!(insertNewline:),
+        "esc" => sel!(cancelOperation:),
+        _ => return None,
+    };
+    Some((texto, ordem))
+}
+
 fn apertar(controle: &Controle, nome: &str) -> Result<(), String> {
     let (comando, simples) = match nome.strip_prefix("cmd+") {
         Some(simples) => (true, simples),
@@ -485,7 +524,10 @@ fn apertar(controle: &Controle, nome: &str) -> Result<(), String> {
     // O programa do teste nunca é o ativo, e a aplicação não lhe entregaria a tecla. A ordem é a dela: com o
     // Comando, a janela e depois a barra de menus; sem ele, quem está com o teclado.
     let apertada = evento_do_layout(true, codigo, modificadoras);
-    if !comando {
+    if let Some(ordem) = ordem_do_texto(&janela, nome) {
+        // SAFETY: a ordem é uma das que o texto recebe do teclado, com quem pede, que pode ser nulo.
+        let () = unsafe { msg_send![&ordem.0, doCommandBySelector: ordem.1] };
+    } else if !comando {
         janela.sendEvent(&apertada);
         janela.sendEvent(&evento_do_layout(false, codigo, modificadoras));
     } else if !janela.performKeyEquivalent(&apertada)

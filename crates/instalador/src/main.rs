@@ -13,9 +13,7 @@ use instalacao::de_fora::{citado, limpo, termo};
 use instalacao::runtime::usar;
 use instalador::lugares::{Lugares, Opcoes};
 use instalador::origem::runtime::Passo as PassoDoRuntime;
-use instalador::origem::{
-    Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, RedeDoSistema,
-};
+use instalador::origem::{Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo};
 use instalador::runtimes::{Papel, Runtimes, versao_do};
 use instalador::{Feito, Instalador, Resultado, Troca};
 
@@ -127,14 +125,6 @@ fn runtime_dos_apps(runtimes: Option<&Runtimes>) -> Resultado<PathBuf> {
         .ok_or_else(|| "o Runtime instalado não ficou em vigor".into())
 }
 
-/// O GitHub, ou o servidor de teste no lugar dele.
-fn github(de_teste: Option<&str>) -> Resultado<GitHub<RedeDoSistema>> {
-    match de_teste {
-        Some(endereco) => GitHub::de_teste(RedeDoSistema, endereco),
-        None => Ok(GitHub::novo(RedeDoSistema)),
-    }
-}
-
 fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Falha> {
     let comando = um_argumento(
         argumentos,
@@ -165,7 +155,7 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
             return Ok(());
         }
         "procurar" => {
-            let github = github(lugares.github.as_deref())?;
+            let github = GitHub::do_sistema(lugares.github.as_deref())?;
             match runtimes.procurar(&github, &Cancelamento::default())? {
                 Some(nova) => println!(
                     "saiu a versão {} do APK Runtime; para baixar, use runtime atualizar",
@@ -176,7 +166,7 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
             return Ok(());
         }
         "atualizar" => {
-            let github = github(lugares.github.as_deref())?;
+            let github = GitHub::do_sistema(lugares.github.as_deref())?;
             let entrou = runtimes.atualizar(
                 &github,
                 &Cancelamento::default(),
@@ -246,7 +236,7 @@ fn mexer_na_origem(
     github: Option<&str>,
     argumentos: &[String],
 ) -> Result<(), Falha> {
-    let github = self::github(github)?;
+    let github = GitHub::do_sistema(github)?;
     // Ctrl+C encerra o processo, e o que estava sendo baixado some com ele.
     let sem_cancelar = Cancelamento::default();
     let Some((comando, argumentos)) = argumentos.split_first() else {

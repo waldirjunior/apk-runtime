@@ -37,7 +37,8 @@ MEGA = 1 << 20
 
 
 class Resposta:
-    """O que o servidor manda. Com `cai_em`, a conexão fecha depois desses bytes do corpo."""
+    """O que o servidor manda. Com `cai_em`, a conexão fecha depois desses bytes do corpo. Com
+    `segura`, a segunda metade do corpo só vai depois do sinal."""
 
     def __init__(
         self,
@@ -48,6 +49,7 @@ class Resposta:
     ) -> None:
         self.corpo, self.estado, self.cai_em = corpo, estado, cai_em
         self.cabecalhos = cabecalhos or {}
+        self.segura: threading.Event | None = None
 
 
 class Servidor:
@@ -67,8 +69,13 @@ class Servidor:
                 for nome, valor in resposta.cabecalhos.items():
                     self.send_header(nome, valor)
                 self.end_headers()
+                corpo = resposta.corpo[: resposta.cai_em]
+                metade = len(corpo) // 2 if resposta.segura else 0
                 try:
-                    self.wfile.write(resposta.corpo[: resposta.cai_em])
+                    self.wfile.write(corpo[:metade])
+                    if resposta.segura:
+                        resposta.segura.wait(PRAZO_S)
+                    self.wfile.write(corpo[metade:])
                 except (BrokenPipeError, ConnectionResetError):
                     self.close_connection = True
                 if resposta.cai_em is not None:
@@ -93,6 +100,37 @@ class Servidor:
         caminhos = [caminho for caminho, _ in self.pedidos]
         self.pedidos.clear()
         return caminhos
+
+    def responder(self, caminho: str, corpo: object, **resto: object) -> None:
+        dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
+        self.respostas[caminho] = Resposta(dados, **resto)  # type: ignore[arg-type]
+
+    def tags(self, *tags: str) -> None:
+        lista = [{"ref": f"refs/tags/{t}", "object": {"sha": "0" * 40}} for t in tags]
+        self.responder(f"{REPOSITORIO}/git/matching-refs/tags/app-v", lista)
+
+    def publicar(self, tag: str, arquivos: dict[str, bytes], resumo: str | None = None) -> None:
+        """Como no GitHub, o endereço do arquivo redireciona para o lugar onde ele está guardado."""
+        assets = []
+        for nome, dados in arquivos.items():
+            caminho, guardado = (
+                f"/dono/repo/releases/download/{tag}/{nome}",
+                f"/guardado/{tag}/{nome}",
+            )
+            onde = {"Location": self.endereco + guardado}
+            self.responder(caminho, b"", estado=302, cabecalhos=onde)
+            self.responder(guardado, dados)
+            assets.append(
+                {
+                    "name": nome,
+                    "state": "uploaded",
+                    "size": len(dados),
+                    "digest": f"sha256:{resumo or hashlib.sha256(dados).hexdigest()}",
+                    "browser_download_url": self.endereco + caminho,
+                }
+            )
+        versao = {"tag_name": tag, "prerelease": True, "body": "Olá 😀", "assets": assets}
+        self.responder(f"{REPOSITORIO}/releases/tags/{tag}", versao)
 
 
 class Origem(unittest.TestCase):
@@ -128,7 +166,7 @@ class Origem(unittest.TestCase):
         self.servidor = Servidor()
         self.addCleanup(self.servidor.fechar)
         self.certo("instalar", str(self.apks["75"]))
-        self.publicar("app-v0.0.75", {"app-0.0.75.apk": self.apks["75"].read_bytes()})
+        self.servidor.publicar("app-v0.0.75", {"app-0.0.75.apk": self.apks["75"].read_bytes()})
 
     def comando(self, *argumentos: str) -> subprocess.CompletedProcess[str]:
         lugares = ("--raiz", str(self.pasta / "Instalacoes"), "--github", self.servidor.endereco)
@@ -153,37 +191,6 @@ class Origem(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (1, ""), r.stderr)
         return r.stderr
 
-    def responder(self, caminho: str, corpo: object, **resto: object) -> None:
-        dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
-        self.servidor.respostas[caminho] = Resposta(dados, **resto)  # type: ignore[arg-type]
-
-    def tags(self, *tags: str) -> None:
-        lista = [{"ref": f"refs/tags/{t}", "object": {"sha": "0" * 40}} for t in tags]
-        self.responder(f"{REPOSITORIO}/git/matching-refs/tags/app-v", lista)
-
-    def publicar(self, tag: str, arquivos: dict[str, bytes], resumo: str | None = None) -> None:
-        """Como no GitHub, o endereço do arquivo redireciona para o lugar onde ele está guardado."""
-        assets = []
-        for nome, dados in arquivos.items():
-            caminho, guardado = (
-                f"/dono/repo/releases/download/{tag}/{nome}",
-                f"/guardado/{tag}/{nome}",
-            )
-            endereco = self.servidor.endereco
-            self.responder(caminho, b"", estado=302, cabecalhos={"Location": endereco + guardado})
-            self.responder(guardado, dados)
-            assets.append(
-                {
-                    "name": nome,
-                    "state": "uploaded",
-                    "size": len(dados),
-                    "digest": f"sha256:{resumo or hashlib.sha256(dados).hexdigest()}",
-                    "browser_download_url": endereco + caminho,
-                }
-            )
-        versao = {"tag_name": tag, "prerelease": True, "body": "Olá 😀", "assets": assets}
-        self.responder(f"{REPOSITORIO}/releases/tags/{tag}", versao)
-
     def ligar(self) -> None:
         self.certo("origem", "ligar", PACOTE, COLADO)
         self.servidor.caminhos()
@@ -191,8 +198,8 @@ class Origem(unittest.TestCase):
     def oferecer(self, dados: bytes, resumo: str | None = None) -> None:
         """Liga o app e publica estes bytes como a versão 0.0.100."""
         self.ligar()
-        self.tags("app-v0.0.75", "app-v0.0.100")
-        self.publicar("app-v0.0.100", {"app-0.0.100.apk": dados}, resumo)
+        self.servidor.tags("app-v0.0.75", "app-v0.0.100")
+        self.servidor.publicar("app-v0.0.100", {"app-0.0.100.apk": dados}, resumo)
 
     def recusa(self) -> str:
         """O motivo de a atualização não acontecer, com o app e o disco como estavam."""
@@ -217,8 +224,10 @@ class Origem(unittest.TestCase):
         dados = self.instalacao / "dados" / "guardado"
         dados.write_text("meu", encoding="utf-8")
         # As outras tags são de outro produto do repositório, e a ordem é pelo número.
-        self.tags("app-v0.0.100", "app-v0.0.75", "app-v0.0.9", "app-vitrine-9.0", "desktop-v9.0")
-        self.publicar("app-v0.0.100", {"app-0.0.100.apk": self.apks["100"].read_bytes()})
+        self.servidor.tags(
+            "app-v0.0.100", "app-v0.0.75", "app-v0.0.9", "app-vitrine-9.0", "desktop-v9.0"
+        )
+        self.servidor.publicar("app-v0.0.100", {"app-0.0.100.apk": self.apks["100"].read_bytes()})
         self.servidor.caminhos()
 
         self.assertIn(
@@ -309,7 +318,7 @@ class Origem(unittest.TestCase):
         fim = str(int(time.time()) + 600)
         limite = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": fim}
         caminho = f"{REPOSITORIO}/git/matching-refs/tags/app-v"
-        self.responder(caminho, {}, estado=403, cabecalhos=limite)
+        self.servidor.responder(caminho, {}, estado=403, cabecalhos=limite)
         self.assertIn("tente de novo em 10 minutos", self.recusa())
         self.assertEqual(self.servidor.caminhos(), [caminho])
         self.assertIn("tente de novo em ", self.errado("origem", "procurar", PACOTE))
@@ -325,7 +334,7 @@ class Origem(unittest.TestCase):
             (b"\xff\xfe", "não foi entendida"),
         ):
             with self.subTest(motivo, corpo=corpo[:6]):
-                self.responder(caminho, corpo)
+                self.servidor.responder(caminho, corpo)
                 self.assertIn(motivo, self.recusa())
         # O arquivo que passa do tamanho anunciado é cortado ali.
         self.oferecer(self.apks["100"].read_bytes())
@@ -340,7 +349,7 @@ class Origem(unittest.TestCase):
         outro.respostas["/a.apk"] = Resposta(self.apks["100"].read_bytes())
         caminho = "/dono/repo/releases/download/app-v0.0.100/app-0.0.100.apk"
         fora = f"{outro.endereco}/a.apk"
-        self.responder(caminho, b"", estado=302, cabecalhos={"Location": fora})
+        self.servidor.responder(caminho, b"", estado=302, cabecalhos={"Location": fora})
         self.assertIn(f"um endereço que não é dele, e nada foi pedido lá: {fora}", self.recusa())
         self.assertEqual(outro.caminhos(), [])
 

@@ -100,12 +100,12 @@ class Tela:
 
 
 class JanelaDeTeste:
-    def __init__(self, caso: ComJanela, programa: Path) -> None:
+    def __init__(self, caso: ComJanela, programa: Path, *opcoes: str) -> None:
         self.caso = caso
         lugares = ("--raiz", caso.raiz, "--lancadores", caso.lancadores)
         lugares += ("--chaveiro", caso.chaveiro, "--runtimes", caso.runtimes)
         self.processo = subprocess.Popen(
-            [str(programa), *map(str, lugares)],
+            [str(programa), *map(str, lugares), *opcoes],
             env={**os.environ, "HOME": str(caso.casa)},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

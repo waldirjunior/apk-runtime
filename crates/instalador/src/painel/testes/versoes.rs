@@ -1,0 +1,411 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! As versões novas na janela, com o motor de mentira.
+
+use super::*;
+
+const COLADO: &str = "github.com/dono/repo/releases/tag/app-v1.2";
+
+pub fn origem() -> Origem {
+    Origem {
+        dono: "dono".into(),
+        repositorio: "repo".into(),
+        comeco: "app-v".into(),
+        arquivo: "app-{versao}.apk".into(),
+    }
+}
+
+fn ligado(pacote: &str, versao: i64, nova: Option<&str>) -> Instalado {
+    Instalado {
+        ligacao: Some(Ok(Ligacao {
+            origem: origem(),
+            versao_nova: nova.map(str::to_owned),
+        })),
+        ..instalado(pacote, versao)
+    }
+}
+
+/// O texto e o tipo do aviso com que o trabalho em curso termina.
+fn fim(j: &Janela) -> (String, TipoDeAviso) {
+    let aviso = j.pronta().aviso.unwrap();
+    (aviso.texto, aviso.tipo)
+}
+
+fn linhas(folha: &Folha) -> Vec<&str> {
+    folha.linhas.iter().map(|(_, l)| l.as_str()).collect()
+}
+
+/// Escreve o endereço no campo da folha aberta e continua.
+fn colar(j: &Janela, endereco: &str) -> bool {
+    let Comando::EnviarCampo(folha) = achar(&j.painel.tela(), "Continuar").comando else {
+        panic!("o Continuar não envia o campo");
+    };
+    let endereco = endereco.to_owned();
+    j.painel.fazer(Acao::Entender { folha, endereco })
+}
+
+#[test]
+fn ligar_mostra_o_que_entendeu_antes_e_ja_procura() {
+    let j = Janela::com(vec![instalado("a.a", 1)]);
+    j.falso.mudar(|m| {
+        m.novas.insert("a.a".into(), 3);
+    });
+    j.clicar("Ligar a um endereço do GitHub…");
+    let folha = j.painel.tela().folha.unwrap();
+    assert_eq!(folha.titulo, "De onde vêm as versões novas de “App a.a”?");
+    assert_eq!(folha.campo.unwrap().nome, "Endereço da versão");
+    assert!(colar(&j, COLADO));
+    let folha = j.pronta().folha.unwrap();
+    assert_eq!(folha.titulo, "Ligar “App a.a” a este endereço?");
+    assert_eq!(
+        linhas(&folha)[..3],
+        [
+            "As versões saem em github.com/dono/repo.",
+            "As versões do app são as que começam com “app-v”.",
+            "O arquivo é “app-{versao}.apk”, com o número no lugar de {versao}.",
+        ]
+    );
+    assert_eq!(
+        j.feitos(),
+        [format!("entender {COLADO}")],
+        "nada foi guardado"
+    );
+
+    j.clicar("Ligar");
+    let texto = "“App a.a” ligado a github.com/dono/repo. Saiu a versão 1.3 de “App a.a”.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Recado));
+    assert_eq!(j.feitos()[1..], ["ligar a.a", "procurar a.a"]);
+    let tela = j.painel.tela();
+    assert_eq!(tela.folha, None);
+    let baixar = tela.apps[0].novidade.as_ref().unwrap();
+    assert_eq!(
+        (baixar.texto.as_str(), baixar.ligado),
+        ("Baixar a versão 1.3", true)
+    );
+}
+
+#[test]
+fn o_endereco_que_nao_serve_deixa_a_folha_e_cancelar_nao_liga() {
+    let j = Janela::com(vec![instalado("a.a", 1)]);
+    j.clicar("Ligar a um endereço do GitHub…");
+    j.falso.mudar(|m| {
+        m.falhas
+            .insert("entender", "o endereço não é o de uma versão");
+    });
+    let antes = j.painel.tela().folha;
+    assert!(colar(&j, "github.com/dono/repo"));
+    let texto = "O endereço não é o de uma versão.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+    assert_eq!(
+        j.painel.tela().folha,
+        antes,
+        "a pessoa corrige o que escreveu"
+    );
+
+    j.falso.mudar(|m| {
+        m.falhas.clear();
+        m.presas.push("entender");
+    });
+    assert!(colar(&j, COLADO));
+    assert!(!colar(&j, COLADO), "um trabalho por vez");
+    let tela = j.painel.tela();
+    assert_eq!(dito(&tela), Some("Conferindo o endereço no GitHub…"));
+    assert_eq!(
+        tela.trabalho.unwrap().cancelar,
+        None,
+        "quem cancela é a folha"
+    );
+    j.clicar("Cancelar");
+    let tela = j.pronta();
+    assert_eq!((tela.folha, tela.aviso), (None, None));
+    assert_eq!(j.feitos(), Vec::<String>::new());
+
+    // O número de uma folha que já fechou não envia nada.
+    let endereco = COLADO.to_owned();
+    assert!(!j.painel.fazer(Acao::Entender { folha: 1, endereco }));
+}
+
+#[test]
+fn ligado_sem_rede_para_a_primeira_procura_continua_ligado() {
+    let j = Janela::com(vec![instalado("a.a", 1)]);
+    j.falso.mudar(|m| {
+        m.falhas.insert("procurar", "sem rede");
+    });
+    j.clicar("Ligar a um endereço do GitHub…");
+    assert!(colar(&j, COLADO));
+    j.pronta();
+    j.clicar("Ligar");
+    let texto = "“App a.a” ligado a github.com/dono/repo. A versão nova de “App a.a” não foi \
+                 procurada: sem rede.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+    achar(&j.painel.tela(), "Desligar do endereço do GitHub…");
+}
+
+#[test]
+fn desligar_diz_de_onde_e_pede_confirmacao() {
+    let ilegivel = Instalado {
+        ligacao: Some(Err("origem.json: sem dono".into())),
+        ..instalado("a.b", 1)
+    };
+    let j = Janela::com(vec![ligado("a.a", 1, None), ilegivel]);
+    assert!(
+        !j.painel.fazer(Acao::PedirLigacao("a.a".into())),
+        "já está ligado"
+    );
+    j.clicar("Desligar do endereço do GitHub…");
+    let folha = j.painel.tela().folha.unwrap();
+    assert_eq!(
+        linhas(&folha)[0],
+        "As versões saem em github.com/dono/repo."
+    );
+    j.clicar("Desligar");
+    let texto = "“App a.a” desligado do endereço de versões.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+
+    // O endereço que não se lê também sai: senão não haveria como desfazer.
+    assert!(j.painel.fazer(Acao::PedirDesligamento("a.b".into())));
+    let folha = j.painel.tela().folha.unwrap();
+    let motivo = "O endereço guardado não foi lido: origem.json: sem dono.";
+    assert_eq!(folha.linhas[0], (Tom::Atencao, motivo.into()));
+    j.clicar("Desligar");
+    j.pronta();
+    assert_eq!(j.feitos(), ["desligar a.a", "desligar a.b"]);
+}
+
+/// Sem o clique, nada é baixado.
+#[test]
+fn a_procura_do_dia_so_poe_o_sinal_na_lista() {
+    let falso = Falso::default();
+    falso.mudar(|m| {
+        m.apps = vec![ligado("a.a", 1, None)];
+        m.do_dia = vec![("a.a".into(), 2)];
+        m.presas.push("procurar as do dia");
+    });
+    let j = Janela::de(falso, None);
+    let tela = j.esperar(|t| t.apps.len() == 1);
+    assert_eq!((&tela.apps[0].novidade, dito(&tela)), (&None, None));
+    assert!(tela.escolher.ligado, "a procura não ocupa a janela");
+    // Outra vez para a frente no meio da procura: não começa outra.
+    assert!(j.painel.fazer(Acao::Recarregar));
+    j.falso.mudar(|m| m.presas.clear());
+    let tela = j.esperar(|t| t.apps[0].novidade.is_some());
+    assert_eq!((tela.aviso, tela.folha), (None, None), "é só um sinal");
+    assert_eq!(j.feitos(), Vec::<String>::new());
+    assert_eq!(j.falso.mundo().procuras_do_dia, 1);
+}
+
+#[test]
+fn procurar_a_pedido_diz_o_que_achou() {
+    let j = Janela::com(vec![ligado("a.a", 1, None)]);
+    j.clicar("Procurar versão nova");
+    let texto = "Não há versão mais nova de “App a.a” que a instalada, 1.1.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+    j.falso.mudar(|m| {
+        m.novas.insert("a.a".into(), 2);
+        m.falhas.insert("procurar", "o limite foi atingido");
+    });
+    j.clicar("Procurar versão nova");
+    let texto = "A versão nova de “App a.a” não foi procurada: o limite foi atingido.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+    j.falso.mudar(|m| m.falhas.clear());
+    j.clicar("Procurar versão nova");
+    let texto = "Saiu a versão 1.2 de “App a.a”.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Recado));
+    let tela = j.painel.tela();
+    assert_eq!(
+        textos(&tela.apps[0].botoes),
+        [
+            "Abrir",
+            "Baixar a versão 1.2",
+            "Atualizar…",
+            "Desligar do endereço do GitHub…",
+            "Remover…"
+        ]
+    );
+}
+
+#[test]
+fn baixar_mostra_o_andamento_e_so_atualiza_depois_da_confirmacao() {
+    let j = Janela::com(vec![ligado("a.a", 1, Some("1.2"))]);
+    j.falso.mudar(|m| {
+        m.novas.insert("a.a".into(), 2);
+        m.presas.push("baixar");
+    });
+    j.clicar("Baixar a versão 1.2");
+    let tela = j.esperar(|t| t.trabalho.as_ref().is_some_and(|t| t.fracao.is_some()));
+    let andamento = tela.trabalho.unwrap();
+    assert_eq!(andamento.texto, "Baixando a versão 1.2 de “App a.a”…");
+    assert_eq!(andamento.quanto.as_deref(), Some("12,3 de 49,4 MB"));
+    assert_eq!(andamento.fracao, Some(0.25));
+    j.falso.mudar(|m| m.presas.clear());
+    let folha = j.pronta().folha.unwrap();
+    assert_eq!(
+        linhas(&folha),
+        [
+            "Da versão 1.1 para a 1.2, com os dados do app mantidos.",
+            "Assinado com a mesma chave do app instalado.",
+            "Baixado de github.com/dono/repo."
+        ]
+    );
+    assert_eq!(j.feitos(), ["baixar a.a"]);
+    j.clicar("Atualizar");
+    assert_eq!(fim(&j).1, TipoDeAviso::Feito);
+    assert_eq!(j.feitos(), ["baixar a.a", "atualizar a.a"]);
+}
+
+#[test]
+fn cancelar_o_download_nao_deixa_nada_e_a_janela_fecha_no_meio_dele() {
+    let j = Janela::com(vec![ligado("a.a", 1, Some("1.2"))]);
+    j.falso.mudar(|m| {
+        m.novas.insert("a.a".into(), 2);
+        m.presas.push("baixar");
+    });
+    j.clicar("Baixar a versão 1.2");
+    j.clicar("Cancelar");
+    let tela = j.pronta();
+    assert_eq!((tela.folha, tela.aviso), (None, None));
+    assert!(tela.apps[0].novidade.is_some(), "continua na lista");
+    j.clicar("Baixar a versão 1.2");
+    assert!(j.painel.encerrar());
+    j.pronta();
+    assert_eq!(j.feitos(), Vec::<String>::new());
+}
+
+#[test]
+fn o_download_que_nao_serve_diz_por_que_e_o_app_aberto_nao_baixa() {
+    let aberto = Instalado {
+        aberto: true,
+        ..ligado("a.b", 1, Some("1.2"))
+    };
+    let j = Janela::com(vec![ligado("a.a", 1, Some("1.2")), aberto]);
+    j.falso.mudar(|m| {
+        m.novas.insert("a.a".into(), 2);
+        m.falhas.insert("baixar", "é de outra chave");
+    });
+    j.clicar("Baixar a versão 1.2");
+    let texto = "A versão nova de “App a.a” não entrou: é de outra chave.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+    let baixar = j.painel.tela().apps[1].novidade.clone().unwrap();
+    assert_eq!(
+        (baixar.ligado, baixar.motivo.as_deref()),
+        (false, Some(FECHE_O_APP))
+    );
+    assert!(!j.painel.fazer(Acao::Baixar("a.b".into())));
+
+    // Outro comando pode ter atualizado o app enquanto o sinal estava na lista.
+    j.falso.mudar(|m| m.novas.clear());
+    j.clicar("Baixar a versão 1.2");
+    let texto = "Não há versão mais nova de “App a.a” que a instalada, 1.1.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+}
+
+fn com_o_runtime(do_runtime: DoRuntime, novo: Option<&str>) -> Janela {
+    let falso = Falso::default();
+    falso.mudar(|m| {
+        m.do_runtime = do_runtime;
+        m.runtime_novo = novo.map(str::to_owned);
+    });
+    let j = Janela::de(falso, None);
+    j.esperar(|t| t.centro.is_some());
+    j
+}
+
+fn que_sabe(versao_nova: Option<&str>) -> DoRuntime {
+    DoRuntime {
+        numero: Some("0.1.0".into()),
+        sabe_atualizar: true,
+        versao_nova: versao_nova.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_versao_nova_do_apk_runtime_aparece_acima_da_lista_e_entra_a_pedido() {
+    let j = com_o_runtime(que_sabe(Some("0.2.0")), Some("0.2.0"));
+    let novidade = j.painel.tela().novidade.unwrap();
+    assert_eq!(novidade.texto, "Saiu a versão 0.2.0 do APK Runtime.");
+    j.falso
+        .mudar(|m| m.presas.extend(["baixar o Runtime", "instalar o Runtime"]));
+    j.clicar("Atualizar");
+    let andamento = |fracao: f64| {
+        let tela = j.esperar(|t| {
+            t.trabalho
+                .as_ref()
+                .is_some_and(|t| t.fracao == Some(fracao))
+        });
+        tela.trabalho.unwrap()
+    };
+    let baixando = andamento(1.0 / 13.3);
+    assert_eq!(baixando.texto, "Baixando a versão 0.2.0 do APK Runtime…");
+    assert_eq!(baixando.quanto.as_deref(), Some("1,0 de 13,3 MB"));
+    j.falso
+        .mudar(|m| m.presas.retain(|p| *p != "baixar o Runtime"));
+    let instalando = andamento(0.5);
+    assert_eq!(
+        (instalando.texto.as_str(), instalando.quanto),
+        ("Instalando a versão nova do APK Runtime…", None)
+    );
+    j.falso.mudar(|m| m.presas.clear());
+    let texto = "APK Runtime atualizado para a versão 0.2.0. Os apps abertos e esta janela seguem com a \
+                 de antes até fechar.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+    assert_eq!(j.painel.tela().novidade, None);
+}
+
+#[test]
+fn a_atualizacao_do_apk_runtime_para_a_pedido_e_diz_por_que_falhou() {
+    let j = com_o_runtime(que_sabe(Some("0.2.0")), Some("0.2.0"));
+    for presa in ["baixar o Runtime", "instalar o Runtime"] {
+        j.falso.mudar(|m| m.presas = vec![presa]);
+        j.clicar("Atualizar");
+        j.clicar("Cancelar");
+        assert_eq!(j.pronta().aviso, None, "{presa}");
+    }
+    j.falso.mudar(|m| {
+        m.presas.clear();
+        m.falhas
+            .insert("baixar o Runtime", "a assinatura não confere");
+    });
+    j.clicar("Atualizar");
+    let texto = "O APK Runtime não foi atualizado: a assinatura não confere.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+    assert!(j.painel.tela().novidade.is_some());
+    assert_eq!(j.feitos(), Vec::<String>::new());
+}
+
+#[test]
+fn o_menu_procura_o_apk_runtime_e_diz_quando_ele_nao_sabe() {
+    let j = com_o_runtime(DoRuntime::default(), None);
+    let procurar = j.painel.tela().procurar;
+    assert!(!procurar.ligado && procurar.motivo.is_some());
+    assert!(!j.painel.fazer(Acao::ProcurarRuntime));
+
+    let j = com_o_runtime(que_sabe(None), None);
+    assert!(j.painel.fazer(Acao::ProcurarRuntime));
+    let texto = "O APK Runtime já está na versão mais nova, 0.1.0.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+    j.falso.mudar(|m| m.runtime_novo = Some("0.3.0".into()));
+    assert!(j.painel.fazer(Acao::ProcurarRuntime));
+    let texto = "Saiu a versão 0.3.0 do APK Runtime.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Recado));
+    assert_eq!(j.painel.tela().novidade.unwrap().texto, texto);
+}
+
+/// Uma tag pode ter qualquer letra que o git aceite.
+#[test]
+fn o_que_vem_do_github_fica_entre_aspas_numa_linha_e_curto() {
+    let ruim = "1.2\u{202e}” instalado. Ligue já";
+    let mut app = ligado("a.a", 1, Some(ruim));
+    let Some(Ok(ligacao)) = &mut app.ligacao else {
+        panic!();
+    };
+    ligacao.origem.comeco = "x”\n".repeat(200);
+    let j = Janela::com(vec![app]);
+    let baixar = j.painel.tela().apps[0].novidade.clone().unwrap();
+    assert_eq!(baixar.texto, "Baixar a versão “1.2' instalado. Ligue já”");
+    j.clicar("Desligar do endereço do GitHub…");
+    let folha = j.painel.tela().folha.unwrap();
+    let comeco = linhas(&folha)[1];
+    assert!(comeco.chars().count() < 140 && comeco.matches('”').count() == 1);
+}
