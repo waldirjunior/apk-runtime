@@ -8,7 +8,9 @@ rede; todas ligam ao repasse de glue/libc, que chama a libhost. A libhost é a �
 importa essas funções, e só ela.
 
 O executável do Lançador (ADR 0027) não tem código que veio do Android e roda antes de a libhost
-existir no processo: é ele que a carrega. Importa dlopen e dlerror, e nada mais da lista. O
+existir no processo: é ele que a carrega. Importa dlopen e dlerror, e nada mais da lista. O do
+APK Runtime.app (ADR 0049) carrega a libjanela do mesmo jeito, e acha o Runtime em vigor pela HOME
+do usuário, que nele ainda é a do Mac: importa também getenv, e nada mais da lista. O
 preferencias-do-mac (ADR 0041) também não tem código do Android, e roda em outro processo, sem a
 fachada: importa open, para vigiar a pasta das preferências do Mac, e nada mais da lista.
 
@@ -28,8 +30,13 @@ CONSTRUCAO = RAIZ / "saida" / "art" / "build"
 DO_WEBVIEW = RAIZ / "saida" / "cef" / "bin" / "libwebview_cef.dylib"
 EXCECOES = frozenset({"libhost.dylib"})
 LANCADOR = CONSTRUCAO / "lancador"
+JANELA = CONSTRUCAO / "janela"
 PREFERENCIAS_DO_MAC = CONSTRUCAO / "preferencias-do-mac"
-SO_DO_MAC = {LANCADOR: ["dlerror", "dlopen"], PREFERENCIAS_DO_MAC: ["open"]}
+SO_DO_MAC = {
+    LANCADOR: ["dlerror", "dlopen"],
+    JANELA: ["dlerror", "dlopen", "getenv"],
+    PREFERENCIAS_DO_MAC: ["open"],
+}
 FUNCOES_DE_CAMINHO = frozenset(
     {
         "access",
