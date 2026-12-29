@@ -40,6 +40,8 @@ The folder is named after the package (the app's identifier, such as `dev.orca.a
 
 The Installation is put together in a temporary folder next to it and appears whole, through a rename. Removal goes the other way: it takes the name away before deleting. One command at a time works on the root of the Installations, thanks to a lock on the folder itself. That lock also guarantees a different **uid** (the user number Android gives each app) per app.
 
+The app owns its data folders, and can leave things there that not even the Mac's owner can delete without changing permissions first. Removal takes those protections away ([`pastas.rs`](../../../crates/host/src/pastas.rs)). If something still stays, the other apps don't wait for it: whoever asked for the removal is told where it is, and the next command tries again.
+
 ## The APK's signature is checked in Rust
 
 Every APK is signed by whoever made it. Android doesn't require an authority: it requires the new version to have the same key as the installed one. The Runtime needs the same rule, or any file with the same package name would inherit the app's data and passwords.
@@ -52,6 +54,8 @@ The Installer checks the signature against the contents, in Rust, with no system
 - The signer is the SHA-256 of the certificate, kept in `instalacao.json`.
 
 The copy that goes into the Installation comes from the very bytes that were checked, not from a second read of the file.
+
+The APK is a stranger's before and after that check. A small file can claim billions of items, or point thousands of times at the same stretch. So every reader has a ceiling on memory and work, taken from the size of the file ([`recursos.rs`](../../../crates/instalador/src/recursos.rs), [`zip.rs`](../../../crates/instalador/src/zip.rs), [`bibliotecas.rs`](../../../crates/instalador/src/bibliotecas.rs)). The text it brings, such as the app's name, is shown clean and short, and in quotes inside the Installer's own sentences ([`de_fora.rs`](../../../crates/instalacao/src/de_fora.rs)).
 
 ## An APK that wouldn't open is refused
 
@@ -81,7 +85,9 @@ The rename in the second step is the instant the new version takes effect. Stopp
 
 Swapping the whole Installation folder was turned down, because it would move the app's data ([alternatives](../../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md#considered-options)).
 
-`voltar` ("go back") puts `anterior.apk` in use, after checking it again, and keeps the one that came out. Going back once more undoes it. It is the only way to install an older version.
+`voltar` ("go back") puts `anterior.apk` in use, after checking it again, and keeps the one that came out. Going back once more undoes it. It is the only way to install an older version. Installing the same version again leaves `anterior.apk` alone.
+
+The Launcher is rebuilt after the APK has already been swapped. If that fails, the command says both things: what took effect and what is left to redo.
 
 The Installer runs outside the sandbox (the macOS rule that limits what the app can reach), and the app writes to part of the Installation. So the Installer refuses symbolic links inside it: a link left by the app could divert the write to somewhere else.
 
@@ -89,7 +95,9 @@ The Installer runs outside the sandbox (the macOS rule that limits what the app 
 
 People who publish an app on GitHub put out versions that the user would have to find, download and hand to the command. `apk-runtime origem ligar` takes the address of one version and stores where the next ones come from ([`origem.rs`](../../../crates/instalador/src/origem.rs), [ADR 0049](../../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)).
 
-**The signature decides, and never the address.** The downloaded APK goes through the same examination and the same update as a chosen file: same package, same key, equal or higher version. Whoever takes over the repository can, at most, offer an APK that gets refused. That is why the first installation, which fixes the key, is always from a file.
+**The signature decides, and never the address.** The downloaded APK goes through the same examination and the same update as a chosen file: same package, same key, equal or higher version. That is why the first installation, which fixes the key, is always from a file.
+
+Whoever takes over the repository doesn't have the key, but does have the APKs the author already published, and can give one of them any number. So the tag's number doesn't count on its own: the downloaded APK has to say it is that version, and that version has to be newer than the installed one. What doesn't pass is refused with the reason and isn't offered again, unless the file changes. A made-up number therefore can't hide the next version. An app that numbers itself one way in the APK and another in the tags can't use this, and the message says so.
 
 What the address says, and why the search isn't for the repository's "latest release":
 
@@ -140,6 +148,10 @@ The generator also removes from the Launcher the **quarantine** mark, which macO
 
 The icon is drawn by the Android framework itself, inside the Runtime, without loading any of the app's code ([`IconeDoApp.kt`](../../../services/src/main/kotlin/apkruntime/servicos/IconeDoApp.kt)). It therefore works for bitmaps, vectors and adaptive icons, which are two-layer icons with a mask. Writing decoders of our own would repeat, less faithfully, what the framework already does.
 
+The drawing belongs to whoever made the APK, and may never finish. It is done before anything changes, in a temporary folder and without holding up other commands, with a limit of 30 s and 1 GB of memory ([`icones.rs`](../../../crates/instalador/src/icones.rs)). The user can give up halfway. Without the icon, the Launcher keeps the one it had.
+
+The Launcher's contents are swapped in two renames. Stopping between them leaves an empty app, which macOS doesn't show, and the next command finishes the swap ([`lancador.rs`](../../../crates/instalador/src/lancador.rs)).
+
 The name is the APK's label. If a Mac app already uses it, the Launcher is called "Name (Android)", so that the user can tell apart, for example, the desktop app and the phone app of the same product. The comparison looks at the user's and the system's application folders, by file name and by displayed name, ignoring case, accents and invisible characters. A Launcher the user has renamed or moved stays as they left it.
 
 ## The Runtime has a place of its own, with one folder per version
@@ -173,7 +185,7 @@ On Android, the app is told before it ends and saves what it needs to. The **lif
 
 It does what the command does, for people who don't use the terminal ([ADR 0049](../../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). There is nothing to download yet: the DMG package is a later goal. The window has three parts:
 
-- **What it shows and what each button does** is plain data that knows no operating system ([`painel.rs`](../../../crates/instalador/src/painel.rs)). Reading an APK, installing and drawing the icon run on another thread, one at a time.
+- **What it shows and what each button does** is plain data that knows no operating system ([`painel.rs`](../../../crates/instalador/src/painel.rs)). Reading an APK, installing and drawing the icon run on another thread. Cancelling and closing the window take effect at once, as long as the work hasn't started changing the app.
 - **The drawing** belongs to each system, in the host layer ([`host/src/painel.rs`](../../../crates/host/src/painel.rs)). On macOS it uses AppKit's controls. On Linux and Windows, opening the window fails with the name of what is missing.
 - **The program** of `APK Runtime.app` is a few lines of C ([`janela.c`](../../../glue/processo/janela.c)). Like the Launcher, it loads a library from the Runtime in use, `libjanela`. Updating the Runtime updates the window.
 
@@ -181,7 +193,7 @@ The test uses the window without it ever appearing ([`teste_painel.py`](../../..
 
 ## Removing
 
-`remover` deletes the Launcher, the app's Keychain items and the Installation, in that order. If it stops halfway, the Installation is still there to be removed again. The Runtime stays.
+`remover` deletes the app's Keychain items, the Launcher and the Installation, in that order. The Keychain can refuse, so it comes first: an app that wasn't removed still has its Launcher. If it stops halfway, the Installation is still there to be removed again. The Runtime stays.
 
 ## What is missing for distribution
 

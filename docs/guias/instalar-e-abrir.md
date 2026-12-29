@@ -40,6 +40,8 @@ A pasta leva o nome do pacote (o identificador do app, como `dev.orca.app`). Den
 
 A Instalação é montada numa pasta temporária ao lado e aparece inteira, por uma renomeação. A remoção faz o caminho contrário: tira o nome antes de apagar. Um comando por vez mexe na raiz das Instalações, por uma trava na própria pasta. Essa trava também garante um **uid** (o número de usuário que o Android dá a cada app) diferente por app.
 
+O app manda nas pastas de dados dele, e pode deixar ali o que nem o dono do Mac consegue apagar sem antes mudar as permissões. A remoção tira essas proteções ([`pastas.rs`](../../crates/host/src/pastas.rs)). Se mesmo assim algo fica, os outros apps não esperam por isso: quem removeu fica sabendo onde está, e o próximo comando tenta de novo.
+
 ## A assinatura do APK é conferida em Rust
 
 Todo APK é assinado por quem o fez. O Android não exige uma autoridade: ele exige que a versão nova tenha a mesma chave da instalada. O Runtime precisa da mesma regra, senão qualquer arquivo com o mesmo nome de pacote herdaria os dados e as senhas do app.
@@ -52,6 +54,8 @@ O Instalador confere a assinatura contra o conteúdo, em Rust, sem API do sistem
 - Quem assinou é o SHA-256 do certificado, guardado em `instalacao.json`.
 
 A cópia que vai para a Instalação sai dos mesmos bytes que foram conferidos, e não de uma segunda leitura do arquivo.
+
+O APK é de um estranho antes e depois da conferência. Um arquivo pequeno pode dizer que tem bilhões de itens, ou apontar milhares de vezes para o mesmo trecho. Por isso cada leitor tem um teto de memória e de trabalho, tirado do tamanho do arquivo ([`recursos.rs`](../../crates/instalador/src/recursos.rs), [`zip.rs`](../../crates/instalador/src/zip.rs), [`bibliotecas.rs`](../../crates/instalador/src/bibliotecas.rs)). O texto que ele traz, como o nome do app, aparece limpo e curto, e entre aspas no meio das frases do Instalador ([`de_fora.rs`](../../crates/instalacao/src/de_fora.rs)).
 
 ## O APK que não abriria é recusado
 
@@ -81,7 +85,9 @@ A renomeação do segundo passo é o instante em que a versão nova passa a vale
 
 Trocar a pasta inteira da Instalação foi recusado, porque moveria os dados do app ([alternativas](../adr/0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md#considered-options)).
 
-`voltar` põe o `anterior.apk` em uso, depois de conferi-lo de novo, e guarda o que saiu. Voltar outra vez desfaz. É a única forma de pôr uma versão mais antiga.
+`voltar` põe o `anterior.apk` em uso, depois de conferi-lo de novo, e guarda o que saiu. Voltar outra vez desfaz. É a única forma de pôr uma versão mais antiga. Instalar de novo a mesma versão não mexe no `anterior.apk`.
+
+O Lançador é refeito depois que o APK já trocou. Se ele falha, o comando diz as duas coisas: o que valeu e o que ficou por refazer.
 
 O Instalador roda fora do sandbox (a regra do macOS que limita o que o app alcança), e o app escreve em parte da Instalação. Por isso o Instalador recusa link simbólico dentro dela: um link deixado pelo app poderia levar a gravação para outro lugar.
 
@@ -89,7 +95,9 @@ O Instalador roda fora do sandbox (a regra do macOS que limita o que o app alcan
 
 Quem publica um app no GitHub solta versões que a pessoa teria de achar, baixar e passar ao comando. `apk-runtime origem ligar` recebe o endereço de uma versão e guarda de onde saem as próximas ([`origem.rs`](../../crates/instalador/src/origem.rs), [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)).
 
-**Quem manda é a assinatura, e nunca o endereço.** O APK baixado passa pelo mesmo exame e pela mesma atualização de um arquivo escolhido: mesmo pacote, mesma chave, versão igual ou maior. Quem tomar o repositório consegue, no máximo, oferecer um APK que é recusado. Por isso a primeira instalação, que fixa a chave, é sempre de um arquivo.
+**Quem manda é a assinatura, e nunca o endereço.** O APK baixado passa pelo mesmo exame e pela mesma atualização de um arquivo escolhido: mesmo pacote, mesma chave, versão igual ou maior. Por isso a primeira instalação, que fixa a chave, é sempre de um arquivo.
+
+Quem tomar o repositório não tem a chave, mas tem os APKs que o autor já publicou, e pode dar a um deles o número que quiser. Por isso o número da tag não vale sozinho: o APK baixado tem de dizer que é daquela versão, e ela tem de ser mais nova que a instalada. O que não passa é recusado com o motivo e não é oferecido de novo, a não ser que o arquivo mude. Assim um número inventado não esconde a próxima versão. Um app que se numera de um jeito no APK e de outro nas tags não serve para isto, e a mensagem diz.
 
 O que o endereço diz, e por que a procura não é pela "última versão" do repositório:
 
@@ -140,6 +148,10 @@ O gerador também tira do Lançador a marca de **quarentena**, que o macOS põe 
 
 O ícone é desenhado pelo próprio framework do Android, dentro do Runtime, sem carregar código do app ([`IconeDoApp.kt`](../../services/src/main/kotlin/apkruntime/servicos/IconeDoApp.kt)). Assim vale para imagem, vetor e ícone adaptável, que é o ícone em duas camadas com máscara. Escrever decodificadores próprios repetiria, com menos fidelidade, o que o framework já faz.
 
+O desenho é de quem fez o APK, e pode não terminar. Ele é feito antes de qualquer mudança, numa pasta temporária e sem prender os outros comandos, com 30 s de prazo e 1 GB de memória ([`icones.rs`](../../crates/instalador/src/icones.rs)). A pessoa pode desistir no meio. Sem o ícone, o Lançador fica com o que tinha.
+
+O conteúdo do Lançador é trocado em duas renomeações. Quem para entre elas deixa um app vazio, que o macOS não mostra, e o próximo comando termina a troca ([`lancador.rs`](../../crates/instalador/src/lancador.rs)).
+
 O nome é o rótulo do APK. Se um app do Mac já o usa, o Lançador se chama "Nome (Android)", para o usuário distinguir, por exemplo, o app de desktop do app de celular do mesmo produto. A comparação olha as pastas de apps do usuário e do sistema, pelo nome do arquivo e pelo exibido, sem contar maiúsculas, acentos nem caracteres invisíveis. Um Lançador que o usuário renomeou ou moveu fica como ele deixou.
 
 ## O Runtime tem um lugar próprio, com uma pasta por versão
@@ -173,7 +185,7 @@ No Android, o app é avisado antes de terminar e grava o que precisa. O **ciclo 
 
 A mesma coisa que o comando faz, para quem não usa o terminal ([ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). Ainda não há o que baixar: o pacote em DMG é uma meta que vem depois. A janela tem três partes:
 
-- **O que ela mostra e o que cada botão faz** é dado, e não conhece sistema nenhum ([`painel.rs`](../../crates/instalador/src/painel.rs)). Ler um APK, instalar e desenhar o ícone rodam em outra thread, um por vez.
+- **O que ela mostra e o que cada botão faz** é dado, e não conhece sistema nenhum ([`painel.rs`](../../crates/instalador/src/painel.rs)). Ler um APK, instalar e desenhar o ícone rodam em outra thread. Cancelar e fechar a janela valem na hora, enquanto o trabalho ainda não começou a mudar o app.
 - **O desenho** é de cada sistema, na Camada de hospedeiro ([`host/src/painel.rs`](../../crates/host/src/painel.rs)). No macOS são os controles do AppKit. No Linux e no Windows, abrir a janela falha com o nome do que falta.
 - **O programa** do `APK Runtime.app` tem poucas linhas de C ([`janela.c`](../../glue/processo/janela.c)). Como o Lançador, ele carrega a biblioteca do Runtime em vigor, a `libjanela`. Atualizar o Runtime atualiza a janela.
 
@@ -181,7 +193,7 @@ O teste usa a janela sem ela aparecer ([`teste_painel.py`](../../scripts/teste_p
 
 ## Remover
 
-`remover` apaga o Lançador, os itens do app no Keychain e a Instalação, nessa ordem. Se parar no meio, a Instalação ainda existe para remover de novo. O Runtime fica.
+`remover` apaga os itens do app no Keychain, o Lançador e a Instalação, nessa ordem. O Keychain pode recusar, e por isso vem antes: o app que não saiu continua com o Lançador. Se parar no meio, a Instalação ainda existe para remover de novo. O Runtime fica.
 
 ## O que falta para distribuir
 

@@ -43,11 +43,12 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.5, pronta em 2026-12-29**, com a janela e o programa do `APK Runtime.app`. O pacote dele é da DI.9.
 - **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
 - **DI.7, com a lógica, a rede do macOS e os comandos prontos em 2026-12-29.** Falta a janela usá-la.
+- **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Dez estão corrigidos, cada um com um teste que falha sem o conserto; o da reinstalação do Runtime vai com a DI.9. O que mudou está no [guia](../guias/instalar-e-abrir.md).
 - **DI.11, com a conferência pronta em 2026-12-29.** Faltam as respostas do dono do projeto, os avisos na janela e o fonte do CEF.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
-**Como ficou a janela no macOS (DI.5).** O desenho está em [`painel/macos.rs`](../../crates/host/src/painel/macos.rs), e o crate [`janela`](../../crates/janela/src/lib.rs) o liga ao Instalador. O que a janela recebe e devolve é do `host`, e o `instalador` depende dele. Cada linha da lista tem o lugar do sinal de versão nova, vazio até a DI.7. Fechar a janela no meio de um trabalho espera ele acabar.
+**Como ficou a janela no macOS (DI.5).** O desenho está em [`painel/macos.rs`](../../crates/host/src/painel/macos.rs), e o crate [`janela`](../../crates/janela/src/lib.rs) o liga ao Instalador. O que a janela recebe e devolve é do `host`, e o `instalador` depende dele. Cada linha da lista tem o lugar do sinal de versão nova, vazio até a DI.7. Fechar a janela no meio de um trabalho o cancela, se ele ainda não começou a mudar o app, ou espera ele acabar.
 
 | | Claro | Escuro |
 |---|---|---|
