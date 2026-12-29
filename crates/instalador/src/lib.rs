@@ -679,17 +679,21 @@ impl Instalador {
     }
 
     /// Faz os Lançadores de todas as Instalações abrirem o Runtime dado. Só muda onde eles o procuram, que
-    /// fica fora da assinatura. Devolve quantos mudaram.
+    /// fica fora da assinatura. Devolve quantos mudaram. O que não muda não segura os outros: o erro, que é o
+    /// do primeiro assim, vem depois de todos.
     pub fn apontar_lancadores(&self, runtime: &Path) -> Resultado<usize> {
         let _raiz = self.travar()?;
-        let mut mudados = 0;
+        let (mut mudados, mut erro) = (0, None);
         for registro in self.listar()? {
             let pasta = self.raiz.join(&registro.app.pacote);
             for lancador in self.lancadores_de(&registro, &pasta)? {
-                mudados += usize::from(lancador::apontar(&lancador, runtime)?);
+                match lancador::apontar(&lancador, runtime) {
+                    Ok(mudou) => mudados += usize::from(mudou),
+                    Err(motivo) => erro = erro.or(Some(motivo)),
+                }
             }
         }
-        Ok(mudados)
+        erro.map_or(Ok(mudados), Err)
     }
 
     /// Cria o Lançador da Instalação, ou o refaz com o nome e o ícone do APK em uso, e anota no

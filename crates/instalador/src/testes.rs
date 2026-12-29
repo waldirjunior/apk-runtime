@@ -1335,6 +1335,23 @@ fn apontar_os_lancadores_para_outro_runtime_nao_muda_quem_eles_sao() {
 }
 
 #[test]
+fn um_lancador_que_nao_muda_nao_segura_os_outros() {
+    let (c, lancadores) = com_lancadores();
+    for (pacote, rotulo) in [("a.a", "Um"), ("a.b", "Dois")] {
+        let apk = c.arquivo("a.apk", &apk_com_rotulo(pacote, 1, &MINHA, rotulo));
+        c.instalador.instalar(&apk).unwrap();
+    }
+    let preso = lancadores.join("Um.app/Contents/Resources");
+    somente_leitura(&preso, true);
+    let novo = outro_runtime(&c);
+    let erro = c.instalador.apontar_lancadores(&novo).unwrap_err();
+    somente_leitura(&preso, false);
+    assert!(erro.contains("Um.app"), "{erro}");
+    assert!(abertura(&lancadores.join("Dois.app")).contains(novo.to_str().unwrap()));
+    assert_eq!(c.instalador.apontar_lancadores(&novo), Ok(1));
+}
+
+#[test]
 fn com_chaves_no_cofre_o_lancador_refeito_continua_o_mesmo_para_o_keychain() {
     let (mut c, lancadores) = com_lancadores();
     let (_, pasta) = c.instalar(PACOTE).unwrap();
