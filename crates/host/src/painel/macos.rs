@@ -51,6 +51,8 @@ use self::menus::Menus;
 use super::{Acao, Botao, Comando, Conteudo, Tela};
 use crate::hospedeiro::macos::{fixar_aparencia, na_principal, sessao_grafica, usar_area_de_teste};
 
+/// O código da tecla Esc no teclado do Mac.
+const ESC: u16 = 53;
 const TITULO: &str = "APK Runtime";
 const TAMANHO: NSSize = NSSize::new(560.0, 420.0);
 const MENOR_TAMANHO: NSSize = NSSize::new(440.0, 300.0);
@@ -67,8 +69,18 @@ struct Estado {
     tela: RefCell<Tela>,
     /// A pessoa mandou encerrar no meio de um trabalho: o processo termina quando ele acabar.
     encerrando: Cell<bool>,
-    /// No teste, o que responde à escolha de arquivo, que não aparece. Nulo na janela da pessoa.
-    escolha: Option<RefCell<Option<PathBuf>>>,
+    /// O último trabalho ou aviso que o VoiceOver disse.
+    anunciado: RefCell<Option<String>>,
+    /// Nulo na janela da pessoa.
+    teste: Option<DoTeste>,
+}
+
+/// O que não pode aparecer nem ser dito em voz alta no teste.
+#[derive(Default)]
+struct DoTeste {
+    /// O que responde à próxima escolha de arquivo.
+    escolha: RefCell<Option<PathBuf>>,
+    anuncios: RefCell<Vec<String>>,
 }
 
 struct Partes {
@@ -241,14 +253,15 @@ impl Controle {
             folha: RefCell::new(None),
             tela,
             encerrando: Cell::new(false),
-            escolha: de_teste.then(RefCell::default),
+            anunciado: RefCell::default(),
+            teste: de_teste.then(DoTeste::default),
         });
         // SAFETY: init de NSObject.
         unsafe { msg_send![super(alocado), init] }
     }
 
     fn de_teste(&self) -> bool {
-        self.ivars().escolha.is_some()
+        self.ivars().teste.is_some()
     }
 
     fn partes(&self) -> &Partes {
@@ -320,6 +333,9 @@ impl Controle {
         let partes = self.partes();
         let com_folha = tela.folha.is_some();
         partes.lista.mostrar(self, &tela);
+        if !tela.apps.is_empty() {
+            self.dar_o_teclado_a_lista();
+        }
         partes.menus.mostrar_escolher(self, &tela.escolher);
         partes.menus.mostrar_app(self, partes.lista.escolhida());
         self.mostrar_escolher(&tela.escolher, !tela.apps.is_empty());
@@ -331,6 +347,7 @@ impl Controle {
             trabalho.filter(|_| !com_folha),
             aviso.filter(|_| !com_folha),
         );
+        self.anunciar(trabalho.or(aviso.map(|a| a.texto.as_str())));
         let mut aberta = self.ivars().folha.borrow_mut();
         let mesma = match (&*aberta, &tela.folha) {
             (Some(aberta), Some(folha)) => aberta.serve(folha),
@@ -351,6 +368,15 @@ impl Controle {
         drop(aberta);
         if tela.trabalho.is_none() && self.ivars().encerrando.take() {
             NSApplication::sharedApplication(self.mtm()).replyToApplicationShouldTerminate(true);
+        }
+    }
+
+    /// A lista escondida perde o teclado, e o AppKit não o devolve quando ela volta.
+    fn dar_o_teclado_a_lista(&self) {
+        let Partes { janela, lista, .. } = self.partes();
+        let com_teclado = janela.firstResponder();
+        if com_teclado.is_none_or(|quem| quem.downcast_ref::<NSWindow>().is_some()) {
+            janela.makeFirstResponder(Some(lista.tabela()));
         }
     }
 
@@ -383,13 +409,30 @@ impl Controle {
         }
     }
 
-    /// O mesmo que apertar o botão que fecha a folha sem mudar nada, se há uma e ele está ligado.
-    fn sair_da_folha(&self) {
-        let folha = self.ivars().tela.borrow().folha.clone();
-        if let Some(sair) = folha
-            .and_then(|f| f.botoes.into_iter().next())
-            .filter(|b| b.ligado)
-        {
+    /// O VoiceOver diz o que começou e como terminou sem a pessoa procurar a faixa.
+    fn anunciar(&self, texto: Option<&str>) {
+        let texto = texto.map(str::to_owned);
+        if self.ivars().anunciado.replace(texto.clone()) == texto {
+            return;
+        }
+        let Some(texto) = texto else { return };
+        match &self.ivars().teste {
+            Some(teste) => teste.anuncios.borrow_mut().push(texto),
+            None => pecas::anunciar(self.mtm(), &texto),
+        }
+    }
+
+    /// A tecla Esc: fecha a folha sem mudar nada ou, sem folha, o aviso.
+    fn sair(&self) {
+        let tela = self.ivars().tela.borrow();
+        let folha = tela.folha.clone();
+        let aviso = tela.aviso.as_ref().map(|a| a.fechar.clone());
+        drop(tela);
+        let sair = match folha {
+            Some(folha) => folha.botoes.into_iter().next(),
+            None => aviso,
+        };
+        if let Some(sair) = sair.filter(|b| b.ligado) {
             self.atender(sair.comando);
         }
     }
@@ -408,8 +451,8 @@ impl Controle {
     }
 
     fn escolher_arquivo(&self, para: Option<String>) {
-        if let Some(do_teste) = &self.ivars().escolha {
-            if let Some(arquivo) = do_teste.take() {
+        if let Some(teste) = &self.ivars().teste {
+            if let Some(arquivo) = teste.escolha.take() {
                 self.examinar(arquivo, para);
             }
             return;

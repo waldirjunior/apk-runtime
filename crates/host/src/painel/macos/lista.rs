@@ -18,7 +18,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSObjectProtocol, NSRect, NSString, ns_string};
 
-use super::{Controle, com_o_controle, menus, pecas};
+use super::{Controle, ESC, com_o_controle, menus, pecas};
 use crate::painel::{LinhaDeApp, Tela};
 
 const ALTURA_DA_LINHA: f64 = 60.0;
@@ -39,8 +39,13 @@ define_class!(
     impl Tabela {
         #[unsafe(method(keyDown:))]
         fn tecla_apertada(&self, evento: &NSEvent) {
-            if TECLAS_DE_ABRIR.contains(&evento.keyCode()) {
+            let tecla = evento.keyCode();
+            if TECLAS_DE_ABRIR.contains(&tecla) && self.selectedRow() >= 0 {
                 com_o_controle(|c| c.abrir_a_linha(c.partes().lista.escolhida()));
+                return;
+            }
+            if tecla == ESC {
+                com_o_controle(|c| c.sair());
                 return;
             }
             // SAFETY: o keyDown: da NSTableView, com o mesmo evento.

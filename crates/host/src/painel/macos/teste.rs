@@ -12,12 +12,14 @@
 //! - `menu APP;ITEM`: aciona um item do menu Mais ações. O menu não se abre, porque apareceria na tela.
 //! - `arrastar ARQUIVO`: passa com o arquivo sobre a janela e o solta. Com `sobre`, não solta.
 //! - `escolher ARQUIVO`: responde assim à próxima escolha de arquivo, que também não se abre.
+//! - `anuncios`: o que o VoiceOver diria desde a última vez.
 //! - `recarregar`: o que a janela faz quando volta para a frente.
 //! - `tecla TECLA`: aperta e solta.
 //! - `aparencia clara|escura` e `foto janela|folha ARQUIVO`.
 //! - `encerrar`: o mesmo que Encerrar, no menu.
 //! - `fechar`: clica no botão de fechar da janela.
 
+use std::cell::Cell;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::thread;
@@ -25,22 +27,65 @@ use std::thread;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::runtime::Sel;
-use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
+use objc2::{
+    AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class,
+    msg_send, sel,
+};
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSButton, NSDeviceRGBColorSpace,
-    NSDragOperation, NSEvent, NSEventModifierFlags, NSEventType, NSPasteboard,
-    NSPasteboardTypeFileURL, NSView, NSWindow, NSWindowButton,
+    NSApplication, NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSButton,
+    NSDeviceRGBColorSpace, NSDragOperation, NSEvent, NSEventModifierFlags, NSEventType,
+    NSPasteboard, NSPasteboardTypeFileURL, NSView, NSWindow, NSWindowButton, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSArray, NSDictionary, NSNumber, NSObject, NSPoint, NSProcessInfo, NSRect, NSString, NSURL,
     NSValue, ns_string,
 };
 
-use super::{Controle, com_o_controle};
-use crate::hospedeiro::macos::{fixar_aparencia, na_principal_e_esperar};
+use super::{Controle, DoTeste, com_o_controle};
+use crate::hospedeiro::Modificadoras;
+use crate::hospedeiro::macos::{evento_do_layout, fixar_aparencia, na_principal_e_esperar};
 use crate::painel::Acao;
 
 const ESCALA_DA_FOTO: f64 = 2.0;
+
+define_class!(
+    // SAFETY: NSWindow aceita subclasse, e a janela não implementa Drop.
+    #[unsafe(super(NSWindow))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "APKRuntimeJanelaDeTeste"]
+    #[ivars = Cell<bool>]
+    /// Dá-se por dona do teclado só enquanto o teste aperta uma tecla. O AppKit desliga a Return do botão
+    /// principal nas outras, e esta nunca é a do teclado para o macOS.
+    pub struct JanelaDeTeste;
+
+    impl JanelaDeTeste {
+        #[unsafe(method(isKeyWindow))]
+        fn recebe_teclas(&self) -> bool {
+            self.ivars().get()
+        }
+    }
+);
+
+impl JanelaDeTeste {
+    pub fn nova(
+        mtm: MainThreadMarker,
+        area: NSRect,
+        estilo: NSWindowStyleMask,
+    ) -> Retained<NSWindow> {
+        let alocada = JanelaDeTeste::alloc(mtm).set_ivars(Cell::new(false));
+        // SAFETY: init de NSWindow, com estilo e tipo de armazenamento válidos.
+        let janela: Retained<JanelaDeTeste> = unsafe {
+            msg_send![
+                super(alocada),
+                initWithContentRect: area,
+                styleMask: estilo,
+                backing: NSBackingStoreType::Buffered,
+                defer: false
+            ]
+        };
+        janela.into_super()
+    }
+}
 
 /// Atende o teste em outra thread. Quando ele fecha a entrada, o processo termina: nada fica aberto.
 pub fn ouvir() {
@@ -77,9 +122,8 @@ fn responder(controle: &Controle, linha: &str) -> Result<String, String> {
         "arrastar" => Ok(arrastar(controle, resto, true).to_string()),
         "sobre" => Ok(arrastar(controle, resto, false).to_string()),
         "escolher" => {
-            let escolha = controle.ivars().escolha.as_ref();
-            escolha
-                .expect("a janela é de teste")
+            do_teste(controle)
+                .escolha
                 .replace(Some(PathBuf::from(resto)));
             Ok(feito(()))
         }
@@ -93,6 +137,11 @@ fn responder(controle: &Controle, linha: &str) -> Result<String, String> {
             Ok(feito(()))
         }
         "foto" => fotografar(controle, resto).map(feito),
+        "anuncios" => {
+            let ditos = do_teste(controle).anuncios.take();
+            let ditos: Vec<String> = ditos.iter().map(|t| texto(t)).collect();
+            Ok(format!("[{}]", ditos.join(",")))
+        }
         "encerrar" => {
             // Fora desta chamada: encerrar pode esperar um trabalho, e a fila principal não anda dentro dela.
             let aplicacao = NSApplication::sharedApplication(controle.mtm());
@@ -117,6 +166,11 @@ fn responder(controle: &Controle, linha: &str) -> Result<String, String> {
         }
         outro => Err(format!("comando desconhecido: {outro}")),
     }
+}
+
+fn do_teste(controle: &Controle) -> &DoTeste {
+    let teste = controle.ivars().teste.as_ref();
+    teste.expect("a janela é de teste")
 }
 
 fn texto(texto: &str) -> String {
@@ -215,8 +269,9 @@ impl Elemento {
             .map(Elemento::json)
             .collect();
         format!(
-            "{{\"papel\":{},\"nome\":{},\"ajuda\":{},\"ligado\":{},\"foco\":{},\"filhos\":[{}]}}",
+            "{{\"papel\":{},\"tipo\":{},\"nome\":{},\"ajuda\":{},\"ligado\":{},\"foco\":{},\"filhos\":[{}]}}",
             texto(&self.papel()),
+            texto(&self.texto("AXSubrole")),
             texto(&self.nome()),
             texto(&self.texto("AXHelp")),
             self.ligado(),
@@ -380,47 +435,47 @@ fn arrastar(controle: &Controle, arquivo: &str, soltar: bool) -> bool {
     aceito
 }
 
-/// O código da tecla no teclado do Mac e o que ela escreve.
-fn tecla(nome: &str) -> Option<(u16, &'static str)> {
+/// O código da tecla no teclado do Mac.
+fn tecla(nome: &str) -> Option<u16> {
     Some(match nome {
-        "return" => (36, "\r"),
-        "tab" => (48, "\t"),
-        "espaco" => (49, " "),
-        "esc" => (53, "\u{1b}"),
-        "apagar" => (51, "\u{7f}"),
-        "baixo" => (125, "\u{f701}"),
-        "cima" => (126, "\u{f700}"),
-        "o" => (31, "o"),
-        "w" => (13, "w"),
+        "o" => 31,
+        "i" => 34,
+        "return" => 36,
+        "apagar" => 51,
+        "esc" => 53,
+        "baixo" => 125,
         _ => return None,
     })
 }
 
 fn apertar(controle: &Controle, nome: &str) -> Result<(), String> {
-    let (modificadora, simples) = match nome.split_once('+') {
-        Some(("cmd", tecla)) => (NSEventModifierFlags::Command, tecla),
-        Some(("shift", tecla)) => (NSEventModifierFlags::Shift, tecla),
-        _ => (NSEventModifierFlags::empty(), nome),
+    let (comando, simples) = match nome.strip_prefix("cmd+") {
+        Some(simples) => (true, simples),
+        None => (false, nome),
     };
-    let (codigo, escreve) = tecla(simples).ok_or_else(|| format!("tecla desconhecida: {nome}"))?;
+    let codigo = tecla(simples).ok_or_else(|| format!("tecla desconhecida: {nome}"))?;
+    let modificadoras = Modificadoras {
+        comando,
+        ..Modificadoras::default()
+    };
     let janela = da_frente(controle);
-    let escreve = NSString::from_str(escreve);
-    for tipo in [NSEventType::KeyDown, NSEventType::KeyUp] {
-        let evento = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-            tipo,
-            NSPoint::ZERO,
-            modificadora,
-            NSProcessInfo::processInfo().systemUptime(),
-            janela.windowNumber(),
-            None,
-            &escreve,
-            &escreve,
-            false,
-            codigo,
-        )
-        .ok_or("o AppKit não criou a tecla")?;
-        NSApplication::sharedApplication(janela.mtm()).sendEvent(&evento);
+    let do_teste = janela.downcast_ref::<JanelaDeTeste>();
+    let do_teste = do_teste.expect("a janela é de teste").ivars();
+    do_teste.set(true);
+    janela.becomeKeyWindow();
+    // O programa do teste nunca é o ativo, e a aplicação não lhe entregaria a tecla. A ordem é a dela: com o
+    // Comando, a janela e depois a barra de menus; sem ele, quem está com o teclado.
+    let apertada = evento_do_layout(true, codigo, modificadoras);
+    if !comando {
+        janela.sendEvent(&apertada);
+        janela.sendEvent(&evento_do_layout(false, codigo, modificadoras));
+    } else if !janela.performKeyEquivalent(&apertada)
+        && let Some(menus) = NSApplication::sharedApplication(janela.mtm()).mainMenu()
+    {
+        menus.performKeyEquivalent(&apertada);
     }
+    do_teste.set(false);
+    janela.resignKeyWindow();
     Ok(())
 }
 

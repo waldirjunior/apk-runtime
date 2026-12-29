@@ -181,6 +181,7 @@ O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e no
 | `instalar` preso no desenho do ícone | A VM não terminava quando o `SIGQUIT` chegava ignorado, como em programa iniciado com `&` num script | [Patch 0055](../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
 | O aviso de Runtime apagado não aparecia | O app quebrava antes de desenhá-lo | Aviso por outro processo ([`acompanhante.rs`](../../crates/host/src/acompanhante.rs)) |
 | O VoiceOver leria só "Abrir" em cada linha, sem o nome do app | Quem fala por um botão do AppKit é a célula dele, e o rótulo tinha sido posto na vista | Pôr o rótulo na célula ([`pecas.rs`](../../crates/host/src/painel/macos/pecas.rs)) |
+| ⌘⌫ funcionava no menu e não no botão | O AppKit só reconhece a tecla como `0x08` num item de menu e como `0x7F` num botão | Um código para cada ([`folha.rs`](../../crates/host/src/painel/macos/folha.rs)) |
 
 ## Números medidos
 

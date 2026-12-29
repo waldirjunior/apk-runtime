@@ -1554,7 +1554,7 @@ fn bits_das_modificadoras(modificadoras: Modificadoras) -> NSEventModifierFlags 
 
 /// Um evento de tecla só com a posição dela: o texto, e a composição da tecla morta com a letra, são
 /// do layout em uso. O evento do Core Graphics é criado e nunca é mandado ao sistema.
-fn evento_do_layout(
+pub(crate) fn evento_do_layout(
     apertada: bool,
     codigo_do_macos: u16,
     modificadoras: Modificadoras,

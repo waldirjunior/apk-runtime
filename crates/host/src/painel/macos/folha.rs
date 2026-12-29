@@ -10,9 +10,9 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSFont, NSFontWeightSemibold, NSGridCellPlacement, NSGridView, NSImageView,
-    NSLayoutAttribute, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
-    NSWindow, NSWindowStyleMask,
+    NSButton, NSColor, NSEventModifierFlags, NSFont, NSFontWeightSemibold, NSGridCellPlacement,
+    NSGridView, NSImageView, NSLayoutAttribute, NSStackView, NSTextField,
+    NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSSize, NSString, ns_string};
 
@@ -60,8 +60,12 @@ impl JanelaDaFolha {
             .enumerate()
             .map(|(lugar, dados)| {
                 let botao = pecas::botao(mtm, controle, dados);
-                // O que apaga não responde à tecla Return.
-                if lugar == ultimo && !dados.destrutivo {
+                // O que apaga não responde à tecla Return, que se aperta sem ler: pede ⌘⌫, como no Finder. A
+                // tecla é 0x7F num botão e 0x08 num menu: o AppKit só reconhece assim.
+                if dados.destrutivo {
+                    botao.setKeyEquivalent(ns_string!("\u{7f}"));
+                    botao.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
+                } else if lugar == ultimo {
                     botao.setKeyEquivalent(ns_string!("\r"));
                 } else if lugar == 0 {
                     botao.setKeyEquivalent(ns_string!("\u{1b}"));
@@ -166,6 +170,7 @@ impl JanelaDaFolha {
             pecas::mudar_botao(botao, dados);
         }
         let motivo = folha.botoes.iter().find_map(|b| b.motivo.as_deref());
+        self.motivo.setHidden(motivo.is_none());
         pecas::por_texto(&self.motivo, motivo.unwrap_or_default());
         self.faixa.mostrar(trabalho, aviso);
     }
@@ -280,6 +285,9 @@ impl Detalhes {
                 mtm,
             )
         };
+        botao.setKeyEquivalent(ns_string!("i"));
+        botao.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
+        botao.setToolTip(Some(ns_string!("⌘I")));
         botao.setBordered(false);
         botao.setContentTintColor(Some(&NSColor::controlAccentColor()));
         botao.setTranslatesAutoresizingMaskIntoConstraints(false);

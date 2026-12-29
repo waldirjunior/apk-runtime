@@ -41,6 +41,7 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.2 e a quarentena da DI.9, prontas em 2026-12-28**, porque corrigiam defeitos que já havia ([o antes e o depois](../../evidencias/instalador/resultados.txt)).
 - **DI.3 e DI.4, prontas em 2026-12-28.**
 - **DI.5, pronta em 2026-12-29**, com a janela e o programa do `APK Runtime.app`. O pacote dele é da DI.9.
+- **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
@@ -54,6 +55,19 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 | Remover | ![Folha da remoção, no claro](../../evidencias/instalador/janela/remover-clara.png) | ![Folha da remoção, no escuro](../../evidencias/instalador/janela/remover-escura.png) |
 
 As fotos saem de [`teste_painel.py`](../../scripts/teste_painel.py), que usa a janela sem ela aparecer. Por isso elas mostram a janela como o macOS a desenha atrás de outra: o botão principal, cinza nelas, fica na cor de destaque quando a janela está na frente. O teste passa por todas as ações da meta e confere o disco. Duas coisas ele não faz, porque apareceriam na tela: abrir a escolha de arquivo do macOS, que ele responde no lugar da pessoa, e abrir o menu Mais ações, de que ele aciona os itens. O clique em Remover também é diferente: o AppKit não aceita num botão que apaga o clique que ainda ativaria o programa, e o do teste nunca está ativo. O teste confere que o botão está naquele ponto e o aperta como o VoiceOver.
+
+**O teclado e o VoiceOver (DI.6).** O teste instala, abre e remove só com teclas e lê, na ordem, o papel e o nome de cada elemento das telas. As teclas:
+
+| Tecla | O que faz |
+|---|---|
+| ⌘O | Escolher um APK. Com a lista vazia, Return também |
+| ↑ e ↓, Return ou ⌘↓ | Escolher um app na lista e abri-lo |
+| ⌘⌫ | Remover o app escolhido. Na folha, confirmar |
+| Return e Esc, na folha | Seguir e desistir. Return não confirma a remoção |
+| ⌘I, na folha | Mostrar ou ocultar os detalhes |
+| Esc, sem folha | Fechar o aviso |
+
+Atualizar e Voltar estão no menu App, que é do app escolhido. O VoiceOver diz o que começou e como terminou, sem a pessoa procurar. O teste achou dois defeitos da DI.5: depois da primeira instalação, a lista não recebia o teclado, e a Esc não fechava o aviso. Ele cria as teclas dentro do processo da janela e nunca as manda ao macOS.
 
 **O exame de um APK (DI.3)** leva 0,14 s no Orca Mobile 0.0.78, com a assinatura conferida, e o ícone, que abre a VM, 0,7 s. No `hello-kotlin`, 3 ms e 1,4 s. É uma leitura só de cada, neste MacBook, em 2026-12-28. Por isso a folha do APK aparece antes, e o ícone entra depois.
 
