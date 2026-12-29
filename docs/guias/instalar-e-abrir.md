@@ -239,7 +239,7 @@ O risco é maior que o de um app: um Runtime trocado alcança todos eles. Por is
 
 O Runtime vem em quatro partes, pelo que muda junto. O Chromium sozinho é mais da metade e quase nunca muda. Só se baixa a parte com algum arquivo diferente dos que já estão no disco; as outras são copiadas de lá, e conferidas do mesmo jeito. Uma versão que muda só o nosso código custa 13,3 MB, e não 224.
 
-Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versão não reconhece a última, assinada pela nova. Por isso a procura desce, da mais nova para baixo, até uma que uma das chaves daqui assinou, e só anuncia essa. Dela, a pessoa chega à última no segundo pedido. São no máximo 20 versões conferidas. Se nenhuma serve, a janela diz qual saiu e que o caminho é baixar o APK Runtime de novo.
+Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versão não reconhece a última, assinada pela nova. Por isso a procura desce, da mais nova para baixo, até uma que uma das chaves daqui assinou, e só anuncia essa. Dela, a pessoa chega à última no segundo pedido. São no máximo 20 versões conferidas. De cada uma, a procura lê só a lista assinada, de uns 20 KB, também quando é a janela que procura sozinha; os arquivos do Runtime esperam o clique. Se nenhuma serve, a janela diz qual saiu e que o caminho é baixar o APK Runtime de novo.
 
 `voltar` não muda: só vai para a versão que já está no disco. Se a chave se perder ou vazar, há uma [proposta de duas chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), ainda sem decisão. Até lá não há chave nenhuma no Runtime, e a procura fica desligada.
 

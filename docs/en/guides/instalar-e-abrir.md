@@ -239,7 +239,7 @@ The risk is greater than with an app: a tampered Runtime reaches all of them. So
 
 The Runtime comes in four parts, grouped by what changes together. Chromium alone is more than half and almost never changes. Only a part with some file that differs from those on disk is downloaded; the others are copied from there, and checked the same way. A version that changes only our code costs 13.3 MB, not 224.
 
-Changing a key means publishing a version that carries the new one. People who skipped that version don't recognise the latest, signed with the new key. So the search goes down from the newest until it finds one signed by a key it has here, and announces only that one. From there, a second request reaches the latest. It checks at most 20 versions. If none will do, the window says which version came out, and that the way forward is to download the APK Runtime again.
+Changing a key means publishing a version that carries the new one. People who skipped that version don't recognise the latest, signed with the new key. So the search goes down from the newest until it finds one signed by a key it has here, and announces only that one. From there, a second request reaches the latest. It checks at most 20 versions. From each one, the search reads only the signed list, about 20 KB, also when the window searches by itself; the Runtime's files wait for the click. If none will do, the window says which version came out, and that the way forward is to download the APK Runtime again.
 
 `voltar` (go back) doesn't change: it only goes to the version already on disk. For a lost or leaked key there is a [proposal for two keys](../../adr/0045-duas-chaves-para-assinar-as-versoes.md), not yet decided. Until then the Runtime carries no key, and the search stays off.
 
