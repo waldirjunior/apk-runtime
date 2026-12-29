@@ -3,22 +3,28 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A janela do APK Runtime (ADR 0049): desenha a `Tela`, que é só dado, e devolve o que a pessoa fez. O
-//! que a tela diz e o que cada botão faz é do `Conteudo`, que o Instalador entrega.
+//! que a tela diz e o que cada botão faz é do `Conteudo`, que o Instalador entrega. Desenhar é da feature
+//! `app`; a tela e as ações, não.
 
-use std::ffi::{CStr, c_char, c_int};
-use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::PathBuf;
+#[cfg(feature = "app")]
+use std::{
+    ffi::{CStr, c_char, c_int},
+    io,
+    path::Path,
+    sync::Arc,
+};
 
-use crate::exportacoes_do_hospedeiro::copiar_texto;
-use crate::lancamento;
+#[cfg(feature = "app")]
+use crate::{exportacoes_do_hospedeiro::copiar_texto, lancamento};
 
+#[cfg(feature = "app")]
 #[cfg_attr(target_os = "macos", path = "painel/macos.rs")]
 #[cfg_attr(target_os = "linux", path = "painel/linux.rs")]
 #[cfg_attr(target_os = "windows", path = "painel/windows.rs")]
 mod do_sistema;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "app"))]
 #[path = "painel/linux.rs"]
 mod no_linux;
 
@@ -32,22 +38,26 @@ pub trait Conteudo: Send + Sync + 'static {
 
 /// Abre a janela, na thread principal do processo, e fica nela até a pessoa a fechar. A `de_teste` não
 /// aparece, não toma o foco e obedece ao que o teste escreve na entrada padrão.
+#[cfg(feature = "app")]
 pub fn abrir(conteudo: Arc<dyn Conteudo>, de_teste: bool) -> io::Result<()> {
     do_sistema::abrir(conteudo, de_teste)
 }
 
 /// Há uma tela nova. Chamado de qualquer thread, também antes de a janela existir.
+#[cfg(feature = "app")]
 pub fn mudou() {
     do_sistema::mudou();
 }
 
 /// Abre um app deste computador, como se a pessoa o abrisse, e espera ele começar.
+#[cfg(feature = "app")]
 pub fn abrir_app(app: &Path) -> Result<(), String> {
     do_sistema::abrir_app(app)
 }
 
 /// Exporta em C (`include/host/painel.h`) uma função que abre a janela: recebe a pasta do Runtime, as
 /// opções e se é de teste, e só volta quando a janela fecha.
+#[cfg(feature = "app")]
 #[macro_export]
 macro_rules! exportar_janela {
     ($abrir:path) => {
@@ -89,6 +99,7 @@ macro_rules! exportar_janela {
 /// # Safety
 ///
 /// O de cada uma delas.
+#[cfg(feature = "app")]
 pub unsafe fn abrir_de_c(
     abrir: fn(&Path, Vec<String>, bool) -> Result<(), String>,
     runtime: *const c_char,
@@ -217,7 +228,7 @@ pub struct Folha {
     pub botoes: Vec<Botao>,
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "app"))]
 mod testes {
     use super::*;
 
