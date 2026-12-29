@@ -12,18 +12,19 @@ use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBorderType, NSButton, NSColor, NSEvent, NSFont, NSFontWeightMedium,
     NSFontWeightSemibold, NSImageView, NSLayoutAttribute, NSMenu, NSPopUpArrowPosition,
-    NSPopUpButton, NSPopUpButtonCell, NSScrollView, NSStackView, NSTableCellView, NSTableColumn,
-    NSTableView, NSTableViewStyle, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSView,
+    NSPopUpButton, NSPopUpButtonCell, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView,
+    NSStackView, NSTableCellView, NSTableColumn, NSTableView, NSTableViewStyle, NSTextAlignment,
+    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSObjectProtocol, NSRect, NSString, ns_string};
 
 use super::{Controle, ESC, com_o_controle, menus, pecas};
-use crate::painel::{LinhaDeApp, Tela};
+use crate::painel::{Centro, LinhaDeApp, Tela};
 
 const ALTURA_DA_LINHA: f64 = 60.0;
 const LADO_DO_ICONE: f64 = 40.0;
-const LADO_SEM_APPS: f64 = 64.0;
+const LADO_DO_SIMBOLO: f64 = 64.0;
+const LARGURA_DO_ANDAMENTO: f64 = 280.0;
 /// As teclas que abrem o app escolhido: Return e a Enter do teclado numérico.
 const TECLAS_DE_ABRIR: [u16; 2] = [36, 76];
 
@@ -65,18 +66,21 @@ struct Linha {
     mais: Retained<NSPopUpButton>,
 }
 
-struct Vazio {
+/// O que aparece no lugar da lista.
+struct Meio {
     vista: Retained<NSView>,
+    simbolo: Retained<NSImageView>,
     titulo: Retained<NSTextField>,
     texto: Retained<NSTextField>,
-    escolher: Retained<NSButton>,
+    barra: Retained<NSProgressIndicator>,
+    botao: Retained<NSButton>,
 }
 
 pub struct Lista {
     vista: Retained<NSView>,
     rolagem: Retained<NSScrollView>,
     tabela: Retained<Tabela>,
-    vazio: Vazio,
+    meio: Meio,
     linhas: RefCell<Vec<Linha>>,
 }
 
@@ -112,18 +116,18 @@ impl Lista {
         rolagem.setAutohidesScrollers(true);
         rolagem.setBorderType(NSBorderType::NoBorder);
         rolagem.setTranslatesAutoresizingMaskIntoConstraints(false);
-        let vazio = Vazio::novo(mtm, controle, tela);
+        let meio = Meio::novo(mtm, controle, tela);
         let vista = NSView::new(mtm);
         vista.setTranslatesAutoresizingMaskIntoConstraints(false);
         vista.addSubview(&rolagem);
-        vista.addSubview(&vazio.vista);
+        vista.addSubview(&meio.vista);
         pecas::prender(&rolagem, &vista);
-        pecas::prender(&vazio.vista, &vista);
+        pecas::prender(&meio.vista, &vista);
         Lista {
             vista,
             rolagem,
             tabela,
-            vazio,
+            meio,
             linhas: RefCell::default(),
         }
     }
@@ -167,14 +171,11 @@ impl Lista {
     }
 
     pub fn mostrar(&self, controle: &Controle, tela: &Tela) {
-        let vazia = tela.sem_apps.as_ref();
-        self.rolagem.setHidden(vazia.is_some());
-        self.vazio.vista.setHidden(vazia.is_none());
-        if let Some(vazia) = vazia {
-            pecas::por_texto(&self.vazio.titulo, &vazia.titulo);
-            pecas::por_texto(&self.vazio.texto, &vazia.texto);
+        self.rolagem.setHidden(tela.centro.is_some());
+        self.meio.vista.setHidden(tela.centro.is_none());
+        if let Some(centro) = &tela.centro {
+            self.meio.mostrar(centro);
         }
-        pecas::mudar_botao(&self.vazio.escolher, &tela.escolher);
         let mesmos = {
             let linhas = self.linhas.borrow();
             linhas
@@ -334,21 +335,25 @@ impl Linha {
     }
 }
 
-impl Vazio {
-    fn novo(mtm: MainThreadMarker, controle: &Controle, tela: &Tela) -> Vazio {
+impl Meio {
+    fn novo(mtm: MainThreadMarker, controle: &Controle, tela: &Tela) -> Meio {
         // SAFETY: constante do AppKit.
         let forte = unsafe { NSFontWeightSemibold };
-        let simbolo = pecas::vista_do_icone(mtm, LADO_SEM_APPS);
-        pecas::por_icone(&simbolo, None, LADO_SEM_APPS);
+        let simbolo = pecas::vista_do_icone(mtm, LADO_DO_SIMBOLO);
         let titulo = pecas::texto_corrido(mtm, "", &NSFont::systemFontOfSize_weight(17.0, forte));
         let texto = pecas::texto_corrido(mtm, "", &NSFont::systemFontOfSize(13.0));
         texto.setTextColor(Some(&NSColor::secondaryLabelColor()));
         for corrido in [&titulo, &texto] {
             corrido.setAlignment(NSTextAlignment::Center);
         }
-        let escolher = pecas::botao(mtm, controle, &tela.escolher);
-        escolher.setKeyEquivalent(ns_string!("\r"));
-        let itens: [&NSView; 4] = [&simbolo, &titulo, &texto, &escolher];
+        let barra = NSProgressIndicator::new(mtm);
+        barra.setStyle(NSProgressIndicatorStyle::Bar);
+        barra.setIndeterminate(false);
+        barra.setMaxValue(1.0);
+        barra.setTranslatesAutoresizingMaskIntoConstraints(false);
+        let botao = pecas::botao(mtm, controle, &tela.escolher);
+        botao.setKeyEquivalent(ns_string!("\r"));
+        let itens: [&NSView; 5] = [&simbolo, &titulo, &texto, &barra, &botao];
         let pilha = NSStackView::stackViewWithViews(&NSArray::from_slice(&itens), mtm);
         pilha.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
         pilha.setAlignment(NSLayoutAttribute::CenterX);
@@ -360,6 +365,9 @@ impl Vazio {
         vista.setTranslatesAutoresizingMaskIntoConstraints(false);
         vista.addSubview(&pilha);
         pecas::ativar(&[
+            barra
+                .widthAnchor()
+                .constraintEqualToConstant(LARGURA_DO_ANDAMENTO),
             pilha
                 .centerXAnchor()
                 .constraintEqualToAnchor(&vista.centerXAnchor()),
@@ -370,11 +378,26 @@ impl Vazio {
                 .widthAnchor()
                 .constraintLessThanOrEqualToAnchor_constant(&vista.widthAnchor(), -40.0),
         ]);
-        Vazio {
+        Meio {
             vista,
+            simbolo,
             titulo,
             texto,
-            escolher,
+            barra,
+            botao,
+        }
+    }
+
+    fn mostrar(&self, centro: &Centro) {
+        pecas::por_simbolo(&self.simbolo, centro.simbolo, LADO_DO_SIMBOLO);
+        pecas::por_texto(&self.titulo, &centro.titulo);
+        pecas::por_texto(&self.texto, &centro.texto);
+        self.barra.setHidden(centro.fracao.is_none());
+        self.barra.setDoubleValue(centro.fracao.unwrap_or_default());
+        self.botao.setHidden(centro.botao.is_none());
+        if let Some(botao) = &centro.botao {
+            self.botao.setTitle(&NSString::from_str(&botao.texto));
+            pecas::mudar_botao(&self.botao, botao);
         }
     }
 }

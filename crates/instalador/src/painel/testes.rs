@@ -72,6 +72,9 @@ struct Mundo {
     desistencias: Vec<&'static str>,
     /// Quantas vezes o painel avisou que mudou.
     avisos: usize,
+    /// O que falta do Runtime, e a que ponto o preparo dele chega antes de esperar.
+    falta: Option<Falta>,
+    andamento: Vec<(Passo, f64)>,
 }
 
 /// Compartilhado entre o teste e o painel; quem muda algo acorda quem espera.
@@ -221,6 +224,27 @@ impl Motor for Falso {
         // Quem desistiu não espera; o trabalho vê isso e para.
         let _ = self.passar_ou_desistir("vez", desistir);
     }
+
+    fn a_preparar(&self) -> Option<Falta> {
+        self.mundo().falta
+    }
+
+    fn preparar(&self, dizer: &dyn Fn(Passo, f64)) -> Resultado<Option<String>> {
+        let andamento = self.mundo().andamento.clone();
+        for (passo, fracao) in andamento {
+            dizer(passo, fracao);
+        }
+        self.passar("preparar")?;
+        self.mudar(|m| {
+            m.falta = None;
+            m.feitos.push("preparar".into());
+        });
+        Ok(self.mundo().ressalva.clone())
+    }
+
+    fn licencas(&self) -> PathBuf {
+        "AVISOS.txt".into()
+    }
 }
 
 /// Um painel com o motor de mentira. A espera por uma tela acorda a cada mudança que ele avisa.
@@ -234,13 +258,31 @@ impl Janela {
     fn com(apps: Vec<Instalado>) -> Janela {
         let falso = Falso::default();
         falso.mundo().apps = apps;
+        let janela = Janela::de(falso, None);
+        let quantos = janela.falso.mundo().apps.len();
+        janela.esperar(|t| t.apps.len() == quantos && (quantos > 0 || t.centro.is_some()));
+        janela
+    }
+
+    fn de(falso: Falso, recado: Option<String>) -> Janela {
         let sinal = falso.clone();
         // A tranca antes do aviso garante que quem conferiu a tela já está esperando.
-        let painel = Painel::novo(falso.clone(), move || sinal.mudar(|m| m.avisos += 1));
-        let janela = Janela { falso, painel };
-        let quantos = janela.falso.mundo().apps.len();
-        janela.esperar(|t| t.apps.len() == quantos && (quantos > 0 || t.sem_apps.is_some()));
-        janela
+        let painel = Painel::novo(falso.clone(), recado, move || {
+            sinal.mudar(|m| m.avisos += 1);
+        });
+        Janela { falso, painel }
+    }
+
+    /// Uma janela que abre com o Runtime por preparar, e o preparo preso no meio.
+    fn preparando(falta: Falta, apps: Vec<Instalado>) -> Janela {
+        let falso = Falso::default();
+        falso.mudar(|m| {
+            m.falta = Some(falta);
+            m.apps = apps;
+            m.andamento = vec![(Passo::Copiando, 0.25), (Passo::Conferindo, 0.75)];
+            m.presas.push("preparar");
+        });
+        Janela::de(falso, None)
     }
 
     fn esperar(&self, certa: impl Fn(&Tela) -> bool) -> Tela {
@@ -295,7 +337,8 @@ fn examinar(arquivo: &str, para: Option<&str>) -> Acao {
 fn botoes(tela: &Tela) -> Vec<Botao> {
     let da_folha = tela.folha.iter().flat_map(|f| &f.botoes);
     let da_lista = tela.apps.iter().flat_map(|a| &a.botoes);
-    let mut todos: Vec<Botao> = da_folha.chain(da_lista).cloned().collect();
+    let do_centro = tela.centro.iter().flat_map(|c| &c.botao);
+    let mut todos: Vec<Botao> = da_folha.chain(da_lista).chain(do_centro).cloned().collect();
     todos.extend(tela.aviso.iter().map(|a| a.fechar.clone()));
     todos
 }
@@ -356,11 +399,11 @@ fn a_lista_mostra_cada_app_e_o_que_da_para_fazer_com_ele() {
         );
     }
     assert!(!j.painel.fazer(Acao::PedirRemocao("a.b".into())));
-    assert_eq!(tela.sem_apps, None);
+    assert_eq!(tela.centro, None);
     assert!(tela.escolher.ligado && tela.aceita_arquivo);
 
     let vazia = Janela::com(Vec::new()).painel.tela();
-    assert!(vazia.sem_apps.unwrap().texto.contains("Escolha um APK"));
+    assert!(vazia.centro.unwrap().texto.contains("Escolha um APK"));
 }
 
 #[test]
@@ -393,8 +436,8 @@ fn instalar_mostra_o_apk_antes_e_diz_como_terminou() {
     assert_eq!((tela.folha, tela.apps.len()), (None, 1));
     let aviso = tela.aviso.unwrap();
     assert_eq!(
-        (aviso.texto.as_str(), aviso.erro),
-        ("“App a.a” instalado.", false)
+        (aviso.texto.as_str(), aviso.tipo),
+        ("“App a.a” instalado.", TipoDeAviso::Feito)
     );
     j.clicar("Fechar");
     assert_eq!(j.painel.tela().aviso, None);
@@ -490,7 +533,7 @@ fn atualizar_e_voltar_dizem_de_que_versao_para_qual() {
     j.examinado(apk("a.a", 3), Situacao::MaisNovo(registro("a.a", 2)));
     j.clicar("Atualizar");
     let aviso = j.pronta().aviso.unwrap();
-    assert!(!aviso.erro);
+    assert_eq!(aviso.tipo, TipoDeAviso::Feito);
     assert_eq!(
         aviso.texto,
         "“App a.a” atualizado da versão 1.2 para a 1.3, com os dados mantidos. Se algo não funcionar, use \
@@ -543,8 +586,11 @@ fn remover_pede_confirmacao_e_diz_o_que_se_perde() {
     assert!(tela.apps.is_empty() && tela.folha.is_none());
     let aviso = tela.aviso.unwrap();
     assert_eq!(
-        (aviso.texto.as_str(), aviso.erro),
-        ("“App a.b” removido, mas parte dos dados ficou em /r.", true)
+        (aviso.texto.as_str(), aviso.tipo),
+        (
+            "“App a.b” removido, mas parte dos dados ficou em /r.",
+            TipoDeAviso::Falha
+        )
     );
 }
 
@@ -669,12 +715,12 @@ fn a_falha_diz_por_que_e_a_folha_fica_para_tentar_de_novo() {
     j.clicar("Instalar");
     let tela = j.pronta();
     let aviso = tela.aviso.as_ref().unwrap();
-    assert!(aviso.erro);
+    assert_eq!(aviso.tipo, TipoDeAviso::Falha);
     assert_eq!(aviso.texto, "“App a.a” não foi instalado: disco cheio.");
     assert_eq!(j.feitos(), Vec::<String>::new());
     j.falso.mudar(|m| m.falhas.clear());
     j.clicar("Instalar");
-    assert!(!j.pronta().aviso.unwrap().erro);
+    assert_eq!(j.pronta().aviso.unwrap().tipo, TipoDeAviso::Feito);
     assert_eq!(j.feitos(), ["instalar a.a"]);
 }
 
@@ -690,7 +736,7 @@ fn a_falha_depois_de_mudar_o_app_fecha_a_folha() {
     j.clicar("Instalar");
     let tela = j.pronta();
     assert_eq!((tela.folha, tela.apps.len()), (None, 1));
-    assert!(tela.aviso.unwrap().erro);
+    assert_eq!(tela.aviso.unwrap().tipo, TipoDeAviso::Falha);
 }
 
 /// O que valeu é dito, mesmo com o Lançador por refazer: senão a pessoa tentaria de novo o que já foi feito.
@@ -715,7 +761,7 @@ fn a_ressalva_vem_depois_do_que_valeu_e_fecha_a_folha() {
     j.pronta();
     j.clicar("Voltar");
     ditos.push(j.pronta().aviso.unwrap());
-    assert!(ditos.iter().all(|aviso| aviso.erro));
+    assert!(ditos.iter().all(|a| a.tipo == TipoDeAviso::Falha));
     let textos: Vec<&str> = ditos.iter().map(|aviso| aviso.texto.as_str()).collect();
     assert_eq!(
         textos,
@@ -745,7 +791,7 @@ fn cada_falha_chega_a_tela_e_o_painel_continua_vivo() {
     let j = Janela::com(vec![app]);
     let erro = |j: &Janela| {
         let aviso = j.pronta().aviso.unwrap();
-        assert!(aviso.erro);
+        assert_eq!(aviso.tipo, TipoDeAviso::Falha);
         aviso.texto
     };
     falhar(&j, "abrir", "sem Lançador");
@@ -924,6 +970,109 @@ fn o_que_o_apk_e_o_erro_dizem_fica_entre_aspas_numa_linha_e_curto() {
     assert_eq!(aviso.chars().count(), MAIOR_MENSAGEM);
 }
 
+#[test]
+fn sem_o_runtime_a_janela_o_prepara_antes_da_lista() {
+    let j = Janela::preparando(Falta::Nenhum, vec![instalado("a.a", 1)]);
+    let tela = j.esperar(|t| t.centro.as_ref().is_some_and(|c| c.fracao == Some(0.75)));
+    let centro = tela.centro.unwrap();
+    assert_eq!(centro.simbolo, Simbolo::Preparo);
+    assert_eq!(centro.titulo, "Preparando o APK Runtime");
+    assert_eq!(centro.texto, "Conferindo os arquivos…");
+    assert_eq!(centro.botao, None);
+    // Nada mais se faz até ele terminar.
+    assert!(!tela.escolher.ligado && !tela.aceita_arquivo && tela.apps.is_empty());
+    for acao in [Acao::Recarregar, Acao::Preparar, examinar("a.apk", None)] {
+        assert!(!j.painel.fazer(acao));
+    }
+    j.falso.mudar(|m| m.presas.clear());
+    let tela = j.esperar(|t| t.centro.is_none());
+    assert_eq!(tela.apps.len(), 1);
+    assert_eq!((tela.aviso, tela.escolher.ligado), (None, true));
+    assert_eq!(j.feitos(), ["preparar"]);
+}
+
+#[test]
+fn o_preparo_que_falha_diz_por_que_e_tenta_de_novo() {
+    let j = Janela::preparando(Falta::Incompleto, Vec::new());
+    j.esperar(|t| {
+        let centro = t.centro.as_ref();
+        centro.is_some_and(|c| c.titulo == "Consertando o APK Runtime")
+    });
+    j.falso.mudar(|m| {
+        m.falhas.insert("preparar", "falta espaço no disco");
+        m.presas.clear();
+    });
+    let falhou = |t: &Tela| {
+        let centro = t.centro.as_ref();
+        centro.is_some_and(|c| c.simbolo == Simbolo::Falha)
+    };
+    let tela = j.esperar(falhou);
+    let centro = tela.centro.unwrap();
+    assert_eq!(centro.texto, "Falta espaço no disco.");
+    assert!(!tela.escolher.ligado && !tela.aceita_arquivo);
+    j.falso.mudar(|m| {
+        m.falhas.insert("preparar", "pânico");
+    });
+    j.clicar("Tentar de novo");
+    j.esperar(|t| falhou(t) && t.centro.as_ref().unwrap().texto.contains("falha interna"));
+    j.falso.mudar(|m| m.falhas.clear());
+    j.clicar("Tentar de novo");
+    j.esperar(|t| {
+        let centro = t.centro.as_ref();
+        centro.is_some_and(|c| c.titulo == "Nenhum app instalado")
+    });
+}
+
+#[test]
+fn sem_a_versao_nova_a_janela_segue_com_a_que_ja_tinha() {
+    let j = Janela::preparando(Falta::MaisVelho, vec![instalado("a.a", 1)]);
+    let tela = j.painel.tela();
+    assert_eq!(tela.centro.unwrap().titulo, "Atualizando o APK Runtime");
+    j.falso.mudar(|m| {
+        m.falhas.insert("preparar", "falta espaço no disco");
+        m.presas.clear();
+    });
+    let tela = j.esperar(|t| t.centro.is_none());
+    let aviso = tela.aviso.unwrap();
+    assert_eq!(aviso.tipo, TipoDeAviso::Falha);
+    assert_eq!(
+        aviso.texto,
+        "O APK Runtime não foi atualizado: falta espaço no disco."
+    );
+    assert!(tela.apps[0].botoes[0].ligado);
+}
+
+/// O Lançador que não se deixa mudar não é motivo para a janela não abrir.
+#[test]
+fn o_preparo_com_ressalva_segue_para_a_lista() {
+    let j = Janela::preparando(Falta::Nenhum, vec![instalado("a.a", 1)]);
+    j.falso.mudar(|m| {
+        m.ressalva = Some("o Lançador do Orca não mudou".into());
+        m.presas.clear();
+    });
+    let tela = j.esperar(|t| t.centro.is_none());
+    let aviso = tela.aviso.unwrap();
+    assert_eq!(aviso.tipo, TipoDeAviso::Falha);
+    assert_eq!(
+        aviso.texto,
+        "O APK Runtime está pronto, mas o Lançador do Orca não mudou."
+    );
+    assert!(tela.apps[0].botoes[0].ligado);
+}
+
+#[test]
+fn o_recado_da_abertura_fica_ate_a_pessoa_o_fechar() {
+    let j = Janela::de(Falso::default(), Some("Arraste-o.".into()));
+    let tela = j.esperar(|t| t.centro.is_some());
+    let aviso = tela.aviso.unwrap();
+    assert_eq!(
+        (aviso.texto.as_str(), aviso.tipo),
+        ("Arraste-o.", TipoDeAviso::Recado)
+    );
+    j.clicar("Fechar");
+    assert_eq!(j.painel.tela().aviso, None);
+}
+
 /// O mesmo caminho com o Instalador de verdade, em arquivos temporários: o que a janela mostra é o que está
 /// no disco. No Windows, a trava da raiz ainda não existe.
 #[cfg(unix)]
@@ -940,8 +1089,11 @@ fn com_o_instalador_de_verdade() {
     let motor = ComInstalador {
         instalador: Instalador::novo(pasta.join("Instalacoes")),
         abrir: |_: &Path| Ok(()),
+        runtimes: Runtimes::novo(pasta.join("Runtime")),
+        do_programa: None,
+        uso: Mutex::default(),
     };
-    let painel = Painel::novo(motor, move || {
+    let painel = Painel::novo(motor, None, move || {
         // No fim do teste não há mais quem ouça.
         let _ = avisar.send(());
     });
@@ -952,7 +1104,7 @@ fn com_o_instalador_de_verdade() {
         }
         mudancas.recv_timeout(PRAZO).unwrap();
     };
-    esperar(&|t| t.sem_apps.is_some());
+    esperar(&|t| t.centro.is_some());
     let arquivo = pasta.join("a.apk");
     let seguir = |versao: u32, principal: &str| {
         fs::write(&arquivo, apk_de("a.b", versao, &Chave(1))).unwrap();
@@ -972,9 +1124,9 @@ fn com_o_instalador_de_verdade() {
     };
     let tela = seguir(7, "Instalar");
     assert_eq!(tela.apps[0].nome, "Olá");
-    assert!(!tela.aviso.unwrap().erro);
+    assert_eq!(tela.aviso.unwrap().tipo, TipoDeAviso::Feito);
     let tela = seguir(8, "Atualizar");
-    assert!(!tela.aviso.unwrap().erro);
+    assert_eq!(tela.aviso.unwrap().tipo, TipoDeAviso::Feito);
     assert_eq!(
         fs::read(pasta.join("Instalacoes/a.b/base.apk")).unwrap(),
         apk_de("a.b", 8, &Chave(1))
@@ -985,7 +1137,7 @@ fn com_o_instalador_de_verdade() {
         panic!();
     };
     assert!(painel.fazer(remover));
-    esperar(&|t| t.trabalho.is_none() && t.sem_apps.is_some());
+    esperar(&|t| t.trabalho.is_none() && t.centro.is_some());
     assert_eq!(fs::read_dir(pasta.join("Instalacoes")).unwrap().count(), 0);
     fs::remove_dir_all(&pasta).unwrap();
 }

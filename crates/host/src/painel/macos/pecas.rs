@@ -24,7 +24,7 @@ use objc2_foundation::{
 use super::Controle;
 use super::teste::JanelaDeTeste;
 use crate::hospedeiro::macos::esconder_do_usuario;
-use crate::painel::{Botao, Comando};
+use crate::painel::{Botao, Comando, Simbolo};
 
 define_class!(
     // SAFETY: NSObject não tem exigência para subclasse, e o pedido não implementa Drop.
@@ -221,14 +221,23 @@ pub fn vista_do_icone(mtm: MainThreadMarker, lado: f64) -> Retained<NSImageView>
 pub fn por_icone(vista: &NSImageView, png: Option<&[u8]>, lado: f64) {
     let imagem =
         png.and_then(|png| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(png)));
-    let imagem = imagem.unwrap_or_else(|| {
-        let tamanho =
-            NSImageSymbolConfiguration::configurationWithPointSize_weight(lado * 0.8, -0.8);
-        simbolo("app.dashed", None)
-            .imageWithSymbolConfiguration(&tamanho)
-            .expect("símbolo em outro tamanho")
-    });
-    vista.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
+    match imagem {
+        Some(imagem) => vista.setImage(Some(&imagem)),
+        None => por_simbolo(vista, Simbolo::App, lado),
+    }
+}
+
+pub fn por_simbolo(vista: &NSImageView, qual: Simbolo, lado: f64) {
+    let (nome, cor) = match qual {
+        Simbolo::App => ("app.dashed", NSColor::tertiaryLabelColor()),
+        Simbolo::Preparo => ("arrow.down.app", NSColor::controlAccentColor()),
+        Simbolo::Falha => ("exclamationmark.triangle", NSColor::systemOrangeColor()),
+    };
+    let tamanho = NSImageSymbolConfiguration::configurationWithPointSize_weight(lado * 0.8, -0.8);
+    let imagem = simbolo(nome, None)
+        .imageWithSymbolConfiguration(&tamanho)
+        .expect("símbolo em outro tamanho");
+    vista.setContentTintColor(Some(&cor));
     vista.setImage(Some(&imagem));
 }
 

@@ -37,6 +37,8 @@ pub trait Conteudo: Send + Sync + 'static {
     /// A pessoa quer fechar a janela. Falso se um trabalho que não pode parar no meio está em curso: ela
     /// fecha quando ele sair da tela.
     fn encerrar(&self) -> bool;
+    /// O arquivo com as licenças e os avisos de tudo o que o programa leva.
+    fn licencas(&self) -> PathBuf;
 }
 
 /// Abre a janela, na thread principal do processo, e fica nela até a pessoa a fechar. A `de_teste` não
@@ -58,32 +60,38 @@ pub fn abrir_app(app: &Path) -> Result<(), String> {
     do_sistema::abrir_app(app)
 }
 
-/// Exporta em C (`include/host/painel.h`) uma função que abre a janela: recebe a pasta do Runtime, as
-/// opções e se é de teste, e só volta quando a janela fecha.
+/// Se a pasta está num disco em que não se grava: o de um programa aberto direto do arquivo baixado.
+#[cfg(feature = "app")]
+pub fn so_de_leitura(pasta: &Path) -> io::Result<bool> {
+    do_sistema::so_de_leitura(pasta)
+}
+
+/// Exporta em C (`include/host/painel.h`) uma função que abre a janela: recebe a pasta do Runtime que vem
+/// com o programa, se há uma, as opções e se é de teste, e só volta quando a janela fecha.
 #[cfg(feature = "app")]
 #[macro_export]
 macro_rules! exportar_janela {
     ($abrir:path) => {
         /// # Safety
         ///
-        /// `runtime` é um texto terminado em NUL, `erro` tem espaço para `tamanho` bytes, maior que zero, e
-        /// quem chama está na thread principal.
+        /// `do_programa` é um texto terminado em NUL ou nulo, `erro` tem espaço para `tamanho` bytes, maior
+        /// que zero, e quem chama está na thread principal.
         #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn janela_abrir(
-            runtime: *const ::std::ffi::c_char,
+        pub unsafe extern "C" fn janela_do_programa(
+            do_programa: *const ::std::ffi::c_char,
             erro: *mut ::std::ffi::c_char,
             tamanho: usize,
         ) -> ::std::ffi::c_int {
             // SAFETY: pelo contrato da função.
-            unsafe { $crate::painel::abrir_de_c($abrir, runtime, None, erro, tamanho) }
+            unsafe { $crate::painel::abrir_de_c($abrir, do_programa, None, erro, tamanho) }
         }
 
         /// # Safety
         ///
-        /// O de `janela_abrir`; `opcoes` tem `quantas` textos terminados em NUL.
+        /// O de `janela_do_programa`; `opcoes` tem `quantas` textos terminados em NUL.
         #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn janela_abrir_no_teste(
-            runtime: *const ::std::ffi::c_char,
+        pub unsafe extern "C" fn janela_do_programa_no_teste(
+            do_programa: *const ::std::ffi::c_char,
             quantas: ::std::ffi::c_int,
             opcoes: *const *const ::std::ffi::c_char,
             erro: *mut ::std::ffi::c_char,
@@ -91,10 +99,14 @@ macro_rules! exportar_janela {
         ) -> ::std::ffi::c_int {
             let opcoes = Some((quantas, opcoes));
             // SAFETY: pelo contrato da função.
-            unsafe { $crate::painel::abrir_de_c($abrir, runtime, opcoes, erro, tamanho) }
+            unsafe { $crate::painel::abrir_de_c($abrir, do_programa, opcoes, erro, tamanho) }
         }
     };
 }
+
+/// O que abre a janela: recebe o Runtime que vem com o programa, as opções e se é de teste.
+#[cfg(feature = "app")]
+pub type Abrir = fn(Option<&Path>, Vec<String>, bool) -> Result<(), String>;
 
 /// O corpo das funções de `exportar_janela`: zero, ou -1 com o motivo em `erro`. As opções são só as do
 /// teste.
@@ -104,8 +116,8 @@ macro_rules! exportar_janela {
 /// O de cada uma delas.
 #[cfg(feature = "app")]
 pub unsafe fn abrir_de_c(
-    abrir: fn(&Path, Vec<String>, bool) -> Result<(), String>,
-    runtime: *const c_char,
+    abrir: Abrir,
+    do_programa: *const c_char,
     opcoes: Option<(c_int, *const *const c_char)>,
     erro: *mut c_char,
     tamanho: usize,
@@ -119,9 +131,11 @@ pub unsafe fn abrir_de_c(
         let textos = (0..quantas as usize).map(texto);
         textos.map(|t| t.to_string_lossy().into_owned()).collect()
     });
-    // SAFETY: pelo contrato da função, é um texto terminado em NUL.
-    let runtime = lancamento::caminho(unsafe { CStr::from_ptr(runtime) });
-    match abrir(runtime, opcoes, de_teste) {
+    let do_programa = (!do_programa.is_null()).then(|| {
+        // SAFETY: não nulo e, pelo contrato da função, terminado em NUL.
+        lancamento::caminho(unsafe { CStr::from_ptr(do_programa) })
+    });
+    match abrir(do_programa, opcoes, de_teste) {
         Ok(()) => 0,
         Err(motivo) => {
             // SAFETY: pelo contrato da função.
@@ -149,6 +163,8 @@ pub enum Acao {
     Confirmar(u64),
     FecharFolha(u64),
     FecharAviso,
+    /// Tentar outra vez o preparo que falhou.
+    Preparar,
 }
 
 /// O que um botão pede: algo do painel, ou que a janela mostre a escolha de arquivo e mande o escolhido
@@ -171,12 +187,12 @@ pub struct Botao {
 }
 
 /// Tudo o que a janela mostra.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Tela {
     pub escolher: Botao,
     pub apps: Vec<LinhaDeApp>,
-    /// O que a lista diz no lugar dos apps, quando não há nenhum.
-    pub sem_apps: Option<SemApps>,
+    /// O que aparece no lugar da lista, quando não há nenhum app ou o APK Runtime ainda se prepara.
+    pub centro: Option<Centro>,
     /// O que está sendo feito, enquanto dura.
     pub trabalho: Option<String>,
     pub aviso: Option<Aviso>,
@@ -198,18 +214,38 @@ pub struct LinhaDeApp {
     pub botoes: Vec<Botao>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SemApps {
+#[derive(Clone, Debug, PartialEq)]
+pub struct Centro {
+    pub simbolo: Simbolo,
     pub titulo: String,
     pub texto: String,
+    /// Quanto já foi, de 0 a 1.
+    pub fracao: Option<f64>,
+    pub botao: Option<Botao>,
 }
 
-/// Como terminou o último trabalho.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Simbolo {
+    App,
+    Preparo,
+    Falha,
+}
+
+/// Como terminou o último trabalho, ou o que a pessoa precisa saber.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Aviso {
     pub texto: String,
-    pub erro: bool,
+    pub tipo: TipoDeAviso,
     pub fechar: Botao,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TipoDeAviso {
+    /// O que a pessoa pediu está feito.
+    Feito,
+    Falha,
+    /// Algo a saber, que ninguém pediu.
+    Recado,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,6 +285,10 @@ mod testes {
         fn encerrar(&self) -> bool {
             true
         }
+
+        fn licencas(&self) -> PathBuf {
+            unreachable!("a janela que não existe não mostra licenças")
+        }
     }
 
     #[test]
@@ -257,6 +297,8 @@ mod testes {
         assert!(abrir.to_string().starts_with("painel::abrir: não existe"));
         let app = no_linux::abrir_app(Path::new("/app")).unwrap_err();
         assert!(app.starts_with("painel::abrir_app: não existe"));
+        let disco = no_linux::so_de_leitura(Path::new("/app")).unwrap_err();
+        assert!(disco.to_string().starts_with("painel::so_de_leitura: não"));
     }
 
     #[test]

@@ -53,6 +53,11 @@ def runtime_de_teste(pasta: Path) -> Path:
     """Uma cópia do pacote do Runtime, por clone, em que o Lançador aceita as opções dos testes."""
     runtime = pasta / "Runtime"
     subprocess.run(["cp", "-cR", str(COMANDO.parent), str(runtime)], check=True)
+    trocar_lancador(runtime)
+    return runtime
+
+
+def trocar_lancador(runtime: Path) -> None:
     lancador = runtime / "system/bin/lancador"
     subprocess.run(
         [
@@ -62,7 +67,6 @@ def runtime_de_teste(pasta: Path) -> Path:
         ],
         check=True,
     )
-    return runtime
 
 
 class ComInstalador(unittest.TestCase):

@@ -14,18 +14,20 @@
 extern "C" {
 #endif
 
-// Abre a janela, com o Runtime da pasta dada, e fica nela até a pessoa a fechar. Chamada na thread
-// principal. Volta com zero, ou com -1 e o motivo em erro se a janela não abriu.
+// Abre a janela e fica nela até a pessoa a fechar. do_programa é a pasta do Runtime que vem com o
+// programa, ou nulo: a janela o instala se não houver um em vigor, se faltar um pedaço do que há ou
+// se ele for mais velho. Chamada na thread principal. Volta com zero, ou com -1 e o motivo em erro
+// se a janela não abriu.
 //
 // A assinatura desta função fica estável: o APK Runtime.app que está na máquina do usuário a chama
 // no Runtime em vigor, que pode ser mais novo que ele.
-int32_t janela_abrir(const char* runtime, char* erro, size_t tamanho);
+int32_t janela_do_programa(const char* do_programa, char* erro, size_t tamanho);
 
 // O mesmo para os testes: a janela não aparece, obedece à entrada padrão
 // (crates/host/src/painel/macos/teste.rs) e mexe nos lugares que as opções dizem, que são as do
 // comando apk-runtime.
-int32_t janela_abrir_no_teste(const char* runtime, int32_t quantas, const char* const* opcoes,
-                              char* erro, size_t tamanho);
+int32_t janela_do_programa_no_teste(const char* do_programa, int32_t quantas,
+                                    const char* const* opcoes, char* erro, size_t tamanho);
 
 #ifdef __cplusplus
 }

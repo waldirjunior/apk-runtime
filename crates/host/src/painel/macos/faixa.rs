@@ -14,13 +14,12 @@ use objc2_app_kit::{
 use objc2_foundation::NSArray;
 
 use super::{Controle, pecas};
-use crate::painel::{Acao, Aviso, Botao, Comando};
+use crate::painel::{Acao, Aviso, Botao, Comando, TipoDeAviso};
 
 pub struct Faixa {
     vista: Retained<NSStackView>,
     girando: Retained<NSProgressIndicator>,
-    certo: Retained<NSImageView>,
-    errado: Retained<NSImageView>,
+    simbolos: [(TipoDeAviso, Retained<NSImageView>); 3],
     texto: Retained<NSTextField>,
     fechar: Retained<NSButton>,
 }
@@ -32,18 +31,29 @@ impl Faixa {
         girando.setControlSize(NSControlSize::Small);
         girando.setDisplayedWhenStopped(false);
         girando.setTranslatesAutoresizingMaskIntoConstraints(false);
-        let certo = pecas::vista_do_simbolo(
-            mtm,
-            "checkmark.circle.fill",
-            "Pronto",
-            &NSColor::systemGreenColor(),
-        );
-        let errado = pecas::vista_do_simbolo(
-            mtm,
-            "exclamationmark.triangle.fill",
-            "Erro",
-            &NSColor::systemOrangeColor(),
-        );
+        let simbolos = [
+            (
+                TipoDeAviso::Feito,
+                "checkmark.circle.fill",
+                "Pronto",
+                NSColor::systemGreenColor(),
+            ),
+            (
+                TipoDeAviso::Falha,
+                "exclamationmark.triangle.fill",
+                "Erro",
+                NSColor::systemOrangeColor(),
+            ),
+            (
+                TipoDeAviso::Recado,
+                "info.circle.fill",
+                "Aviso",
+                NSColor::systemBlueColor(),
+            ),
+        ]
+        .map(|(tipo, simbolo, nome, cor)| {
+            (tipo, pecas::vista_do_simbolo(mtm, simbolo, nome, &cor))
+        });
         let texto =
             pecas::texto_corrido(mtm, "", &NSFont::systemFontOfSize(NSFont::systemFontSize()));
         let fechar = pecas::botao(
@@ -57,7 +67,8 @@ impl Faixa {
                 destrutivo: false,
             },
         );
-        let itens: [&NSView; 5] = [&girando, &certo, &errado, &texto, &fechar];
+        let [(_, feito), (_, falha), (_, recado)] = &simbolos;
+        let itens: [&NSView; 6] = [&girando, feito, falha, recado, &texto, &fechar];
         let vista = NSStackView::stackViewWithViews(&NSArray::from_slice(&itens), mtm);
         vista.setSpacing(8.0);
         // O texto ocupa o que sobra, e o botão fica na ponta.
@@ -72,8 +83,7 @@ impl Faixa {
         Faixa {
             vista,
             girando,
-            certo,
-            errado,
+            simbolos,
             texto,
             fechar,
         }
@@ -97,8 +107,9 @@ impl Faixa {
                 self.girando.stopAnimation(None);
             }
         }
-        self.certo.setHidden(aviso.is_none_or(|a| a.erro));
-        self.errado.setHidden(aviso.is_none_or(|a| !a.erro));
+        for (tipo, simbolo) in &self.simbolos {
+            simbolo.setHidden(aviso.is_none_or(|a| a.tipo != *tipo));
+        }
         self.fechar.setHidden(aviso.is_none());
         if let Some(aviso) = aviso {
             pecas::mudar_botao(&self.fechar, &aviso.fechar);
