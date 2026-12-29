@@ -170,8 +170,8 @@ impl Motor for Falso {
         Ok(self.mundo().apps.clone())
     }
 
-    fn examinar(&self, arquivo: &Path) -> Resultado<Exame> {
-        self.passar("examinar")
+    fn examinar(&self, arquivo: &Path, desistir: &Cancelamento) -> Resultado<Exame> {
+        self.passar_ou_desistir("examinar", desistir)
             .map_err(|e| format!("{}: {e}", arquivo.display()))?;
         let nome = arquivo.file_name().unwrap().to_str().unwrap();
         let (apk, situacao) = self.mundo().arquivos[nome].clone();
@@ -854,9 +854,11 @@ fn a_janela_fecha_na_hora_se_nada_esta_mudando_um_app() {
     j.falso.mudar(|m| m.presas = vec!["examinar"]);
     assert!(j.painel.fazer(examinar("a.apk", None)));
     assert!(j.painel.encerrar(), "lendo um APK");
-    j.falso.mudar(|m| m.presas.clear());
-    j.pronta();
+    desistiu(&j, "examinar");
+    assert_eq!(j.pronta().folha, None);
 
+    j.falso.mudar(|m| m.presas.clear());
+    j.examinado(apk("a.a", 1), Situacao::Novo);
     j.falso.mudar(|m| m.presas.push("instalar"));
     j.clicar("Instalar");
     assert!(!j.painel.encerrar(), "espera o trabalho parar");
@@ -864,6 +866,23 @@ fn a_janela_fecha_na_hora_se_nada_esta_mudando_um_app() {
     j.pronta();
     assert!(j.painel.encerrar());
     assert_eq!(j.feitos(), Vec::<String>::new());
+}
+
+#[test]
+fn conferir_um_apk_pode_ser_cancelado() {
+    let j = Janela::com(Vec::new());
+    j.arquivo("a.apk", apk("a.a", 1), Situacao::Novo);
+    j.falso.mudar(|m| m.presas.push("examinar"));
+    assert!(j.painel.fazer(examinar("a.apk", None)));
+    assert_eq!(dito(&j.painel.tela()), Some("Conferindo o APK…"));
+    j.clicar("Cancelar");
+    let tela = j.pronta();
+    assert_eq!((tela.folha, tela.aviso), (None, None));
+    assert!(tela.escolher.ligado);
+    // Agora sem desistir.
+    j.falso.mudar(|m| m.presas.clear());
+    assert!(j.painel.fazer(examinar("a.apk", None)));
+    assert!(j.pronta().folha.is_some());
 }
 
 /// O botão de uma folha não serve para a que tomou o lugar dela: seria confirmar o que não se leu.
