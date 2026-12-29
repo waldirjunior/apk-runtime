@@ -132,10 +132,10 @@ define_class!(
             true
         }
 
-        // Instalar, trocar o APK e remover vão até o fim.
+        // Instalar, trocar o APK e remover vão até o fim, se já começaram a mudar o app.
         #[unsafe(method(applicationShouldTerminate:))]
         fn encerrar(&self, _aplicacao: &NSApplication) -> NSApplicationTerminateReply {
-            if self.ivars().conteudo.tela().trabalho.is_none() {
+            if self.ivars().conteudo.encerrar() {
                 return NSApplicationTerminateReply::TerminateNow;
             }
             self.ivars().encerrando.set(true);

@@ -21,6 +21,7 @@ use host::painel::{Acao, Aviso, Botao, Comando, Conteudo, Folha, LinhaDeApp, Sem
 use instalacao::Registro;
 
 use crate::lancador::so_o_visivel;
+use crate::origem::Cancelamento;
 use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
 
 /// O lado, em pixels, do ícone do APK que a folha mostra.
@@ -30,18 +31,19 @@ const LADO_DO_ICONE: u32 = 256;
 pub trait Motor: Send + Sync + 'static {
     fn instalados(&self) -> Resultado<Vec<Instalado>>;
     fn examinar(&self, arquivo: &Path) -> Resultado<Exame>;
-    fn icone(&self, exame: &Exame, lado: u32) -> Resultado<Vec<u8>>;
-    fn instalar(&self, exame: &Exame) -> Resultado<Feito<Registro>>;
-    fn atualizar(&self, exame: &Exame) -> Resultado<Feito<Troca>>;
+    fn icone(&self, exame: &Exame, lado: u32, desistir: &Cancelamento) -> Resultado<Vec<u8>>;
+    /// Com `desistir`, para sem mudar nada, se a mudança ainda não começou. O mesmo em `atualizar` e `voltar`.
+    fn instalar(&self, exame: &Exame, desistir: &Cancelamento) -> Resultado<Feito<Registro>>;
+    fn atualizar(&self, exame: &Exame, desistir: &Cancelamento) -> Resultado<Feito<Troca>>;
     /// O APK que `voltar` poria em uso.
     fn anterior(&self, pacote: &str) -> Resultado<Apk>;
-    fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>>;
+    fn voltar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Feito<Troca>>;
     fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>>;
     fn abrir(&self, pacote: &str) -> Resultado<()>;
     /// Se outro comando está mexendo nas Instalações.
     fn ocupado(&self) -> bool;
-    /// Espera esse comando terminar.
-    fn esperar_a_vez(&self);
+    /// Espera esse comando terminar, ou a pessoa desistir.
+    fn esperar_a_vez(&self, desistir: &Cancelamento);
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
@@ -59,28 +61,28 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         self.instalador.examinar(arquivo)
     }
 
-    fn icone(&self, exame: &Exame, lado: u32) -> Resultado<Vec<u8>> {
-        self.instalador.icone(exame, lado)
+    fn icone(&self, exame: &Exame, lado: u32, desistir: &Cancelamento) -> Resultado<Vec<u8>> {
+        self.instalador.icone(exame, lado, desistir)
     }
 
-    fn instalar(&self, exame: &Exame) -> Resultado<Feito<Registro>> {
-        let instalado = self.instalador.instalar_examinado(exame)?;
+    fn instalar(&self, exame: &Exame, desistir: &Cancelamento) -> Resultado<Feito<Registro>> {
+        let instalado = self.instalador.instalar_examinado(exame, desistir)?;
         Ok(Feito {
             feito: instalado.feito.0,
             ressalva: instalado.ressalva,
         })
     }
 
-    fn atualizar(&self, exame: &Exame) -> Resultado<Feito<Troca>> {
-        self.instalador.atualizar_examinado(exame)
+    fn atualizar(&self, exame: &Exame, desistir: &Cancelamento) -> Resultado<Feito<Troca>> {
+        self.instalador.atualizar_examinado(exame, desistir)
     }
 
     fn anterior(&self, pacote: &str) -> Resultado<Apk> {
         self.instalador.anterior(pacote)
     }
 
-    fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>> {
-        self.instalador.voltar(pacote)
+    fn voltar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Feito<Troca>> {
+        self.instalador.voltar(pacote, desistir)
     }
 
     fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>> {
@@ -95,8 +97,8 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         self.instalador.ocupado()
     }
 
-    fn esperar_a_vez(&self) {
-        self.instalador.esperar_a_vez();
+    fn esperar_a_vez(&self, desistir: &Cancelamento) {
+        self.instalador.esperar_a_vez(desistir);
     }
 }
 
@@ -114,7 +116,7 @@ struct Estado {
     /// Nulo até a primeira leitura.
     apps: Option<Vec<Instalado>>,
     folha: Option<Aberta>,
-    trabalho: Option<String>,
+    trabalho: Option<Trabalho>,
     aviso: Option<Dito>,
     /// Quantas folhas já abriram: o número da última.
     folhas: u64,
@@ -125,9 +127,25 @@ struct Estado {
 /// O texto de um aviso e se é um erro.
 type Dito = (String, bool);
 
+struct Trabalho {
+    texto: String,
+    /// Se ele muda um app: a janela não fecha no meio dele.
+    muda: bool,
+    desistencia: Cancelamento,
+}
+
 struct Aberta {
     numero: u64,
     assunto: Assunto,
+    /// Do ícone que ainda está sendo desenhado para ela.
+    desenho: Cancelamento,
+}
+
+impl Drop for Aberta {
+    /// Fechada ou trocada por outra, o ícone dela não interessa mais.
+    fn drop(&mut self) {
+        self.desenho.cancelar();
+    }
 }
 
 /// Do que trata uma folha.
@@ -162,6 +180,10 @@ impl<M: Motor> Conteudo for Painel<M> {
     fn fazer(&self, acao: Acao) -> bool {
         Painel::fazer(self, acao)
     }
+
+    fn encerrar(&self) -> bool {
+        Painel::encerrar(self)
+    }
 }
 
 impl<M: Motor> Painel<M> {
@@ -178,6 +200,18 @@ impl<M: Motor> Painel<M> {
 
     pub fn tela(&self) -> Tela {
         self.estado().tela()
+    }
+
+    /// A janela vai fechar: para o que dá para parar. Verdadeiro se ela já pode; se não, o trabalho em curso
+    /// está mudando um app, e ela fecha quando ele sair da tela.
+    pub fn encerrar(&self) -> bool {
+        let mut estado = self.estado();
+        estado.folha = None;
+        let Some(trabalho) = &estado.trabalho else {
+            return true;
+        };
+        trabalho.desistencia.cancelar();
+        !trabalho.muda
     }
 
     /// Faz o que a pessoa pediu, ou começa a fazer. Devolve falso se não era a hora: há outro trabalho em
@@ -205,24 +239,32 @@ impl<M: Motor> Painel<M> {
             }
             Acao::Examinar { arquivo, para } => {
                 estado.folha = None;
-                self.comecar(estado, "Conferindo o APK…".into(), move |painel| {
-                    painel.examinar(&arquivo, para)
-                });
+                self.comecar(
+                    estado,
+                    "Conferindo o APK…".into(),
+                    false,
+                    move |painel, _| painel.examinar(&arquivo, para),
+                );
             }
             Acao::Abrir(pacote) => {
                 let app = estado.nome_de(&pacote);
-                self.comecar(estado, format!("Abrindo {app}…"), move |painel| {
-                    let aberto = painel.0.motor.abrir(&pacote);
-                    aberto.map_err(|e| format!("{app} não abriu: {e}"))?;
-                    Ok(None)
-                });
+                self.comecar(
+                    estado,
+                    format!("Abrindo {app}…"),
+                    true,
+                    move |painel, _| {
+                        let aberto = painel.0.motor.abrir(&pacote);
+                        aberto.map_err(|e| format!("{app} não abriu: {e}"))?;
+                        Ok(None)
+                    },
+                );
             }
             Acao::PedirVolta(pacote) => {
                 let Some(app) = estado.registro(&pacote).cloned() else {
                     return false;
                 };
                 let texto = format!("Lendo a versão anterior de {}…", nome(&app));
-                self.comecar(estado, texto, move |painel| {
+                self.comecar(estado, texto, false, move |painel, _| {
                     let anterior = painel.0.motor.anterior(&pacote);
                     let anterior = anterior.map_err(|e| {
                         format!("A versão anterior de {} não foi lida: {e}", nome(&app))
@@ -245,10 +287,18 @@ impl<M: Motor> Painel<M> {
                     return false;
                 };
                 let texto = assunto.fazendo();
-                self.comecar(estado, texto, move |painel| painel.concluir(&assunto));
+                self.comecar(estado, texto, true, move |painel, desistir| {
+                    painel.concluir(&assunto, desistir)
+                });
             }
             Acao::FecharFolha(_) => {
-                estado.folha = None;
+                match &mut estado.trabalho {
+                    Some(trabalho) => {
+                        trabalho.desistencia.cancelar();
+                        trabalho.texto = "Cancelando…".into();
+                    }
+                    None => estado.folha = None,
+                }
                 drop(estado);
             }
             Acao::FecharAviso => {
@@ -275,16 +325,22 @@ impl<M: Motor> Painel<M> {
         &self,
         mut estado: MutexGuard<Estado>,
         texto: String,
-        trabalho: impl FnOnce(&Painel<M>) -> Resultado<Option<Dito>> + Send + 'static,
+        muda: bool,
+        trabalho: impl FnOnce(&Painel<M>, &Cancelamento) -> Resultado<Option<Dito>> + Send + 'static,
     ) {
+        let desistencia = Cancelamento::default();
         estado.aviso = None;
-        estado.trabalho = Some(texto.clone());
+        estado.trabalho = Some(Trabalho {
+            texto: texto.clone(),
+            muda,
+            desistencia: desistencia.clone(),
+        });
         drop(estado);
         let painel = self.clone();
         thread::spawn(move || {
-            painel.esperar_a_vez(texto);
+            painel.esperar_a_vez(texto, &desistencia);
             // O APK é de quem a pessoa quis, e pode ser feito para derrubar quem o lê.
-            let feito = catch_unwind(AssertUnwindSafe(|| trabalho(&painel)))
+            let feito = catch_unwind(AssertUnwindSafe(|| trabalho(&painel, &desistencia)))
                 .unwrap_or_else(|_| Err("O APK Runtime teve uma falha interna".into()));
             let antes = painel.estado().app_da_folha();
             painel.ler_a_lista();
@@ -292,6 +348,8 @@ impl<M: Motor> Painel<M> {
             estado.trabalho = None;
             match feito {
                 Ok(aviso) => estado.aviso = aviso,
+                // A pessoa sabe que cancelou.
+                Err(_) if desistencia.cancelado() => estado.folha = None,
                 Err(motivo) => {
                     estado.aviso = Some((com_ponto(motivo), true));
                     if estado.app_da_folha() != antes {
@@ -304,18 +362,21 @@ impl<M: Motor> Painel<M> {
         });
     }
 
-    /// Diz que há outro trabalho mexendo nas Instalações, enquanto houver: um comando, ou o ícone de um APK
-    /// que ainda está sendo desenhado.
-    fn esperar_a_vez(&self, texto: String) {
+    /// Diz que há outro comando mexendo nas Instalações, enquanto houver.
+    fn esperar_a_vez(&self, texto: String, desistir: &Cancelamento) {
         if !self.0.motor.ocupado() {
             return;
         }
         let dizer = |texto: String| {
-            self.estado().trabalho = Some(texto);
+            if let Some(trabalho) = &mut self.estado().trabalho
+                && !desistir.cancelado()
+            {
+                trabalho.texto = texto;
+            }
             self.avisar();
         };
         dizer("Esperando outro trabalho do APK Runtime terminar…".to_owned());
-        self.0.motor.esperar_a_vez();
+        self.0.motor.esperar_a_vez(desistir);
         dizer(texto);
     }
 
@@ -351,20 +412,25 @@ impl<M: Motor> Painel<M> {
             )
         })?;
         let exame = Arc::new(exame);
-        let numero = self.estado().abrir(Assunto::Apk {
+        let mut estado = self.estado();
+        let numero = estado.abrir(Assunto::Apk {
             exame: Arc::clone(&exame),
             para,
             icone: None,
         });
+        let desenho = estado.folha.as_ref().map(|f| f.desenho.clone());
+        let desenho = desenho.unwrap_or_default();
+        drop(estado);
         // O ícone pede a VM, e a folha não espera por ele. Sem ele, ela fica sem ícone.
         let painel = self.clone();
         thread::spawn(move || {
-            let Ok(png) = painel.0.motor.icone(&exame, LADO_DO_ICONE) else {
+            let Ok(png) = painel.0.motor.icone(&exame, LADO_DO_ICONE, &desenho) else {
                 return;
             };
             if let Some(Aberta {
                 numero: aberta,
                 assunto: Assunto::Apk { icone, .. },
+                ..
             }) = &mut painel.estado().folha
                 && *aberta == numero
             {
@@ -376,7 +442,7 @@ impl<M: Motor> Painel<M> {
     }
 
     /// Faz o que a folha pedia e a fecha.
-    fn concluir(&self, assunto: &Assunto) -> Resultado<Option<Dito>> {
+    fn concluir(&self, assunto: &Assunto, desistir: &Cancelamento) -> Resultado<Option<Dito>> {
         let motor = &self.0.motor;
         let app = assunto.nome();
         // O que valeu, com a ressalva no lugar do que se diria a mais.
@@ -404,7 +470,7 @@ impl<M: Motor> Painel<M> {
         };
         let feito = match assunto {
             Assunto::Apk { exame, .. } if exame.situacao == Situacao::Novo => motor
-                .instalar(exame)
+                .instalar(exame, desistir)
                 .map(|novo| {
                     let arquivo = novo.feito.lancador.as_ref().map(Path::new);
                     let arquivo = arquivo.and_then(Path::file_stem);
@@ -417,11 +483,11 @@ impl<M: Motor> Painel<M> {
                 })
                 .map_err(|e| format!("{app} não foi instalado: {e}")),
             Assunto::Apk { exame, .. } => motor
-                .atualizar(exame)
+                .atualizar(exame, desistir)
                 .map(|troca| trocado("atualizado", troca, " Se algo não funcionar, use Voltar."))
                 .map_err(|e| format!("{app} não foi atualizado: {e}")),
             Assunto::Volta { app: atual, .. } => motor
-                .voltar(&atual.app.pacote)
+                .voltar(&atual.app.pacote, desistir)
                 .map(|troca| trocado("voltou", troca, ""))
                 .map_err(|e| format!("{app} não voltou: {e}")),
             Assunto::Remocao { app: atual } => motor
@@ -454,6 +520,7 @@ impl Estado {
         self.folha = Some(Aberta {
             numero: self.folhas,
             assunto,
+            desenho: Cancelamento::default(),
         });
         self.folhas
     }
@@ -494,7 +561,7 @@ impl Estado {
                 }),
                 _ => None,
             },
-            trabalho: self.trabalho.clone(),
+            trabalho: self.trabalho.as_ref().map(|t| t.texto.clone()),
             aviso: self.aviso.as_ref().map(|(texto, erro)| Aviso {
                 texto: texto.clone(),
                 erro: *erro,
@@ -571,8 +638,15 @@ impl Estado {
         let aberto = self
             .instalado(aberta.assunto.pacote())
             .is_some_and(|i| i.aberto);
+        // Remover não tem o que esperar, e não para no meio.
+        let da_para_desistir = !matches!(aberta.assunto, Assunto::Remocao { .. })
+            && self
+                .trabalho
+                .as_ref()
+                .is_some_and(|t| t.muda && !t.desistencia.cancelado());
         for botao in &mut folha.botoes {
-            botao.ligado = self.trabalho.is_none();
+            let sai = matches!(botao.comando, Comando::Fazer(Acao::FecharFolha(_)));
+            botao.ligado = self.trabalho.is_none() || sai && da_para_desistir;
             if aberto && matches!(botao.comando, Comando::Fazer(Acao::Confirmar(_))) {
                 botao.ligado = false;
                 botao.motivo = Some(FECHE_O_APP.into());

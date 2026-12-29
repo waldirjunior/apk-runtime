@@ -248,7 +248,10 @@ fn mexer_na_origem(
                 instalador.baixar_da_origem(&pacote, &github, &sem_cancelar, &mut mostrar_passo)?;
             match baixada {
                 Some(baixada) => {
-                    mostrar_troca("atualizado", instalador.atualizar_baixada(&baixada)?)?;
+                    mostrar_troca(
+                        "atualizado",
+                        instalador.atualizar_baixada(&baixada, &sem_cancelar)?,
+                    )?;
                 }
                 None => sem_versao_nova(instalador, &pacote)?,
             }
@@ -354,7 +357,10 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
         }
         "voltar" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
-            mostrar_troca("voltou", instalador.voltar(&pacote)?)?;
+            mostrar_troca(
+                "voltou",
+                instalador.voltar(&pacote, &Cancelamento::default())?,
+            )?;
         }
         "remover" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;

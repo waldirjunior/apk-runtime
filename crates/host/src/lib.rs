@@ -9,8 +9,8 @@
 //! biblioteca dinâmica `libhost` (crate `nativo`).
 //!
 //! Tudo é da feature `app`, ligada por padrão, menos o que o Instalador usa: a rede (`transferencia`),
-//! os nomes dos apps do computador (`apps`), a remoção de pastas (`pastas`) e a tela da janela dele, que é
-//! só dado (`painel`). O comando `apk-runtime` fica sem ela: as funções em C que o crate exporta levam para
+//! os nomes dos apps do computador (`apps`), a remoção de pastas (`pastas`), o programa que desenha um ícone
+//! (`grupo`) e a tela da janela dele, que é só dado (`painel`). O comando `apk-runtime` fica sem ela: as funções em C que o crate exporta levam para
 //! qualquer programa que o ligue o AppKit e o resto do que elas pedem ao sistema.
 
 #[cfg(feature = "app")]
@@ -77,6 +77,7 @@ pub mod fila;
 pub mod fontes;
 #[cfg(feature = "app")]
 pub mod fuso;
+pub mod grupo;
 #[cfg(feature = "app")]
 pub mod hospedeiro;
 #[cfg(feature = "app")]

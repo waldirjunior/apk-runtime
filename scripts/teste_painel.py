@@ -261,17 +261,34 @@ class Painel(ComInstalador):
         self.assertEqual(janela.processo.wait(timeout=PRAZO_S), 0)
         self.assertEqual(pids_do_grupo(janela.processo.pid), set())
 
-    def test_encerrar_no_meio_da_instalacao_espera_ela_acabar(self) -> None:
+    def test_encerrar_no_meio_da_instalacao_nao_deixa_metade(self) -> None:
+        """Enquanto o ícone é desenhado, a instalação para. Depois, ela vai até o fim."""
         janela = self.abrir()
         janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
         self.assertTrue(janela.fazer(f"arrastar {APK}"))
         janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
         janela.fazer("clicar Instalar")
         janela.esperar(lambda t: t.diz(f"Instalando {NOME}…"), "a instalação começada")
+        inicio = time.monotonic()
         janela.fazer("encerrar")
         self.assertEqual(janela.processo.wait(timeout=PRAZO_S), 0)
-        self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
-        self.assertTrue((self.lancadores / f"{NOME}.app").is_dir())
+        self.assertLess(time.monotonic() - inicio, 5)
+        instalado = self.instalados()
+        self.assertIn(instalado, ("", f"{PACOTE}\t1.0\t{NOME}\n"))
+        self.assertEqual((self.lancadores / f"{NOME}.app").is_dir(), instalado != "")
+        self.assertEqual(pids_do_grupo(janela.processo.pid), set())
+
+    def test_cancelar_no_meio_da_instalacao(self) -> None:
+        janela = self.abrir()
+        janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
+        self.assertTrue(janela.fazer(f"arrastar {APK}"))
+        janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
+        janela.fazer("clicar Instalar")
+        janela.esperar(lambda t: t.diz(f"Instalando {NOME}…"), "a instalação começada")
+        janela.fazer("clicar Cancelar")
+        janela.esperar(lambda t: t.folha is None, "a folha fechada")
+        self.assertEqual(self.instalados(), "")
+        self.assertEqual(list(self.raiz.glob("*")), [])
 
     def test_so_com_o_teclado(self) -> None:
         janela = self.abrir()
@@ -361,8 +378,7 @@ class Painel(ComInstalador):
                 (BOTAO, "Escolher APK…"),
             ],
         )
-        # O que passa rápido demais para aparecer na janela também não é dito, e instalar pode
-        # esperar pelo desenho do ícone.
+        # O que passa rápido demais para aparecer na janela também não é dito.
         *andamento, fim = janela.fazer("anuncios")
         self.assertEqual(fim, f"{NOME} instalado.")
         self.assertIn(f"Instalando {NOME}…", andamento)

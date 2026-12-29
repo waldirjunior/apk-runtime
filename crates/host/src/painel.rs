@@ -34,6 +34,9 @@ pub trait Conteudo: Send + Sync + 'static {
     fn tela(&self) -> Tela;
     /// Falso se não era a hora: nada muda.
     fn fazer(&self, acao: Acao) -> bool;
+    /// A pessoa quer fechar a janela. Falso se um trabalho que não pode parar no meio está em curso: ela
+    /// fecha quando ele sair da tela.
+    fn encerrar(&self) -> bool;
 }
 
 /// Abre a janela, na thread principal do processo, e fica nela até a pessoa a fechar. A `de_teste` não
@@ -241,6 +244,10 @@ mod testes {
 
         fn fazer(&self, _acao: Acao) -> bool {
             false
+        }
+
+        fn encerrar(&self) -> bool {
+            true
         }
     }
 
