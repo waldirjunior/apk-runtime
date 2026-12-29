@@ -34,6 +34,9 @@ const TAMBEM_ASSINADO_POR: u32 = 0xbeef_f00d;
 
 const TAMANHO_DO_PEDACO: usize = 1024 * 1024;
 
+/// Quantos assinam um APK pelo esquema 2, o limite do Android. Cada um pede outra leitura do arquivo inteiro.
+const MAIS_SIGNATARIOS: usize = 10;
+
 /// A impressão digital de quem assinou: o SHA-256 do certificado, em hexadecimal. Com mais de um
 /// signatário, as impressões em ordem, separadas por vírgula.
 pub type Impressao = String;
@@ -80,7 +83,13 @@ pub fn conferir(dados: &[u8], zip: &Zip) -> Resultado<Signatarios> {
         return Err("APK sem assinatura dos esquemas 2 ou 3".into());
     };
     let mut conferidos = Vec::new();
-    for signatario in signatarios(valor, false)? {
+    let signatarios = signatarios(valor, false)?;
+    if signatarios.len() > MAIS_SIGNATARIOS {
+        return Err(format!(
+            "assinatura com mais de {MAIS_SIGNATARIOS} signatários"
+        ));
+    }
+    for signatario in signatarios {
         if signatario.atributo(TAMBEM_ASSINADO_POR)?.is_some() {
             return Err("a assinatura do esquema 3 foi retirada do APK".into());
         }
@@ -276,6 +285,7 @@ impl Signatario<'_> {
                 let lista: Vec<_> = self
                     .assinaturas
                     .iter()
+                    .take(ALGORITMOS.len())
                     .map(|(id, _)| format!("{id:#06x}"))
                     .collect();
                 format!("algoritmo de assinatura não atendido: {}", lista.join(", "))
@@ -602,6 +612,17 @@ pub mod testes {
             Ok(ab.clone())
         );
         assert!(ab.contains(&A.impressao()) && ab.contains(&B.impressao()));
+    }
+
+    /// Cada signatário manda conferir uma assinatura: sem o limite, um APK pequeno pede milhares delas.
+    #[test]
+    fn os_signatarios_tem_limite() {
+        let zip = sem_assinatura();
+        let chaves: Vec<Chave> = (1..=11).map(Chave).collect();
+        let chaves: Vec<&Chave> = chaves.iter().collect();
+        assert!(resultado(&assinar(&zip, &[(V2, &chaves[..10])])).is_ok());
+        let erro = resultado(&assinar(&zip, &[(V2, &chaves)])).unwrap_err();
+        assert!(erro.contains("mais de 10 signatários"), "{erro}");
     }
 
     #[test]

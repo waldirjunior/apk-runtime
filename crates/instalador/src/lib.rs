@@ -37,7 +37,7 @@ mod zip;
 use std::cmp::Ordering;
 use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -56,6 +56,9 @@ pub type Resultado<T> = Result<T, String>;
 
 /// O começo do nome das pastas que ainda não são, ou não são mais, uma Instalação.
 const TEMPORARIA: &str = ".temporaria-";
+
+/// Os primeiros bytes de um ZIP com algum arquivo.
+const COMECO_DE_ZIP: [u8; 4] = *b"PK\x03\x04";
 
 pub struct Instalador {
     raiz: PathBuf,
@@ -120,10 +123,21 @@ struct Lido {
 
 impl Lido {
     fn ler(arquivo: &Path) -> Resultado<Lido> {
-        if !fs::metadata(arquivo).map_err(em(arquivo))?.is_file() {
+        let atributos = fs::metadata(arquivo).map_err(em(arquivo))?;
+        if !atributos.is_file() {
             return Err(format!("{}: não é um arquivo", arquivo.display()));
         }
-        let dados = fs::read(arquivo).map_err(em(arquivo))?;
+        // O arquivo vai inteiro para a memória. O que nem é um ZIP, como um filme, não chega a ir.
+        if atributos.len() > u32::MAX.into() {
+            return Err(format!("{}: grande demais para um APK", arquivo.display()));
+        }
+        let mut aberto = File::open(arquivo).map_err(em(arquivo))?;
+        let mut comeco = [0; COMECO_DE_ZIP.len()];
+        if aberto.read_exact(&mut comeco).is_err() || comeco != COMECO_DE_ZIP {
+            return Err(format!("{}: não é um arquivo ZIP", arquivo.display()));
+        }
+        let mut dados = comeco.to_vec();
+        aberto.read_to_end(&mut dados).map_err(em(arquivo))?;
         Lido::dos_dados(arquivo.to_owned(), dados)
     }
 
