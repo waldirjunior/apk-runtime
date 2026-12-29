@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from chaveiro_de_teste import criar_chaveiro, criar_chaveiro_ate
+from dono_do_dmg import marcas_em
 from teste_dmg import montar
 from teste_instalador import PACOTE
 from teste_janela import APK, RAIZ
@@ -167,6 +168,12 @@ class Publicar(ComVersoes):
         self.assertIn("já tem a chave das versões", outra.stderr)
         self.assertEqual((outra.returncode, outra.stdout), (1, ""))
         self.assertEqual(self.certo_ao_publicar("chave").strip(), self.chave)
+
+    def test_o_que_se_publica_nao_leva_a_conta_de_quem_publica(self) -> None:
+        # As partes são os arquivos do pacote comprimidos, sem dono nem data, e são vistos abertos.
+        do_pacote = [p for p in self.nova.rglob("*") if p.is_file()]
+        for arquivo in (self.lista, *self.partes, *do_pacote):
+            self.assertEqual(marcas_em(arquivo), [], arquivo.name)
 
     def test_outro_programa_nao_le_a_chave_sem_a_pessoa_deixar(self) -> None:
         """É também o que acontece depois de recompilar: aí o macOS pergunta a quem publica."""

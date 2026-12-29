@@ -100,6 +100,8 @@ rm -rf "$volume/.fseventsd"
 /usr/bin/python3 "$RAIZ/scripts/licencas_do_pacote.py" --dmg "$volume"
 codesign --verify --strict --deep "$volume/$NOME.app"
 desmontar
+# O arquivo é público, e a conta de quem o gera pode ser a de uma empresa.
+leve /usr/bin/python3 "$RAIZ/scripts/dono_do_dmg.py" "$temporaria/aberto.dmg"
 
 etapa "DMG: compressão"
 dmg="$PASTA/APK-Runtime-$versao.dmg"
