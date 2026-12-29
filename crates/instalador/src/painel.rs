@@ -6,7 +6,7 @@
 //! sistemas (ADR 0049). A janela de cada sistema (`host::painel`) desenha a `Tela` e devolve o que a
 //! pessoa fez.
 //!
-//! O que demora (ler um APK, instalar, desenhar o ícone) roda em outra thread, um trabalho por vez, e
+//! O que demora (ler um APK, instalar, baixar, desenhar o ícone) roda em outra thread, um trabalho por vez, e
 //! `ao_mudar` avisa a janela de que há uma tela nova. A chamada vem da thread do trabalho.
 //!
 //! Uma ação só vale se for um botão ligado na tela deste momento. É o que faz o clique repetido, o botão
@@ -19,24 +19,28 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use host::painel::{
-    Acao, Aviso, Botao, Centro, Comando, Conteudo, Folha, LinhaDeApp, Simbolo, Tela, TipoDeAviso,
-    Tom,
+    Acao, Andamento, Aviso, Botao, Centro, Comando, Conteudo, Folha, LinhaDeApp, Simbolo, Tela,
+    TipoDeAviso, Tom,
 };
 use instalacao::Registro;
 use instalacao::de_fora::{MAIOR_MENSAGEM, MAIOR_NOME, citado, limpo, termo};
 use instalacao::runtime::usar;
 
 use crate::lugares::Lugares;
-use crate::origem::Cancelamento;
-use crate::runtimes::{Falta, Passo, Runtimes};
+use crate::origem::{Cancelamento, GitHub, Origem, Passo as PassoDaOrigem, RedeDoSistema, runtime};
+use crate::runtimes::{Falta, Passo, Runtimes, numero_do};
 use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
+
+mod versoes;
+
+pub use versoes::DoRuntime;
 
 /// O lado, em pixels, do ícone do APK que a folha mostra.
 const LADO_DO_ICONE: u32 = 256;
 
 /// O arquivo do Runtime com as licenças e os avisos do que ele leva.
 const LICENCAS: &str = "AVISOS.txt";
-/// Em quantas partes o andamento do preparo é mostrado.
+/// Em quantas partes um andamento é mostrado.
 const PARTES_DO_ANDAMENTO: f64 = 200.0;
 
 /// O que o painel manda fazer. Com o Instalador de verdade é o `ComInstalador`.
@@ -63,6 +67,30 @@ pub trait Motor: Send + Sync + 'static {
     fn preparar(&self, dizer: &dyn Fn(Passo, f64)) -> Resultado<Option<String>>;
     /// O arquivo com as licenças e os avisos.
     fn licencas(&self) -> PathBuf;
+    /// O que um endereço colado diz, conferido no GitHub. Não guarda nada.
+    fn entender(&self, endereco: &str, desistir: &Cancelamento) -> Resultado<Origem>;
+    fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()>;
+    fn desligar(&self, pacote: &str) -> Resultado<()>;
+    /// Procura uma versão mais nova do app, sem a baixar.
+    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Option<String>>;
+    /// Baixa e examina a versão mais nova do app, sem mexer nele; nada se não há nenhuma.
+    fn baixar(
+        &self,
+        pacote: &str,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(PassoDaOrigem),
+    ) -> Resultado<Option<Exame>>;
+    /// As procuras que a janela aberta faz sozinha, uma por dia. Verdadeiro se fez alguma.
+    fn procurar_as_do_dia(&self) -> bool;
+    fn do_runtime(&self) -> DoRuntime;
+    /// Procura uma versão mais nova do próprio APK Runtime, sem a baixar.
+    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Option<String>>;
+    /// Baixa e põe em vigor a versão mais nova do APK Runtime, e diz qual entrou; nada se não há nenhuma.
+    fn atualizar_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<String>>;
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
@@ -70,6 +98,7 @@ pub struct ComInstalador<F> {
     instalador: Instalador,
     abrir: F,
     runtimes: Runtimes,
+    github: GitHub<RedeDoSistema>,
     /// O Runtime que vem com o programa da janela.
     do_programa: Option<PathBuf>,
     /// Enquanto a janela usa o Runtime em vigor, ninguém o apaga.
@@ -92,6 +121,7 @@ impl<F> ComInstalador<F> {
             Some(Falta::MaisVelho) | None => Some(usar(&em_vigor)?),
         };
         Ok(ComInstalador {
+            github: GitHub::do_sistema(lugares.github.as_deref())?,
             instalador: lugares.instalador(em_vigor),
             abrir,
             runtimes,
@@ -170,6 +200,69 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
             _ => do_em_vigor,
         }
     }
+
+    fn entender(&self, endereco: &str, desistir: &Cancelamento) -> Resultado<Origem> {
+        Ok(Origem::entender(&self.github, endereco, None, desistir)?)
+    }
+
+    fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()> {
+        self.instalador.ligar(pacote, origem)
+    }
+
+    fn desligar(&self, pacote: &str) -> Resultado<()> {
+        let desligado = self.instalador.desligar(pacote);
+        // O endereço que não se lia saiu também, com o motivo como erro.
+        if self.instalador.origem(pacote) == Ok(None) {
+            return Ok(());
+        }
+        desligado.map(drop)
+    }
+
+    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Option<String>> {
+        let achada = self.instalador.procurar(pacote, &self.github, desistir)?;
+        Ok(achada.map(|nova| nova.versao))
+    }
+
+    fn baixar(
+        &self,
+        pacote: &str,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(PassoDaOrigem),
+    ) -> Resultado<Option<Exame>> {
+        let github = &self.github;
+        let baixada = self
+            .instalador
+            .baixar_da_origem(pacote, github, desistir, dizer)?;
+        Ok(baixada.map(Exame::from))
+    }
+
+    fn procurar_as_do_dia(&self) -> bool {
+        let (github, sem_cancelar) = (&self.github, Cancelamento::default());
+        let apps = self.instalador.procurar_as_do_dia(github, &sem_cancelar);
+        let do_runtime = self.runtimes.procurar_a_do_dia(github, &sem_cancelar);
+        apps.is_ok_and(|procurados| !procurados.is_empty()) || matches!(do_runtime, Ok(Some(_)))
+    }
+
+    fn do_runtime(&self) -> DoRuntime {
+        DoRuntime {
+            numero: self.runtimes.em_vigor().as_deref().and_then(numero_do),
+            sabe_atualizar: self.runtimes.sabe_atualizar(),
+            versao_nova: self.runtimes.versao_achada(),
+        }
+    }
+
+    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Option<String>> {
+        let achada = self.runtimes.procurar(&self.github, desistir)?;
+        Ok(achada.map(|nova| nova.numero))
+    }
+
+    fn atualizar_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<String>> {
+        Ok(self.runtimes.atualizar(&self.github, desistir, dizer)?)
+    }
 }
 
 /// O painel de uma janela. As cópias são do mesmo painel.
@@ -194,6 +287,10 @@ struct Estado {
     leituras: u64,
     /// Enquanto o Runtime do programa não está no lugar.
     preparo: Option<Preparo>,
+    /// Como estava na última leitura da lista.
+    do_runtime: DoRuntime,
+    /// A procura do dia está em curso.
+    procurando: bool,
 }
 
 struct Preparo {
@@ -210,9 +307,22 @@ type Dito = (String, TipoDeAviso);
 
 struct Trabalho {
     texto: String,
-    /// Se ele muda um app: a janela não fecha no meio dele.
-    muda: bool,
+    /// Quanto já veio, em palavras.
+    quanto: Option<String>,
+    /// Quanto já foi, de 0 a 1.
+    fracao: Option<f64>,
+    tipo: Tipo,
     desistencia: Cancelamento,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tipo {
+    /// Termina logo e não muda nada.
+    Leitura,
+    /// Pode demorar, e a pessoa pode desistir a qualquer momento.
+    Rede,
+    /// Muda um app: a janela não fecha no meio dele.
+    Mudanca,
 }
 
 struct Aberta {
@@ -236,6 +346,8 @@ enum Assunto {
         exame: Arc<Exame>,
         para: Option<String>,
         icone: Option<Vec<u8>>,
+        /// De onde a janela o baixou, se não é um arquivo que a pessoa escolheu.
+        baixado_de: Option<String>,
     },
     Volta {
         app: Registro,
@@ -244,6 +356,19 @@ enum Assunto {
     },
     Remocao {
         app: Registro,
+    },
+    /// O campo do endereço das versões.
+    Endereco {
+        app: Registro,
+    },
+    Ligacao {
+        app: Registro,
+        origem: Origem,
+    },
+    Desligamento {
+        app: Registro,
+        /// O motivo, se o que estava guardado não se lê.
+        origem: Resultado<Origem>,
     },
 }
 
@@ -310,7 +435,7 @@ impl<M: Motor> Painel<M> {
             return true;
         };
         trabalho.desistencia.cancelar();
-        !trabalho.muda
+        trabalho.tipo != Tipo::Mudanca
     }
 
     /// Faz o que a pessoa pediu, ou começa a fazer. Devolve falso se não era a hora: há outro trabalho em
@@ -321,7 +446,8 @@ impl<M: Motor> Painel<M> {
         let vale = match &acao {
             Acao::Recarregar => estado.preparo.is_none(),
             Acao::Examinar { .. } => tela.aceita_arquivo,
-            outra => oferece(&tela, outra),
+            Acao::Entender { folha, .. } => oferece(&tela, &Comando::EnviarCampo(*folha)),
+            outra => oferece(&tela, &Comando::Fazer(outra.clone())),
         };
         if !vale {
             return false;
@@ -333,6 +459,7 @@ impl<M: Motor> Painel<M> {
                 thread::spawn(move || {
                     painel.ler_a_lista();
                     painel.avisar();
+                    painel.procurar_as_do_dia();
                 });
                 return true;
             }
@@ -341,7 +468,7 @@ impl<M: Motor> Painel<M> {
                 self.comecar(
                     estado,
                     "Conferindo o APK…".into(),
-                    false,
+                    Tipo::Leitura,
                     move |painel, _| painel.examinar(&arquivo, para),
                 );
             }
@@ -350,7 +477,7 @@ impl<M: Motor> Painel<M> {
                 self.comecar(
                     estado,
                     format!("Abrindo {app}…"),
-                    true,
+                    Tipo::Mudanca,
                     move |painel, _| {
                         let aberto = painel.0.motor.abrir(&pacote);
                         aberto.map_err(|e| format!("{app} não abriu: {e}"))?;
@@ -363,7 +490,7 @@ impl<M: Motor> Painel<M> {
                     return false;
                 };
                 let texto = format!("Lendo a versão anterior de {}…", nome(&app));
-                self.comecar(estado, texto, false, move |painel, _| {
+                self.comecar(estado, texto, Tipo::Leitura, move |painel, _| {
                     let anterior = painel.0.motor.anterior(&pacote);
                     let anterior = anterior.map_err(|e| {
                         format!("A versão anterior de {} não foi lida: {e}", nome(&app))
@@ -386,15 +513,15 @@ impl<M: Motor> Painel<M> {
                     return false;
                 };
                 let texto = assunto.fazendo();
-                self.comecar(estado, texto, true, move |painel, desistir| {
+                self.comecar(estado, texto, Tipo::Mudanca, move |painel, desistir| {
                     painel.concluir(&assunto, desistir)
                 });
             }
-            Acao::FecharFolha(_) => {
+            Acao::FecharFolha(_) | Acao::Cancelar => {
                 match &mut estado.trabalho {
                     Some(trabalho) => {
                         trabalho.desistencia.cancelar();
-                        trabalho.texto = "Cancelando…".into();
+                        trabalho.andou("Cancelando…".into(), None, None);
                     }
                     None => estado.folha = None,
                 }
@@ -410,6 +537,25 @@ impl<M: Motor> Painel<M> {
                 };
                 self.preparar(estado, falta);
             }
+            Acao::PedirLigacao(pacote) => {
+                if !self.pedir_ligacao(estado, &pacote) {
+                    return false;
+                }
+            }
+            Acao::Entender { endereco, .. } => {
+                if !self.entender(estado, endereco) {
+                    return false;
+                }
+            }
+            Acao::PedirDesligamento(pacote) => {
+                if !self.pedir_desligamento(estado, &pacote) {
+                    return false;
+                }
+            }
+            Acao::Procurar(pacote) => self.procurar(estado, pacote),
+            Acao::Baixar(pacote) => self.baixar(estado, pacote),
+            Acao::ProcurarRuntime => self.procurar_o_runtime(estado),
+            Acao::AtualizarRuntime => self.atualizar_o_runtime(estado),
         }
         self.avisar();
         true
@@ -464,6 +610,9 @@ impl<M: Motor> Painel<M> {
             }
             drop(estado);
             painel.avisar();
+            if segue {
+                painel.procurar_as_do_dia();
+            }
         });
     }
 
@@ -472,12 +621,30 @@ impl<M: Motor> Painel<M> {
         let Some(preparo) = &mut estado.preparo else {
             return;
         };
-        let parte = |fracao: f64| (fracao * PARTES_DO_ANDAMENTO).floor();
-        let mostrado = (preparo.passo, parte(preparo.fracao));
-        if mostrado == (passo, parte(fracao)) {
+        if (preparo.passo, parte(preparo.fracao)) == (passo, parte(fracao)) {
             return;
         }
         (preparo.passo, preparo.fracao) = (passo, fracao);
+        drop(estado);
+        self.avisar();
+    }
+
+    /// Diz em que ponto está o trabalho em curso. Quem cancelou já não quer saber.
+    fn andar_o_trabalho(
+        &self,
+        desistir: &Cancelamento,
+        texto: String,
+        quanto: Option<String>,
+        fracao: Option<f64>,
+    ) {
+        let mut estado = self.estado();
+        let Some(trabalho) = estado.trabalho.as_mut().filter(|_| !desistir.cancelado()) else {
+            return;
+        };
+        if trabalho.texto == texto && trabalho.fracao.map(parte) == fracao.map(parte) {
+            return;
+        }
+        trabalho.andou(texto, quanto, fracao);
         drop(estado);
         self.avisar();
     }
@@ -488,14 +655,16 @@ impl<M: Motor> Painel<M> {
         &self,
         mut estado: MutexGuard<Estado>,
         texto: String,
-        muda: bool,
+        tipo: Tipo,
         trabalho: impl FnOnce(&Painel<M>, &Cancelamento) -> Resultado<Option<Dito>> + Send + 'static,
     ) {
         let desistencia = Cancelamento::default();
         estado.aviso = None;
         estado.trabalho = Some(Trabalho {
             texto: texto.clone(),
-            muda,
+            quanto: None,
+            fracao: None,
+            tipo,
             desistencia: desistencia.clone(),
         });
         drop(estado);
@@ -549,10 +718,12 @@ impl<M: Motor> Painel<M> {
             estado.leituras
         };
         let lidos = self.0.motor.instalados();
+        let do_runtime = self.0.motor.do_runtime();
         let mut estado = self.estado();
         if estado.leituras != leitura {
             return;
         }
+        estado.do_runtime = do_runtime;
         match lidos {
             Ok(apps) => estado.apps = Some(apps),
             Err(motivo) => {
@@ -573,12 +744,19 @@ impl<M: Motor> Painel<M> {
                 sem_caminho.unwrap_or(&motivo)
             )
         })?;
+        self.mostrar_o_apk(exame, para, None);
+        Ok(None)
+    }
+
+    /// Abre a folha de um APK examinado.
+    fn mostrar_o_apk(&self, exame: Exame, para: Option<String>, baixado_de: Option<String>) {
         let exame = Arc::new(exame);
         let mut estado = self.estado();
         let numero = estado.abrir(Assunto::Apk {
             exame: Arc::clone(&exame),
             para,
             icone: None,
+            baixado_de,
         });
         let desenho = estado.folha.as_ref().map(|f| f.desenho.clone());
         let desenho = desenho.unwrap_or_default();
@@ -600,7 +778,6 @@ impl<M: Motor> Painel<M> {
             }
             painel.avisar();
         });
-        Ok(None)
     }
 
     /// Faz o que a folha pedia e a fecha.
@@ -634,7 +811,11 @@ impl<M: Motor> Painel<M> {
             dito(feito, fim, troca.ressalva)
         };
         let feito = match assunto {
-            Assunto::Apk { exame, .. } if exame.situacao == Situacao::Novo => motor
+            Assunto::Apk {
+                exame,
+                baixado_de: None,
+                ..
+            } if exame.situacao == Situacao::Novo => motor
                 .instalar(exame, desistir)
                 .map(|novo| {
                     let arquivo = novo.feito.lancador.as_ref().map(Path::new);
@@ -665,6 +846,9 @@ impl<M: Motor> Painel<M> {
                     ressalva => dito(format!("{app} removido"), "", ressalva),
                 })
                 .map_err(|e| format!("{app} não foi removido: {e}")),
+            Assunto::Endereco { .. } => return Ok(None),
+            Assunto::Ligacao { app, origem } => self.ligar(app, origem, desistir),
+            Assunto::Desligamento { app, .. } => self.desligar(app),
         }?;
         self.estado().folha = None;
         Ok(Some(feito))
@@ -676,17 +860,35 @@ fn a_salvo<T>(trabalho: impl FnOnce() -> Resultado<T>) -> Resultado<T> {
         .unwrap_or_else(|_| Err("O APK Runtime teve uma falha interna".into()))
 }
 
-/// Se a ação é a de um botão ligado da tela.
-fn oferece(tela: &Tela, acao: &Acao) -> bool {
+fn parte(fracao: f64) -> f64 {
+    (fracao * PARTES_DO_ANDAMENTO).floor()
+}
+
+/// Se o comando é o de um botão ligado da tela.
+fn oferece(tela: &Tela, comando: &Comando) -> bool {
     let da_folha = tela.folha.iter().flat_map(|f| &f.botoes);
-    let da_lista = tela.apps.iter().flat_map(|a| &a.botoes);
+    let da_lista = tela
+        .apps
+        .iter()
+        .flat_map(|a| a.botoes.iter().chain(&a.novidade));
     let do_aviso = tela.aviso.iter().map(|a| &a.fechar);
     let do_centro = tela.centro.iter().flat_map(|c| &c.botao);
+    let do_trabalho = tela.trabalho.iter().flat_map(|t| &t.cancelar);
+    let da_novidade = tela.novidade.iter().map(|n| &n.botao);
     da_folha
         .chain(da_lista)
         .chain(do_aviso)
         .chain(do_centro)
-        .any(|b| matches!(&b.comando, Comando::Fazer(oferecida) if b.ligado && oferecida == acao))
+        .chain(do_trabalho)
+        .chain(da_novidade)
+        .chain([&tela.procurar])
+        .any(|b| b.ligado && b.comando == *comando)
+}
+
+impl Trabalho {
+    fn andou(&mut self, texto: String, quanto: Option<String>, fracao: Option<f64>) {
+        (self.texto, self.quanto, self.fracao) = (texto, quanto, fracao);
+    }
 }
 
 impl Estado {
@@ -738,7 +940,7 @@ impl Estado {
             .chain(da_lista)
             .chain(do_aviso)
             .chain(tela.centro.iter_mut().map(|c| &mut c.texto))
-            .chain(&mut tela.trabalho)
+            .chain(tela.trabalho.iter_mut().map(|t| &mut t.texto))
         {
             *texto = limpo(texto, MAIOR_MENSAGEM);
         }
@@ -768,7 +970,17 @@ impl Estado {
             },
             escolher,
             apps: apps.map(|app| linha(app, livre)).collect(),
-            trabalho: self.trabalho.as_ref().map(|t| t.texto.clone()),
+            novidade: self.novidade(livre),
+            procurar: self.procurar_no_menu(livre),
+            trabalho: self.trabalho.as_ref().map(|t| Andamento {
+                texto: t.texto.clone(),
+                quanto: t.quanto.clone(),
+                fracao: t.fracao,
+                cancelar: (t.tipo == Tipo::Rede && self.folha.is_none()).then(|| Botao {
+                    ligado: !t.desistencia.cancelado(),
+                    ..botao("Cancelar", Comando::Fazer(Acao::Cancelar))
+                }),
+            }),
             aviso: self.aviso.as_ref().map(|(texto, tipo)| Aviso {
                 texto: texto.clone(),
                 tipo: *tipo,
@@ -790,9 +1002,16 @@ impl Estado {
         };
         let app = citado(&aberta.assunto.nome());
         let mut folha = match &aberta.assunto {
-            Assunto::Apk { exame, para, icone } => {
+            Assunto::Apk {
+                exame,
+                para,
+                icone,
+                baixado_de,
+            } => {
                 let apk = exame.apk();
                 let (mut linhas, principal) = self.linhas_do_apk(exame, para.as_deref());
+                let de_onde = baixado_de.as_ref();
+                linhas.extend(de_onde.map(|d| (Tom::Comum, format!("Baixado de {d}."))));
                 if principal.is_some() {
                     linhas.extend(apk.avisos.iter().map(|a| (Tom::Atencao, frase(a))));
                 }
@@ -800,6 +1019,7 @@ impl Estado {
                     titulo: aberta.assunto.nome(),
                     icone: icone.clone(),
                     linhas,
+                    campo: None,
                     detalhes: detalhes(apk),
                     botoes: match principal {
                         Some(texto) => vec![sair("Cancelar"), confirmar(texto)],
@@ -820,6 +1040,7 @@ impl Estado {
                         versao(atual)
                     ),
                 )],
+                campo: None,
                 detalhes: Vec::new(),
                 botoes: vec![sair("Cancelar"), confirmar("Voltar")],
             },
@@ -832,6 +1053,7 @@ impl Estado {
                      desfazer."
                         .into(),
                 )],
+                campo: None,
                 detalhes: Vec::new(),
                 botoes: vec![
                     sair("Cancelar"),
@@ -841,16 +1063,35 @@ impl Estado {
                     },
                 ],
             },
+            Assunto::Endereco { app: atual } => Folha {
+                icone: self.icone_de(&atual.app.pacote),
+                botoes: vec![
+                    sair("Cancelar"),
+                    botao("Continuar", Comando::EnviarCampo(aberta.numero)),
+                ],
+                ..versoes::folha_do_endereco(&app)
+            },
+            Assunto::Ligacao { app: atual, origem } => Folha {
+                icone: self.icone_de(&atual.app.pacote),
+                botoes: vec![sair("Cancelar"), confirmar("Ligar")],
+                ..versoes::folha_da_ligacao(&app, origem)
+            },
+            Assunto::Desligamento { app: atual, origem } => Folha {
+                icone: self.icone_de(&atual.app.pacote),
+                botoes: vec![sair("Cancelar"), confirmar("Desligar")],
+                ..versoes::folha_do_desligamento(&app, origem)
+            },
         };
-        let aberto = self
-            .instalado(aberta.assunto.pacote())
-            .is_some_and(|i| i.aberto);
+        let aberto = aberta.assunto.mexe_no_app()
+            && self
+                .instalado(aberta.assunto.pacote())
+                .is_some_and(|i| i.aberto);
         // Remover não tem o que esperar, e não para no meio.
         let da_para_desistir = !matches!(aberta.assunto, Assunto::Remocao { .. })
             && self
                 .trabalho
                 .as_ref()
-                .is_some_and(|t| t.muda && !t.desistencia.cancelado());
+                .is_some_and(|t| !t.desistencia.cancelado());
         for botao in &mut folha.botoes {
             let sai = matches!(botao.comando, Comando::Fazer(Acao::FecharFolha(_)));
             botao.ligado = self.trabalho.is_none() || sai && da_para_desistir;
@@ -972,15 +1213,31 @@ impl Assunto {
     fn pacote(&self) -> &str {
         match self {
             Assunto::Apk { exame, .. } => &exame.apk().pacote,
-            Assunto::Volta { app, .. } | Assunto::Remocao { app } => &app.app.pacote,
+            Assunto::Volta { app, .. }
+            | Assunto::Remocao { app }
+            | Assunto::Endereco { app }
+            | Assunto::Ligacao { app, .. }
+            | Assunto::Desligamento { app, .. } => &app.app.pacote,
         }
+    }
+
+    /// Se confirmar troca ou apaga o app, que por isso precisa estar fechado.
+    fn mexe_no_app(&self) -> bool {
+        matches!(
+            self,
+            Assunto::Apk { .. } | Assunto::Volta { .. } | Assunto::Remocao { .. }
+        )
     }
 
     /// O nome do app, para aparecer sozinho.
     fn nome(&self) -> String {
         match self {
             Assunto::Apk { exame, .. } => nome_ou_pacote(&exame.apk().rotulo, &exame.apk().pacote),
-            Assunto::Volta { app, .. } | Assunto::Remocao { app } => nome_sozinho(app),
+            Assunto::Volta { app, .. }
+            | Assunto::Remocao { app }
+            | Assunto::Endereco { app }
+            | Assunto::Ligacao { app, .. }
+            | Assunto::Desligamento { app, .. } => nome_sozinho(app),
         }
     }
 
@@ -990,6 +1247,8 @@ impl Assunto {
             Assunto::Apk { .. } => "Atualizando",
             Assunto::Volta { .. } => "Voltando",
             Assunto::Remocao { .. } => "Removendo",
+            Assunto::Endereco { .. } | Assunto::Ligacao { .. } => "Ligando",
+            Assunto::Desligamento { .. } => "Desligando",
         };
         format!("{verbo} {}…", citado(&self.nome()))
     }
@@ -1017,21 +1276,25 @@ fn linha(app: &Instalado, livre: bool) -> LinhaDeApp {
     };
     let fazer =
         |texto, acao: fn(String) -> Acao| botao(texto, Comando::Fazer(acao(pacote.clone())));
-    let mut botoes = vec![
-        Botao {
-            ligado: livre,
-            ..fazer("Abrir", Acao::Abrir)
+    let solto = |botao: Botao| Botao {
+        ligado: livre,
+        ..botao
+    };
+    let versoes = versoes::da_linha(app);
+    let novidade = versoes.baixar.map(fechado);
+    let mut botoes = vec![solto(fazer("Abrir", Acao::Abrir))];
+    botoes.extend(novidade.clone());
+    botoes.extend(versoes.procurar.map(solto));
+    botoes.push(fechado(botao(
+        "Atualizar…",
+        Comando::EscolherArquivo {
+            para: Some(pacote.clone()),
         },
-        fechado(botao(
-            "Atualizar…",
-            Comando::EscolherArquivo {
-                para: Some(pacote.clone()),
-            },
-        )),
-    ];
+    )));
     if app.tem_anterior {
         botoes.push(fechado(fazer("Voltar…", Acao::PedirVolta)));
     }
+    botoes.push(solto(versoes.ligar));
     botoes.push(fechado(fazer("Remover…", Acao::PedirRemocao)));
     LinhaDeApp {
         pacote: pacote.clone(),
@@ -1041,7 +1304,7 @@ fn linha(app: &Instalado, livre: bool) -> LinhaDeApp {
             versao(registro),
             if app.aberto { ", aberto" } else { "" }
         ),
-        novidade: None,
+        novidade,
         icone: app.icone.clone(),
         botoes,
     }

@@ -23,7 +23,7 @@ use objc2_foundation::{NSArray, NSSize, NSString, ns_string};
 use super::faixa::Faixa;
 use super::fundo::Fundo;
 use super::{Controle, pecas};
-use crate::painel::{Aviso, Folha, Tom};
+use crate::painel::{Andamento, Aviso, Campo, Folha, Tom};
 
 const MARGEM: f64 = 20.0;
 const LADO_DO_ICONE: f64 = 64.0;
@@ -52,6 +52,7 @@ pub struct JanelaDaFolha {
     /// O que ela mostra, sem o que muda no lugar.
     folha: RefCell<Folha>,
     icone: Retained<NSImageView>,
+    campo: Option<Retained<NSTextField>>,
     detalhes: Option<Detalhes>,
     motivo: Retained<NSTextField>,
     botoes: Vec<Retained<NSButton>>,
@@ -72,7 +73,8 @@ impl JanelaDaFolha {
         let faixa = Faixa::nova(mtm, controle);
         let detalhes =
             (!folha.detalhes.is_empty()).then(|| Detalhes::novos(mtm, controle, &folha.detalhes));
-        let coluna = coluna(mtm, folha, detalhes.as_ref(), &faixa);
+        let campo = folha.campo.as_ref().map(|dados| campo(controle, dados));
+        let coluna = coluna(mtm, folha, campo.as_deref(), detalhes.as_ref(), &faixa);
         let motivo = pecas::texto_corrido(mtm, "", &NSFont::systemFontOfSize(11.0));
         motivo.setTextColor(Some(&NSColor::secondaryLabelColor()));
         let ultimo = folha.botoes.len() - 1;
@@ -158,6 +160,7 @@ impl JanelaDaFolha {
             janela,
             folha: RefCell::new(folha.clone()),
             icone,
+            campo,
             detalhes,
             motivo,
             botoes,
@@ -173,17 +176,19 @@ impl JanelaDaFolha {
         (
             &folha.titulo,
             &folha.linhas,
+            &folha.campo,
             &folha.detalhes,
             comandos(&folha),
         ) == (
             &outra.titulo,
             &outra.linhas,
+            &outra.campo,
             &outra.detalhes,
             comandos(outra),
         )
     }
 
-    pub fn mostrar(&self, folha: &Folha, trabalho: Option<&str>, aviso: Option<&Aviso>) {
+    pub fn mostrar(&self, folha: &Folha, trabalho: Option<&Andamento>, aviso: Option<&Aviso>) {
         let antes = self.folha.replace(folha.clone());
         if antes.icone != folha.icone {
             pecas::por_icone(&self.icone, folha.icone.as_deref(), LADO_DO_ICONE);
@@ -203,14 +208,22 @@ impl JanelaDaFolha {
         }
     }
 
+    /// O que está escrito no campo.
+    pub fn escrito(&self) -> String {
+        let campo = self.campo.as_ref();
+        campo.map_or_else(String::new, |c| c.stringValue().to_string())
+    }
+
     /// O botão que sai sem mudar nada.
     pub fn sair(&self) -> &NSButton {
         &self.botoes[0]
     }
 
     pub fn abrir(&self, sobre: &NSWindow) {
-        // O que apaga pede que a pessoa vá até ele: o foco começa no que sai sem mudar nada.
-        self.janela.setInitialFirstResponder(Some(self.sair()));
+        // O que apaga pede que a pessoa vá até ele: sem um campo, o foco começa no que sai sem mudar nada.
+        let primeiro = self.campo.as_ref().map(|c| &***c as &NSView);
+        self.janela
+            .setInitialFirstResponder(Some(primeiro.unwrap_or(self.sair())));
         sobre.beginSheet_completionHandler(&self.janela, None);
     }
 
@@ -223,6 +236,7 @@ impl JanelaDaFolha {
 fn coluna(
     mtm: MainThreadMarker,
     folha: &Folha,
+    campo: Option<&NSTextField>,
     detalhes: Option<&Detalhes>,
     faixa: &Faixa,
 ) -> Retained<NSStackView> {
@@ -246,15 +260,22 @@ fn coluna(
         coluna.addArrangedSubview(&detalhes.botao);
         coluna.addArrangedSubview(&detalhes.grade);
     }
-    let partes: [&NSView; 2] = [&com_rolagem(mtm, &coluna), faixa.vista()];
+    let rolagem = com_rolagem(mtm, &coluna);
+    let mut partes: Vec<&NSView> = vec![&rolagem];
+    // Fora do que rola, que cortaria a borda e o anel do foco.
+    partes.extend(campo.map(|c| c as &NSView));
+    partes.push(faixa.vista());
     let com_a_faixa = NSStackView::stackViewWithViews(&NSArray::from_slice(&partes), mtm);
     com_a_faixa.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     com_a_faixa.setAlignment(NSLayoutAttribute::Leading);
     com_a_faixa.setSpacing(12.0);
     com_a_faixa.setTranslatesAutoresizingMaskIntoConstraints(false);
-    pecas::ativar(&[partes[0]
-        .widthAnchor()
-        .constraintEqualToAnchor(&com_a_faixa.widthAnchor())]);
+    let da_largura = partes[..partes.len() - 1].iter().map(|parte| {
+        parte
+            .widthAnchor()
+            .constraintEqualToAnchor(&com_a_faixa.widthAnchor())
+    });
+    pecas::ativar(&da_largura.collect::<Vec<_>>());
     com_a_faixa
 }
 
@@ -320,6 +341,25 @@ fn linha(mtm: MainThreadMarker, tom: Tom, texto: &str) -> Retained<NSView> {
     linha.setAlignment(NSLayoutAttribute::FirstBaseline);
     linha.setSpacing(6.0);
     linha.into_super()
+}
+
+/// Um campo de uma linha, que anda para o lado com o que não cabe. A tecla Return segue adiante.
+fn campo(controle: &Controle, dados: &Campo) -> Retained<NSTextField> {
+    let campo = NSTextField::textFieldWithString(&NSString::new(), controle.mtm());
+    campo.setPlaceholderString(Some(&NSString::from_str(&dados.exemplo)));
+    pecas::chamar(&campo, &dados.nome);
+    if let Some(celula) = campo.cell() {
+        celula.setUsesSingleLineMode(true);
+        celula.setScrollable(true);
+        celula.setSendsActionOnEndEditing(false);
+    }
+    // SAFETY: o controle vive até o fim do processo e atende a ação.
+    unsafe {
+        campo.setTarget(Some(controle));
+        campo.setAction(Some(sel!(seguirDoCampo:)));
+    }
+    campo.setTranslatesAutoresizingMaskIntoConstraints(false);
+    campo
 }
 
 impl Detalhes {

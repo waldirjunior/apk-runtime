@@ -17,6 +17,8 @@ mod licencas;
 mod lista;
 #[path = "macos/menus.rs"]
 mod menus;
+#[path = "macos/novidade.rs"]
+mod novidade;
 #[path = "macos/pecas.rs"]
 mod pecas;
 #[path = "macos/teste.rs"]
@@ -53,6 +55,7 @@ use self::folha::JanelaDaFolha;
 use self::fundo::Fundo;
 use self::lista::Lista;
 use self::menus::Menus;
+use self::novidade::FaixaDaNovidade;
 use super::{Acao, Botao, Comando, Conteudo, Simbolo, Tela};
 use crate::hospedeiro::macos::{fixar_aparencia, na_principal, sessao_grafica, usar_area_de_teste};
 
@@ -92,6 +95,8 @@ struct DoTeste {
 struct Partes {
     janela: Retained<NSWindow>,
     barra: Retained<NSToolbar>,
+    novidade: FaixaDaNovidade,
+    separador_da_novidade: Retained<NSBox>,
     lista: Lista,
     separador: Retained<NSBox>,
     faixa: Faixa,
@@ -124,6 +129,15 @@ define_class!(
     }
 
     impl Controle {
+        #[unsafe(method(seguirDoCampo:))]
+        fn seguir_do_campo(&self, _quem: &AnyObject) {
+            let folha = self.ivars().tela.borrow().folha.clone();
+            let principal = folha.and_then(|f| f.botoes.into_iter().last());
+            if let Some(principal) = principal.filter(|b| b.ligado) {
+                self.atender(principal.comando);
+            }
+        }
+
         #[unsafe(method(mostrarDetalhes:))]
         fn mostrar_detalhes(&self, _quem: &AnyObject) {
             if let Some(folha) = &*self.ivars().folha.borrow() {
@@ -316,20 +330,32 @@ impl Controle {
         janela.setDelegate(Some(ProtocolObject::from_ref(self)));
         let lista = Lista::nova(mtm, self, &self.ivars().tela.borrow());
         let faixa = Faixa::nova(mtm, self);
-        let separador = NSBox::new(mtm);
-        separador.setBoxType(NSBoxType::Separator);
+        let novidade = FaixaDaNovidade::nova(mtm, self, &self.ivars().tela.borrow());
+        let [separador, separador_da_novidade] = [(); 2].map(|()| {
+            let separador = NSBox::new(mtm);
+            separador.setBoxType(NSBoxType::Separator);
+            separador
+        });
         let fundo = Fundo::novo(mtm);
-        let itens: [&NSView; 3] = [lista.vista(), &separador, faixa.vista()];
+        let itens: [&NSView; 5] = [
+            novidade.vista(),
+            &separador_da_novidade,
+            lista.vista(),
+            &separador,
+            faixa.vista(),
+        ];
         let pilha = NSStackView::stackViewWithViews(&NSArray::from_slice(&itens), mtm);
         pilha.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
         pilha.setSpacing(0.0);
         pilha.setTranslatesAutoresizingMaskIntoConstraints(false);
-        faixa.vista().setEdgeInsets(NSEdgeInsets {
-            top: 10.0,
-            left: 16.0,
-            bottom: 10.0,
-            right: 16.0,
-        });
+        for vista in [novidade.vista(), faixa.vista()] {
+            vista.setEdgeInsets(NSEdgeInsets {
+                top: 10.0,
+                left: 16.0,
+                bottom: 10.0,
+                right: 16.0,
+            });
+        }
         fundo.addSubview(&pilha);
         pecas::prender(&pilha, &fundo);
         for item in itens {
@@ -349,6 +375,8 @@ impl Controle {
         let partes = Partes {
             janela,
             barra,
+            novidade,
+            separador_da_novidade,
             lista,
             separador,
             faixa,
@@ -368,10 +396,15 @@ impl Controle {
         if !tela.apps.is_empty() {
             self.dar_o_teclado_a_lista();
         }
+        partes.novidade.mostrar(tela.novidade.as_ref());
+        partes
+            .separador_da_novidade
+            .setHidden(tela.novidade.is_none());
+        partes.menus.mostrar_procurar(self, &tela.procurar);
         partes.menus.mostrar_escolher(self, &tela.escolher);
         partes.menus.mostrar_app(self, partes.lista.escolhida());
         self.mostrar_escolher(&tela.escolher, !tela.apps.is_empty());
-        let (trabalho, aviso) = (tela.trabalho.as_deref(), tela.aviso.as_ref());
+        let (trabalho, aviso) = (tela.trabalho.as_ref(), tela.aviso.as_ref());
         partes
             .separador
             .setHidden(com_folha || (trabalho.is_none() && aviso.is_none()));
@@ -386,6 +419,7 @@ impl Controle {
         });
         self.anunciar(
             trabalho
+                .map(|t| t.texto.as_str())
                 .or(aviso.map(|a| a.texto.as_str()))
                 .or(preparo.as_deref()),
         );
@@ -447,6 +481,15 @@ impl Controle {
                 self.ivars().conteudo.fazer(acao);
             }
             Comando::EscolherArquivo { para } => self.escolher_arquivo(para),
+            Comando::EnviarCampo(folha) => {
+                let aberta = self.ivars().folha.borrow();
+                let endereco = aberta.as_ref().map(JanelaDaFolha::escrito);
+                drop(aberta);
+                self.ivars().conteudo.fazer(Acao::Entender {
+                    folha,
+                    endereco: endereco.unwrap_or_default(),
+                });
+            }
         }
     }
 
@@ -463,15 +506,16 @@ impl Controle {
         }
     }
 
-    /// A tecla Esc: fecha a folha sem mudar nada ou, sem folha, o aviso.
+    /// A tecla Esc: fecha a folha sem mudar nada ou, sem folha, cancela o trabalho ou fecha o aviso.
     fn sair(&self) {
         let tela = self.ivars().tela.borrow();
         let folha = tela.folha.clone();
-        let aviso = tela.aviso.as_ref().map(|a| a.fechar.clone());
+        let do_trabalho = tela.trabalho.as_ref().map(|t| t.cancelar.clone());
+        let do_aviso = tela.aviso.as_ref().map(|a| a.fechar.clone());
         drop(tela);
         let sair = match folha {
             Some(folha) => folha.botoes.into_iter().next(),
-            None => aviso,
+            None => do_trabalho.unwrap_or(do_aviso),
         };
         if let Some(sair) = sair.filter(|b| b.ligado) {
             self.atender(sair.comando);

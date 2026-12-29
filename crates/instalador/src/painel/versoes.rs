@@ -1,0 +1,394 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! As versões novas na janela: ligar um app a um endereço do GitHub, procurar, baixar e atualizar, e o mesmo
+//! com o próprio APK Runtime (ADR 0049).
+//!
+//! **A janela só baixa a pedido.** Sozinha, ela procura uma vez por dia, e o que acha vira um botão na lista.
+
+use std::sync::MutexGuard;
+
+use host::painel::{Acao, Botao, Campo, Comando, Folha, Novidade, Tom};
+use instalacao::Registro;
+use instalacao::de_fora::{citado, termo};
+
+use super::{
+    Assunto, Dito, Estado, Motor, Painel, Tipo, TipoDeAviso, a_salvo, botao, com_ponto, frase,
+    nome, versao,
+};
+use crate::origem::{Cancelamento, Origem, Passo, runtime};
+use crate::{Instalado, Resultado};
+
+/// O que se sabe do próprio APK Runtime.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DoRuntime {
+    /// O número da versão em vigor.
+    pub numero: Option<String>,
+    /// Se ele sabe conferir uma versão nova.
+    pub sabe_atualizar: bool,
+    /// A que a última procura achou.
+    pub versao_nova: Option<String>,
+}
+
+const DO_RUNTIME: &str = "do APK Runtime";
+const LIGAR: &str = "Ligar a um endereço do GitHub…";
+const DESLIGAR: &str = "Desligar do endereço do GitHub…";
+const EXEMPLO: &str = "github.com/dono/repositorio/releases/tag/v1.0";
+const SEM_CHAVE: &str = "Esta versão do APK Runtime ainda não sabe conferir uma versão nova.";
+
+impl<M: Motor> Painel<M> {
+    pub(super) fn pedir_ligacao(&self, mut estado: MutexGuard<Estado>, pacote: &str) -> bool {
+        let Some(app) = estado.registro(pacote).cloned() else {
+            return false;
+        };
+        estado.aviso = None;
+        estado.abrir(Assunto::Endereco { app });
+        true
+    }
+
+    pub(super) fn pedir_desligamento(&self, mut estado: MutexGuard<Estado>, pacote: &str) -> bool {
+        let ligado = estado.instalado(pacote);
+        let ligado = ligado.and_then(|i| Some((i.registro.clone(), i.ligacao.clone()?)));
+        let Some((app, ligacao)) = ligado else {
+            return false;
+        };
+        let origem = ligacao.map(|ligacao| ligacao.origem);
+        estado.aviso = None;
+        estado.abrir(Assunto::Desligamento { app, origem });
+        true
+    }
+
+    /// Confere o endereço no GitHub e mostra o que entendeu dele, para a pessoa confirmar.
+    pub(super) fn entender(&self, estado: MutexGuard<Estado>, endereco: String) -> bool {
+        let Some(Assunto::Endereco { app }) = estado.folha.as_ref().map(|f| f.assunto.clone())
+        else {
+            return false;
+        };
+        let texto = "Conferindo o endereço no GitHub…".to_owned();
+        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+            let origem = painel.0.motor.entender(&endereco, desistir);
+            let origem = origem.map_err(|e| frase(&e))?;
+            painel.estado().abrir(Assunto::Ligacao { app, origem });
+            Ok(None)
+        });
+        true
+    }
+
+    pub(super) fn procurar(&self, estado: MutexGuard<Estado>, pacote: String) {
+        let de_quem = format!("de {}", estado.nome_de(&pacote));
+        let texto = format!("Procurando uma versão nova {de_quem}…");
+        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+            let achada = painel.0.motor.procurar(&pacote, desistir);
+            let achada = achada.map_err(|e| nao_procurada(&de_quem, &e))?;
+            Ok(Some(match achada {
+                Some(nova) => (saiu(&nova, &de_quem), TipoDeAviso::Recado),
+                None => painel.sem_versao_nova(&pacote),
+            }))
+        });
+    }
+
+    fn sem_versao_nova(&self, pacote: &str) -> Dito {
+        let estado = self.estado();
+        let instalada = estado.registro(pacote).map(versao).unwrap_or_default();
+        let app = estado.nome_de(pacote);
+        let texto = format!("Não há versão mais nova de {app} que a instalada, {instalada}.");
+        (texto, TipoDeAviso::Feito)
+    }
+
+    /// Baixa a versão nova e a mostra como a um APK escolhido. A atualização vem depois, se a pessoa
+    /// confirmar.
+    pub(super) fn baixar(&self, estado: MutexGuard<Estado>, pacote: String) {
+        let app = estado.nome_de(&pacote);
+        let instalado = estado.instalado(&pacote);
+        let ligacao = instalado.and_then(|i| i.ligacao.as_ref()?.as_ref().ok());
+        let de_onde = ligacao.map(|l| repositorio(&l.origem));
+        let texto = format!("Procurando a versão nova de {app}…");
+        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+            let andar = &mut |passo| match passo {
+                Passo::Procurando => {}
+                Passo::Baixando {
+                    versao,
+                    recebidos,
+                    total,
+                } => {
+                    let texto = format!("Baixando a versão {} de {app}…", termo(&versao));
+                    let (quanto, fracao) = quanto(recebidos, total);
+                    painel.andar_o_trabalho(desistir, texto, Some(quanto), Some(fracao));
+                }
+                Passo::Conferindo => {
+                    painel.andar_o_trabalho(desistir, "Conferindo o APK…".into(), None, None);
+                }
+            };
+            let baixado = painel.0.motor.baixar(&pacote, desistir, andar);
+            let baixado = baixado.map_err(|e| format!("A versão nova de {app} não entrou: {e}"))?;
+            let Some(exame) = baixado else {
+                return Ok(Some(painel.sem_versao_nova(&pacote)));
+            };
+            painel.mostrar_o_apk(exame, Some(pacote), de_onde);
+            Ok(None)
+        });
+    }
+
+    pub(super) fn procurar_o_runtime(&self, estado: MutexGuard<Estado>) {
+        let texto = format!("Procurando uma versão nova {DO_RUNTIME}…");
+        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+            let achada = painel.0.motor.procurar_o_runtime(desistir);
+            let achada = achada.map_err(|e| nao_procurada(DO_RUNTIME, &e))?;
+            let numero = painel.0.motor.do_runtime().numero.unwrap_or_default();
+            Ok(Some(match achada {
+                Some(nova) => (saiu(&nova, DO_RUNTIME), TipoDeAviso::Recado),
+                None => (
+                    format!("O APK Runtime já está na versão mais nova, {numero}."),
+                    TipoDeAviso::Feito,
+                ),
+            }))
+        });
+    }
+
+    pub(super) fn atualizar_o_runtime(&self, estado: MutexGuard<Estado>) {
+        let texto = format!("Procurando a versão nova {DO_RUNTIME}…");
+        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+            let andar = &mut |passo| match passo {
+                runtime::Passo::Procurando => {}
+                runtime::Passo::Baixando {
+                    versao,
+                    recebidos,
+                    total,
+                } => {
+                    let texto = format!("Baixando a versão {versao} {DO_RUNTIME}…");
+                    let (quanto, fracao) = quanto(recebidos, total);
+                    painel.andar_o_trabalho(desistir, texto, Some(quanto), Some(fracao));
+                }
+                runtime::Passo::Instalando(_, fracao) => {
+                    let texto = format!("Instalando a versão nova {DO_RUNTIME}…");
+                    painel.andar_o_trabalho(desistir, texto, None, Some(fracao));
+                }
+            };
+            let entrou = painel.0.motor.atualizar_o_runtime(desistir, andar);
+            let entrou = entrou.map_err(|e| format!("O APK Runtime não foi atualizado: {e}"))?;
+            let texto = match entrou {
+                Some(numero) => format!(
+                    "APK Runtime atualizado para a versão {numero}. Os apps abertos e esta janela seguem \
+                     com a de antes até fechar."
+                ),
+                None => format!("Não há versão mais nova {DO_RUNTIME}."),
+            };
+            Ok(Some((texto, TipoDeAviso::Feito)))
+        });
+    }
+
+    /// Procura sozinha, sem dizer nada: o que acha aparece na lista. Sem rede, fica para o dia seguinte, e a
+    /// pessoa que pede a procura vê o motivo.
+    pub(super) fn procurar_as_do_dia(&self) {
+        if std::mem::replace(&mut self.estado().procurando, true) {
+            return;
+        }
+        let procurou = a_salvo(|| Ok(self.0.motor.procurar_as_do_dia()));
+        self.estado().procurando = false;
+        if procurou == Ok(true) {
+            self.ler_a_lista();
+            self.avisar();
+        }
+    }
+
+    /// Liga o app e procura a primeira vez: a pessoa acabou de dizer que quer saber.
+    pub(super) fn ligar(
+        &self,
+        app: &Registro,
+        origem: &Origem,
+        desistir: &Cancelamento,
+    ) -> Resultado<Dito> {
+        let (motor, pacote) = (&self.0.motor, &app.app.pacote);
+        let app = nome(app);
+        motor
+            .ligar(pacote, origem.clone())
+            .map_err(|e| format!("{app} não foi ligado: {e}"))?;
+        let ligado = format!("{app} ligado a {}.", repositorio(origem));
+        let de_quem = format!("de {app}");
+        Ok(match motor.procurar(pacote, desistir) {
+            Ok(Some(nova)) => (
+                format!("{ligado} {}", saiu(&nova, &de_quem)),
+                TipoDeAviso::Recado,
+            ),
+            Err(motivo) if !desistir.cancelado() => (
+                format!("{ligado} {}", nao_procurada(&de_quem, &motivo)),
+                TipoDeAviso::Falha,
+            ),
+            _ => (ligado, TipoDeAviso::Feito),
+        })
+    }
+
+    pub(super) fn desligar(&self, app: &Registro) -> Resultado<Dito> {
+        let desligado = self.0.motor.desligar(&app.app.pacote);
+        let app = nome(app);
+        desligado.map_err(|e| format!("{app} não foi desligado: {e}"))?;
+        let texto = format!("{app} desligado do endereço de versões.");
+        Ok((texto, TipoDeAviso::Feito))
+    }
+}
+
+impl Estado {
+    /// A versão nova do APK Runtime, acima da lista.
+    pub(super) fn novidade(&self, livre: bool) -> Option<Novidade> {
+        let nova = self.do_runtime.versao_nova.as_ref()?;
+        Some(Novidade {
+            texto: saiu(nova, DO_RUNTIME),
+            botao: Botao {
+                ligado: livre,
+                ..botao("Atualizar", Comando::Fazer(Acao::AtualizarRuntime))
+            },
+        })
+    }
+
+    pub(super) fn procurar_no_menu(&self, livre: bool) -> Botao {
+        let sabe = self.do_runtime.sabe_atualizar;
+        Botao {
+            ligado: livre && sabe,
+            motivo: (!sabe).then(|| SEM_CHAVE.into()),
+            ..botao(
+                "Procurar versão nova do APK Runtime",
+                Comando::Fazer(Acao::ProcurarRuntime),
+            )
+        }
+    }
+}
+
+/// Os botões das versões na linha de um app: o que baixa a nova, e os do menu.
+pub(super) struct DaLinha {
+    pub baixar: Option<Botao>,
+    pub procurar: Option<Botao>,
+    pub ligar: Botao,
+}
+
+pub(super) fn da_linha(app: &Instalado) -> DaLinha {
+    let pacote = &app.registro.app.pacote;
+    let fazer =
+        |texto: &str, acao: fn(String) -> Acao| botao(texto, Comando::Fazer(acao(pacote.clone())));
+    let Some(ligacao) = &app.ligacao else {
+        return DaLinha {
+            baixar: None,
+            procurar: None,
+            ligar: fazer(LIGAR, Acao::PedirLigacao),
+        };
+    };
+    let nova = ligacao.as_ref().ok().and_then(|l| l.versao_nova.as_ref());
+    let baixar = nova.map(|v| fazer(&format!("Baixar a versão {}", termo(v)), Acao::Baixar));
+    DaLinha {
+        procurar: baixar
+            .is_none()
+            .then(|| fazer("Procurar versão nova", Acao::Procurar)),
+        baixar,
+        ligar: fazer(DESLIGAR, Acao::PedirDesligamento),
+    }
+}
+
+/// A folha que pede o endereço, sem os botões.
+pub(super) fn folha_do_endereco(app: &str) -> Folha {
+    Folha {
+        titulo: format!("De onde vêm as versões novas de {app}?"),
+        icone: None,
+        linhas: vec![(
+            Tom::Comum,
+            "Abra no GitHub uma versão deste app, a que tem o APK, e cole aqui o endereço dela."
+                .into(),
+        )],
+        campo: Some(Campo {
+            nome: "Endereço da versão".into(),
+            exemplo: EXEMPLO.into(),
+        }),
+        detalhes: Vec::new(),
+        botoes: Vec::new(),
+    }
+}
+
+/// O que se entendeu do endereço, sem os botões.
+pub(super) fn folha_da_ligacao(app: &str, origem: &Origem) -> Folha {
+    let mut linhas = o_que_e(origem);
+    linhas.push(
+        "Com esta janela aberta, o APK Runtime procura uma versão nova uma vez por dia. Ele só baixa quando \
+         você pedir."
+            .into(),
+    );
+    linhas.push("Só entra uma versão assinada com a chave do app instalado.".into());
+    Folha {
+        titulo: format!("Ligar {app} a este endereço?"),
+        icone: None,
+        linhas: linhas.into_iter().map(|l| (Tom::Comum, l)).collect(),
+        campo: None,
+        detalhes: Vec::new(),
+        botoes: Vec::new(),
+    }
+}
+
+pub(super) fn folha_do_desligamento(app: &str, origem: &Resultado<Origem>) -> Folha {
+    let mut linhas = match origem {
+        Ok(origem) => o_que_e(origem)
+            .into_iter()
+            .map(|l| (Tom::Comum, l))
+            .collect(),
+        Err(motivo) => vec![(
+            Tom::Atencao,
+            com_ponto(format!("O endereço guardado não foi lido: {motivo}")),
+        )],
+    };
+    let fim =
+        "O app e os dados dele não mudam. O APK Runtime deixa de procurar versões novas dele.";
+    linhas.push((Tom::Comum, fim.into()));
+    Folha {
+        titulo: format!("Desligar {app} do endereço de versões?"),
+        icone: None,
+        linhas,
+        campo: None,
+        detalhes: Vec::new(),
+        botoes: Vec::new(),
+    }
+}
+
+fn o_que_e(origem: &Origem) -> Vec<String> {
+    let quais = match origem.comeco.as_str() {
+        "" => "As versões do app são as que têm só o número no nome.".into(),
+        comeco => format!(
+            "As versões do app são as que começam com {}.",
+            citado(comeco)
+        ),
+    };
+    let arquivo = citado(&origem.arquivo);
+    let arquivo = if origem.arquivo.contains("{versao}") {
+        format!("O arquivo é {arquivo}, com o número no lugar de {{versao}}.")
+    } else {
+        format!("O arquivo é {arquivo}.")
+    };
+    vec![
+        format!("As versões saem em {}.", repositorio(origem)),
+        quais,
+        arquivo,
+    ]
+}
+
+fn repositorio(origem: &Origem) -> String {
+    termo(&format!(
+        "github.com/{}/{}",
+        origem.dono, origem.repositorio
+    ))
+}
+
+/// `de_quem` é o app, com o "de" antes.
+fn saiu(nova: &str, de_quem: &str) -> String {
+    format!("Saiu a versão {} {de_quem}.", termo(nova))
+}
+
+fn nao_procurada(de_quem: &str, motivo: &str) -> String {
+    com_ponto(format!(
+        "A versão nova {de_quem} não foi procurada: {motivo}"
+    ))
+}
+
+/// Quanto já veio, em palavras e de 0 a 1.
+fn quanto(recebidos: u64, total: u64) -> (String, f64) {
+    let megas = |bytes: u64| format!("{:.1}", bytes as f64 / 1e6).replace('.', ",");
+    (
+        format!("{} de {} MB", megas(recebidos), megas(total)),
+        recebidos as f64 / total as f64,
+    )
+}

@@ -7,21 +7,25 @@
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlSize, NSFont, NSImageView, NSLayoutAttribute,
+    NSAccessibility, NSButton, NSColor, NSControlSize, NSFont, NSImageView, NSLayoutAttribute,
     NSLayoutConstraintOrientation, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView,
     NSStackViewDistribution, NSTextField, NSView,
 };
-use objc2_foundation::NSArray;
+use objc2_foundation::{NSArray, NSString};
 
 use super::{Controle, pecas};
-use crate::painel::{Acao, Aviso, Botao, Comando, TipoDeAviso};
+use crate::painel::{Acao, Andamento, Aviso, Botao, Comando, TipoDeAviso};
+
+const LARGURA_DA_BARRA: f64 = 120.0;
 
 pub struct Faixa {
     vista: Retained<NSStackView>,
     girando: Retained<NSProgressIndicator>,
     simbolos: [(TipoDeAviso, Retained<NSImageView>); 3],
     texto: Retained<NSTextField>,
-    fechar: Retained<NSButton>,
+    barra: Retained<NSProgressIndicator>,
+    /// Fecha o aviso ou cancela o trabalho.
+    botao: Retained<NSButton>,
 }
 
 impl Faixa {
@@ -56,7 +60,15 @@ impl Faixa {
         });
         let texto =
             pecas::texto_corrido(mtm, "", &NSFont::systemFontOfSize(NSFont::systemFontSize()));
-        let fechar = pecas::botao(
+        let barra = NSProgressIndicator::new(mtm);
+        barra.setStyle(NSProgressIndicatorStyle::Bar);
+        barra.setIndeterminate(false);
+        barra.setMaxValue(1.0);
+        barra.setTranslatesAutoresizingMaskIntoConstraints(false);
+        pecas::ativar(&[barra
+            .widthAnchor()
+            .constraintEqualToConstant(LARGURA_DA_BARRA)]);
+        let botao = pecas::botao(
             mtm,
             controle,
             &Botao {
@@ -68,7 +80,7 @@ impl Faixa {
             },
         );
         let [(_, feito), (_, falha), (_, recado)] = &simbolos;
-        let itens: [&NSView; 6] = [&girando, feito, falha, recado, &texto, &fechar];
+        let itens: [&NSView; 7] = [&girando, feito, falha, recado, &texto, &barra, &botao];
         let vista = NSStackView::stackViewWithViews(&NSArray::from_slice(&itens), mtm);
         vista.setSpacing(8.0);
         // O texto ocupa o que sobra, e o botão fica na ponta.
@@ -85,7 +97,8 @@ impl Faixa {
             girando,
             simbolos,
             texto,
-            fechar,
+            barra,
+            botao,
         }
     }
 
@@ -94,11 +107,22 @@ impl Faixa {
     }
 
     /// Mostra o trabalho ou, sem ele, o aviso. Sem nenhum dos dois, a faixa some.
-    pub fn mostrar(&self, trabalho: Option<&str>, aviso: Option<&Aviso>) {
+    pub fn mostrar(&self, trabalho: Option<&Andamento>, aviso: Option<&Aviso>) {
         let aviso = aviso.filter(|_| trabalho.is_none());
-        let texto = trabalho.or(aviso.map(|a| a.texto.as_str()));
+        let texto = match trabalho {
+            Some(trabalho) => Some(com_quanto(trabalho)),
+            None => aviso.map(|a| a.texto.clone()),
+        };
         self.vista.setHidden(texto.is_none());
-        self.girando.setHidden(trabalho.is_none());
+        let fracao = trabalho.and_then(|t| t.fracao);
+        self.girando
+            .setHidden(trabalho.is_none() || fracao.is_some());
+        self.barra.setHidden(fracao.is_none());
+        self.barra.setDoubleValue(fracao.unwrap_or_default());
+        if let Some(trabalho) = trabalho {
+            let nome = NSString::from_str(&trabalho.texto);
+            self.barra.setAccessibilityLabel(Some(&nome));
+        }
         // SAFETY: o indicador é da thread principal, e quem pede não é usado.
         unsafe {
             if trabalho.is_some() {
@@ -110,10 +134,21 @@ impl Faixa {
         for (tipo, simbolo) in &self.simbolos {
             simbolo.setHidden(aviso.is_none_or(|a| a.tipo != *tipo));
         }
-        self.fechar.setHidden(aviso.is_none());
-        if let Some(aviso) = aviso {
-            pecas::mudar_botao(&self.fechar, &aviso.fechar);
+        let botao = match trabalho {
+            Some(trabalho) => trabalho.cancelar.as_ref(),
+            None => aviso.map(|a| &a.fechar),
+        };
+        self.botao.setHidden(botao.is_none());
+        if let Some(botao) = botao {
+            pecas::mudar_botao_e_texto(&self.botao, botao);
         }
-        pecas::por_texto(&self.texto, texto.unwrap_or_default());
+        pecas::por_texto(&self.texto, &texto.unwrap_or_default());
+    }
+}
+
+fn com_quanto(trabalho: &Andamento) -> String {
+    match &trabalho.quanto {
+        Some(quanto) => format!("{}\n{quanto}", trabalho.texto),
+        None => trabalho.texto.clone(),
     }
 }

@@ -10,11 +10,12 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBorderType, NSButton, NSColor, NSEvent, NSFont, NSFontWeightMedium,
-    NSFontWeightSemibold, NSImageView, NSLayoutAttribute, NSMenu, NSPopUpArrowPosition,
-    NSPopUpButton, NSPopUpButtonCell, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView,
-    NSStackView, NSTableCellView, NSTableColumn, NSTableView, NSTableViewStyle, NSTextAlignment,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSBorderType, NSButton, NSColor, NSEvent, NSFont, NSFontWeightSemibold,
+    NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSMenu,
+    NSPopUpArrowPosition, NSPopUpButton, NSPopUpButtonCell, NSProgressIndicator,
+    NSProgressIndicatorStyle, NSScrollView, NSStackView, NSTableCellView, NSTableColumn,
+    NSTableView, NSTableViewStyle, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation,
+    NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSObjectProtocol, NSRect, NSString, ns_string};
 
@@ -61,7 +62,7 @@ struct Linha {
     icone: Retained<NSImageView>,
     nome: Retained<NSTextField>,
     descricao: Retained<NSTextField>,
-    novidade: Retained<NSTextField>,
+    novidade: Retained<NSButton>,
     abrir: Retained<NSButton>,
     mais: Retained<NSPopUpButton>,
 }
@@ -217,8 +218,8 @@ impl Lista {
 impl Linha {
     fn nova(controle: &Controle, app: &LinhaDeApp) -> Linha {
         let mtm = controle.mtm();
-        // SAFETY: constantes do AppKit.
-        let (medio, forte) = unsafe { (NSFontWeightMedium, NSFontWeightSemibold) };
+        // SAFETY: constante do AppKit.
+        let forte = unsafe { NSFontWeightSemibold };
         let icone = pecas::vista_do_icone(mtm, LADO_DO_ICONE);
         let nome = pecas::texto_de_uma_linha(
             mtm,
@@ -230,10 +231,13 @@ impl Linha {
             &NSFont::systemFontOfSize(11.0),
             &NSColor::secondaryLabelColor(),
         );
-        let novidade = pecas::texto_de_uma_linha(
-            mtm,
-            &NSFont::systemFontOfSize_weight(11.0, medio),
-            &NSColor::controlAccentColor(),
+        let novidade = pecas::botao(mtm, controle, &app.botoes[0]);
+        novidade.setBezelColor(Some(&NSColor::controlAccentColor()));
+        // A versão pode ter um nome comprido, e o do app vale mais.
+        novidade.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+        novidade.setContentCompressionResistancePriority_forOrientation(
+            240.0,
+            NSLayoutConstraintOrientation::Horizontal,
         );
         let abrir = pecas::botao(mtm, controle, &app.botoes[0]);
         let mais =
@@ -322,7 +326,10 @@ impl Linha {
         pecas::por_texto(&self.nome, &app.nome);
         pecas::por_texto(&self.descricao, &app.descricao);
         self.novidade.setHidden(app.novidade.is_none());
-        pecas::por_texto(&self.novidade, app.novidade.as_deref().unwrap_or_default());
+        if let Some(baixar) = &app.novidade {
+            pecas::mudar_botao_e_texto(&self.novidade, baixar);
+            pecas::chamar(&self.novidade, &format!("{} de {}", baixar.texto, app.nome));
+        }
         pecas::mudar_botao(&self.abrir, &app.botoes[0]);
         pecas::chamar(
             &self.abrir,

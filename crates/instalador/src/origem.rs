@@ -35,7 +35,7 @@ use instalacao::json::{self, Valor};
 use sha2::{Digest, Sha256};
 
 use crate::assinatura::hexadecimal;
-use crate::{Exame, Feito, Instalador, Lido, Raiz, Resultado, Troca, em, gravar};
+use crate::{Exame, Feito, Instalador, Lido, Raiz, Registro, Resultado, Troca, em, gravar};
 use instalacao::de_fora::{limpo, lista, termo};
 
 /// A origem na Instalação, onde o app só lê.
@@ -177,6 +177,16 @@ pub struct GitHub<R> {
     rede: R,
     /// O endereço do servidor de teste, que é o único a que ele leva.
     de_teste: Option<String>,
+}
+
+impl GitHub<RedeDoSistema> {
+    /// O GitHub, pela rede do sistema, ou o servidor de teste, se o endereço de um é dado.
+    pub fn do_sistema(de_teste: Option<&str>) -> Resultado<GitHub<RedeDoSistema>> {
+        match de_teste {
+            Some(endereco) => GitHub::de_teste(RedeDoSistema, endereco),
+            None => Ok(GitHub::novo(RedeDoSistema)),
+        }
+    }
 }
 
 impl<R: Rede> GitHub<R> {
@@ -861,7 +871,7 @@ fn escolher<'a>(
         let nomes = lista(versao.apks.iter().map(|a| a.nome.as_str()));
         return Err(format!(
             "a versão {} tem mais de um APK, e não dá para saber qual é o do app: ligue de novo com o \
-             nome do arquivo ({})",
+             endereço do próprio arquivo, ou com o nome dele ({})",
             versao.tag, nomes
         ));
     };
@@ -1046,6 +1056,31 @@ impl Ligada {
         let falta = self.espera_ate?.saturating_sub(agora);
         (1..=MAIOR_ESPERA).contains(&falta).then_some(falta)
     }
+
+    /// A versão que a última procura achou, sem o começo da tag, se ainda é mais nova que a instalada.
+    fn versao_nova(&self, instalado: &Registro) -> Option<String> {
+        let tag = self.achada.as_ref()?;
+        let numero = self.origem.numero(tag)?;
+        let nova = Numero::achar(&instalado.nome_da_versao).is_none_or(|i| numero > i);
+        nova.then(|| tag[self.origem.comeco.len()..].to_owned())
+    }
+}
+
+/// O que a lista de apps mostra da origem de um deles.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ligacao {
+    pub origem: Origem,
+    /// A que a última procura achou, se ainda é mais nova que a instalada.
+    pub versao_nova: Option<String>,
+}
+
+/// A ligação do app instalado nesta pasta; nada se ele não está ligado, e erro se o arquivo não se lê.
+pub(crate) fn ligacao(instalado: &Registro, pasta: &Path) -> Option<Resultado<Ligacao>> {
+    let ligada = ler_ligada(pasta).transpose()?;
+    Some(ligada.map(|ligada| Ligacao {
+        versao_nova: ligada.versao_nova(instalado),
+        origem: ligada.origem,
+    }))
 }
 
 /// Um APK baixado para um app instalado, do mesmo pacote, e já examinado. Só serve para atualizar esse
@@ -1058,6 +1093,12 @@ impl Baixada {
     /// O que mostrar antes de atualizar.
     pub fn exame(&self) -> &Exame {
         &self.exame
+    }
+}
+
+impl From<Baixada> for Exame {
+    fn from(baixada: Baixada) -> Exame {
+        baixada.exame
     }
 }
 
@@ -1103,12 +1144,7 @@ impl Instalador {
     /// sinal da lista de apps, e não usa a rede.
     pub fn versao_achada(&self, pacote: &str) -> Resultado<Option<String>> {
         let (registro, pasta) = self.instalacao(pacote)?;
-        Ok(ler_ligada(&pasta)?.and_then(|ligada| {
-            let tag = ligada.achada.as_ref()?;
-            let numero = ligada.origem.numero(tag)?;
-            let nova = Numero::achar(&registro.nome_da_versao).is_none_or(|i| numero > i);
-            nova.then(|| tag[ligada.origem.comeco.len()..].to_owned())
-        }))
+        Ok(ler_ligada(&pasta)?.and_then(|ligada| ligada.versao_nova(&registro)))
     }
 
     /// Procura agora, a pedido da pessoa, uma versão mais nova do app. Nada é baixado.

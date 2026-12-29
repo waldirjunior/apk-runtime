@@ -15,6 +15,7 @@ use super::pecas::Pedido;
 use crate::painel::{Acao, Botao, Comando, LinhaDeApp};
 
 pub struct Menus {
+    procurar: Retained<NSMenuItem>,
     escolher: Retained<NSMenuItem>,
     app: Retained<NSMenu>,
 }
@@ -48,6 +49,10 @@ impl Menus {
             }
         };
         let do_programa = submenu(titulo);
+        do_programa.setAutoenablesItems(false);
+        let procurar = NSMenuItem::new(mtm);
+        do_programa.addItem(&procurar);
+        do_programa.addItem(&NSMenuItem::separatorItem(mtm));
         itens(
             &do_programa,
             &[
@@ -79,7 +84,9 @@ impl Menus {
         itens(
             &submenu("Editar"),
             &[
+                ("Recortar", sel!(cut:), "x"),
                 ("Copiar", sel!(copy:), "c"),
+                ("Colar", sel!(paste:), "v"),
                 ("Selecionar tudo", sel!(selectAll:), "a"),
             ],
         );
@@ -93,7 +100,15 @@ impl Menus {
             ],
         );
         NSApplication::sharedApplication(mtm).setMainMenu(Some(&barra));
-        Menus { escolher, app }
+        Menus {
+            procurar,
+            escolher,
+            app,
+        }
+    }
+
+    pub fn mostrar_procurar(&self, controle: &Controle, procurar: &Botao) {
+        por(controle, &self.procurar, procurar);
     }
 
     pub fn mostrar_escolher(&self, controle: &Controle, escolher: &Botao) {

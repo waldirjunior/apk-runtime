@@ -42,15 +42,15 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.3 e DI.4, prontas em 2026-12-28.**
 - **DI.5, pronta em 2026-12-29**, com a janela e o programa do `APK Runtime.app`. O pacote dele é da DI.9.
 - **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
-- **DI.7, com a lógica, a rede do macOS e os comandos prontos em 2026-12-29.** Falta a janela usá-la.
+- **DI.7, pronta em 2026-12-29**, com a lógica, a rede do macOS, os comandos e [a janela](#as-versões-novas-na-janela).
 - **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Os onze estão corrigidos, cada um com um teste que falha sem o conserto. O que mudou está no [guia](../guias/instalar-e-abrir.md).
-- **DI.8, com a lógica, os comandos e a assinatura prontos em 2026-12-29.** Faltam a janela usá-la e a [decisão das chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), sem a qual ela fica desligada.
+- **DI.8, com a lógica, os comandos, a assinatura e a janela prontos em 2026-12-29.** Falta a [decisão das chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), sem a qual ela fica desligada.
 - **DI.9, com o DMG e os testes prontos em 2026-12-29.** Falta [o que só uma pessoa vê](#o-pacote-para-baixar), numa conta nova do macOS.
 - **DI.11, com a conferência pronta e as perguntas de licença respondidas em 2026-12-29.** O fonte está junto e conferido, e nada foi enviado. Falta a revisão do dono do projeto.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
-**Como ficou a janela no macOS (DI.5).** O desenho está em [`painel/macos.rs`](../../crates/host/src/painel/macos.rs), e o crate [`janela`](../../crates/janela/src/lib.rs) o liga ao Instalador. O que a janela recebe e devolve é do `host`, e o `instalador` depende dele. Cada linha da lista tem o lugar do sinal de versão nova, vazio até a DI.7. Fechar a janela no meio de um trabalho o cancela, se ele ainda não começou a mudar o app, ou espera ele acabar.
+**Como ficou a janela no macOS (DI.5).** O desenho está em [`painel/macos.rs`](../../crates/host/src/painel/macos.rs), e o crate [`janela`](../../crates/janela/src/lib.rs) o liga ao Instalador. O que a janela recebe e devolve é do `host`, e o `instalador` depende dele. Fechar a janela no meio de um trabalho o cancela, se ele ainda não começou a mudar o app, ou espera ele acabar.
 
 | | Claro | Escuro |
 |---|---|---|
@@ -72,13 +72,13 @@ As fotos saem da janela de [`teste_painel.py`](../../scripts/teste_painel.py), q
 | ⌘⌫ | Remover o app escolhido. Na folha, confirmar |
 | Return e Esc, na folha | Seguir e desistir. Return não confirma a remoção |
 | ⌘I, na folha | Mostrar ou ocultar os detalhes |
-| Esc, sem folha | Fechar o aviso |
+| Esc, sem folha | Cancelar o download ou a procura, ou fechar o aviso |
 
-Atualizar e Voltar estão no menu App, que é do app escolhido. O VoiceOver diz o que começou e como terminou, sem a pessoa procurar. O teste achou dois defeitos da DI.5: depois da primeira instalação, a lista não recebia o teclado, e a Esc não fechava o aviso. Ele cria as teclas dentro do processo da janela e nunca as manda ao macOS.
+Atualizar, Voltar e o que trata das versões novas estão no menu App, que é do app escolhido. O VoiceOver diz o que começou e como terminou, sem a pessoa procurar. O teste achou dois defeitos da DI.5: depois da primeira instalação, a lista não recebia o teclado, e a Esc não fechava o aviso. Ele cria as teclas dentro do processo da janela e nunca as manda ao macOS.
 
 **O exame de um APK (DI.3)** leva 0,14 s no Orca Mobile 0.0.78, com a assinatura conferida, e o ícone, que abre a VM, 0,7 s. No `hello-kotlin`, 3 ms e 1,4 s. É uma leitura só de cada, neste MacBook, em 2026-12-28. Por isso a folha do APK aparece antes, e o ícone entra depois.
 
-**Como ficou a origem de versões (DI.7).** A lógica está em [`origem.rs`](../../crates/instalador/src/origem.rs) e a rede em [`transferencia.rs`](../../crates/host/src/transferencia.rs), com a do macOS pela `NSURLSession`. No comando são `origem ligar`, `procurar`, `atualizar` e `desligar`. Falta a janela usá-la, e ela tem três funções prontas: `versao_achada`, o sinal na lista, sem rede; `procurar_as_do_dia`, uma procura por dia por app; e `baixar_da_origem`, com andamento e cancelamento, cujo resultado segue para `atualizar_baixada`. O que se decidiu no caminho:
+**Como ficou a origem de versões (DI.7).** A lógica está em [`origem.rs`](../../crates/instalador/src/origem.rs) e a rede em [`transferencia.rs`](../../crates/host/src/transferencia.rs), com a do macOS pela `NSURLSession`. No comando são `origem ligar`, `procurar`, `atualizar` e `desligar`. O que se decidiu no caminho:
 
 - O endereço do repositório, sem uma versão, é recusado: não diz de qual produto é.
 - O `host` só devolve o redirecionamento. Quem decide se ele vale é a lógica comum.
@@ -90,6 +90,33 @@ Atualizar e Voltar estão no menu App, que é do app escolhido. O VoiceOver diz 
 
 
 **Como ficaram as licenças (DI.11).** A conferência está em [`licencas-do-pacote.md`](../pesquisa/licencas-do-pacote.md), e as perguntas ao dono do projeto, numa página, em [`licencas-do-pacote-resumo.md`](../pesquisa/licencas-do-pacote-resumo.md). O pacote leva o `AVISOS.txt`, e a verificação completa falha com o nome do arquivo sem licença ou sem aviso. O `scripts/licencas_do_pacote.py --para-publicar` falha se alguma peça voltar a esperar decisão. `scripts/juntar_fontes.py` junta os fontes. A janela mostra o `AVISOS.txt` em Licenças e avisos, no menu do programa. Falta a revisão do dono do projeto.
+
+### As versões novas na janela
+
+A lógica está em [`painel/versoes.rs`](../../crates/instalador/src/painel/versoes.rs), e o teste em [`teste_painel_versoes.py`](../../scripts/teste_painel_versoes.py), com um servidor deste computador no lugar do GitHub.
+
+**De um app.** No menu dele, **Ligar a um endereço do GitHub** pede o endereço de uma versão, confere-o e mostra o que entendeu antes de guardar. A partir daí, a janela procura uma vez por dia. O que ela acha sozinha aparece só como um botão na linha do app, **Baixar a versão 2.0**. O clique baixa, com andamento e Cancelar, e mostra o APK na mesma folha de um arquivo escolhido. O app só muda depois de **Atualizar**.
+
+**Do APK Runtime.** A versão nova aparece numa faixa acima da lista. **Atualizar** baixa, confere e põe em vigor. Os apps abertos e a janela seguem com a versão de antes até fechar. Enquanto o Runtime não tem uma chave, o item **Procurar versão nova do APK Runtime**, no menu do programa, fica desligado e diz por quê.
+
+| | Claro | Escuro |
+|---|---|---|
+| Colar o endereço | ![Folha com o campo do endereço, no claro](../../evidencias/instalador/janela/endereco-clara.png) | ![Folha com o campo do endereço, no escuro](../../evidencias/instalador/janela/endereco-escura.png) |
+| O que ela entendeu | ![Folha que confirma a ligação, no claro](../../evidencias/instalador/janela/ligar-clara.png) | ![Folha que confirma a ligação, no escuro](../../evidencias/instalador/janela/ligar-escura.png) |
+| O sinal na lista | ![Lista com o botão de baixar, no claro](../../evidencias/instalador/janela/versao-nova-clara.png) | ![Lista com o botão de baixar, no escuro](../../evidencias/instalador/janela/versao-nova-escura.png) |
+| Baixando | ![Lista com o andamento do download, no claro](../../evidencias/instalador/janela/baixando-clara.png) | ![Lista com o andamento do download, no escuro](../../evidencias/instalador/janela/baixando-escura.png) |
+| Conferir antes de atualizar | ![Folha do APK baixado, no claro](../../evidencias/instalador/janela/conferir-baixado-clara.png) | ![Folha do APK baixado, no escuro](../../evidencias/instalador/janela/conferir-baixado-escura.png) |
+| A versão nova do APK Runtime | ![Faixa da versão nova acima da lista, no claro](../../evidencias/instalador/janela/runtime-novo-clara.png) | ![Faixa da versão nova acima da lista, no escuro](../../evidencias/instalador/janela/runtime-novo-escura.png) |
+
+O que se decidiu no caminho:
+
+- A procura que a janela faz sozinha não diz nada quando falha. Quem a pede pelo menu vê o motivo.
+- Ligar já procura a primeira vez, porque a pessoa acabou de dizer que quer saber.
+- A janela faz um trabalho por vez, e o download é um deles. Enquanto ele dura, os outros botões ficam desligados. Os apps continuam abrindo pelo Finder e pelo Dock.
+- Fechar a janela no meio de um download o cancela, e nada fica no disco.
+- O VoiceOver ouve o começo e o fim do download, e não cada passo. A barra diz quanto falta a quem for até ela.
+
+Colar com ⌘V no campo não é testado de ponta a ponta. O teste confere que o campo está com o teclado e aceita o que se cola, numa área de transferência só dele. O macOS só entrega o atalho ao programa ativo, e o do teste nunca é.
 
 ### O pacote para baixar
 
@@ -127,7 +154,7 @@ O teste ([`teste_dmg.py`](../../scripts/teste_dmg.py)) monta o DMG fora da vista
 
 ### O Runtime que se atualiza
 
-A lógica está em [`origem/runtime.rs`](../../crates/instalador/src/origem/runtime.rs) e em [`runtimes/lista.rs`](../../crates/instalador/src/runtimes/lista.rs). No comando são `runtime procurar` e `runtime atualizar`. A janela tem três funções prontas: `versao_achada`, o sinal, sem rede; `procurar_a_do_dia`; e `atualizar`, com andamento e cancelamento.
+A lógica está em [`origem/runtime.rs`](../../crates/instalador/src/origem/runtime.rs) e em [`runtimes/lista.rs`](../../crates/instalador/src/runtimes/lista.rs). No comando são `runtime procurar` e `runtime atualizar`. Na [janela](#as-versões-novas-na-janela), uma faixa acima da lista e um item no menu do programa.
 
 **Só se baixa o que mudou.** Uma versão no GitHub são, além do DMG, a lista assinada e quatro partes do Runtime. A lista tem o nome, o tamanho e o SHA-256 de cada arquivo. Uma parte só é baixada se algum arquivo dela não está igual no Runtime em vigor nem no guardado para `voltar`. As outras são copiadas do disco, e no APFS a cópia não ocupa nada.
 

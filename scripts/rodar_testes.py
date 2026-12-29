@@ -83,6 +83,7 @@ DURACAO = {
     "teste_lancador": 30,
     "teste_painel": 25,
     "teste_fim_da_pagina": 60,
+    "teste_painel_versoes": 90,
     "teste_cofre": 15,
     "teste_runtime": 25,
     "teste_dmg": 60,

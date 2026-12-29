@@ -266,6 +266,15 @@ pub fn mudar_botao(vista: &NSView, dados: &Botao) {
     mudar(vista.downcast_ref::<NSButton>().expect("um botão"), dados);
 }
 
+/// O mesmo, num botão que também pode mudar de texto.
+pub fn mudar_botao_e_texto(vista: &NSButton, dados: &Botao) {
+    let texto = NSString::from_str(&dados.texto);
+    if vista.title() != texto {
+        vista.setTitle(&texto);
+    }
+    mudar(vista, dados);
+}
+
 fn mudar(botao: &NSButton, dados: &Botao) {
     // SAFETY: o objeto é um Pedido, que só `comando_de` lê.
     unsafe { celula(botao).setRepresentedObject(Some(&Pedido::novo(&dados.comando))) };

@@ -107,7 +107,7 @@ What the address says, and why the search isn't for the repository's "latest rel
 - **A version marked as a pre-release counts.** Some apps only publish that way.
 - **The file name is remembered without the number.** With more than one APK, the one with the same name wins, then the only one for this processor. If there is still doubt, the command asks for the name.
 
-Nothing happens without a request: `procurar` (search) doesn't download, and only `atualizar` (update) does. The search that the window will make by itself is one a day per app. The request carries no account, cookie, language or system version, which macOS would add by itself.
+Nothing happens without a request: `procurar` (search) doesn't download, and only `atualizar` (update) does. [The window](#the-installers-window) works the same way, but while it is open it also searches by itself, at most once a day per app. The request carries no account, cookie, language or system version, which macOS would add by itself.
 
 Everything that comes from the network is from a stranger. The response has a maximum size, and a redirect is only followed to GitHub addresses. The download goes to a file that is born without a name on disk, and disappears even if the process is killed. The size and the SHA-256 that GitHub publishes are checked, to say "the download came out wrong" instead of "invalid signature".
 
@@ -194,7 +194,9 @@ It does what the command does, for people who don't use the terminal ([ADR 0049]
 - **The drawing** belongs to each system, in the host layer ([`host/src/painel.rs`](../../../crates/host/src/painel.rs)). On macOS it uses AppKit's controls. On Linux and Windows, opening the window fails with the name of what is missing.
 - **The program** of `APK Runtime.app` is a few lines of C ([`janela.c`](../../../glue/processo/janela.c)). Like the Launcher, it loads a library from the Runtime in use, `libjanela`. Updating the Runtime updates the window. With no Runtime fit for use, it takes the one [inside the app](#the-file-to-download).
 
-The test uses the window without it ever appearing ([`teste_painel.py`](../../../scripts/teste_painel.py)). Clicks are events created inside its own process, its text is read from what it tells accessibility, and the picture is the window drawing itself in memory.
+New versions go through it too ([`versoes.rs`](../../../crates/instalador/src/painel/versoes.rs)). What it finds by itself becomes a button on the app's row, or a strip above the list when it is the APK Runtime itself. Nothing is downloaded without the click, and the app only changes after the user sees the APK that arrived and confirms. A new version never opens a window by itself: some apps put out twelve in twenty days.
+
+The test uses the window without it ever appearing ([`teste_painel.py`](../../../scripts/teste_painel.py) and [`teste_painel_versoes.py`](../../../scripts/teste_painel_versoes.py)). Clicks are events created inside its own process, its text is read from what it tells accessibility, and the picture is the window drawing itself in memory.
 
 ## The file to download
 
@@ -224,7 +226,7 @@ Reinstalling the same version, when its folder was touched, doesn't leave the ap
 
 ## The Runtime updates itself, and only accepts what the project signed
 
-People who downloaded the APK Runtime once shouldn't have to download the DMG again. `apk-runtime runtime atualizar` (update) fetches the new version from the project's repository, over the same network and under the same rules [as an app's source](#the-new-version-can-come-from-github-when-asked). The window doesn't use it yet.
+People who downloaded the APK Runtime once shouldn't have to download the DMG again. `apk-runtime runtime atualizar` (update) fetches the new version from the project's repository, over the same network and under the same rules [as an app's source](#the-new-version-can-come-from-github-when-asked). In [the window](#the-installers-window), it takes one click.
 
 The risk is greater than with an app: a tampered Runtime reaches all of them. So GitHub only says where the file is. Two things it doesn't control make the decision ([`runtime.rs`](../../../crates/instalador/src/origem/runtime.rs)):
 
@@ -286,7 +288,7 @@ App launch times are in [performance](desempenho.md).
 - The macOS file picker and the open More actions menu have no automated test, because they would appear on screen: the test answers the picker and triggers the menu items.
 - The on-screen messages (deleted Runtime, Keychain that refuses) are only read from the log by the tests.
 - What macOS does with the DMG downloaded from the internet, without notarisation, hasn't been proven. Someone still has to open it on a new account ([what to check](../../roadmap/degrau-i-instalador.md#o-pacote-para-baixar)).
-- An app numbered above its own GitHub tags isn't updated through the address: the command says so, and the new version comes from a file.
+- An app numbered above its own GitHub tags isn't updated through the address: the message says so, and the new version comes from a file.
 - Changing the signing key with proof of rotation, which scheme 3 allows, is refused until an app needs it.
 - Taking the Installation folder to another Mac doesn't take the credentials, which stay in the Keychain.
 - The tests passed on macOS 26. No other major version was tested.

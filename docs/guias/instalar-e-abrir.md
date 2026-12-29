@@ -107,7 +107,7 @@ O que o endereço diz, e por que a procura não é pela "última versão" do rep
 - **Versão marcada como prévia vale.** Há apps que só publicam assim.
 - **O nome do arquivo é lembrado sem o número.** Com mais de um APK, vale o de mesmo nome, depois o único deste processador. Se ainda há dúvida, o comando pede o nome.
 
-Nada acontece sem pedido: `procurar` não baixa, e só `atualizar` baixa. A procura que a janela vai fazer sozinha é uma por dia por app. O pedido não leva conta, cookie, idioma nem a versão do sistema, que o macOS poria por conta própria.
+Nada acontece sem pedido: `procurar` não baixa, e só `atualizar` baixa. [Pela janela](#a-janela-do-instalador) é igual, mas ela também procura sozinha enquanto está aberta, no máximo uma vez por dia por app. O pedido não leva conta, cookie, idioma nem a versão do sistema, que o macOS poria por conta própria.
 
 Tudo o que vem da rede é de um estranho. A resposta tem tamanho máximo, e o redirecionamento só vale para endereços do GitHub. O download vai para um arquivo que já nasce sem nome no disco, e some mesmo se o processo for morto. O tamanho e o SHA-256 que o GitHub publica são conferidos, para dizer "o download veio errado" em vez de "assinatura inválida".
 
@@ -194,7 +194,9 @@ A mesma coisa que o comando faz, para quem não usa o terminal ([ADR 0049](../ad
 - **O desenho** é de cada sistema, na Camada de hospedeiro ([`host/src/painel.rs`](../../crates/host/src/painel.rs)). No macOS são os controles do AppKit. No Linux e no Windows, abrir a janela falha com o nome do que falta.
 - **O programa** do `APK Runtime.app` tem poucas linhas de C ([`janela.c`](../../glue/processo/janela.c)). Como o Lançador, ele carrega a biblioteca do Runtime em vigor, a `libjanela`. Atualizar o Runtime atualiza a janela. Sem um Runtime que sirva, usa o que vai [dentro do app](#o-arquivo-para-baixar).
 
-O teste usa a janela sem ela aparecer ([`teste_painel.py`](../../scripts/teste_painel.py)). Os cliques são eventos criados dentro do processo dela, o que está escrito nela sai do que ela conta à acessibilidade, e a foto é ela se desenhando na memória.
+As versões novas também passam por ela ([`versoes.rs`](../../crates/instalador/src/painel/versoes.rs)). O que ela acha sozinha vira um botão na linha do app, ou uma faixa acima da lista se for o próprio APK Runtime. Nada é baixado sem o clique, e o app só muda depois de a pessoa ver o APK que chegou e confirmar. Uma versão nova nunca abre uma janela por conta própria: há app que solta doze em vinte dias.
+
+O teste usa a janela sem ela aparecer ([`teste_painel.py`](../../scripts/teste_painel.py) e [`teste_painel_versoes.py`](../../scripts/teste_painel_versoes.py)). Os cliques são eventos criados dentro do processo dela, o que está escrito nela sai do que ela conta à acessibilidade, e a foto é ela se desenhando na memória.
 
 ## O arquivo para baixar
 
@@ -224,7 +226,7 @@ Reinstalar a mesma versão, se a pasta dela foi mexida, também não deixa os ap
 
 ## O Runtime se atualiza, e só aceita o que o projeto assinou
 
-Quem baixou o APK Runtime uma vez não deveria ter de baixar o DMG de novo. `apk-runtime runtime atualizar` busca a versão nova no repositório do projeto, pela mesma rede e pelas mesmas regras [da origem de um app](#a-versão-nova-pode-vir-do-github-a-pedido). A janela ainda não usa isso.
+Quem baixou o APK Runtime uma vez não deveria ter de baixar o DMG de novo. `apk-runtime runtime atualizar` busca a versão nova no repositório do projeto, pela mesma rede e pelas mesmas regras [da origem de um app](#a-versão-nova-pode-vir-do-github-a-pedido). Pela [janela](#a-janela-do-instalador), é um clique.
 
 O risco é maior que o de um app: um Runtime trocado alcança todos eles. Por isso o GitHub só diz onde está o arquivo. O que decide são duas coisas que ele não controla ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)):
 
@@ -286,7 +288,7 @@ Tempos de abertura de um app estão em [desempenho](desempenho.md).
 - A escolha de arquivo do macOS e o menu Mais ações aberto não têm teste automático, porque apareceriam na tela: o teste responde à escolha e aciona os itens do menu.
 - Os avisos na tela (Runtime apagado, Keychain que recusa) só são lidos no log pelos testes.
 - O que o macOS faz com o DMG baixado da internet, sem notarização, não foi provado. Falta uma pessoa abri-lo numa conta nova ([o que conferir](../roadmap/degrau-i-instalador.md#o-pacote-para-baixar)).
-- Um app que se numera acima das tags dele no GitHub não é atualizado pelo endereço: o comando diz isso, e a versão nova vem de um arquivo.
+- Um app que se numera acima das tags dele no GitHub não é atualizado pelo endereço: a mensagem diz isso, e a versão nova vem de um arquivo.
 - A troca de chave de assinatura com prova de rotação, que o esquema 3 permite, é recusada até um app precisar.
 - Levar a pasta da Instalação para outro Mac não leva as credenciais, que ficam no Keychain.
 - Os testes passaram no macOS 26. Outra versão principal não foi testada.

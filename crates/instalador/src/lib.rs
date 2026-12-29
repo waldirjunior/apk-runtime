@@ -53,7 +53,7 @@ use instalacao::{
 pub use crate::apk::Apk;
 use crate::credenciais::Chaveiro;
 use crate::icones::Icones;
-use crate::origem::Cancelamento;
+use crate::origem::{Cancelamento, Ligacao};
 use crate::troca::Guardar;
 use crate::zip::Zip;
 use instalacao::de_fora::{MAIOR_NOME, limpo, termo};
@@ -130,6 +130,8 @@ pub struct Instalado {
     pub tem_anterior: bool,
     /// O PNG do ícone do Lançador dele, se ele tem um.
     pub icone: Option<Vec<u8>>,
+    /// De onde saem as versões novas dele, se está ligado a um endereço.
+    pub ligacao: Option<Resultado<Ligacao>>,
 }
 
 /// Os bytes de um APK e o que ele diz. É destes bytes, já conferidos, que sai a cópia da Instalação.
@@ -579,6 +581,7 @@ impl Instalador {
                 aberto: aberto(&pasta),
                 tem_anterior: pasta.join(APK_ANTERIOR).is_file(),
                 icone: lancadores.first().and_then(lancador::icone),
+                ligacao: origem::ligacao(&registro, &pasta),
                 registro,
             });
         }
