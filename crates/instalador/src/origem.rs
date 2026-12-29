@@ -1082,6 +1082,8 @@ pub struct Ligada {
     procurada_em: Option<i64>,
     /// A tag mais nova que a última procura achou.
     achada: Option<String>,
+    /// O nome da versão de que a pessoa voltou. A procura que a janela faz sozinha só anuncia uma maior.
+    dispensada: Option<String>,
 }
 
 /// Uma versão que não é oferecida de novo, a não ser que o arquivo dela mude.
@@ -1126,6 +1128,7 @@ impl Ligada {
             recusadas: recusadas.collect(),
             procurada_em: inteiro("procurada_em"),
             achada: opcional("achada"),
+            dispensada: opcional("dispensada"),
         })
     }
 
@@ -1146,6 +1149,7 @@ impl Ligada {
             ("recusadas", Some(format!("[{recusadas}]"))),
             ("procurada_em", numero(self.procurada_em)),
             ("achada", self.achada.as_deref().and_then(texto)),
+            ("dispensada", self.dispensada.as_deref().and_then(texto)),
         ];
         let campos: Vec<String> = campos
             .into_iter()
@@ -1158,6 +1162,13 @@ impl Ligada {
     fn na_hora(&self, agora: i64) -> bool {
         self.procurada_em
             .is_none_or(|ultima| !(ultima..ultima.saturating_add(UM_DIA)).contains(&agora))
+    }
+
+    /// Se a tag é da versão de que a pessoa voltou, ou de uma mais velha.
+    fn dispensou(&self, tag: &str) -> bool {
+        let dispensada = self.dispensada.as_deref().and_then(Numero::achar);
+        let numero = self.origem.numero(tag);
+        dispensada.is_some_and(|dispensada| numero.is_some_and(|n| n <= dispensada))
     }
 
     /// A versão que a última procura achou, sem o começo da tag, se ainda é mais nova que a instalada.
@@ -1223,6 +1234,7 @@ impl Instalador {
             recusadas: Vec::new(),
             procurada_em: None,
             achada: None,
+            dispensada: None,
         };
         guardar(&raiz, &pasta, &ligada)
     }
@@ -1264,6 +1276,16 @@ impl Instalador {
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
     ) -> Achada {
+        self.procurar_como(true, pacote, github, cancelamento)
+    }
+
+    fn procurar_como<R: Rede>(
+        &self,
+        a_pedido: bool,
+        pacote: &str,
+        github: &GitHub<R>,
+        cancelamento: &Cancelamento,
+    ) -> Achada {
         self.instalacao(pacote)?;
         github.conferir_a_espera()?;
         let mudar = |mudanca: &dyn Fn(&mut Ligada)| {
@@ -1276,7 +1298,13 @@ impl Instalador {
         };
         // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
         let (registro, ligada) = mudar(&|ligada| ligada.procurada_em = Some(agora()))?;
-        let achada = github.procurar(&ligada, &registro.nome_da_versao, cancelamento);
+        let mut achada = github.procurar(&ligada, &registro.nome_da_versao, cancelamento);
+        if let Ok(Procurada::Nova(nova)) = &achada
+            && !a_pedido
+            && ligada.dispensou(&nova.tag)
+        {
+            achada = Ok(Procurada::Nenhuma);
+        }
         let guardado = mudar(&|atual| {
             // Enquanto a rede respondia, a pessoa pode ter ligado o app a outro endereço.
             if atual.origem != ligada.origem {
@@ -1294,7 +1322,7 @@ impl Instalador {
     }
 
     /// Procura nos apps ligados a uma origem que não foram procurados neste dia, para a janela aberta
-    /// mostrar o sinal. Nada é baixado. Devolve o que houve com cada app procurado, e para no primeiro
+    /// mostrar o sinal. Nada é baixado, e a versão de que a pessoa voltou não é anunciada. Devolve o que houve com cada app procurado, e para no primeiro
     /// limite do GitHub, que vale para todos.
     pub fn procurar_as_do_dia<R: Rede>(
         &self,
@@ -1312,7 +1340,7 @@ impl Instalador {
             if !ligada.is_some_and(|ligada| ligada.na_hora(agora())) {
                 continue;
             }
-            let achada = self.procurar(&pacote, github, cancelamento);
+            let achada = self.procurar_como(false, &pacote, github, cancelamento);
             let parar = matches!(achada, Err(Falha::Cancelada | Falha::Limite { .. }));
             procurados.push((pacote, achada));
             if parar {
@@ -1408,6 +1436,24 @@ impl Instalador {
     ) -> Resultado<Feito<Troca>> {
         self.atualizar_examinado(&baixada.exame, cancelamento)
     }
+}
+
+/// A pessoa voltou de uma versão para outra: a de que ela saiu deixa de ser anunciada sozinha. Sem conseguir
+/// anotar isso, o sinal volta, e nada mais muda.
+pub(crate) fn voltou(raiz: &Raiz, pasta: &Path, de: &Registro, para: &Registro) {
+    let Ok(Some(mut ligada)) = ler_ligada(pasta) else {
+        return;
+    };
+    let numero = |r: &Registro| Numero::achar(&r.nome_da_versao);
+    ligada.dispensada = (numero(de) > numero(para)).then(|| de.nome_da_versao.clone());
+    if ligada
+        .achada
+        .as_deref()
+        .is_some_and(|a| ligada.dispensou(a))
+    {
+        ligada.achada = None;
+    }
+    let _ = guardar(raiz, pasta, &ligada);
 }
 
 fn sem_origem(pacote: &str) -> String {

@@ -546,6 +546,7 @@ impl Instalador {
         }
         let mut novo = com_o_apk(&atual, &anterior.apk);
         troca::trocar(&pasta, &anterior.dados, &novo, Guardar::OQueSai)?;
+        origem::voltou(&raiz, &pasta, &atual, &novo);
         let ressalva = self
             .refazer_lancador(&raiz, &pasta, &mut novo, icones)
             .err();

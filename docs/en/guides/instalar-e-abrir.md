@@ -107,7 +107,7 @@ What the address says, and why the search isn't for the repository's "latest rel
 - **A version marked as a pre-release counts.** Some apps only publish that way.
 - **The file name is remembered without the number.** With more than one APK, the one with the same name wins, then the only one for this processor. If there is still doubt, the command asks for the name.
 
-Nothing happens without a request: `procurar` (search) doesn't download, and only `atualizar` (update) does. [The window](#the-installers-window) works the same way, but while it is open it also searches by itself, at most once a day per app. The request carries no account, cookie, language or system version, which macOS would add by itself.
+Nothing happens without a request: `procurar` (search) doesn't download, and only `atualizar` (update) does. [The window](#the-installers-window) works the same way, but while it is open it also searches by itself, at most once a day per app. A version the user went back from doesn't get that sign: only a search they ask for offers it, and a higher one is announced again. The request carries no account, cookie, language or system version, which macOS would add by itself.
 
 Everything that comes from the network is from a stranger. The response has a maximum size, and a redirect is only followed to GitHub addresses. The download goes to a file that is born without a name on disk, and disappears even if the process is killed. The size and the SHA-256 that GitHub publishes are checked, to say "the download came out wrong" instead of "invalid signature".
 
