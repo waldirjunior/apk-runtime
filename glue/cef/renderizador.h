@@ -71,7 +71,6 @@ class Renderizador : public CefApp, public CefRenderProcessHandler, public CefLo
   std::map<int, Configuracao> configuracoes_;
   std::map<int, Documento> documentos_;
   int proximo_documento_ = 1;
-  bool disse_o_processo_ = false;
 
   IMPLEMENT_REFCOUNTING(Renderizador);
 };

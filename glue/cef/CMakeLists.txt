@@ -46,7 +46,7 @@ set_target_properties(host PROPERTIES
   IMPORTED_SONAME "@rpath/libhost.dylib"
   INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../../crates/host/include")
 
-add_library(motor STATIC cookies.cc motor.cc origens.cc pagina.cc requisicoes.cc teclas.cc)
+add_library(motor STATIC cookies.cc motor.cc origens.cc pagina.cc processos.cc requisicoes.cc teclas.cc)
 target_link_libraries(motor PUBLIC cef_em_cpp host)
 
 # A biblioteca que o provider de android.webkit carrega, com o repasse da libc de fachada (ADR 0012),
@@ -68,6 +68,9 @@ target_link_libraries(teste-da-pagina PRIVATE motor)
 add_executable(origens-teste origens_teste.cc origens.cc)
 add_test(NAME origens-teste COMMAND origens-teste)
 
-foreach(alvo motor webview_cef auxiliar-do-cef teste-da-pagina origens-teste)
+add_executable(processos-teste processos_teste.cc processos.cc)
+add_test(NAME processos-teste COMMAND processos-teste --type=renderer)
+
+foreach(alvo motor webview_cef auxiliar-do-cef teste-da-pagina origens-teste processos-teste)
   target_compile_options(${alvo} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
