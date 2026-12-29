@@ -351,6 +351,40 @@ fn o_runtime_do_programa_entra_quando_falta_um_ou_ele_e_mais_novo() {
     assert_eq!(falta("0.8.5"), Some(Falta::Nenhum));
 }
 
+/// Duas janelas, ou uma janela e um comando: quem espera a vez decide de novo quando ela chega.
+#[test]
+fn quem_esperou_a_vez_nao_poe_o_runtime_velho_por_cima_do_novo() {
+    let c = Cenario::novo();
+    let instalar = |numero: &str| {
+        let pacote = com_numero(&c, COMMIT_A, numero);
+        c.runtimes.instalar(&pacote).unwrap();
+    };
+    instalar("0.1.0");
+    let guardado = c.pasta.join("do-programa");
+    fs::rename(com_numero(&c, COMMIT_B, "0.2.0"), &guardado).unwrap();
+    assert_eq!(c.runtimes.falta(&guardado), Some(Falta::MaisVelho));
+
+    let vez = File::open(c.runtimes.caminho("")).unwrap();
+    vez.lock().unwrap();
+    std::thread::scope(|s| {
+        let janela = s.spawn(|| c.runtimes.instalar_se_falta(&guardado, &|_, _| ()));
+        // O que o outro comando faz, com a vez dele: a 0.3.0 já está no disco, e só falta trocar.
+        let nova = versao_do(&com_numero(&c, COMMIT_A, "0.3.0")).unwrap();
+        fs::rename(c.pasta.join("pacote"), c.runtimes.caminho(&nova)).unwrap();
+        c.runtimes.trocar(&nova).unwrap();
+        assert!(!janela.is_finished());
+        drop(vez);
+        assert_eq!(janela.join().unwrap(), Ok(None));
+    });
+    assert_eq!(c.em_vigor(), "0.3.0");
+
+    let entrou = c
+        .runtimes
+        .instalar_se_falta(&com_numero(&c, COMMIT_B, "0.4.0"), &|_, _| ());
+    assert!(entrou.unwrap().is_some());
+    assert_eq!(c.em_vigor(), "0.4.0");
+}
+
 #[test]
 fn a_instalacao_diz_o_andamento_do_comeco_ao_fim() {
     let c = Cenario::novo();

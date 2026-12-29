@@ -118,9 +118,10 @@ fn runtime_dos_apps(runtimes: Option<&Runtimes>) -> Resultado<PathBuf> {
         }
         return Ok(em_vigor);
     }
-    let instalado = runtimes.instalar(&deste_comando)?;
-    println!("Runtime {} instalado", instalado.feito.0);
-    avisar(instalado.ressalva);
+    if let Some(instalado) = runtimes.instalar_se_falta(&deste_comando, &|_, _| ())? {
+        println!("Runtime {} instalado", instalado.feito.0);
+        avisar(instalado.ressalva);
+    }
     runtimes
         .em_vigor()
         .ok_or_else(|| "o Runtime instalado não ficou em vigor".into())
