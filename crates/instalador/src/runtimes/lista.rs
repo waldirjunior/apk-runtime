@@ -4,18 +4,20 @@
 
 //! A lista dos arquivos de uma versão publicada do Runtime, assinada pelo projeto (ADR 0049, DI.8).
 //!
-//! Uma versão são dois arquivos. A lista diz o número da versão, o sistema e, de cada arquivo do Runtime, o
-//! nome, o tamanho e o SHA-256. O outro tem esses arquivos comprimidos (deflate), um depois do outro, na
-//! ordem da lista, que também diz onde cada um termina e o SHA-256 do todo.
+//! A lista diz o número da versão, o sistema e, de cada arquivo do Runtime, o nome, o tamanho e o SHA-256. Os
+//! arquivos vêm em poucas partes, pelo que muda junto: o Chromium é mais da metade do Runtime e quase nunca
+//! muda. Quem atualiza baixa só as partes que não tem no disco, arquivo por arquivo, e copia as outras. Uma
+//! parte são os arquivos dela comprimidos (deflate), um depois do outro, na ordem da lista, que também diz
+//! onde cada um termina e o SHA-256 da parte.
 //!
 //! A primeira linha da lista é a assinatura do resto, em ECDSA P-256. Nada do que ela diz é lido antes de a
-//! assinatura conferir com uma das chaves do Runtime em vigor, e nada do outro arquivo é aberto antes de o
-//! SHA-256 dele conferir com a lista. Mesmo assim, o que ela diz tem limite: quem a assina também erra.
+//! assinatura conferir com uma das chaves do Runtime em vigor, e nada de uma parte baixada é aberto antes de
+//! o SHA-256 dela conferir com a lista. Mesmo assim, o que ela diz tem limite: quem a assina também erra.
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use host::permissoes::{executavel, permitir};
 use instalacao::json::{self, Valor};
@@ -26,7 +28,7 @@ use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
-use super::{NUMERO, arquivos, numero_do};
+use super::{NUMERO, arquivos, numero_do, resumo_do};
 use crate::{Resultado, em};
 
 const FORMATO: &str = "apk-runtime versao 1";
@@ -35,6 +37,7 @@ pub const MAIOR_LISTA: u64 = 1 << 20;
 /// O maior Runtime, em bytes, dentro e fora do arquivo.
 const MAIOR_RUNTIME: u64 = 2 << 30;
 const MAIOR_NOME: usize = 300;
+const MAIOR_NOME_DE_PARTE: usize = 30;
 const PEDACO: usize = 1 << 16;
 /// O nível do deflate. No Runtime de hoje, o maior tiraria 0,3 MB de 225 e levaria o dobro do tempo.
 const COMPRESSAO: u8 = 6;
@@ -92,13 +95,83 @@ struct Item {
     executavel: bool,
 }
 
+/// Os arquivos do Runtime que mudam juntos.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Lista {
-    pub numero: String,
-    /// O tamanho e o SHA-256 do arquivo com os outros dentro.
+pub struct Parte {
+    pub nome: String,
+    /// O tamanho e o SHA-256 dos arquivos comprimidos.
     pub tamanho: u64,
     pub resumo: [u8; 32],
     arquivos: Vec<Item>,
+}
+
+/// De onde saem os arquivos de uma parte.
+pub enum Fonte {
+    /// Da que foi baixada, já conferida.
+    Baixada(File),
+    /// Da pasta de um Runtime deste computador.
+    Pasta(PathBuf),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lista {
+    pub numero: String,
+    pub partes: Vec<Parte>,
+}
+
+/// As partes, com o começo do nome dos arquivos de cada uma. Um arquivo é da primeira que serve, e o que não
+/// está em nenhuma é da `DO_PROJETO`. Só quem publica usa isto: quem recebe segue a lista.
+const PARTES: [(&str, &[&str]); 3] = [
+    ("chromium", &["system/bin/cef/"]),
+    // O que vem do Android já pronto.
+    (
+        "android",
+        &[
+            "system/framework/framework",
+            "system/fonts/",
+            "system/usr/",
+            "apex/com.android.i18n/etc/",
+            "apex/com.android.tzdata/",
+        ],
+    ),
+    // O que se compila aqui e é só do AOSP. A libart e a libandroid_runtime levam código nosso dentro.
+    (
+        "art",
+        &[
+            "apex/",
+            "system/bin/dalvikvm",
+            "system/lib64/libartbase.",
+            "system/lib64/libartpalette.",
+            "system/lib64/libbase.",
+            "system/lib64/libcrypto.",
+            "system/lib64/libdexfile.",
+            "system/lib64/libexpat.",
+            "system/lib64/libicu",
+            "system/lib64/libjavacore.",
+            "system/lib64/libjavacrypto.",
+            "system/lib64/liblz",
+            "system/lib64/libnativehelper.",
+            "system/lib64/libopenjdk",
+            "system/lib64/libprofile.",
+            "system/lib64/libssl.",
+            "system/lib64/libutils.",
+            "system/lib64/libz",
+        ],
+    ),
+];
+const DO_PROJETO: &str = "apk-runtime";
+/// Os que estão na pasta do CEF e são nossos: uma mudança neles não leva o Chromium junto.
+const NOSSOS: [&str; 2] = [
+    "system/bin/cef/auxiliar-do-cef",
+    "system/bin/cef/Info.plist",
+];
+
+fn parte_de(nome: &str) -> &'static str {
+    let comeca = |comecos: &[&str]| comecos.iter().any(|c| nome.starts_with(c));
+    let achada = PARTES.iter().find(|(_, comecos)| comeca(comecos));
+    achada
+        .filter(|_| !NOSSOS.contains(&nome))
+        .map_or(DO_PROJETO, |(parte, _)| parte)
 }
 
 impl Lista {
@@ -135,60 +208,39 @@ impl Lista {
         if !eh_numero(&numero) {
             return Err("não tem um número de versão certo".into());
         }
-        let itens = lida.campo("arquivos").and_then(Valor::como_lista);
-        let arquivos: Vec<Item> = itens
-            .ok_or("sem arquivos")?
-            .iter()
-            .map(Item::ler)
-            .collect::<Resultado<_>>()?;
-        // Num disco que não distingue maiúsculas, dois nomes assim seriam o mesmo arquivo.
-        let nomes: BTreeSet<String> = arquivos
-            .iter()
-            .map(|a| a.nome.to_ascii_lowercase())
-            .collect();
-        if nomes.len() != arquivos.len() {
-            return Err("tem o mesmo arquivo duas vezes".into());
-        }
+        let partes = lida.campo("partes").and_then(Valor::como_lista);
         let lista = Lista {
             numero,
-            tamanho: tamanho_de(&lida, "tamanho")?,
-            resumo: resumo_de(&lida)?,
-            arquivos,
+            partes: partes
+                .ok_or("sem partes")?
+                .iter()
+                .map(Parte::ler)
+                .collect::<Resultado<_>>()?,
         };
-        let guardados = somar(lista.arquivos.iter().map(|a| a.guardado));
-        if guardados != Some(lista.tamanho)
-            || lista.tamanho == 0
-            || lista.tamanho_instalado() > MAIOR_RUNTIME
-        {
+        if !unicos(lista.partes.iter().map(|p| &p.nome)) {
+            return Err("tem a mesma parte duas vezes".into());
+        }
+        if !unicos(lista.arquivos().map(|a| &a.nome)) {
+            return Err("tem o mesmo arquivo duas vezes".into());
+        }
+        if lista.tamanho_instalado() > MAIOR_RUNTIME {
             return Err("tem tamanhos que não conferem".into());
         }
         Ok(lista)
     }
 
+    fn arquivos(&self) -> impl Iterator<Item = &Item> {
+        self.partes.iter().flat_map(|parte| &parte.arquivos)
+    }
+
     fn escrever(&self) -> String {
-        let arquivos: Vec<String> = self
-            .arquivos
-            .iter()
-            .map(|a| {
-                format!(
-                    "    {{\"nome\": {}, \"tamanho\": {}, \"sha256\": \"{}\", \"guardado\": {}, \
-                     \"executavel\": {}}}",
-                    json::texto(&a.nome),
-                    a.tamanho,
-                    hexadecimal(&a.resumo),
-                    a.guardado,
-                    a.executavel
-                )
-            })
-            .collect();
+        let partes: Vec<String> = self.partes.iter().map(Parte::escrever).collect();
         format!(
             "{{\n  \"formato\": \"{FORMATO}\",\n  \"sistema\": \"{}\",\n  \"numero\": \"{}\",\n  \
-             \"tamanho\": {},\n  \"sha256\": \"{}\",\n  \"arquivos\": [\n{}\n  ]\n}}\n",
+             \"partes\": [\n{}\n  ]\n}}\n",
             sistema(),
             self.numero,
-            self.tamanho,
-            hexadecimal(&self.resumo),
-            arquivos.join(",\n")
+            partes.join(",\n")
         )
     }
 
@@ -199,81 +251,97 @@ impl Lista {
         Ok(format!("{}\n{texto}", hexadecimal(&assinatura.to_bytes())).into_bytes())
     }
 
-    /// Comprime em `saida` os arquivos de um pacote do Runtime, na ordem da lista que devolve.
-    pub fn empacotar(pacote: &Path, saida: &mut dyn Write) -> Resultado<Lista> {
+    /// Comprime os arquivos de um pacote do Runtime, cada parte no que `saida` dá para o nome dela, na ordem da
+    /// lista que devolve.
+    pub fn empacotar(
+        pacote: &Path,
+        saida: &mut dyn FnMut(&str) -> Resultado<Box<dyn Write>>,
+    ) -> Resultado<Lista> {
         let numero = numero_do(pacote).filter(|n| eh_numero(n));
         let numero = numero.ok_or_else(|| {
             let arquivo = pacote.join(NUMERO);
             format!("{}: não é um número como 0.1.0", arquivo.display())
         })?;
-        let (mut todo, mut itens) = (Sha256::new(), Vec::new());
-        for relativo in arquivos(pacote)? {
-            let caminho = pacote.join(&relativo);
-            let conteudo = fs::read(&caminho).map_err(em(&caminho))?;
-            let guardado = compress_to_vec(&conteudo, COMPRESSAO);
-            todo.update(&guardado);
-            saida
-                .write_all(&guardado)
-                .map_err(|e| format!("o arquivo da versão: {e}"))?;
-            itens.push(Item {
-                nome: relativo.to_string_lossy().replace('\\', "/"),
-                tamanho: conteudo.len() as u64,
-                resumo: Sha256::digest(&conteudo).into(),
-                guardado: guardado.len() as u64,
-                executavel: executavel(&caminho).map_err(em(&caminho))?,
-            });
+        let nomes: Vec<String> = arquivos(pacote)?
+            .iter()
+            .map(|relativo| relativo.to_string_lossy().replace('\\', "/"))
+            .collect();
+        let mut partes = Vec::new();
+        for nome in PARTES.iter().map(|(nome, _)| *nome).chain([DO_PROJETO]) {
+            let da_parte: Vec<&String> = nomes.iter().filter(|n| parte_de(n) == nome).collect();
+            if !da_parte.is_empty() {
+                partes.push(Parte::empacotar(
+                    pacote,
+                    nome,
+                    &da_parte,
+                    &mut *saida(nome)?,
+                )?);
+            }
         }
-        let lista = Lista {
-            numero,
-            tamanho: itens.iter().map(|i| i.guardado).sum(),
-            resumo: todo.finalize().into(),
-            arquivos: itens,
-        };
         // O que não se leria do outro lado não sai daqui.
-        Lista::ler(&lista.escrever())
+        Lista::ler(&Lista { numero, partes }.escrever())
     }
 
     pub fn tamanho_instalado(&self) -> u64 {
-        somar(self.arquivos.iter().map(|a| a.tamanho)).unwrap_or(u64::MAX)
+        somar(self.arquivos().map(|a| a.tamanho)).unwrap_or(u64::MAX)
     }
 
-    /// Escreve na pasta `destino`, que ainda não existe, os arquivos que vêm em `guardados`, até o disco. Cada
-    /// um é conferido com o tamanho e o SHA-256 da lista. `andar` recebe quantos bytes foram escritos, e um
-    /// erro dele para tudo.
-    pub fn extrair(
+    /// Põe na pasta `destino`, que ainda não existe, os arquivos de cada parte, da fonte dela, até o disco. Cada
+    /// um é conferido com o tamanho e o SHA-256 da lista, também o que já estava no computador. `andar` recebe
+    /// quantos bytes foram escritos, e um erro dele para tudo.
+    pub fn montar(
         &self,
-        guardados: &mut dyn Read,
+        fontes: Vec<Fonte>,
         destino: &Path,
         andar: &mut dyn FnMut(u64) -> Resultado<()>,
     ) -> Resultado<()> {
         fs::create_dir(destino).map_err(em(destino))?;
         let mut pastas = BTreeSet::from([destino.to_owned()]);
-        for item in &self.arquivos {
-            let caminho = destino.join(&item.nome);
-            let em = |e: io::Error| self.sem_espaco(&e).unwrap_or_else(|| em(&caminho)(e));
-            for pasta in caminho.ancestors().skip(1) {
-                if !pastas.insert(pasta.to_owned()) {
-                    break;
+        // O que já está no computador é copiado sem ocupar mais nada, no APFS.
+        let baixados = self.partes.iter().zip(&fontes);
+        let baixados = baixados.filter(|(_, fonte)| matches!(fonte, Fonte::Baixada(_)));
+        let megas = baixados
+            .flat_map(|(parte, _)| &parte.arquivos)
+            .map(|item| item.tamanho)
+            .sum::<u64>()
+            .div_ceil(1_000_000);
+        for (parte, mut fonte) in self.partes.iter().zip(fontes) {
+            for item in &parte.arquivos {
+                let caminho = destino.join(&item.nome);
+                let em = |e: io::Error| match e.kind() {
+                    io::ErrorKind::StorageFull => {
+                        format!("falta espaço no disco: a versão nova ocupa mais {megas} MB")
+                    }
+                    _ => em(&caminho)(e),
+                };
+                for pasta in caminho.ancestors().skip(1) {
+                    if !pastas.insert(pasta.to_owned()) {
+                        break;
+                    }
                 }
+                fs::create_dir_all(caminho.parent().unwrap_or(destino)).map_err(em)?;
+                let arquivo = match &mut fonte {
+                    Fonte::Baixada(guardados) => {
+                        let mut arquivo = File::create_new(&caminho).map_err(em)?;
+                        item.extrair(guardados, &mut |pedaco| {
+                            arquivo.write_all(pedaco).map_err(em)?;
+                            andar(pedaco.len() as u64)
+                        })?;
+                        arquivo
+                    }
+                    Fonte::Pasta(pasta) => {
+                        // No APFS, um clone, que não ocupa mais nada. O que se confere é a cópia.
+                        fs::copy(pasta.join(&item.nome), &caminho).map_err(em)?;
+                        if !item.esta_em(destino) {
+                            return Err(item.errado());
+                        }
+                        andar(item.tamanho)?;
+                        File::open(&caminho).map_err(em)?
+                    }
+                };
+                permitir(&arquivo, item.executavel).map_err(em)?;
+                arquivo.sync_all().map_err(em)?;
             }
-            fs::create_dir_all(caminho.parent().unwrap_or(destino)).map_err(em)?;
-            let mut arquivo = File::create_new(&caminho).map_err(em)?;
-            let mut parte = guardados.take(item.guardado);
-            let (mut resumo, mut escritos) = (Sha256::new(), 0);
-            descomprimir(&mut parte, &mut |pedaco| {
-                escritos += pedaco.len() as u64;
-                if escritos > item.tamanho {
-                    return Err(item.errado());
-                }
-                resumo.update(pedaco);
-                arquivo.write_all(pedaco).map_err(em)?;
-                andar(pedaco.len() as u64)
-            })?;
-            if escritos != item.tamanho || *resumo.finalize() != item.resumo || parte.limit() != 0 {
-                return Err(item.errado());
-            }
-            permitir(&arquivo, item.executavel).map_err(em)?;
-            arquivo.sync_all().map_err(em)?;
         }
         for pasta in pastas {
             File::open(&pasta)
@@ -282,14 +350,95 @@ impl Lista {
         }
         Ok(())
     }
+}
 
-    fn sem_espaco(&self, erro: &io::Error) -> Option<String> {
-        (erro.kind() == io::ErrorKind::StorageFull)
-            .then(|| super::sem_espaco(self.tamanho_instalado()))
+impl Parte {
+    fn ler(lida: &Valor) -> Resultado<Parte> {
+        let nome = texto_de(lida, "nome")?.to_owned();
+        let letra = |b: u8| b.is_ascii_lowercase() || b == b'-';
+        if !(1..=MAIOR_NOME_DE_PARTE).contains(&nome.len()) || !nome.bytes().all(letra) {
+            return Err("tem uma parte com um nome que não serve".into());
+        }
+        let arquivos = lida.campo("arquivos").and_then(Valor::como_lista);
+        let parte = Parte {
+            nome,
+            tamanho: tamanho_de(lida, "tamanho")?,
+            resumo: resumo_de(lida)?,
+            arquivos: arquivos
+                .ok_or("sem arquivos")?
+                .iter()
+                .map(Item::ler)
+                .collect::<Resultado<_>>()?,
+        };
+        let guardados = somar(parte.arquivos.iter().map(|a| a.guardado));
+        if guardados != Some(parte.tamanho) || parte.tamanho == 0 {
+            return Err("tem tamanhos que não conferem".into());
+        }
+        Ok(parte)
+    }
+
+    fn escrever(&self) -> String {
+        let arquivos: Vec<String> = self.arquivos.iter().map(Item::escrever).collect();
+        format!(
+            "    {{\n      \"nome\": \"{}\",\n      \"tamanho\": {},\n      \"sha256\": \"{}\",\n      \
+             \"arquivos\": [\n{}\n      ]\n    }}",
+            self.nome,
+            self.tamanho,
+            hexadecimal(&self.resumo),
+            arquivos.join(",\n")
+        )
+    }
+
+    fn empacotar(
+        pacote: &Path,
+        nome: &str,
+        arquivos: &[&String],
+        saida: &mut dyn Write,
+    ) -> Resultado<Parte> {
+        let escrever = |e: io::Error| format!("a parte {nome}: {e}");
+        let (mut todo, mut itens) = (Sha256::new(), Vec::new());
+        for arquivo in arquivos {
+            let caminho = pacote.join(arquivo);
+            let conteudo = fs::read(&caminho).map_err(em(&caminho))?;
+            let guardado = compress_to_vec(&conteudo, COMPRESSAO);
+            todo.update(&guardado);
+            saida.write_all(&guardado).map_err(escrever)?;
+            itens.push(Item {
+                nome: (*arquivo).clone(),
+                tamanho: conteudo.len() as u64,
+                resumo: Sha256::digest(&conteudo).into(),
+                guardado: guardado.len() as u64,
+                executavel: executavel(&caminho).map_err(em(&caminho))?,
+            });
+        }
+        saida.flush().map_err(escrever)?;
+        Ok(Parte {
+            nome: nome.to_owned(),
+            tamanho: itens.iter().map(|i| i.guardado).sum(),
+            resumo: todo.finalize().into(),
+            arquivos: itens,
+        })
+    }
+
+    /// Se a pasta de um Runtime tem todos os arquivos da parte, iguais. Um só que mudou, e ela não serve.
+    pub fn esta_em(&self, pasta: &Path) -> bool {
+        self.arquivos.iter().all(|item| item.esta_em(pasta))
     }
 }
 
 impl Item {
+    fn escrever(&self) -> String {
+        format!(
+            "        {{\"nome\": {}, \"tamanho\": {}, \"sha256\": \"{}\", \"guardado\": {}, \
+             \"executavel\": {}}}",
+            json::texto(&self.nome),
+            self.tamanho,
+            hexadecimal(&self.resumo),
+            self.guardado,
+            self.executavel
+        )
+    }
+
     fn ler(lido: &Valor) -> Resultado<Item> {
         let nome = texto_de(lido, "nome")?.to_owned();
         if !eh_nome(&nome) {
@@ -304,6 +453,36 @@ impl Item {
         })
     }
 
+    /// Descomprime o arquivo que está no começo de `guardados`, conferindo-o.
+    fn extrair(
+        &self,
+        guardados: &mut dyn Read,
+        receber: &mut dyn FnMut(&[u8]) -> Resultado<()>,
+    ) -> Resultado<()> {
+        let mut guardado = guardados.take(self.guardado);
+        let (mut resumo, mut escritos) = (Sha256::new(), 0);
+        descomprimir(&mut guardado, &mut |pedaco| {
+            escritos += pedaco.len() as u64;
+            if escritos > self.tamanho {
+                return Err(self.errado());
+            }
+            resumo.update(pedaco);
+            receber(pedaco)
+        })?;
+        if escritos != self.tamanho || *resumo.finalize() != self.resumo || guardado.limit() != 0 {
+            return Err(self.errado());
+        }
+        Ok(())
+    }
+
+    /// Se a pasta tem este arquivo, igual. O que não se lê não está.
+    fn esta_em(&self, pasta: &Path) -> bool {
+        let caminho = pasta.join(&self.nome);
+        let mesmo_tamanho = |m: fs::Metadata| m.is_file() && m.len() == self.tamanho;
+        caminho.symlink_metadata().is_ok_and(mesmo_tamanho)
+            && resumo_do(&caminho, &mut |_| ()).is_ok_and(|r| r == self.resumo)
+    }
+
     fn errado(&self) -> String {
         format!("o arquivo \u{201c}{}\u{201d} não é o da lista", self.nome)
     }
@@ -314,7 +493,7 @@ fn descomprimir(
     de: &mut dyn Read,
     receber: &mut dyn FnMut(&[u8]) -> Resultado<()>,
 ) -> Resultado<()> {
-    const ERRO: &str = "o arquivo da versão não se descomprime";
+    const ERRO: &str = "a versão baixada não se descomprime";
     let mut estado = InflateState::new_boxed(DataFormat::Raw);
     let (mut entrada, mut saida) = (vec![0; PEDACO], vec![0; PEDACO]);
     let (mut inicio, mut fim) = (0, 0);
@@ -323,7 +502,7 @@ fn descomprimir(
             inicio = 0;
             fim = de
                 .read(&mut entrada)
-                .map_err(|e| format!("o arquivo da versão: {e}"))?;
+                .map_err(|e| format!("a versão baixada: {e}"))?;
         }
         let passo = inflate(
             &mut estado,
@@ -361,6 +540,12 @@ fn eh_nome(nome: &str) -> bool {
     nome.len() <= MAIOR_NOME
         && nome.split('/').all(certa)
         && nome.bytes().all(|b| b == b'/' || letra(b))
+}
+
+/// Num disco que não distingue maiúsculas, dois nomes que só mudam nelas seriam o mesmo arquivo.
+fn unicos<'a>(mut nomes: impl Iterator<Item = &'a String>) -> bool {
+    let mut vistos = BTreeSet::new();
+    nomes.all(|nome| vistos.insert(nome.to_ascii_lowercase()))
 }
 
 fn texto_de<'a>(lido: &'a Valor, nome: &str) -> Resultado<&'a str> {
@@ -404,4 +589,4 @@ fn de_hexadecimal(texto: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 #[path = "lista_testes.rs"]
-mod testes;
+pub(crate) mod testes;

@@ -228,10 +228,12 @@ Quem baixou o APK Runtime uma vez não deveria ter de baixar o DMG de novo. `apk
 
 O risco é maior que o de um app: um Runtime trocado alcança todos eles. Por isso o GitHub só diz onde está o arquivo. O que decide são duas coisas que ele não controla ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)):
 
-- **A assinatura.** Cada versão traz uma lista dos arquivos, com o SHA-256 de cada um, assinada com a chave do projeto. O Runtime em vigor tem a chave pública. Nada da lista é lido antes de a assinatura conferir, e nada do download é aberto antes de o resumo dele conferir com a lista.
+- **A assinatura.** Cada versão traz uma lista dos arquivos, com o SHA-256 de cada um, assinada com a chave do projeto. O Runtime em vigor tem a chave pública. Nada da lista é lido antes de a assinatura conferir, e nada do que foi baixado é aberto antes de o resumo dele conferir com a lista.
 - **O número.** Ele tem de passar do de todas as versões que já estão no computador. Uma versão velha continua bem assinada para sempre, e sem essa regra alguém poderia devolver uma com um defeito conhecido.
 
-`voltar` não muda: só vai para a versão que já está no disco. Se a chave se perder ou vazar, há uma [proposta de duas chaves](../adr/0051-duas-chaves-para-assinar-as-versoes.md), ainda sem decisão. Até lá não há chave nenhuma no Runtime, e a procura fica desligada.
+O Runtime vem em quatro partes, pelo que muda junto. O Chromium sozinho é mais da metade e quase nunca muda. Só se baixa a parte com algum arquivo diferente dos que já estão no disco; as outras são copiadas de lá, e conferidas do mesmo jeito. Uma versão que muda só o nosso código custa 13,3 MB, e não 224.
+
+`voltar` não muda: só vai para a versão que já está no disco. Se a chave se perder ou vazar, há uma [proposta de duas chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), ainda sem decisão. Até lá não há chave nenhuma no Runtime, e a procura fica desligada.
 
 ## Remover
 
@@ -267,7 +269,8 @@ O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e no
 | O que | Valor | Onde foi medido |
 |---|---|---|
 | Instalar um Runtime de 482 MB | 1,7 s (no APFS a cópia é um clone) | [ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#o-que-foi-medido), MacBook do projeto, 2026-12-23 |
-| O DMG, e o app instalado | 175 MB e 514 MB | [Medida](../../evidencias/instalador/pacote.txt), 2026-12-29 |
+| Atualizar o Runtime quando só o nosso código muda | 13,3 MB de 224 | [Medida](../../evidencias/instalador/partes.txt), 2026-12-29 |
+| O DMG, e o app instalado | 174 MB e 511 MB | [Medida](../../evidencias/instalador/pacote.txt), 2026-12-29 |
 | Ler a chave mestra no Keychain | 1 a 3 ms | [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), chaveiro de teste |
 | Criar a chave, uma vez por Instalação | cerca de 170 ms | [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), chaveiro de teste |
 | Ler a confiança do Mac a cada abertura | 0,12 a 0,14 s | [Degrau 6](../medicoes/degrau-6.md), MacBook de 10 núcleos, arm64 |

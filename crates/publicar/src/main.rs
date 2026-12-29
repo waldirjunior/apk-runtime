@@ -2,19 +2,19 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Prepara uma versão do APK Runtime para publicar (ADR 0049, DI.8): o arquivo com o Runtime e a lista dele,
+//! Prepara uma versão do APK Runtime para publicar (ADR 0049, DI.8): as partes do Runtime e a lista delas,
 //! assinada com a chave do chaveiro de quem publica. Não envia nada, e não vai no pacote.
 #![forbid(unsafe_code)]
 
 use std::env;
 use std::fs::{self, File};
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use host::cofre::{self, Chave, Chaveiro};
 use instalador::Resultado;
-use instalador::origem::runtime::{CHAVES, arquivos_da_versao, e_mais_nova};
+use instalador::origem::runtime::{CHAVES, arquivo_da_lista, arquivo_da_parte, e_mais_nova};
 use instalador::runtimes::lista::{ChavePublica, Lista, chaves};
 
 const AJUDA: &str = "\
@@ -24,8 +24,8 @@ uso: publicar [--chaveiro ARQUIVO] [--sem-perguntar] COMANDO
                       em compilacao/pacote/chaves-das-versoes; recusa se o chaveiro já tem uma
   chave               mostra a pública da chave que o chaveiro tem
   versao PACOTE PASTA --anterior LISTA [--chaves-de-antes ARQUIVO]
-                      põe em PASTA os dois arquivos da versão do PACOTE: o Runtime comprimido e a lista
-                      dele, assinada; LISTA é a da última versão publicada, e o número novo tem de passar
+                      põe em PASTA os arquivos da versão do PACOTE: as partes do Runtime, comprimidas, e a
+                      lista delas, assinada; LISTA é a da última versão publicada, e o número novo tem de passar
                       do dela
   versao PACOTE PASTA --primeira
                       o mesmo, para a primeira versão de todas
@@ -176,34 +176,37 @@ fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
             ));
         }
     }
-    let [nome_da_lista, nome_dos_arquivos] = arquivos_da_versao(&numero);
-    let [lista, arquivos] = [nome_da_lista, nome_dos_arquivos].map(|n| versao.pasta.join(n));
+    let lista = versao.pasta.join(arquivo_da_lista(&numero));
     if lista.exists() {
         return Err(format!("{}: já existe", lista.display()));
     }
-    let saida = File::create_new(&arquivos).map_err(em(&arquivos))?;
-    let escrita: Resultado<u64> = (|| {
-        let mut saida = BufWriter::new(saida);
-        let montada = Lista::empacotar(versao.pacote, &mut saida)?;
-        saida.flush().map_err(em(&arquivos))?;
+    let mut criados = Vec::new();
+    let escrita: Resultado<Lista> = (|| {
+        let montada = Lista::empacotar(versao.pacote, &mut |parte| {
+            let arquivo = versao.pasta.join(arquivo_da_parte(&numero, parte));
+            let saida = File::create_new(&arquivo).map_err(em(&arquivo))?;
+            criados.push(arquivo);
+            Ok(Box::new(BufWriter::new(saida)))
+        })?;
         let assinada = privada.usar(|c| montada.assinar(c))?;
         // Como o Runtime de quem recebe a lê.
         Lista::conferir(&assinada, &aceitas)?;
-        let mut saida = File::create_new(&lista).map_err(em(&lista))?;
-        saida.write_all(&assinada).map_err(em(&lista))?;
-        Ok(montada.tamanho)
+        criados.push(lista.clone());
+        fs::write(&lista, assinada).map_err(em(&lista))?;
+        Ok(montada)
     })();
-    if escrita.is_err() {
-        // Um sem o outro não serve.
-        let _ = fs::remove_file(&arquivos);
-        let _ = fs::remove_file(&lista);
+    let montada = escrita.inspect_err(|_| {
+        // Um sem os outros não serve. O que já estava na pasta fica.
+        for arquivo in &criados {
+            let _ = fs::remove_file(arquivo);
+        }
+    })?;
+    println!("versão {numero}; envie a lista por último, porque é ela que anuncia a versão:");
+    let tamanhos = montada.partes.iter().map(|parte| parte.tamanho);
+    for (arquivo, tamanho) in criados.iter().zip(tamanhos) {
+        println!("{:7.1} MB  {}", tamanho as f64 / 1e6, arquivo.display());
     }
-    println!(
-        "versão {numero}, com {:.1} MB:\n{}\n{}",
-        escrita? as f64 / 1e6,
-        arquivos.display(),
-        lista.display()
-    );
+    println!("            {}", lista.display());
     Ok(())
 }
 

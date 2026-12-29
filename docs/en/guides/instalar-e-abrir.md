@@ -231,7 +231,9 @@ The risk is greater than with an app: a tampered Runtime reaches all of them. So
 - **The signature.** Each version brings a list of its files, with each one's SHA-256, signed with the project's key. The Runtime in use has the public key. Nothing in the list is read before the signature checks out, and nothing in the download is opened before its digest matches the list.
 - **The number.** It has to be higher than that of every version already on the computer. An old version stays correctly signed forever, and without this rule someone could bring back one with a known flaw.
 
-`voltar` (go back) doesn't change: it only goes to the version already on disk. For a lost or leaked key there is a [proposal for two keys](../../adr/0051-duas-chaves-para-assinar-as-versoes.md), not yet decided. Until then the Runtime carries no key, and the search stays off.
+The Runtime comes in four parts, grouped by what changes together. Chromium alone is more than half and almost never changes. Only a part with some file that differs from those on disk is downloaded; the others are copied from there, and checked the same way. A version that changes only our code costs 13.3 MB, not 224.
+
+`voltar` (go back) doesn't change: it only goes to the version already on disk. For a lost or leaked key there is a [proposal for two keys](../../adr/0045-duas-chaves-para-assinar-as-versoes.md), not yet decided. Until then the Runtime carries no key, and the search stays off.
 
 ## Removing
 
@@ -267,7 +269,8 @@ The project hasn't opened an Apple developer account, and the goal of signing an
 | What | Value | Where it was measured |
 |---|---|---|
 | Installing a 482 MB Runtime | 1.7 s (on APFS the copy is a clone) | [ADR 0047](../../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#o-que-foi-medido), the project's MacBook, 2026-12-23 |
-| The DMG, and the installed app | 175 MB and 514 MB | [Measurement](../../../evidencias/instalador/pacote.txt), 2026-12-29 |
+| Updating the Runtime when only our code changes | 13.3 MB of 224 | [Measurement](../../../evidencias/instalador/partes.txt), 2026-12-29 |
+| The DMG, and the installed app | 174 MB and 511 MB | [Measurement](../../../evidencias/instalador/pacote.txt), 2026-12-29 |
 | Reading the master key from the Keychain | 1 to 3 ms | [ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), test keychain |
 | Creating the key, once per Installation | about 170 ms | [ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), test keychain |
 | Reading the Mac's trust settings on each launch | 0.12 to 0.14 s | [Step 6](../../medicoes/degrau-6.md), 10-core arm64 MacBook |
