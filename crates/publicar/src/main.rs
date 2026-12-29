@@ -6,6 +6,7 @@
 //! assinada com a chave do chaveiro de quem publica. Não envia nada, e não vai no pacote.
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, BufWriter};
@@ -15,7 +16,8 @@ use std::process::{Command, ExitCode};
 use host::cofre::{self, Chave, Chaveiro};
 use instalador::Resultado;
 use instalador::origem::runtime::{CHAVES, arquivo_da_lista, arquivo_da_parte, e_mais_nova};
-use instalador::runtimes::lista::{ChavePublica, Lista, chaves};
+use instalador::runtimes::conferir_com_a_janela;
+use instalador::runtimes::lista::{ChavePublica, Lista, chaves, hexadecimal, resumos_do_pacote};
 
 const AJUDA: &str = "\
 uso: publicar [--chaveiro ARQUIVO] [--sem-perguntar] COMANDO
@@ -23,6 +25,7 @@ uso: publicar [--chaveiro ARQUIVO] [--sem-perguntar] COMANDO
   chave-nova          cria no chaveiro a chave que assina as versões e mostra a pública dela, que entra
                       em compilacao/pacote/chaves-das-versoes; recusa se o chaveiro já tem uma
   chave               mostra a pública da chave que o chaveiro tem
+  registrar PACOTE    anota em PACOTE.sha256 o que o pacote tem agora; é scripts/empacotar que chama
   versao PACOTE PASTA --anterior LISTA [--chaves-de-antes ARQUIVO]
                       põe em PASTA os arquivos da versão do PACOTE: as partes do Runtime, comprimidas, e a
                       lista delas, assinada; LISTA é a da última versão publicada, e o número novo tem de passar
@@ -30,7 +33,8 @@ uso: publicar [--chaveiro ARQUIVO] [--sem-perguntar] COMANDO
   versao PACOTE PASTA --primeira
                       o mesmo, para a primeira versão de todas
 
-A árvore do projeto, que é a da pasta atual, tem de estar sem mudanças e no commit do pacote.
+A árvore do projeto, que é a da pasta atual, tem de estar sem mudanças e no commit do pacote, e o pacote,
+como scripts/empacotar o deixou.
 --chaves-de-antes é para quando a chave que assinou a LISTA saiu do Runtime: o arquivo de chaves da versão
 em que ela ainda estava.
 
@@ -95,6 +99,13 @@ fn executar(argumentos: &mut Vec<String>) -> Result<(), Falha> {
             let publica = privada.usar(ChavePublica::da_privada);
             println!("{}", publica?.escrever());
         }
+        ["registrar", pacote] => {
+            let registro = registro_de(Path::new(pacote));
+            let linhas = resumos_do_pacote(Path::new(pacote))?
+                .into_iter()
+                .map(|(nome, resumo)| format!("{}  {nome}\n", hexadecimal(&resumo)));
+            fs::write(&registro, linhas.collect::<String>()).map_err(em(&registro))?;
+        }
         ["versao", pacote, pasta, ref resto @ ..] => {
             let anterior = match *resto {
                 ["--primeira"] => None,
@@ -154,6 +165,8 @@ fn emprestar<T>(mut chave: Chave, com: impl FnOnce(&Chave) -> Resultado<T>) -> R
 
 fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
     conferir_a_arvore(versao.pacote)?;
+    conferir_com_a_janela(versao.pacote)?;
+    conferir_o_registro(versao.pacote, &resumos_do_pacote(versao.pacote)?)?;
     let aceitas = ler_chaves(&versao.pacote.join(CHAVES))?;
     let publica = privada.usar(ChavePublica::da_privada)?;
     if !aceitas.contains(&publica) {
@@ -188,6 +201,8 @@ fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
             criados.push(arquivo);
             Ok(Box::new(BufWriter::new(saida)))
         })?;
+        // De novo, agora com o que foi lido para as partes, que é o que vai ser assinado.
+        conferir_o_registro(versao.pacote, &montada.resumos())?;
         let assinada = privada.usar(|c| montada.assinar(c))?;
         // Como o Runtime de quem recebe a lê.
         Lista::conferir(&assinada, &aceitas)?;
@@ -210,7 +225,47 @@ fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
     Ok(())
 }
 
-/// Erro se a árvore não é, sem tirar nem pôr, a de que o pacote saiu.
+/// O arquivo ao lado do pacote com o que `scripts/empacotar` pôs nele.
+fn registro_de(pacote: &Path) -> PathBuf {
+    let mut nome = pacote.as_os_str().to_owned();
+    nome.push(".sha256");
+    nome.into()
+}
+
+/// Erro se estes não são, arquivo por arquivo, os que `scripts/empacotar` gerou.
+///
+/// Isto pega o pacote mudado depois, por engano ou por um programa que só mexa nele. Não pega um programa que
+/// rode com a conta de quem publica e saiba disto: ele alcança também o registro, os fontes e as ferramentas do
+/// build. Nem um binário compilado antes, de outra árvore: `scripts/empacotar` leva o que o build deixou.
+fn conferir_o_registro(pacote: &Path, lidos: &BTreeMap<String, [u8; 32]>) -> Resultado<()> {
+    let registro = registro_de(pacote);
+    let texto = fs::read_to_string(&registro)
+        .map_err(|e| format!("{}: {e}: rode scripts/empacotar", registro.display()))?;
+    let gerados: BTreeMap<&str, &str> = texto
+        .lines()
+        .filter_map(|linha| linha.split_once("  "))
+        .map(|(resumo, nome)| (nome, resumo))
+        .collect();
+    let mudou = |nome: &str, como: &str| {
+        Err(format!(
+            "{}: {nome} {como} depois de scripts/empacotar: rode-o de novo",
+            pacote.display()
+        ))
+    };
+    if let Some(nome) = gerados.keys().find(|n| !lidos.contains_key(**n)) {
+        return mudou(nome, "saiu");
+    }
+    for (nome, resumo) in lidos {
+        match gerados.get(nome.as_str()) {
+            None => return mudou(nome, "entrou"),
+            Some(gerado) if *gerado != hexadecimal(resumo) => return mudou(nome, "mudou"),
+            Some(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// Erro se a árvore não é, sem tirar nem pôr, a de que o pacote diz ter saído.
 fn conferir_a_arvore(pacote: &Path) -> Resultado<()> {
     if !git(&["status", "--porcelain"])?.is_empty() {
         return Err("a árvore tem mudanças sem commit".into());

@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import unittest
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -117,6 +118,8 @@ class ComVersoes(unittest.TestCase):
             ("chaves-das-versoes", f"# a do teste\n{cls.chave}"),
         ):
             (pacote / nome).write_text(f"{conteudo}\n", encoding="utf-8")
+        # Como scripts/empacotar, depois do último arquivo.
+        cls.certo_ao_publicar("registrar", pacote)
         return pacote
 
     def publicar(self, trocados: dict[Path, bytes] | None = None) -> None:
@@ -191,13 +194,43 @@ class Publicar(ComVersoes):
         mudada = self.comum / "mudada.lista"
         mudada.write_bytes(self.lista.read_bytes().replace(b"0.2.0", b"0.0.1"))
         self.recusado("ou mudou depois", "--anterior", mudada)
-        (self.nova / "versao").write_text("0.3.0\n", encoding="utf-8")
-        self.addCleanup((self.nova / "versao").write_text, "0.2.0\n", encoding="utf-8")
+        self.mudar("versao", b"0.3.0\n")
+        self.certo_ao_publicar("registrar", self.nova)
         seguinte = self.comum / "seguinte"
         seguinte.mkdir()
         dito = self.certo_ao_publicar("versao", self.nova, seguinte, "--anterior", self.lista)
         self.assertIn("versão 0.3.0", dito)
         self.assertEqual(len(list(seguinte.iterdir())), 1 + len(self.partes))
+
+    def mudar(self, nome: str, conteudo: bytes | None) -> None:
+        """Até o fim do teste; nulo tira o arquivo. O registro também volta ao que era."""
+        for arquivo in (self.nova / nome, self.nova.with_name(f"{self.nova.name}.sha256")):
+            antes = arquivo.read_bytes() if arquivo.exists() else None
+            volta = arquivo.unlink if antes is None else partial(arquivo.write_bytes, antes)
+            self.addCleanup(volta)
+        if conteudo is None:
+            (self.nova / nome).unlink()
+        else:
+            (self.nova / nome).write_bytes(conteudo)
+
+    def test_so_o_pacote_que_empacotar_gerou_e_inteiro(self) -> None:
+        jar = "system/framework/framework.jar"
+        outro = (self.nova / jar).read_bytes() + b"x"
+        for nome, conteudo, motivo in (
+            (jar, outro, f"{jar} mudou depois de scripts/empacotar"),
+            ("system/a-mais", b"", "system/a-mais entrou depois"),
+            ("system/build.prop", None, "system/build.prop saiu depois"),
+            (jar, None, f"está incompleto: falta {jar}"),
+            ("system/lib64/libjanela.dylib", None, "falta system/lib64/libjanela.dylib"),
+        ):
+            with self.subTest(motivo):
+                self.mudar(nome, conteudo)
+                self.recusado(motivo, "--primeira")
+                self.doCleanups()
+        registro = self.nova.with_name(f"{self.nova.name}.sha256")
+        self.mudar("versao", b"0.2.0\n")
+        registro.unlink()
+        self.recusado("rode scripts/empacotar", "--primeira")
 
     def test_so_da_arvore_limpa_e_do_commit_dela(self) -> None:
         solto = self.arvore / "solto"
@@ -211,21 +244,19 @@ class Publicar(ComVersoes):
         commit.write_text(f"{self.commit}\n", encoding="utf-8")
 
     def test_a_chave_que_o_runtime_nao_aceita_nao_assina(self) -> None:
-        chaves = self.nova / "chaves-das-versoes"
-        self.addCleanup(chaves.write_text, chaves.read_text(encoding="utf-8"), encoding="utf-8")
-        chaves.write_text("# nenhuma\n", encoding="utf-8")
+        self.mudar("chaves-das-versoes", b"# nenhuma\n")
+        self.certo_ao_publicar("registrar", self.nova)
         self.recusado("não está no chaves-das-versoes", "--primeira")
 
     def test_a_chave_que_saiu_ainda_confere_a_lista_que_assinou(self) -> None:
         """A versão que troca a chave é assinada por outra, e a última lista ainda é da que saiu."""
         reserva = self.comum / "reserva.keychain-db"
         criar_chaveiro(self, reserva)
-        chaves = self.nova / "chaves-das-versoes"
-        antes = chaves.read_text(encoding="utf-8")
-        self.addCleanup(chaves.write_text, antes, encoding="utf-8")
         de_antes = self.comum / "chaves-de-antes"
-        de_antes.write_text(antes, encoding="utf-8")
-        chaves.write_text(publicar(reserva, "chave-nova").stdout, encoding="utf-8")
+        shutil.copy2(self.nova / "chaves-das-versoes", de_antes)
+        nova = publicar(reserva, "chave-nova").stdout
+        self.mudar("chaves-das-versoes", nova.encode())
+        self.certo_ao_publicar("registrar", self.nova)
         anterior = ("--anterior", self.lista)
         for opcoes, motivo in (
             (anterior, "não foi assinada por uma chave"),

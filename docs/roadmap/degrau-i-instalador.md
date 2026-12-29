@@ -179,7 +179,7 @@ A medida achou um desperdício: os jars do boot classpath guardavam a hora do bu
 
 Em qualquer falha, o Runtime em vigor não muda. O app aberto segue no dele até fechar. A versão marcada no GitHub como prévia não é oferecida.
 
-**O comando que assina** é o [`publicar`](../../crates/publicar/src/main.rs), que não vai no pacote e não envia nada. Ele lê a chave privada do chaveiro e só mostra a pública. Recusa um número que não passa do da última lista assinada, a árvore com mudança sem commit, o pacote de outro commit e a chave que não está no próprio pacote: quem instalasse essa versão não aceitaria a seguinte.
+**O comando que assina** é o [`publicar`](../../crates/publicar/src/main.rs), que não vai no pacote e não envia nada. Ele lê a chave privada do chaveiro e só mostra a pública. Recusa um número que não passa do da última lista assinada, a árvore com mudança sem commit, o pacote de outro commit ou sem um arquivo essencial e a chave que não está no próprio pacote: quem instalasse essa versão não aceitaria a seguinte. Também recusa o pacote que não é, arquivo por arquivo, o que `scripts/empacotar` gerou, pelo registro que ele deixa em `saida/pacote.sha256`. Isso não segura um programa que rode com a conta de quem publica e mexa também no registro.
 
 O teste ([`teste_versoes.py`](../../scripts/teste_versoes.py)) vai da chave gerada na hora, num chaveiro temporário, ao `hello-kotlin` aberto com a versão nova.
 

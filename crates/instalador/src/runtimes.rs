@@ -286,7 +286,7 @@ impl Runtimes {
                 copiados(bytes);
                 andamento.seguir()
             })?;
-            conferir(nova)?;
+            conferir_com_a_janela(nova)?;
             if numero_do(nova).as_ref() != Some(&lista.numero) {
                 return Err("a versão nova diz outro número que não o da lista dela".into());
             }
@@ -571,7 +571,20 @@ impl Runtimes {
 
 /// Se o Runtime tem um item de cada parte e a janela, sem ler o conteúdo.
 fn tem_tudo(runtime: &Path) -> bool {
-    conferir(runtime).is_ok() && runtime.join(JANELA).is_file()
+    conferir_com_a_janela(runtime).is_ok()
+}
+
+/// Erro se falta ao Runtime um item de uma das partes, ou a janela, que os apps não usam. Uma versão publicada tem
+/// de ter tudo.
+pub fn conferir_com_a_janela(runtime: &Path) -> Resultado<()> {
+    conferir(runtime)?;
+    if !runtime.join(JANELA).is_file() {
+        return Err(format!(
+            "o APK Runtime em {} está incompleto: falta {JANELA}",
+            runtime.display()
+        ));
+    }
+    Ok(())
 }
 
 /// Dá à pasta nova o nome dela. Se já há uma com ele, que foi mexida, as duas trocam de uma vez, e a outra

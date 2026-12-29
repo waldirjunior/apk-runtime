@@ -76,7 +76,7 @@ for pacotes in "--package instalador --bins" "--package janela --package loader 
 done
 
 etapa "Pacote do Runtime"
-rm -rf "$PACOTE"
+rm -rf "$PACOTE" "$PACOTE.sha256"
 executavel "$CARGO_TARGET_DIR/release/apk-runtime" "$PACOTE/apk-runtime"
 copiar "$RAIZ/compilacao/pacote/executar" "$PACOTE/executar"
 copiar "$RAIZ/compilacao/pacote/versao" "$PACOTE/versao"
@@ -118,5 +118,7 @@ commit="$(git -C "$RAIZ" rev-parse HEAD)"
 printf '%s\n' "$commit" >"$PACOTE/commit"
 # O que cada arquivo leva dentro, com as licenças e os avisos (docs/guardrails.md, G1).
 leve /usr/bin/python3 "$RAIZ/scripts/licencas_do_pacote.py" --gerar
+# O que o publicar compara antes de assinar (ADR 0049).
+leve "$CARGO_TARGET_DIR/release/publicar" registrar "$PACOTE"
 printf 'pacote em %s: %s (du, clones do APFS contados inteiros)\n' "${PACOTE/#$RAIZ/<raiz>}" \
   "$(du -sh "$PACOTE" | cut -f1)"
