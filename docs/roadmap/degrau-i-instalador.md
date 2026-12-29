@@ -42,6 +42,7 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.3 e DI.4, prontas em 2026-12-28.**
 - **DI.5, pronta em 2026-12-29**, com a janela e o programa do `APK Runtime.app`. O pacote dele é da DI.9.
 - **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
+- **DI.7, com a lógica, a rede do macOS e os comandos prontos em 2026-12-29.** Falta a janela usá-la.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
@@ -72,6 +73,15 @@ As fotos saem da janela de [`teste_painel.py`](../../scripts/teste_painel.py), q
 Atualizar e Voltar estão no menu App, que é do app escolhido. O VoiceOver diz o que começou e como terminou, sem a pessoa procurar. O teste achou dois defeitos da DI.5: depois da primeira instalação, a lista não recebia o teclado, e a Esc não fechava o aviso. Ele cria as teclas dentro do processo da janela e nunca as manda ao macOS.
 
 **O exame de um APK (DI.3)** leva 0,14 s no Orca Mobile 0.0.78, com a assinatura conferida, e o ícone, que abre a VM, 0,7 s. No `hello-kotlin`, 3 ms e 1,4 s. É uma leitura só de cada, neste MacBook, em 2026-12-28. Por isso a folha do APK aparece antes, e o ícone entra depois.
+
+**Como ficou a origem de versões (DI.7).** A lógica está em [`origem.rs`](../../crates/instalador/src/origem.rs) e a rede em [`transferencia.rs`](../../crates/host/src/transferencia.rs), com a do macOS pela `NSURLSession`. No comando são `origem ligar`, `procurar`, `atualizar` e `desligar`. Falta a janela usá-la, e ela tem três funções prontas: `versao_achada`, o sinal na lista, sem rede; `procurar_as_do_dia`, uma procura por dia por app; e `baixar_da_origem`, com andamento e cancelamento, cujo resultado segue para `atualizar_baixada`. O que se decidiu no caminho:
+
+- O endereço do repositório, sem uma versão, é recusado: não diz de qual produto é.
+- O `host` só devolve o redirecionamento. Quem decide se ele vale é a lógica comum.
+- O arquivo sem resumo no GitHub, que é o caso dos antigos, é conferido só pelo tamanho e pela assinatura.
+- A procura que falha também conta como a do dia. O limite de pedidos do GitHub vale para todos os apps até passar.
+- O app que se numera acima das próprias tags não é atualizado por aqui, e o comando diz isso.
+- Ligar o `instalador` ao `host` inteiro punha o AppKit na abertura do `apk-runtime`. O `host` ganhou a feature `app`, e o comando fica sem ela: de 1,31 para 1,62 MB, e `listar` leva de 2 a 3 ms a mais ([medida](../../evidencias/instalador/origem.txt)).
 
 ## A prova da quarentena
 

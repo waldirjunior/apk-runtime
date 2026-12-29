@@ -35,6 +35,7 @@ A pasta leva o nome do pacote (o identificador do app, como `dev.orca.app`). Den
 | `dados/` e `dados-de-aparelho/` | O que o app vê como as pastas de dados dele |
 | `cofre/` | Nomes, regras e sal das chaves do app, sem segredo |
 | `instalacao.json` | Pacote, uid, nome, versão, quem assinou e onde está o Lançador |
+| `origem.json` | De onde sai a versão nova, se a pessoa ligou o app a um endereço |
 | `em-uso` | Arquivo que o processo do app trava enquanto roda |
 
 A Instalação é montada numa pasta temporária ao lado e aparece inteira, por uma renomeação. A remoção faz o caminho contrário: tira o nome antes de apagar. Um comando por vez mexe na raiz das Instalações, por uma trava na própria pasta. Essa trava também garante um **uid** (o número de usuário que o Android dá a cada app) diferente por app.
@@ -83,6 +84,25 @@ Trocar a pasta inteira da Instalação foi recusado, porque moveria os dados do 
 `voltar` põe o `anterior.apk` em uso, depois de conferi-lo de novo, e guarda o que saiu. Voltar outra vez desfaz. É a única forma de pôr uma versão mais antiga.
 
 O Instalador roda fora do sandbox (a regra do macOS que limita o que o app alcança), e o app escreve em parte da Instalação. Por isso o Instalador recusa link simbólico dentro dela: um link deixado pelo app poderia levar a gravação para outro lugar.
+
+## A versão nova pode vir do GitHub, a pedido
+
+Quem publica um app no GitHub solta versões que a pessoa teria de achar, baixar e passar ao comando. `apk-runtime origem ligar` recebe o endereço de uma versão e guarda de onde saem as próximas ([`origem.rs`](../../crates/instalador/src/origem.rs), [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)).
+
+**Quem manda é a assinatura, e nunca o endereço.** O APK baixado passa pelo mesmo exame e pela mesma atualização de um arquivo escolhido: mesmo pacote, mesma chave, versão igual ou maior. Quem tomar o repositório consegue, no máximo, oferecer um APK que é recusado. Por isso a primeira instalação, que fixa a chave, é sempre de um arquivo.
+
+O que o endereço diz, e por que a procura não é pela "última versão" do repositório:
+
+- **O repositório pode ter vários produtos.** Do endereço sai o começo da tag, como `android-v`, e a procura é só pelas tags com ele. O endereço do repositório sozinho é recusado, porque não diz qual é o app.
+- **A ordem é a do número**, e não a do texto: `0.0.100` vem depois de `0.0.75`.
+- **Versão marcada como prévia vale.** Há apps que só publicam assim.
+- **O nome do arquivo é lembrado sem o número.** Com mais de um APK, vale o de mesmo nome, depois o único deste processador. Se ainda há dúvida, o comando pede o nome.
+
+Nada acontece sem pedido: `procurar` não baixa, e só `atualizar` baixa. A procura que a janela vai fazer sozinha é uma por dia por app. O pedido não leva conta, cookie, idioma nem a versão do sistema, que o macOS poria por conta própria.
+
+Tudo o que vem da rede é de um estranho. A resposta tem tamanho máximo, e o redirecionamento só vale para endereços do GitHub. O download vai para um arquivo que já nasce sem nome no disco, e some mesmo se o processo for morto. O tamanho e o SHA-256 que o GitHub publica são conferidos, para dizer "o download veio errado" em vez de "assinatura inválida".
+
+A rede é a do sistema, num arquivo por sistema no `host` ([`transferencia.rs`](../../crates/host/src/transferencia.rs)). Hoje só existe no macOS. O resto da lógica é igual em todos.
 
 ## O Lançador: por que um programa pequeno por app
 
@@ -176,6 +196,7 @@ O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e no
 
 | Sintoma | Causa | Solução |
 |---|---|---|
+| O `apk-runtime` passaria a carregar o AppKit para listar os apps | O `host` exporta funções em C, e o ligador as leva, com o que pedem ao sistema, para quem o usa | A rede fica fora da feature `app` do `host`, e o comando é compilado sozinho ([`teste_origem.py`](../../scripts/teste_origem.py)) |
 | Build novo derrubava os apps instalados | O Lançador abria o Runtime da pasta de build | Pasta por versão e link ([ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)) |
 | O Keychain do usuário não seria achado | O `HOME` já estava trocado pelo do Android na hora da busca | Ler a chave antes de trocar o ambiente ([relatório](../../evidencias/degrau-6/relatorio-produto.md#o-que-deu-errado), [`teste_lancador.py`](../../scripts/teste_lancador.py)) |
 | `instalar` preso no desenho do ícone | A VM não terminava quando o `SIGQUIT` chegava ignorado, como em programa iniciado com `&` num script | [Patch 0055](../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
@@ -201,6 +222,7 @@ Tempos de abertura de um app estão em [desempenho](desempenho.md).
 - A escolha de arquivo do macOS e o menu Mais ações aberto não têm teste automático, porque apareceriam na tela: o teste responde à escolha e aciona os itens do menu.
 - Os avisos na tela (Runtime apagado, Keychain que recusa) só são lidos no log pelos testes.
 - O que o macOS faz com um Runtime baixado da internet, sem notarização, não foi provado.
+- Um app que se numera acima das tags dele no GitHub não é atualizado pelo endereço: o comando diz isso, e a versão nova vem de um arquivo.
 - A troca de chave de assinatura com prova de rotação, que o esquema 3 permite, é recusada até um app precisar.
 - Levar a pasta da Instalação para outro Mac não leva as credenciais, que ficam no Keychain.
 - Os testes passaram no macOS 26. Outra versão principal não foi testada.

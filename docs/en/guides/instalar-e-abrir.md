@@ -35,6 +35,7 @@ The folder is named after the package (the app's identifier, such as `dev.orca.a
 | `dados/` and `dados-de-aparelho/` | What the app sees as its data folders |
 | `cofre/` | Names, rules and salt of the app's keys, with no secrets |
 | `instalacao.json` | Package, uid, name, version, who signed it and where the Launcher is |
+| `origem.json` | Where the new version comes from, if the user linked the app to an address |
 | `em-uso` | A file the app process locks while it runs |
 
 The Installation is put together in a temporary folder next to it and appears whole, through a rename. Removal goes the other way: it takes the name away before deleting. One command at a time works on the root of the Installations, thanks to a lock on the folder itself. That lock also guarantees a different **uid** (the user number Android gives each app) per app.
@@ -83,6 +84,25 @@ Swapping the whole Installation folder was turned down, because it would move th
 `voltar` ("go back") puts `anterior.apk` in use, after checking it again, and keeps the one that came out. Going back once more undoes it. It is the only way to install an older version.
 
 The Installer runs outside the sandbox (the macOS rule that limits what the app can reach), and the app writes to part of the Installation. So the Installer refuses symbolic links inside it: a link left by the app could divert the write to somewhere else.
+
+## The new version can come from GitHub, when asked
+
+People who publish an app on GitHub put out versions that the user would have to find, download and hand to the command. `apk-runtime origem ligar` takes the address of one version and stores where the next ones come from ([`origem.rs`](../../../crates/instalador/src/origem.rs), [ADR 0049](../../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)).
+
+**The signature decides, and never the address.** The downloaded APK goes through the same examination and the same update as a chosen file: same package, same key, equal or higher version. Whoever takes over the repository can, at most, offer an APK that gets refused. That is why the first installation, which fixes the key, is always from a file.
+
+What the address says, and why the search isn't for the repository's "latest release":
+
+- **The repository can hold several products.** The address gives the start of the tag, such as `android-v`, and only tags with it are searched. The repository's address alone is refused, because it doesn't say which app it is.
+- **The order is that of the number**, not of the text: `0.0.100` comes after `0.0.75`.
+- **A version marked as a pre-release counts.** Some apps only publish that way.
+- **The file name is remembered without the number.** With more than one APK, the one with the same name wins, then the only one for this processor. If there is still doubt, the command asks for the name.
+
+Nothing happens without a request: `procurar` (search) doesn't download, and only `atualizar` (update) does. The search that the window will make by itself is one a day per app. The request carries no account, cookie, language or system version, which macOS would add by itself.
+
+Everything that comes from the network is from a stranger. The response has a maximum size, and a redirect is only followed to GitHub addresses. The download goes to a file that is born without a name on disk, and disappears even if the process is killed. The size and the SHA-256 that GitHub publishes are checked, to say "the download came out wrong" instead of "invalid signature".
+
+The network is the system's, with one file per system in `host` ([`transferencia.rs`](../../../crates/host/src/transferencia.rs)). Today it only exists on macOS. The rest of the logic is the same everywhere.
 
 ## The Launcher: why one small program per app
 
@@ -176,6 +196,7 @@ The project hasn't opened an Apple developer account, and the goal of signing an
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| `apk-runtime` would start loading AppKit just to list the apps | `host` exports C functions, and the linker takes them, with what they ask of the system, to whoever uses it | The network is outside the `app` feature of `host`, and the command is compiled on its own ([`teste_origem.py`](../../../scripts/teste_origem.py)) |
 | A new build broke the installed apps | The Launcher opened the Runtime in the build folder | A folder per version, and a link ([ADR 0047](../../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md)) |
 | The user's Keychain wouldn't have been found | `HOME` had already been swapped for Android's at lookup time | Read the key before swapping the environment ([report](../../../evidencias/degrau-6/relatorio-produto.md#o-que-deu-errado), [`teste_lancador.py`](../../../scripts/teste_lancador.py)) |
 | `instalar` stuck drawing the icon | The VM never exited when `SIGQUIT` arrived ignored, as in a program started with `&` in a script | [Patch 0055](../../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
@@ -201,6 +222,7 @@ App launch times are in [performance](desempenho.md).
 - The macOS file picker and the open More actions menu have no automated test, because they would appear on screen: the test answers the picker and triggers the menu items.
 - The on-screen messages (deleted Runtime, Keychain that refuses) are only read from the log by the tests.
 - What macOS does with a Runtime downloaded from the internet, without notarisation, hasn't been proven.
+- An app numbered above its own GitHub tags isn't updated through the address: the command says so, and the new version comes from a file.
 - Changing the signing key with proof of rotation, which scheme 3 allows, is refused until an app needs it.
 - Taking the Installation folder to another Mac doesn't take the credentials, which stay in the Keychain.
 - The tests passed on macOS 26. No other major version was tested.
