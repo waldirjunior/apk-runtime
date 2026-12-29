@@ -66,8 +66,11 @@ def assinar(origem: Path, destino: Path, chave: Chave, *opcoes: str) -> Path:
     return destino
 
 
-def montar(pasta: Path, rotulo: str, versao: int) -> Path:
-    """O hello-kotlin com outro nome e outra versão, sem assinatura."""
+def montar(
+    pasta: Path, rotulo: str, versao: int, nome_da_versao: str = "", pacote: str = ""
+) -> Path:
+    """O hello-kotlin com outro rótulo e outra versão, sem assinatura; se dados, com outro nome da
+    versão e outro pacote."""
     recursos = pasta / f"res-{versao}"
     valores = recursos / "values"
     valores.mkdir(parents=True)
@@ -81,7 +84,8 @@ def montar(pasta: Path, rotulo: str, versao: int) -> Path:
         "aapt2",
         *("link", "-I", ANDROID_JAR, "--manifest", APP / "AndroidManifest.xml"),
         *("--min-sdk-version", "26", "--target-sdk-version", "36"),
-        *("--version-code", str(versao), "--version-name", f"{versao}.0"),
+        *("--version-code", str(versao), "--version-name", nome_da_versao or f"{versao}.0"),
+        *(("--rename-manifest-package", pacote) if pacote else ()),
         *("-o", ligado, compilados),
     )
     with (

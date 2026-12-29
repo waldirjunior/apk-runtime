@@ -63,9 +63,12 @@ executavel() {
 }
 
 etapa "Pacote do Runtime: Instalador e fachada de sistema"
-RUSTFLAGS="--remap-path-prefix=$RAIZ=. --remap-path-prefix=$(rustc --print sysroot)=/rustc" \
-  limitado cargo build --manifest-path "$RAIZ/Cargo.toml" --release --locked --package instalador \
-  --package janela --package loader --package host --lib --bins
+# Um por vez: junto dos outros, o Instalador ligaria o host inteiro, e o comando carregaria o AppKit.
+for pacotes in "--package instalador --bins" "--package janela --package loader --package host --lib --bins"; do
+  # shellcheck disable=SC2086
+  RUSTFLAGS="--remap-path-prefix=$RAIZ=. --remap-path-prefix=$(rustc --print sysroot)=/rustc" \
+    limitado cargo build --manifest-path "$RAIZ/Cargo.toml" --release --locked $pacotes
+done
 
 etapa "Pacote do Runtime"
 rm -rf "$PACOTE"

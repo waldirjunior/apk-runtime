@@ -12,6 +12,9 @@ use std::process::ExitCode;
 use instalacao::Registro;
 use instalacao::runtime::usar;
 use instalador::lugares::{Lugares, Opcoes};
+use instalador::origem::{
+    Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, RedeDoSistema,
+};
 use instalador::runtimes::{Papel, Runtimes, versao_do};
 use instalador::{Instalador, Resultado};
 
@@ -28,6 +31,17 @@ uso: apk-runtime [--raiz PASTA] [--lancadores PASTA] [--runtimes PASTA] COMANDO
   voltar PACOTE       troca o APK do app pelo que estava antes da última troca; os dados ficam
   remover PACOTE      apaga o Lançador, as credenciais e a Instalação, com os dados do app
 
+  origem ligar PACOTE ENDEREÇO [ARQUIVO]
+                      liga um app instalado ao endereço de uma versão dele no GitHub, como
+                      github.com/DONO/REPOSITORIO/releases/tag/v1.0, e mostra o que entendeu; ARQUIVO é o
+                      nome do APK, para quando a versão tem mais de um
+  origem procurar PACOTE
+                      diz se saiu uma versão mais nova que a instalada, sem baixar nada
+  origem atualizar PACOTE
+                      baixa a versão mais nova e atualiza o app, com as regras de atualizar
+  origem desligar PACOTE
+                      esquece o endereço
+
   runtime instalar    instala o Runtime da pasta deste comando e o põe em vigor: os apps passam a
                       abrir com ele, e os que estão abertos seguem com o deles até fechar
   runtime voltar      põe em vigor o Runtime que estava antes da última troca
@@ -40,7 +54,8 @@ Application Support do usuário. Com --raiz e sem --lancadores, nenhum Lançador
 sem --runtimes, os apps usam o Runtime da pasta deste comando.
 
 Para os testes, --chaveiro ARQUIVO diz o chaveiro das credenciais; com --raiz e sem ele, o do usuário
-não é tocado. executar aceita as opções do Lançador (--janela-de-teste, --sem-janela,
+não é tocado. --github http://127.0.0.1:PORTA põe um servidor deste computador no lugar do GitHub.
+executar aceita as opções do Lançador (--janela-de-teste, --sem-janela,
 --raiz-leitura PREFIXO=PASTA) e, depois de --, outro programa para o processo do app, com as opções
 da VM. Sem Lançador, aceita também --acessibilidade, que deixa outros programas do Mac lerem e
 acionarem a janela.";
@@ -56,6 +71,12 @@ enum Falha {
 impl From<Uso> for Falha {
     fn from(uso: Uso) -> Falha {
         Falha::Uso(uso)
+    }
+}
+
+impl From<FalhaDaOrigem> for Falha {
+    fn from(falha: FalhaDaOrigem) -> Falha {
+        Falha::Comando(falha.to_string())
     }
 }
 
@@ -169,6 +190,107 @@ fn mostrar_troca(verbo: &str, (antes, depois): (Registro, Registro)) {
     );
 }
 
+fn mexer_na_origem(
+    instalador: &Instalador,
+    github: Option<&str>,
+    argumentos: &[String],
+) -> Result<(), Falha> {
+    let github = match github {
+        Some(endereco) => GitHub::de_teste(RedeDoSistema, endereco)?,
+        None => GitHub::novo(RedeDoSistema),
+    };
+    // Ctrl+C encerra o processo, e o que estava sendo baixado some com ele.
+    let sem_cancelar = Cancelamento::default();
+    let Some((comando, argumentos)) = argumentos.split_first() else {
+        return Err(Uso("falta ligar, procurar, atualizar ou desligar".into()).into());
+    };
+    match comando.as_str() {
+        "ligar" => {
+            let (pacote, endereco, arquivo) = match argumentos {
+                [pacote, endereco] => (pacote, endereco, None),
+                [pacote, endereco, arquivo] => (pacote, endereco, Some(arquivo.as_str())),
+                _ => return Err(Uso("faltam PACOTE e ENDEREÇO".into()).into()),
+            };
+            // Sem o app instalado, nem se pergunta ao GitHub.
+            instalador.origem(pacote)?;
+            let origem = Origem::entender(&github, endereco, arquivo, &sem_cancelar)?;
+            let versoes = match origem.comeco.as_str() {
+                "" => "as que são só o número".to_owned(),
+                comeco => format!("as que começam com {comeco}"),
+            };
+            println!(
+                "repositório: {}/{}\nversões: {versoes}\narquivo: {}",
+                origem.dono, origem.repositorio, origem.arquivo
+            );
+            instalador.ligar(pacote, origem)?;
+            println!("{pacote} ligado a esta origem");
+        }
+        "procurar" => {
+            let pacote = um_argumento(argumentos, "PACOTE")?;
+            match instalador.procurar(&pacote, &github, &sem_cancelar)? {
+                Some(nova) => println!(
+                    "{pacote}: saiu a versão {}{}, em {}, com {:.1} MB; para baixar, use origem atualizar",
+                    nova.versao,
+                    if nova.previa { " (prévia)" } else { "" },
+                    nova.arquivo.nome,
+                    nova.arquivo.tamanho as f64 / 1e6
+                ),
+                None => sem_versao_nova(instalador, &pacote)?,
+            }
+        }
+        "atualizar" => {
+            let pacote = um_argumento(argumentos, "PACOTE")?;
+            let baixada =
+                instalador.baixar_da_origem(&pacote, &github, &sem_cancelar, &mut mostrar_passo)?;
+            match baixada {
+                Some(baixada) => {
+                    mostrar_troca("atualizado", instalador.atualizar_baixada(&baixada)?);
+                }
+                None => sem_versao_nova(instalador, &pacote)?,
+            }
+        }
+        "desligar" => {
+            let pacote = um_argumento(argumentos, "PACOTE")?;
+            let origem = instalador.desligar(&pacote)?;
+            println!(
+                "{pacote} desligado de {}/{}",
+                origem.dono, origem.repositorio
+            );
+        }
+        outro => return Err(Uso(format!("comando desconhecido: origem {outro}")).into()),
+    }
+    Ok(())
+}
+
+fn sem_versao_nova(instalador: &Instalador, pacote: &str) -> Resultado<()> {
+    let registros = instalador.listar()?;
+    let instalado = registros.iter().find(|r| r.app.pacote == pacote);
+    let versao = instalado.map_or("", |r| &r.nome_da_versao);
+    println!("{pacote}: nenhuma versão mais nova que a instalada, {versao}");
+    Ok(())
+}
+
+/// O andamento vai para a saída de erro, uma linha a cada décimo.
+fn mostrar_passo(passo: Passo) {
+    match passo {
+        Passo::Procurando => eprintln!("procurando a versão mais nova"),
+        Passo::Baixando {
+            versao,
+            recebidos,
+            total,
+        } => {
+            let parte = recebidos * 100 / total;
+            if parte.is_multiple_of(10) {
+                eprintln!(
+                    "baixando a versão {versao}: {parte}% de {:.1} MB",
+                    total as f64 / 1e6
+                );
+            }
+        }
+        Passo::Conferindo => eprintln!("conferindo o APK"),
+    }
+}
+
 fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
     let lugares = Opcoes::tirar_de(&mut argumentos).map_err(Uso)?.lugares()?;
     let Some((comando, argumentos)) = argumentos.split_first() else {
@@ -178,14 +300,19 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
         mexer_nos_runtimes(lugares, argumentos)?;
         return Ok(ExitCode::SUCCESS);
     }
-    let runtime = match comando.as_str() {
-        "instalar" | "executar" | "atualizar" | "voltar" => {
-            runtime_dos_apps(lugares.runtimes.as_ref())?
-        }
-        _ => PathBuf::new(),
+    let abre_o_runtime = match comando.as_str() {
+        "instalar" | "executar" | "atualizar" | "voltar" => true,
+        "origem" => argumentos.first().is_some_and(|a| a == "atualizar"),
+        _ => false,
+    };
+    let runtime = if abre_o_runtime {
+        runtime_dos_apps(lugares.runtimes.as_ref())?
+    } else {
+        PathBuf::new()
     };
     // Enquanto este comando usa o Runtime, outro não o apaga.
     let _uso = usar(&runtime);
+    let github = lugares.github.clone();
     let instalador = lugares.instalador(runtime.clone());
     match comando.as_str() {
         "instalar" => {
@@ -226,6 +353,7 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
             let pasta = instalador.remover(&pacote)?;
             println!("{pacote} removido: {} apagada", pasta.display());
         }
+        "origem" => mexer_na_origem(&instalador, github.as_deref(), argumentos)?,
         "ajuda" | "--help" | "-h" => println!("{AJUDA}"),
         outro => return Err(Uso(format!("comando desconhecido: {outro}")).into()),
     }
