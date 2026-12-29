@@ -207,7 +207,7 @@ class Integracao(unittest.TestCase):
             instalacao = raiz / PACOTE
             self.assertEqual(
                 self.comando(raiz, "instalar", str(apk(versao))),
-                f"{PACOTE} instalado: Orca, versão {versao}, em {instalacao}\n",
+                f"{PACOTE} instalado: “Orca”, versão {versao}, em {instalacao}\n",
             )
             bibliotecas = list((instalacao / "lib" / "arm64").iterdir())
             self.assertEqual(len(bibliotecas), QUANTAS_BIBLIOTECAS)

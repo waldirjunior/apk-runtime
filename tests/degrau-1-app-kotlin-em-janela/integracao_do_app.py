@@ -117,7 +117,7 @@ class Integracao(unittest.TestCase):
                 instalacao = raiz / PACOTE
                 self.assertEqual(
                     self.comando(raiz, "instalar", str(APK)),
-                    f"{PACOTE} instalado: Hello Kotlin, versão 1.0, em {instalacao}\n",
+                    f"{PACOTE} instalado: “Hello Kotlin”, versão 1.0, em {instalacao}\n",
                 )
                 log = Path(pasta) / "log.txt"
                 self.assertRegex(self.executar(raiz, log), "^" + "\n".join(ROTEIRO) + "\n$")

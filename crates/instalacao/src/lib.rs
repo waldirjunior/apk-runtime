@@ -7,6 +7,7 @@
 //! fachada usa, e o que o Instalador mostra e confere.
 #![forbid(unsafe_code)]
 
+pub mod de_fora;
 pub mod json;
 pub mod runtime;
 pub mod uso;

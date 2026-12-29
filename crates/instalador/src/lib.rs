@@ -56,6 +56,7 @@ use crate::icones::Icones;
 use crate::origem::Cancelamento;
 use crate::troca::Guardar;
 use crate::zip::Zip;
+use instalacao::de_fora::{MAIOR_NOME, limpo, termo};
 
 pub type Resultado<T> = Result<T, String>;
 
@@ -192,9 +193,9 @@ impl Lido {
         if lido.codigo_da_versao < atual.codigo_da_versao {
             return Err(format!(
                 "{arquivo}: versão {} ({}), mais antiga que a instalada, {} ({})",
-                lido.nome_da_versao,
+                termo(&lido.nome_da_versao),
                 lido.codigo_da_versao,
-                atual.nome_da_versao,
+                termo(&atual.nome_da_versao),
                 atual.codigo_da_versao
             ));
         }
@@ -766,7 +767,11 @@ impl Instalador {
             }
             outro => outro.map_err(em(&arquivo))?,
         };
-        let registro = Registro::ler(&texto).map_err(|e| format!("{}: {e}", arquivo.display()))?;
+        let mut registro =
+            Registro::ler(&texto).map_err(|e| format!("{}: {e}", arquivo.display()))?;
+        // Um app instalado por uma versão antiga pode ter o texto do APK como veio.
+        registro.rotulo = limpo(&registro.rotulo, MAIOR_NOME);
+        registro.nome_da_versao = limpo(&registro.nome_da_versao, MAIOR_NOME);
         if registro.app.pacote.eq_ignore_ascii_case(pacote) && registro.app.pacote != pacote {
             return Err(format!(
                 "{pacote} não está instalado; {} está",

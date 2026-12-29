@@ -37,6 +37,8 @@ from teste_lancador import PRAZO_S, ComInstalador, runtime_de_teste
 
 FOTOS = RAIZ / "saida" / "painel"
 NOME = "Hello Kotlin"
+# No meio de uma frase da janela, o nome que o app se dá vem entre aspas.
+CITADO = f"“{NOME}”"
 ESPERA_S = 30
 BOTAO = "AXButton"
 TEXTO = "AXStaticText"
@@ -210,7 +212,7 @@ class Painel(ComInstalador):
         self.assertEqual(self.instalados(), "")
         janela.fazer("clicar Instalar")
         lista = janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app na lista")
-        self.assertTrue(lista.diz(f"{NOME} instalado."))
+        self.assertTrue(lista.diz(f"{CITADO} instalado."))
         self.assertIn("Versão 1.0", lista.textos())
         self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
         app = self.lancadores / f"{NOME}.app"
@@ -233,7 +235,7 @@ class Painel(ComInstalador):
         self.assertTrue(dados.is_file(), "os dados do app sumiram")
         janela.fazer(f"menu {NOME};Voltar…")
         folha = janela.esperar(lambda t: t.ligado("Voltar"), "a folha da volta")
-        self.assertTrue(folha.diz(f"Voltar {NOME} para a versão 1.0?"))
+        self.assertTrue(folha.diz(f"Voltar {CITADO} para a versão 1.0?"))
         janela.fazer("clicar Voltar")
         janela.esperar(lambda t: t.diz("voltou da versão 2.0 para a 1.0"), "a versão de antes")
         self.assertEqual(self.instalados(), f"{PACOTE}\t1.0\t{NOME}\n")
@@ -268,7 +270,7 @@ class Painel(ComInstalador):
         self.assertTrue(janela.fazer(f"arrastar {APK}"))
         janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
         janela.fazer("clicar Instalar")
-        janela.esperar(lambda t: t.diz(f"Instalando {NOME}…"), "a instalação começada")
+        janela.esperar(lambda t: t.diz(f"Instalando {CITADO}…"), "a instalação começada")
         inicio = time.monotonic()
         janela.fazer("encerrar")
         self.assertEqual(janela.processo.wait(timeout=PRAZO_S), 0)
@@ -284,7 +286,7 @@ class Painel(ComInstalador):
         self.assertTrue(janela.fazer(f"arrastar {APK}"))
         janela.esperar(lambda t: t.ligado("Instalar"), "a folha do APK")
         janela.fazer("clicar Instalar")
-        janela.esperar(lambda t: t.diz(f"Instalando {NOME}…"), "a instalação começada")
+        janela.esperar(lambda t: t.diz(f"Instalando {CITADO}…"), "a instalação começada")
         janela.fazer("clicar Cancelar")
         janela.esperar(lambda t: t.folha is None, "a folha fechada")
         self.assertEqual(self.instalados(), "")
@@ -373,24 +375,24 @@ class Painel(ComInstalador):
                 (BOTAO, f"Abrir {NOME}"),
                 ("AXMenuButton", f"Mais ações para {NOME}"),
                 ("AXImage", "Pronto"),
-                (TEXTO, f"{NOME} instalado."),
+                (TEXTO, f"{CITADO} instalado."),
                 (BOTAO, "Fechar"),
                 (BOTAO, "Escolher APK…"),
             ],
         )
         # O que passa rápido demais para aparecer na janela também não é dito.
         *andamento, fim = janela.fazer("anuncios")
-        self.assertEqual(fim, f"{NOME} instalado.")
-        self.assertIn(f"Instalando {NOME}…", andamento)
+        self.assertEqual(fim, f"{CITADO} instalado.")
+        self.assertIn(f"Instalando {CITADO}…", andamento)
         espera = "Esperando outro trabalho do APK Runtime terminar…"
-        self.assertLessEqual(set(andamento), {"Conferindo o APK…", espera, f"Instalando {NOME}…"})
+        self.assertLessEqual(set(andamento), {"Conferindo o APK…", espera, f"Instalando {CITADO}…"})
         janela.fazer(f"menu {NOME};Remover…")
         folha = janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
-        self.assertEqual(folha.folha["nome"], f"Remover {NOME}?")
+        self.assertEqual(folha.folha["nome"], f"Remover {CITADO}?")
         self.assertEqual(
             self.lidos(folha),
             [
-                (TEXTO, f"Remover {NOME}?"),
+                (TEXTO, f"Remover {CITADO}?"),
                 ("AXImage", "Atenção"),
                 (
                     TEXTO,

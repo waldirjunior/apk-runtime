@@ -17,6 +17,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use instalacao::de_fora::so_o_visivel;
 use instalacao::identificador_do_lancador;
 use sha2::{Digest, Sha256};
 
@@ -505,28 +506,6 @@ fn diz_ser_de(abertura: &Path, instalacao: &Path) -> bool {
     instalacao
         .to_str()
         .is_some_and(|i| abertura.contains(&item_de_texto(CHAVE_DA_INSTALACAO, i)))
-}
-
-/// O texto sem o que não se vê: os caracteres de controle e os de formatação, com que dois nomes
-/// diferentes parecem o mesmo ou um aparece ao contrário, e os espaços a mais.
-pub fn so_o_visivel(texto: &str) -> String {
-    let visivel: String = texto
-        .chars()
-        .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .filter(|c| !c.is_control() && !eh_invisivel(*c))
-        .collect();
-    visivel.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Os caracteres de formatação do Unicode 16 (categoria `Cf`) e os outros que não se desenham
-/// (`Default_Ignorable_Code_Point`), com o do braile sem pontos.
-fn eh_invisivel(c: char) -> bool {
-    matches!(u32::from(c),
-        0xad | 0x34f | 0x600..=0x605 | 0x61c | 0x6dd | 0x70f | 0x890..=0x891 | 0x8e2
-        | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f | 0x202a..=0x202e
-        | 0x2060..=0x206f | 0x2800 | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xfff0..=0xfffb
-        | 0x110bd | 0x110cd | 0x13430..=0x1343f | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a
-        | 0xe0000..=0xe0fff)
 }
 
 /// O nome como arquivo de app: sem as barras e os dois-pontos, que separam pastas, sem ponto no começo,

@@ -33,8 +33,8 @@ use instalacao::json::{self, Valor};
 use sha2::{Digest, Sha256};
 
 use crate::assinatura::hexadecimal;
-use crate::lancador::so_o_visivel;
 use crate::{Exame, Feito, Instalador, Lido, Raiz, Resultado, Troca, em, gravar};
+use instalacao::de_fora::{limpo, lista, termo};
 
 /// A origem na Instalação, onde o app só lê.
 const ARQUIVO: &str = "origem.json";
@@ -51,6 +51,8 @@ const MAIOR_RESPOSTA: u64 = 8 << 20;
 const PRAZO_DA_API: Duration = Duration::from_secs(60);
 const PRAZO_DO_APK: Duration = Duration::from_secs(2 * 60 * 60);
 const REDIRECIONAMENTOS: usize = 5;
+/// Quanto se mostra de um endereço que não serve.
+const MAIOR_ENDERECO: usize = 200;
 /// Em quantas das versões mais novas se procura um APK: uma tag pode ainda não ter o arquivo.
 const VERSOES_CONFERIDAS: usize = 5;
 
@@ -226,7 +228,7 @@ impl<R: Rede> GitHub<R> {
         let mut endereco = endereco;
         for _ in 0..=REDIRECIONAMENTOS {
             if !self.permite(&endereco) {
-                let endereco = so_o_visivel(&endereco);
+                let endereco = limpo(&endereco, MAIOR_ENDERECO);
                 return Err(Falha::Outra(format!(
                     "o GitHub mandou para um endereço que não é dele, e nada foi pedido lá: {endereco}"
                 )));
@@ -354,7 +356,7 @@ impl<R: Rede> GitHub<R> {
             return Err(Falha::Outra(format!(
                 "a versão instalada, {}, está acima de todas as de {}/{}, onde a mais nova é {tag}. Se o \
                  app se numera de outro jeito lá, a versão nova tem de vir de um arquivo",
-                so_o_visivel(instalada),
+                termo(instalada),
                 origem.dono,
                 origem.repositorio
             )));
@@ -530,9 +532,10 @@ fn decodificar(texto: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Se o texto de fora aparece inteiro para quem o lê.
+/// Se o texto de fora aparece inteiro para quem o lê, e como uma palavra só: ele vai no meio das nossas frases.
+/// O GitHub troca os espaços do nome de um arquivo, e uma tag não tem nenhum.
 fn mostravel(texto: &str) -> bool {
-    !texto.is_empty() && so_o_visivel(texto) == texto
+    termo(texto) == texto
 }
 
 /// O que um endereço colado diz.
@@ -609,7 +612,7 @@ impl Endereco {
         {
             return Err(format!(
                 "o endereço é o de um arquivo que não é um APK: {}",
-                so_o_visivel(arquivo)
+                termo(arquivo)
             ));
         }
         Ok(Endereco {
@@ -853,12 +856,11 @@ fn escolher<'a>(
         if versao.apks.is_empty() {
             return Ok(None);
         }
-        let nomes: Vec<&str> = versao.apks.iter().map(|a| a.nome.as_str()).collect();
+        let nomes = lista(versao.apks.iter().map(|a| a.nome.as_str()));
         return Err(format!(
             "a versão {} tem mais de um APK, e não dá para saber qual é o do app: ligue de novo com o \
              nome do arquivo ({})",
-            versao.tag,
-            nomes.join(", ")
+            versao.tag, nomes
         ));
     };
     if arquivo.tamanho > MAIOR_APK {
@@ -911,11 +913,7 @@ impl Origem {
             Some(nome) => {
                 let achado = versao.apks.iter().find(|a| a.nome == nome);
                 Some(achado.ok_or_else(|| {
-                    format!(
-                        "a versão {} não tem o arquivo {}",
-                        lido.tag,
-                        so_o_visivel(nome)
-                    )
+                    format!("a versão {} não tem o arquivo {}", lido.tag, termo(nome))
                 })?)
             }
             None => escolher(&versao, comeco, None)?,
@@ -1217,8 +1215,8 @@ impl Instalador {
         let lido = Lido::dos_dados(PathBuf::from(&nova.arquivo.nome), dados)?;
         let (instalado, _) = self.instalacao(pacote)?;
         lido.conferir_que_atualiza(&instalado)?;
-        let (tag, nome) = (&nova.versao, so_o_visivel(&lido.apk.nome_da_versao));
-        let numero = Numero::achar(&nome);
+        let (tag, nome) = (&nova.versao, termo(&lido.apk.nome_da_versao));
+        let numero = Numero::achar(&lido.apk.nome_da_versao);
         if numero.as_ref().map(|n| &n.partes) != Numero::ler(tag).as_ref().map(|n| &n.partes) {
             return Err(format!(
                 "a versão {tag} de lá traz um APK que diz ser a {nome}. Se o app se numera de outro jeito \

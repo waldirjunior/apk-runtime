@@ -61,7 +61,7 @@ class Instalador(unittest.TestCase):
         codigo, saida, erro = self.comando("instalar", str(APK))
         self.assertEqual(
             (codigo, saida),
-            (0, f"{PACOTE} instalado: Hello Kotlin, versão 1.0, em {instalacao}\n"),
+            (0, f"{PACOTE} instalado: “Hello Kotlin”, versão 1.0, em {instalacao}\n"),
             erro,
         )
         self.assertEqual((instalacao / "base.apk").read_bytes(), APK.read_bytes())

@@ -20,9 +20,9 @@ use std::thread;
 use host::painel::{Acao, Aviso, Botao, Comando, Conteudo, Folha, LinhaDeApp, SemApps, Tela, Tom};
 use instalacao::Registro;
 
-use crate::lancador::so_o_visivel;
 use crate::origem::Cancelamento;
 use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
+use instalacao::de_fora::{MAIOR_MENSAGEM, MAIOR_NOME, citado, limpo, termo};
 
 /// O lado, em pixels, do ícone do APK que a folha mostra.
 const LADO_DO_ICONE: u32 = 256;
@@ -269,7 +269,7 @@ impl<M: Motor> Painel<M> {
                     let anterior = anterior.map_err(|e| {
                         format!("A versão anterior de {} não foi lida: {e}", nome(&app))
                     })?;
-                    let versao = so_o_visivel(&anterior.nome_da_versao);
+                    let versao = termo(&anterior.nome_da_versao);
                     painel.estado().abrir(Assunto::Volta { app, versao });
                     Ok(None)
                 });
@@ -407,7 +407,7 @@ impl<M: Motor> Painel<M> {
             let sem_caminho = motivo.strip_prefix(&format!("{}: ", arquivo.display()));
             format!(
                 "O arquivo {} não serve: {}",
-                arquivo.file_name().unwrap_or_default().to_string_lossy(),
+                termo(&arquivo.file_name().unwrap_or_default().to_string_lossy()),
                 sem_caminho.unwrap_or(&motivo)
             )
         })?;
@@ -444,7 +444,7 @@ impl<M: Motor> Painel<M> {
     /// Faz o que a folha pedia e a fecha.
     fn concluir(&self, assunto: &Assunto, desistir: &Cancelamento) -> Resultado<Option<Dito>> {
         let motor = &self.0.motor;
-        let app = assunto.nome();
+        let app = citado(&assunto.nome());
         // O que valeu, com a ressalva no lugar do que se diria a mais.
         let dito = |feito: String, fim: &str, ressalva: Option<String>| match ressalva {
             None => (format!("{feito}.{fim}"), false),
@@ -475,7 +475,7 @@ impl<M: Motor> Painel<M> {
                     let arquivo = novo.feito.lancador.as_ref().map(Path::new);
                     let arquivo = arquivo.and_then(Path::file_stem);
                     let outro = arquivo
-                        .map(|n| n.to_string_lossy())
+                        .map(|n| citado(&n.to_string_lossy()))
                         .filter(|outro| *outro != app)
                         .map(|outro| format!(" Entre os apps, ele se chama {outro}."));
                     let feito = format!("{app} instalado");
@@ -535,7 +535,7 @@ impl Estado {
     }
 
     fn nome_de(&self, pacote: &str) -> String {
-        self.registro(pacote).map_or_else(|| pacote.into(), nome)
+        self.registro(pacote).map_or_else(|| citado(pacote), nome)
     }
 
     /// O app de que a folha trata, como está instalado.
@@ -544,7 +544,32 @@ impl Estado {
         self.registro(assunto.pacote()).cloned()
     }
 
+    /// A tela. O que é de fora já vem limpo de onde nasce; aqui passa tudo, porque um erro pode citar
+    /// qualquer coisa.
     fn tela(&self) -> Tela {
+        let mut tela = self.montar_a_tela();
+        let folha = tela.folha.iter_mut();
+        let da_folha = folha.flat_map(|f| {
+            let linhas = f.linhas.iter_mut().map(|(_, texto)| texto);
+            let detalhes = f.detalhes.iter_mut().map(|(_, valor)| valor);
+            [&mut f.titulo].into_iter().chain(linhas).chain(detalhes)
+        });
+        let da_lista = tela
+            .apps
+            .iter_mut()
+            .flat_map(|a| [&mut a.nome, &mut a.descricao]);
+        let do_aviso = tela.aviso.iter_mut().map(|a| &mut a.texto);
+        for texto in da_folha
+            .chain(da_lista)
+            .chain(do_aviso)
+            .chain(&mut tela.trabalho)
+        {
+            *texto = limpo(texto, MAIOR_MENSAGEM);
+        }
+        tela
+    }
+
+    fn montar_a_tela(&self) -> Tela {
         // Com uma folha aberta, a lista atrás dela não responde.
         let livre = self.trabalho.is_none() && self.folha.is_none();
         let apps = self.apps.iter().flatten();
@@ -581,7 +606,7 @@ impl Estado {
             let confirmar = Acao::Confirmar(aberta.numero);
             botao(texto, Comando::Fazer(confirmar))
         };
-        let app = aberta.assunto.nome();
+        let app = citado(&aberta.assunto.nome());
         let mut folha = match &aberta.assunto {
             Assunto::Apk { exame, para, icone } => {
                 let apk = exame.apk();
@@ -590,7 +615,7 @@ impl Estado {
                     linhas.extend(apk.avisos.iter().map(|a| (Tom::Atencao, frase(a))));
                 }
                 Folha {
-                    titulo: app,
+                    titulo: aberta.assunto.nome(),
                     icone: icone.clone(),
                     linhas,
                     detalhes: detalhes(apk),
@@ -666,7 +691,7 @@ impl Estado {
         para: Option<&str>,
     ) -> (Vec<(Tom, String)>, Option<&'static str>) {
         let apk = exame.apk();
-        let nova = so_o_visivel(&apk.nome_da_versao);
+        let nova = termo(&apk.nome_da_versao);
         let impede = |motivos: Vec<String>| {
             let versao = (Tom::Comum, format!("Versão {nova}."));
             let motivos = motivos.into_iter().map(|m| (Tom::Impede, m));
@@ -739,12 +764,11 @@ impl Assunto {
         }
     }
 
+    /// O nome do app, para aparecer sozinho.
     fn nome(&self) -> String {
         match self {
-            Assunto::Apk { exame, .. } => {
-                visivel(&exame.apk().rotulo).unwrap_or_else(|| exame.apk().pacote.clone())
-            }
-            Assunto::Volta { app, .. } | Assunto::Remocao { app } => nome(app),
+            Assunto::Apk { exame, .. } => nome_ou_pacote(&exame.apk().rotulo, &exame.apk().pacote),
+            Assunto::Volta { app, .. } | Assunto::Remocao { app } => nome_sozinho(app),
         }
     }
 
@@ -755,7 +779,7 @@ impl Assunto {
             Assunto::Volta { .. } => "Voltando",
             Assunto::Remocao { .. } => "Removendo",
         };
-        format!("{verbo} {}…", self.nome())
+        format!("{verbo} {}…", citado(&self.nome()))
     }
 }
 
@@ -799,7 +823,7 @@ fn linha(app: &Instalado, livre: bool) -> LinhaDeApp {
     botoes.push(fechado(fazer("Remover…", Acao::PedirRemocao)));
     LinhaDeApp {
         pacote: pacote.clone(),
-        nome: nome(registro),
+        nome: nome_sozinho(registro),
         descricao: format!(
             "Versão {}{}",
             versao(registro),
@@ -812,19 +836,18 @@ fn linha(app: &Instalado, livre: bool) -> LinhaDeApp {
 }
 
 fn detalhes(apk: &Apk) -> Vec<(String, String)> {
-    let nome = visivel(&apk.nome_no_certificado).map_or_else(
-        || "nenhum".into(),
-        |nome| format!("{nome} (quem fez o APK é que escreve, e ninguém confere)"),
-    );
+    let nome = match limpo(&apk.nome_no_certificado, MAIOR_NOME).as_str() {
+        "" => "nenhum".into(),
+        nome => format!(
+            "{} (quem fez o APK é que escreve, e ninguém confere)",
+            citado(nome)
+        ),
+    };
     [
         ("Pacote", apk.pacote.clone()),
         (
             "Versão",
-            format!(
-                "{} ({})",
-                so_o_visivel(&apk.nome_da_versao),
-                apk.codigo_da_versao
-            ),
+            format!("{} ({})", termo(&apk.nome_da_versao), apk.codigo_da_versao),
         ),
         ("Chave (SHA-256)", apk.assinatura.clone()),
         ("Nome no certificado", nome),
@@ -833,17 +856,26 @@ fn detalhes(apk: &Apk) -> Vec<(String, String)> {
     .to_vec()
 }
 
+/// O nome do app no meio de uma frase.
 fn nome(app: &Registro) -> String {
-    visivel(&app.rotulo).unwrap_or_else(|| app.app.pacote.clone())
+    citado(&nome_sozinho(app))
+}
+
+fn nome_sozinho(app: &Registro) -> String {
+    nome_ou_pacote(&app.rotulo, &app.app.pacote)
+}
+
+fn nome_ou_pacote(rotulo: &str, pacote: &str) -> String {
+    let rotulo = limpo(rotulo, MAIOR_NOME);
+    if rotulo.is_empty() {
+        pacote.to_owned()
+    } else {
+        rotulo
+    }
 }
 
 fn versao(app: &Registro) -> String {
-    so_o_visivel(&app.nome_da_versao)
-}
-
-/// O texto de fora como aparece na tela, sem o que não se vê; nulo se não sobra nada.
-fn visivel(texto: &str) -> Option<String> {
-    Some(so_o_visivel(texto)).filter(|t| !t.is_empty())
+    termo(&app.nome_da_versao)
 }
 
 /// O motivo como frase: com maiúscula e ponto.
