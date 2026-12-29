@@ -100,7 +100,9 @@ O `libcore/ojluni`, que vem do OpenJDK, e o `openjdkjvm/OpenjdkJvm.cc` do `art` 
 
 ## O framework
 
-O `framework.jar` e o `framework-res.apk` do Runtime saem do `android-all` do Robolectric, que não traz fonte. O inventário deles está em [`compilacao/licencas/framework.tsv`](compilacao/licencas/framework.tsv): cada pacote e cada pasta de recursos, com o projeto do AOSP, a licença e a prova. Os avisos dos projetos estão em [`compilacao/licencas/framework/`](compilacao/licencas/framework/). Como foi feito e o que saiu do jar por causa da licença está em [`docs/pesquisa/licencas-do-pacote.md`](docs/pesquisa/licencas-do-pacote.md).
+O `framework.jar` e o `framework-res.apk` do Runtime saem do `android-all` do Robolectric, que não traz fonte. O inventário deles está em [`compilacao/licencas/framework.tsv`](compilacao/licencas/framework.tsv): cada pacote e cada pasta de recursos, com o projeto do AOSP, a licença e a prova. Os avisos dos projetos estão em [`compilacao/licencas/framework/`](compilacao/licencas/framework/). Como foi feito e o que saiu do jar por causa da licença está em [`docs/pesquisa/licencas-do-pacote.md`](docs/pesquisa/licencas-do-pacote.md). O dono do projeto aceitou publicá-los assim no primeiro download em 2026-12-29.
+
+Os dados do ICU trazem o dicionário de japonês IPADIC, com termos próprios (`NAIST-2003`), aceitos só para eles na mesma data. O aviso está na licença do ICU.
 
 ### Dados dentro do framework
 
@@ -117,7 +119,7 @@ O `framework.jar` do Runtime sai do `android-all` do Robolectric ([ADR 0006](doc
 | Arquivo | Origem | Commit | Para que serve |
 |---|---|---|---|
 | `chromium.txt` | https://chromium.googlesource.com/chromium/src, `LICENSE` | tag `158.0.8127.108` | As classes do Cronet no framework, que remetem a este arquivo |
-| `kotlin.txt` | https://github.com/JetBrains/kotlin, `license/` | `9e595e8c8769c928d75875e38cf9daa27f10105e` | O `kotlin-stdlib` do `servicos.jar`: o `NOTICE`, a licença da Boost (`kotlin.math`) e a do ThreeTen (`kotlin.time`) |
+| `kotlin.txt` | https://github.com/JetBrains/kotlin, `license/` | `9e595e8c8769c928d75875e38cf9daa27f10105e` | O `kotlin-stdlib` do `servicos.jar`: o `NOTICE`, a licença da Boost (`kotlin.math`), aceita só para ele em 2026-12-29, e a do ThreeTen (`kotlin.time`) |
 | `objc2.txt` | https://github.com/madsmtm/objc2, `LICENSE-MIT.txt` | `7ae07cf7fd238026137ace8e62f94a43cab4870a` | Os crates da família do `objc2`, que não trazem o texto |
 
 ## Binários de terceiros no produto
@@ -126,4 +128,4 @@ O `framework.jar` do Runtime sai do `android-all` do Robolectric ([ADR 0006](doc
 |---|---|---|---|
 | CEF, pacote `minimal` para macOS arm64 | 158.0.7+g8900448+chromium-158.0.8127.108 | https://cef-builds.spotifycdn.com/ | BSD-3-Clause no CEF e no Chromium, com partes sob LGPL e MPL ligadas na mesma biblioteca |
 
-O CEF ([ADR 0005](docs/adr/0005-webview-sobre-cef.md)) entra como binário oficial, com o SHA-256 em `fontes.json`. O projeto só redistribui o pacote oficial, sem alteração, com as obrigações listadas em [`docs/guardrails.md`](docs/guardrails.md), G1. O que há sob cada licença está em [`docs/pesquisa/webview-cef.md`](docs/pesquisa/webview-cef.md). O `LICENSE.txt` e o `CREDITS.html` do pacote acompanham o framework na pasta `cef/`.
+O CEF ([ADR 0005](docs/adr/0005-webview-sobre-cef.md)) entra como binário oficial, com o SHA-256 em `fontes.json`. O projeto só redistribui o pacote oficial, sem alteração, com as obrigações listadas em [`docs/guardrails.md`](docs/guardrails.md), G1. Tirar os idiomas e o Vulkan por software, e assinar de novo, cabe em "sem alteração" (2026-12-29). O que há sob cada licença está em [`docs/pesquisa/webview-cef.md`](docs/pesquisa/webview-cef.md). O `LICENSE.txt` e o `CREDITS.html` do pacote acompanham o framework na pasta `cef/`.

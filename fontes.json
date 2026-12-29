@@ -5,7 +5,7 @@
       "origem": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/android-all-16-robolectric-13921718-2.jar",
       "sha256": "ead18e465e8a4c2b93a59d7d7a68c1830f3cd8f1b6bcdfd96f45d658ba979ce3",
       "licenca": "POM declara Apache-2.0; o conteúdo herda a licença de cada componente do AOSP (ver docs/adr/0006-origem-do-framework.md)",
-      "redistribuicao": "Não decidido: depende do ADR 0006 e de P.8. Uso local para desenvolver"
+      "redistribuicao": "Aceita pelo dono do projeto em 2026-12-29, no primeiro download, para o que o Runtime leva dele e com os avisos (docs/pesquisa/licencas-do-pacote-resumo.md)"
     },
     {
       "caminho": "maven/org.robolectric/android-all-16-robolectric-13921718-2.pom",

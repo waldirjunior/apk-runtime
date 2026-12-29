@@ -19,7 +19,7 @@ Decisões do portão P1, tomadas pelo dono do projeto em 2026-12-18:
 - **libcore:** o `libcore/ojluni` (GPLv2 com Classpath Exception) entra como exceção à regra de zero GPL, inclusive com patches nossos, nos termos do [ADR 0002](adr/0002-zero-gpl-no-runtime.md). Os patches ficam em `patches/libcore/`; só ali, e só em diff sobre arquivo do `ojluni`, o cabeçalho da GPLv2 com Classpath Exception é aceito pela verificação. O texto dessa licença acompanha os patches em `patches/libcore/LICENSE`, e é aceito só nesse caminho e com o SHA-256 registrado em `scripts/guardrails.py` (2026-12-24). O produto oferece o fonte dessa biblioteca.
 - **Unicode-3.0:** aceita, para os dados do ICU e para dependências que a declaram.
 - **Fontes e certificados:** só a Roboto é embarcada. As fontes de reserva e os certificados raiz são os do sistema hospedeiro. O conjunto de certificados do AOSP e as fontes Noto não entram.
-- **Framework pré-compilado:** o `android-all` do Robolectric serve para desenvolver; nada do pacote é redistribuído até decisão explícita ([ADR 0006](adr/0006-origem-do-framework.md)).
+- **Framework pré-compilado:** o `android-all` do Robolectric serve para desenvolver; nada do pacote é redistribuído até decisão explícita ([ADR 0006](adr/0006-origem-do-framework.md)). A decisão veio em 2026-12-29: o que o Runtime leva dele pode ir no primeiro download, com o resultado da [conferência](pesquisa/licencas-do-pacote-resumo.md).
 
 Decisão do dono do projeto em 2026-12-19, no Degrau B, para a pilha gráfica (`libhwui` com Skia em CPU). Cada licença vale só para o projeto citado; outra dependência sob a mesma licença pede nova decisão:
 
@@ -35,6 +35,12 @@ Decisões do dono do projeto em 2026-12-24, depois da varredura de tudo o que o 
 
 - **Motor Java:** a exceção da GPLv2 com Classpath Exception vale para o `libcore/ojluni` e para o `art/openjdkjvm`, e só para eles. O texto é o de `patches/libcore/LICENSE`, e o produto oferece o fonte dos dois.
 - **W3C:** a licença de software da W3C (2002) é aceita só para o `org.w3c.dom` do `libcore` e para o `external/apache-xml`. O texto fica em `third_party/w3c/LICENSE` e acompanha o produto.
+
+Decisões do dono do projeto em 2026-12-29, depois da [conferência do que vai no download](pesquisa/licencas-do-pacote-resumo.md). Cada licença vale só para o que está citado:
+
+- **Kotlin:** a licença da Boost (BSL-1.0) é aceita só para o `kotlin-stdlib` que vai no `servicos.jar`, por causa do `kotlin.math`. O texto acompanha o produto.
+- **Dicionário de japonês do ICU:** os termos do IPADIC (`NAIST-2003`) são aceitos só para os dados do ICU. O aviso acompanha o produto.
+- **CEF:** tirar os idiomas e o Vulkan por software do pacote oficial, e assinar de novo, cabe em "sem alteração". A biblioteca do Chromium continua a oficial.
 
 ## G2. Um repositório oficial, e o resto nesta máquina
 

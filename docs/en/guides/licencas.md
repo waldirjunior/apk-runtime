@@ -2,7 +2,7 @@
 
 This guide explains which third-party code the Runtime uses, which similar projects were set aside because of their licence, and how the rule is checked on every change.
 
-Status: the list of accepted licences is closed and checked by a program; what is missing is a lawyer's review and the decision on redistributing `framework.jar`.
+Status: the list of accepted licences is closed and checked by a program; what is missing is a lawyer's review.
 
 Nothing here is legal advice. It is the technical reading the project did and recorded.
 
@@ -33,6 +33,8 @@ Code under Apache-2.0, BSD, MIT, ISC, zlib, Unicode-3.0 or in the public domain 
 | FreeType, which reads and draws fonts | FreeType License, and never the GPLv2 alternative | Android's text depends on it |
 | libpng and libjpeg-turbo, which read images | Each one's own licence | The same |
 | `org.w3c.dom`, in `libcore`, and `apache-xml` | The W3C software licence, from 2002 | They are part of the Java library. The text ships with the product ([`third_party/w3c`](../../../third_party/w3c/LICENSE)) |
+| `kotlin-stdlib`, in `servicos.jar` | Apache-2.0, with three functions under the Boost licence | Boost doesn't even ask for a notice in a compiled program |
+| The Japanese dictionary in the ICU data | Terms of its own, free, with a notice | It splits Japanese text into words |
 | CEF, the embeddable Chromium, unaltered and as a separate library | BSD, with parts under LGPL and MPL inside the package | There is no WebView without a page engine ([guardrails, G1](../../guardrails.md#g1-licenças)) |
 
 The notices these licences ask for are in [`THIRD_PARTY.md`](../../../THIRD_PARTY.md), with each project's origin and commit.
@@ -126,8 +128,6 @@ What the program can't see is where an idea came from. Someone who reads a GPL p
 
 - **The terms of the Android SDK.** The build uses SDK tools, such as `d8`, to put the Runtime itself together. What the SDK's terms allow in that case hasn't been confirmed.
 - **No lawyer has reviewed any of this.** The documents ask for that review before any distribution.
-- **Can `framework.jar` be redistributed?** Today it comes from Robolectric's package, which declares Apache-2.0. Nothing from it is redistributed until there is a decision. The safe way is to build the framework from source once, on a Linux machine ([ADR 0006](../../adr/0006-origem-do-framework.md)).
-- **Does removing files from the CEF package count as modifying it?** The Runtime leaves out the languages it doesn't use. The project's reading is that it doesn't, and that reading awaits confirmation ([report](../../../evidencias/degrau-4/relatorio-webview.md#o-que-as-próximas-etapas-precisam-saber)).
 - **`d3dcompiler_47.dll` in CEF for Windows** is Microsoft's and doesn't appear in the package's credits ([Windows and Linux](windows-e-linux.md)).
 
 ## Read more

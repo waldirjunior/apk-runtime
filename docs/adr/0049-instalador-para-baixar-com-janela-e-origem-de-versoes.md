@@ -109,8 +109,8 @@ Não é parecer jurídico. O que é fato e o que é leitura está [no estudo](..
 
 | Peça | Caminho | O que ainda depende de resposta |
 |---|---|---|
-| `framework.jar` e `framework-res.apk` | **Redistribuir com os avisos na primeira versão**, depois de um inventário da licença de cada pacote do jar. Compilar do fonte num Linux continua sendo o destino | O resultado do inventário |
-| CEF | **Redistribuir**, como já decidido no G1, com o fonte guardado por nós | Confirmar que tirar idiomas e reassinar não é alterar |
+| `framework.jar` e `framework-res.apk` | **Redistribuir com os avisos na primeira versão**, depois de um inventário da licença de cada pacote do jar. Compilar do fonte num Linux continua sendo o destino | Nada: aceito em 2026-12-29, com o resultado da [conferência](../pesquisa/licencas-do-pacote-resumo.md) |
+| CEF | **Redistribuir**, como já decidido no G1, com o fonte guardado por nós | Nada: em 2026-12-29, tirar os idiomas e o Vulkan por software e assinar de novo cabe em "sem alteração" |
 | Motor Java (GPLv2 com Classpath Exception) | **O fonte na mesma página do binário**, em cada versão: `ojluni`, `openjdkjvm`, os patches e os scripts | Nada: o G1 já pede |
 
 Converter o framework no computador da pessoa parece resolver a licença, e custa caro: 203 MB a mais para baixar e um conversor em Java, que o Runtime não tem.

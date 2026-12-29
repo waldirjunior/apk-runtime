@@ -139,6 +139,17 @@ class Conferencia(PacoteDeMentira):
             self.assertEqual(codigo, 1, licenca)
             self.assertIn(f"external/lib: {licenca or 'nenhuma licença'}, fora da lista", saida)
 
+    def test_as_licencas_aceitas_valem_so_para_a_peca_citada(self) -> None:
+        for peca, licenca in (("kotlin-stdlib", "BSL-1.0"), ("external/icu", "NAIST-2003")):
+            self.assertTrue(l.aceita(licenca, peca))
+            for outra in ("", "apk-runtime", "framework", "cef"):
+                self.assertFalse(l.aceita(licenca, outra), f"{licenca} em {outra}")
+
+    def test_o_registro_do_projeto_nao_espera_decisao(self) -> None:
+        do_projeto = Path(__file__).resolve().parent.parent / l.REGISTRO / "pecas.json"
+        registro = json.loads(do_projeto.read_text(encoding="utf-8"))
+        self.assertEqual([n for n, p in registro["pecas"].items() if "pendente" in p], [])
+
     def test_aviso_ausente_ou_vazio(self) -> None:
         self.escrever("saida/art/aosp/external/lib/NOTICE", " \n")
         codigo, saida = self.conferir()
