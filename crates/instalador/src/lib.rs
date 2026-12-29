@@ -588,7 +588,7 @@ impl Instalador {
             .ok_or_else(|| format!("o Lançador de {pacote} não está mais no lugar"))
     }
 
-    /// Apaga tudo do app: o Lançador, as credenciais e, por último, a Instalação, com os dados. Se
+    /// Apaga tudo do app: as credenciais, o Lançador e, por último, a Instalação, com os dados. Se
     /// parar no meio, a Instalação ainda está lá para remover de novo. Devolve a pasta que era dela; a
     /// ressalva diz o que dela não saiu do disco.
     pub fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>> {
@@ -596,11 +596,12 @@ impl Instalador {
         self.instalacao(pacote)?;
         let raiz = self.travar()?;
         let (registro, pasta, _trava) = self.fechada(pacote)?;
-        for lancador in self.lancadores_de(&registro, &pasta)? {
-            lancador::remover(&lancador)?;
-        }
+        // O que pode falhar vem antes: sem o Lançador, o app ainda instalado não teria como ser aberto.
         if let Some(chaveiro) = &self.chaveiro {
             credenciais::apagar(chaveiro, pacote)?;
+        }
+        for lancador in self.lancadores_de(&registro, &pasta)? {
+            lancador::remover(&lancador)?;
         }
         let retirada = raiz.temporaria();
         fs::rename(&pasta, &retirada).map_err(em(&pasta))?;
