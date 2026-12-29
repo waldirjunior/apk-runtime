@@ -7,55 +7,102 @@
 //! O código nativo do AOSP que roda sobre o hospedeiro (o libcore do ART) e a cola de JNI do
 //! framework (glue/jni) chamam este crate pela interface em C de `include/host/`, exportada pela
 //! biblioteca dinâmica `libhost` (crate `nativo`).
+//!
+//! Tudo é da feature `app`, ligada por padrão, menos o que o Instalador usa: a rede (`transferencia`) e a
+//! tela da janela dele, que é só dado (`painel`). O comando `apk-runtime` fica sem ela: as funções em C que
+//! o crate exporta levam para qualquer programa que o ligue o AppKit e o resto do que elas pedem ao
+//! sistema.
 
+#[cfg(feature = "app")]
 pub mod acompanhante;
+#[cfg(feature = "app")]
 mod aviso;
+#[cfg(feature = "app")]
 mod biblioteca;
+#[cfg(feature = "app")]
 pub mod certificados;
+#[cfg(feature = "app")]
 pub mod codigo;
+#[cfg(feature = "app")]
 pub mod cofre;
+#[cfg(feature = "app")]
 pub mod composicao;
+#[cfg(feature = "app")]
 pub mod constantes;
+#[cfg(feature = "app")]
 pub mod depuracao;
+#[cfg(feature = "app")]
 pub mod descritores;
+#[cfg(feature = "app")]
 pub mod entrada;
+#[cfg(feature = "app")]
 mod exportacoes;
+#[cfg(feature = "app")]
 mod exportacoes_da_composicao;
+#[cfg(feature = "app")]
 mod exportacoes_da_conectividade;
+#[cfg(feature = "app")]
 mod exportacoes_da_depuracao;
+#[cfg(feature = "app")]
 mod exportacoes_da_entrada;
+#[cfg(feature = "app")]
 mod exportacoes_da_fila;
-#[cfg(unix)]
+#[cfg(all(feature = "app", unix))]
 mod exportacoes_da_libc;
-#[cfg(unix)]
+#[cfg(all(feature = "app", unix))]
 mod exportacoes_da_rede;
+#[cfg(feature = "app")]
 mod exportacoes_das_paginas;
+#[cfg(feature = "app")]
 mod exportacoes_do_binder;
+#[cfg(feature = "app")]
 mod exportacoes_do_cofre;
+#[cfg(feature = "app")]
 mod exportacoes_do_fuso;
+#[cfg(feature = "app")]
 mod exportacoes_do_hospedeiro;
+#[cfg(feature = "app")]
 mod exportacoes_do_idioma;
+#[cfg(feature = "app")]
 mod exportacoes_do_lancamento;
+#[cfg(feature = "app")]
 mod exportacoes_dos_quadros;
+#[cfg(feature = "app")]
 pub mod fachada;
 pub mod falta;
+#[cfg(feature = "app")]
 pub mod fila;
+#[cfg(feature = "app")]
 pub mod fontes;
+#[cfg(feature = "app")]
 pub mod fuso;
+#[cfg(feature = "app")]
 pub mod hospedeiro;
+#[cfg(feature = "app")]
 pub mod idioma;
+#[cfg(feature = "app")]
 pub mod imagem;
+#[cfg(feature = "app")]
 pub mod lancamento;
+#[cfg(feature = "app")]
 pub mod mapa_de_teclas;
+#[cfg(feature = "app")]
 pub mod navegador;
 pub mod painel;
+#[cfg(feature = "app")]
 pub mod parcel;
+#[cfg(feature = "app")]
 pub mod processo;
+#[cfg(feature = "app")]
 pub mod quadros;
+#[cfg(feature = "app")]
 pub mod rede;
+#[cfg(feature = "app")]
 pub mod sandbox;
+#[cfg(feature = "app")]
 pub mod sistema;
 pub mod transferencia;
+#[cfg(feature = "app")]
 mod vigia;
-#[cfg(target_os = "macos")]
+#[cfg(all(feature = "app", target_os = "macos"))]
 pub mod zona_de_alocacao;

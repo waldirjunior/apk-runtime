@@ -44,6 +44,11 @@ fn constantes(cabecalho: &Path, prefixo: &str) -> Vec<(String, i64)> {
 }
 
 fn main() {
+    // Sem o resto do crate, não há mapa de teclado para gerar, nem fontes do AOSP para ler.
+    if env::var_os("CARGO_FEATURE_APP").is_none() {
+        println!("cargo:rerun-if-changed=build.rs");
+        return;
+    }
     // Os fontes do AOSP: FONTES, que scripts/lib/ambiente.sh exporta, ou fontes/ na raiz do
     // repositório, para o cargo chamado fora dos scripts.
     println!("cargo:rerun-if-env-changed=FONTES");

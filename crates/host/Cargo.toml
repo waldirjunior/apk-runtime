@@ -10,9 +10,13 @@ license = "MPL-2.0 AND Apache-2.0"
 name = "zona_de_alocacao"
 harness = false
 
+[features]
+default = ["app"]
+app = ["dep:instalacao", "dep:libc", "dep:objc2-app-kit", "dep:objc2-core-foundation", "dep:objc2-quartz-core"]
+
 [dependencies]
-instalacao = { path = "../instalacao" }
-libc = "0.2"
+instalacao = { path = "../instalacao", optional = true }
+libc = { version = "0.2", optional = true }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -25,6 +29,6 @@ undocumented_unsafe_blocks = "deny"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSAttributedString", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSHTTPCookieStorage", "NSIndexSet", "NSNotification", "NSNull", "NSObjCRuntime", "NSObject", "NSOperation", "NSProcessInfo", "NSRange", "NSString", "NSURL", "NSURLCache", "NSURLCredentialStorage", "NSURLRequest", "NSURLResponse", "NSURLSession", "NSUserDefaults", "NSValue"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["block2", "libc", "objc2-core-foundation", "objc2-quartz-core", "std", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityElement", "NSAccessibilityProtocols", "NSActionCell", "NSAppearance", "NSApplication", "NSBitmapImageRep", "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSDragging", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSGridView", "NSImage", "NSImageCell", "NSImageRep", "NSImageView", "NSLayoutAnchor", "NSLayoutConstraint", "NSLayoutGuide", "NSMenu", "NSMenuItem", "NSMenuItemCell", "NSOpenPanel", "NSPanel", "NSParagraphStyle", "NSPasteboard", "NSPasteboardItem", "NSPopUpButton", "NSPopUpButtonCell", "NSProgressIndicator", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSStackView", "NSTableCellView", "NSTableColumn", "NSTableHeaderView", "NSTableView", "NSText", "NSTextField", "NSTextInputClient", "NSTextInputContext", "NSToolbar", "NSToolbarItem", "NSUserInterfaceItemIdentification", "NSUserInterfaceLayout", "NSView", "NSWindow", "NSWorkspace"] }
-objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CATransaction", "objc2-core-foundation"] }
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFDate", "CFLocale", "CFString", "CFTimeZone"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["block2", "libc", "objc2-core-foundation", "objc2-quartz-core", "std", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityElement", "NSAccessibilityProtocols", "NSActionCell", "NSAppearance", "NSApplication", "NSBitmapImageRep", "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSDragging", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSGridView", "NSImage", "NSImageCell", "NSImageRep", "NSImageView", "NSLayoutAnchor", "NSLayoutConstraint", "NSLayoutGuide", "NSMenu", "NSMenuItem", "NSMenuItemCell", "NSOpenPanel", "NSPanel", "NSParagraphStyle", "NSPasteboard", "NSPasteboardItem", "NSPopUpButton", "NSPopUpButtonCell", "NSProgressIndicator", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSStackView", "NSTableCellView", "NSTableColumn", "NSTableHeaderView", "NSTableView", "NSText", "NSTextField", "NSTextInputClient", "NSTextInputContext", "NSToolbar", "NSToolbarItem", "NSUserInterfaceItemIdentification", "NSUserInterfaceLayout", "NSView", "NSWindow", "NSWorkspace"] }
+objc2-quartz-core = { version = "0.3", optional = true, default-features = false, features = ["std", "CALayer", "CATransaction", "objc2-core-foundation"] }
+objc2-core-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "CFCGTypes", "CFDate", "CFLocale", "CFString", "CFTimeZone"] }
