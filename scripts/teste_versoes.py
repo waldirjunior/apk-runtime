@@ -138,6 +138,16 @@ class ComVersoes(unittest.TestCase):
         responder(TAGS, [{"ref": "refs/tags/v0.2.0"}, {"ref": "refs/tags/v0.1.0"}])
         responder(f"{REPOSITORIO}/releases/tags/v0.2.0", {"prerelease": False, "assets": anexos})
 
+    def pedidos_da_procura(self) -> list[str]:
+        da_lista = (f"/{onde}/{self.lista.name}" for onde in ("baixar", "guardado"))
+        return [TAGS, f"{REPOSITORIO}/releases/tags/v0.2.0", *da_lista]
+
+    def baixadas(self) -> list[str]:
+        pedidos = self.servidor.caminhos()
+        return [
+            Path(p).name for p in pedidos if p.startswith("/guardado/") and p.endswith(".parte")
+        ]
+
 
 class Publicar(ComVersoes):
     def recusado(self, motivo: str, *argumentos: str | Path) -> None:
@@ -296,8 +306,8 @@ class Atualizar(ComVersoes):
         self.assertIn("saiu a versão 0.2.0", self.certo("runtime", "procurar"))
         self.assertEqual(
             self.servidor.caminhos(),
-            [TAGS, f"{REPOSITORIO}/releases/tags/v0.2.0"],
-            "procurar não baixa nada",
+            self.pedidos_da_procura(),
+            "procurar só baixa a lista",
         )
 
         # O app aberto antes segue na versão dele, também depois da troca.
@@ -321,12 +331,6 @@ class Atualizar(ComVersoes):
             app.communicate(timeout=PRAZO_S)
         self.assertIn("nenhuma versão mais nova", self.certo("runtime", "atualizar"))
         self.assertEqual(list((self.pasta / "tmp").iterdir()), [])
-
-    def baixadas(self) -> list[str]:
-        pedidos = self.servidor.caminhos()
-        return [
-            Path(p).name for p in pedidos if p.startswith("/guardado/") and p.endswith(".parte")
-        ]
 
     def test_a_parte_mexida_no_disco_e_baixada(self) -> None:
         self.preparar()

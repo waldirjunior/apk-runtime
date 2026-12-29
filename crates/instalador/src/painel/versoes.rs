@@ -136,7 +136,10 @@ impl<M: Motor> Painel<M> {
             let achada = painel.0.motor.procurar_o_runtime(desistir);
             let achada = achada.map_err(|e| nao_procurada(DO_RUNTIME, &e))?;
             Ok(Some(match achada {
-                Procurada::Nova(nova) => (saiu(&nova, DO_RUNTIME), TipoDeAviso::Recado),
+                Procurada::Nova(nova) => {
+                    let do_runtime = painel.0.motor.do_runtime();
+                    (do_runtime.anuncio(&nova), TipoDeAviso::Recado)
+                }
                 outra => painel.sem_runtime_novo(outra),
             }))
         });
@@ -161,42 +164,55 @@ impl<M: Motor> Painel<M> {
     }
 
     pub(super) fn atualizar_o_runtime(&self, estado: MutexGuard<Estado>) {
+        let antes = estado.do_runtime.numero.clone();
         let texto = format!("Procurando a versão nova {DO_RUNTIME}…");
         self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
-            let andar = &mut |passo| match passo {
-                runtime::Passo::Procurando => {}
-                runtime::Passo::Baixando {
-                    versao,
-                    recebidos,
-                    total,
-                } => {
-                    let texto = format!("Baixando a versão {versao} {DO_RUNTIME}…");
-                    let (quanto, fracao) = quanto(recebidos, total);
-                    painel.andar_o_trabalho(desistir, texto, Some(quanto), Some(fracao));
-                }
-                runtime::Passo::Instalando(_, fracao) => {
-                    let texto = format!("Instalando a versão nova {DO_RUNTIME}…");
-                    painel.andar_o_trabalho(desistir, texto, None, Some(fracao));
-                }
-            };
+            let andar = &mut |passo| painel.andar_o_runtime(desistir, passo);
             let entrou = painel.0.motor.atualizar_o_runtime(desistir, andar);
             let entrou = entrou.map_err(|e| format!("O APK Runtime não foi atualizado: {e}"))?;
-            let Feito { feito, ressalva } = match entrou {
-                Procurada::Nova(entrou) => entrou,
-                outra => return Ok(Some(painel.sem_runtime_novo(outra))),
-            };
-            let texto = format!(
-                "APK Runtime atualizado para a versão {feito}. Os apps abertos e esta janela seguem com a de \
-                 antes até fechar."
-            );
-            Ok(Some(match ressalva {
-                None => (texto, TipoDeAviso::Feito),
-                Some(ressalva) => {
-                    let texto = com_ponto(format!("{texto} Mas {ressalva}"));
-                    (texto, TipoDeAviso::Falha)
+            Ok(Some(match entrou {
+                Procurada::Nova(entrou) => runtime_no_lugar(entrou, antes.as_deref()),
+                outra => painel.sem_runtime_novo(outra),
+            }))
+        });
+    }
+
+    pub(super) fn consertar_o_runtime(&self, estado: MutexGuard<Estado>) {
+        let antes = estado.do_runtime.numero.clone();
+        let texto = format!("Conferindo os arquivos {DO_RUNTIME}…");
+        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+            let andar = &mut |passo| painel.andar_o_runtime(desistir, passo);
+            let feito = painel.0.motor.consertar_o_runtime(desistir, andar);
+            let feito = feito.map_err(|e| {
+                format!("Arquivos {DO_RUNTIME} mudaram, e ele não foi consertado: {e}")
+            })?;
+            Ok(Some(match feito {
+                Some(entrou) => runtime_no_lugar(entrou, antes.as_deref()),
+                None => {
+                    let texto = "O APK Runtime está inteiro, como foi instalado.";
+                    (texto.into(), TipoDeAviso::Feito)
                 }
             }))
         });
+    }
+
+    fn andar_o_runtime(&self, desistir: &Cancelamento, passo: runtime::Passo) {
+        match passo {
+            runtime::Passo::Procurando => {}
+            runtime::Passo::Baixando {
+                versao,
+                recebidos,
+                total,
+            } => {
+                let texto = format!("Baixando a versão {versao} {DO_RUNTIME}…");
+                let (quanto, fracao) = quanto(recebidos, total);
+                self.andar_o_trabalho(desistir, texto, Some(quanto), Some(fracao));
+            }
+            runtime::Passo::Instalando(_, fracao) => {
+                let texto = format!("Instalando a versão nova {DO_RUNTIME}…");
+                self.andar_o_trabalho(desistir, texto, None, Some(fracao));
+            }
+        }
     }
 
     /// Procura sozinha, sem dizer nada: o que acha aparece na lista. Sem rede, fica para o dia seguinte, e a
@@ -249,15 +265,57 @@ impl<M: Motor> Painel<M> {
     }
 }
 
+impl DoRuntime {
+    /// Se a versão que se achou é a mesma em uso, que não está mais como foi instalada.
+    fn mudou(&self, nova: &str) -> bool {
+        self.numero.as_deref() == Some(nova)
+    }
+
+    fn anuncio(&self, nova: &str) -> String {
+        if self.mudou(nova) {
+            format!("Arquivos {DO_RUNTIME} mudaram depois de instalados. Ele precisa ser refeito.")
+        } else {
+            saiu(nova, DO_RUNTIME)
+        }
+    }
+}
+
+/// O que dizer da versão do APK Runtime que entrou no lugar da de antes.
+fn runtime_no_lugar(entrou: Feito<String>, antes: Option<&str>) -> Dito {
+    let Feito { feito, ressalva } = entrou;
+    let seguem = "Os apps abertos e esta janela seguem com a de antes até fechar.";
+    let texto = match antes {
+        Some(antes) if antes == feito => {
+            format!("APK Runtime consertado, na mesma versão, {feito}.")
+        }
+        Some(antes) if runtime::e_mais_nova(antes, &feito) => format!(
+            "APK Runtime consertado com a versão {feito}, que veio com este app. A de antes era a {antes}: \
+             procure a versão nova quando puder. {seguem}"
+        ),
+        _ => format!("APK Runtime atualizado para a versão {feito}. {seguem}"),
+    };
+    match ressalva {
+        None => (texto, TipoDeAviso::Feito),
+        Some(ressalva) => {
+            let texto = com_ponto(format!("{texto} Mas {ressalva}"));
+            (texto, TipoDeAviso::Falha)
+        }
+    }
+}
+
 impl Estado {
     /// A versão nova do APK Runtime, acima da lista.
     pub(super) fn novidade(&self, livre: bool) -> Option<Novidade> {
         let nova = self.do_runtime.versao_nova.as_ref()?;
         Some(Novidade {
-            texto: saiu(nova, DO_RUNTIME),
+            texto: self.do_runtime.anuncio(nova),
             botao: Botao {
                 ligado: livre,
-                ..botao("Atualizar", Comando::Fazer(Acao::AtualizarRuntime))
+                ..if self.do_runtime.mudou(nova) {
+                    botao("Consertar", Comando::Fazer(Acao::ConsertarRuntime))
+                } else {
+                    botao("Atualizar", Comando::Fazer(Acao::AtualizarRuntime))
+                }
             },
         })
     }

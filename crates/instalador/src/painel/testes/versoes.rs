@@ -436,6 +436,123 @@ fn a_versao_do_apk_runtime_que_nao_da_para_baixar_e_dita() {
     assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Recado));
 }
 
+#[test]
+fn o_apk_runtime_que_mudou_e_consertado_a_pedido() {
+    let j = com_o_runtime(que_sabe(Some("0.1.0")), None);
+    let novidade = j.painel.tela().novidade.unwrap();
+    assert_eq!(
+        (novidade.texto.as_str(), novidade.botao.texto.as_str()),
+        (
+            "Arquivos do APK Runtime mudaram depois de instalados. Ele precisa ser refeito.",
+            "Consertar"
+        )
+    );
+    j.falso.mudar(|m| m.presas = vec!["consertar o Runtime"]);
+    j.clicar("Consertar");
+    j.clicar("Cancelar");
+    assert_eq!(j.pronta().aviso, None);
+
+    let feito = TipoDeAviso::Feito;
+    for (sobrou, texto, tipo) in [
+        (
+            Some("0.1.0"),
+            "APK Runtime consertado, na mesma versão, 0.1.0.",
+            feito,
+        ),
+        (
+            Some("0.0.9"),
+            "APK Runtime consertado com a versão 0.0.9, que veio com este app. A de antes era a 0.1.0: \
+             procure a versão nova quando puder. Os apps abertos e esta janela seguem com a de antes até \
+             fechar.",
+            feito,
+        ),
+        (
+            None,
+            "O APK Runtime está inteiro, como foi instalado.",
+            feito,
+        ),
+    ] {
+        j.falso.mudar(|m| {
+            m.presas.clear();
+            m.consertado = sobrou.map(str::to_owned);
+        });
+        assert!(j.painel.fazer(Acao::ConsertarRuntime));
+        assert_eq!(fim(&j), (texto.to_owned(), tipo));
+        assert_eq!(j.painel.tela().novidade, None);
+    }
+    j.falso.mudar(|m| {
+        m.falhas.insert("consertar o Runtime", "sem rede");
+    });
+    assert!(j.painel.fazer(Acao::ConsertarRuntime));
+    let texto = "Arquivos do APK Runtime mudaram, e ele não foi consertado: sem rede.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+}
+
+/// Com os Runtimes de verdade, sem rede: a janela prende o que está em uso, e mesmo assim o refaz.
+#[test]
+fn sem_rede_o_conserto_usa_o_runtime_que_veio_com_o_programa() {
+    use crate::lugares::Opcoes;
+    use crate::runtimes::testes::{COMMIT_A, COMMIT_B, Cenario, com_numero};
+
+    let c = Cenario::novo();
+    let motor = |do_programa: &Path| {
+        let mut opcoes: Vec<String> = [
+            ("--raiz", "Instalacoes"),
+            ("--runtimes", "APK Runtime/Runtime"),
+        ]
+        .into_iter()
+        .flat_map(|(opcao, nome)| [opcao.into(), c.pasta.join(nome).display().to_string()])
+        .collect();
+        opcoes.extend(["--github".into(), "http://127.0.0.1:1".into()]);
+        let lugares = Opcoes::tirar_de(&mut opcoes).unwrap().lugares().unwrap();
+        ComInstalador::novo(lugares, Some(do_programa.into()), |_: &Path| Ok(())).unwrap()
+    };
+    let do_programa = c.pasta.join("do-programa");
+    std::fs::rename(com_numero(&c, COMMIT_A, "0.1.0"), &do_programa).unwrap();
+    c.runtimes.instalar(&do_programa).unwrap();
+    let consertar = |desistir: &Cancelamento| {
+        let motor = motor(&do_programa);
+        let feito = motor.consertar_o_runtime(desistir, &mut |_| ());
+        assert!(
+            motor.uso.lock().unwrap().is_some(),
+            "a janela segue com ele"
+        );
+        feito.map(|f| f.map(|f| f.feito))
+    };
+    let framework = |conteudo: Option<&str>| {
+        let arquivo = c
+            .runtimes
+            .em_vigor()
+            .unwrap()
+            .join("system/framework/framework.jar");
+        if let Some(conteudo) = conteudo {
+            std::fs::write(&arquivo, conteudo).unwrap();
+        }
+        std::fs::read_to_string(arquivo).unwrap()
+    };
+    assert_eq!(consertar(&Cancelamento::default()), Ok(None));
+    framework(Some("outro"));
+    let desistiu = Cancelamento::default();
+    desistiu.cancelar();
+    assert!(consertar(&desistiu).is_err());
+    assert_eq!(framework(None), "outro");
+    assert_eq!(
+        consertar(&Cancelamento::default()),
+        Ok(Some("0.1.0".into()))
+    );
+    assert_eq!(framework(None), "0.1.0");
+
+    c.runtimes
+        .instalar(&com_numero(&c, COMMIT_B, "0.2.0"))
+        .unwrap();
+    framework(Some(""));
+    assert_eq!(
+        consertar(&Cancelamento::default()),
+        Ok(Some("0.1.0".into()))
+    );
+    assert!(c.runtimes.em_vigor_confere());
+}
+
 /// Uma tag pode ter qualquer letra que o git aceite.
 #[test]
 fn o_que_vem_do_github_fica_entre_aspas_numa_linha_e_curto() {

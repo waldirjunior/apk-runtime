@@ -400,7 +400,7 @@ impl Controle {
         partes
             .separador_da_novidade
             .setHidden(tela.novidade.is_none());
-        partes.menus.mostrar_procurar(self, &tela.procurar);
+        partes.menus.mostrar_do_programa(self, &tela);
         partes.menus.mostrar_escolher(self, &tela.escolher);
         partes.menus.mostrar_app(self, partes.lista.escolhida());
         self.mostrar_escolher(&tela.escolher, !tela.apps.is_empty());

@@ -25,7 +25,7 @@ use super::{
 use crate::runtimes::lista::{
     self, ChavePublica, Fonte, Lista, MAIOR_LISTA, Parte, eh_numero, sistema,
 };
-use crate::runtimes::{self, Runtimes};
+use crate::runtimes::{self, Runtimes, numero_do};
 use crate::{Feito, Resultado, em};
 
 /// O repositório do projeto, e o começo das tags das versões dele.
@@ -39,7 +39,7 @@ const VERSOES_DO_RUNTIME: usize = 20;
 /// O arquivo do Runtime com as chaves públicas que assinam as versões seguintes.
 pub const CHAVES: &str = "chaves-das-versoes";
 /// O que ficou da última procura, na pasta dos Runtimes.
-const PROCURA: &str = "procura.json";
+pub(crate) const PROCURA: &str = "procura.json";
 const FORMATO: &str = "apk-runtime procura 1";
 
 const PRAZO_DA_LISTA: Duration = Duration::from_secs(60);
@@ -106,6 +106,23 @@ type Anexos = Vec<(String, String)>;
 pub struct Publicada {
     pub lista: Lista,
     anexos: Anexos,
+}
+
+/// O que há de melhor que o Runtime em vigor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Melhor {
+    Publicada(Publicada),
+    /// A versão deste número, que já está no computador: basta voltar a ela.
+    Guardada(String),
+}
+
+impl Melhor {
+    pub fn numero(&self) -> &str {
+        match self {
+            Melhor::Publicada(publicada) => &publicada.lista.numero,
+            Melhor::Guardada(numero) => numero,
+        }
+    }
 }
 
 /// O que se guarda da procura.
@@ -321,52 +338,73 @@ impl Runtimes {
         Ok(chaves)
     }
 
-    /// O número da versão que a última procura achou, se ainda é mais nova que as deste computador. É o sinal
-    /// da janela, e não usa a rede.
+    /// O número da versão que a última procura achou. O mesmo que o da em vigor quer dizer que ela não está mais
+    /// como foi instalada. É o sinal da janela, e não usa a rede nem lê os Runtimes.
     pub fn versao_achada(&self) -> Option<String> {
         let achada = Procura::ler(&self.caminho(PROCURA)).achada?;
-        self.conferir_que_e_nova(&achada).ok()?;
-        self.sabe_atualizar().then_some(achada)
+        let em_vigor = self.em_vigor().as_deref().and_then(numero_do);
+        let velha = em_vigor.is_some_and(|numero| e_mais_nova(&numero, &achada));
+        (!velha && self.sabe_atualizar()).then_some(achada)
     }
 
-    /// Procura agora, a pedido da pessoa, uma versão mais nova do Runtime. Só a lista de arquivos dela é
+    /// Procura agora, a pedido da pessoa, algo melhor que o Runtime em vigor: uma versão mais nova, a mesma, se a
+    /// em vigor não está mais como foi instalada, ou a guardada, se é ela a mais nova. Só a lista de arquivos é
     /// baixada.
     pub fn procurar<R: Rede>(
         &self,
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
-    ) -> Result<Procurada<Publicada>, Falha> {
+    ) -> Result<Procurada<Melhor>, Falha> {
+        self.procurar_como(true, github, cancelamento)
+    }
+
+    fn procurar_como<R: Rede>(
+        &self,
+        a_pedido: bool,
+        github: &GitHub<R>,
+        cancelamento: &Cancelamento,
+    ) -> Result<Procurada<Melhor>, Falha> {
         let chaves = self.chaves()?;
         github.conferir_a_espera()?;
         let mut procura = Procura::ler(&self.caminho(PROCURA));
         // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
         procura.em = Some(agora());
         self.guardar(PROCURA, &procura.escrever())?;
-        let serve = |numero: &str| self.conferir_que_e_nova(numero).is_ok();
-        let achada = github.do_runtime(&serve, &chaves, cancelamento);
-        match &achada {
-            Ok(Procurada::Nova(nova)) => procura.achada = Some(nova.lista.numero.clone()),
-            Ok(_) => procura.achada = None,
-            Err(_) => return achada,
+        let serve = |numero: &str| match a_pedido {
+            true => self.conferir_que_e_nova(numero).is_ok(),
+            false => self.e_novidade(numero),
+        };
+        let publicada = github.do_runtime(&serve, &chaves, cancelamento)?;
+        let mut achada = publicada.seguir(|p| Ok::<_, Falha>(Melhor::Publicada(p)))?;
+        if a_pedido
+            && !matches!(achada, Procurada::Nova(_))
+            && let Some(guardada) = self.guardada_melhor()
+        {
+            achada = Procurada::Nova(Melhor::Guardada(guardada));
         }
+        procura.achada = match &achada {
+            Procurada::Nova(nova) => Some(nova.numero().to_owned()),
+            _ => None,
+        };
         self.guardar(PROCURA, &procura.escrever())?;
-        achada
+        Ok(achada)
     }
 
-    /// A procura que a janela aberta faz sozinha, no máximo uma por dia. Nada se não é a hora.
+    /// A procura que a janela aberta faz sozinha, no máximo uma por dia. Não lê os Runtimes nem anuncia a versão
+    /// de que a pessoa voltou. Nada se não é a hora.
     pub fn procurar_a_do_dia<R: Rede>(
         &self,
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
-    ) -> Result<Procurada<Publicada>, Falha> {
+    ) -> Result<Option<Procurada<Melhor>>, Falha> {
         let procura = Procura::ler(&self.caminho(PROCURA));
         if !self.sabe_atualizar()
             || !procura.na_hora(agora())
             || github.conferir_a_espera().is_err()
         {
-            return Ok(Procurada::Nenhuma);
+            return Ok(None);
         }
-        self.procurar(github, cancelamento)
+        self.procurar_como(false, github, cancelamento).map(Some)
     }
 
     /// De onde sai cada parte da versão: do disco, a que é igual à de um Runtime que já está nele, e do GitHub,
@@ -407,10 +445,10 @@ impl Runtimes {
             .collect()
     }
 
-    /// Procura a versão mais nova do Runtime e, se há uma, a baixa, confere e põe em vigor. Só vêm da rede as
-    /// partes que não estão no disco. É para um pedido
-    /// da pessoa. Em qualquer falha, o que está em vigor não muda. `ao_andar` recebe o andamento na thread de
-    /// quem chamou. Devolve o número da que entrou, com a ressalva de `instalar`.
+    /// Procura, como `procurar`, e põe em vigor o que achou: a guardada, sem baixar nada, ou a publicada, depois
+    /// de baixada e conferida. Só vêm da rede as partes que não estão no disco. É para um pedido da pessoa. Em
+    /// qualquer falha, o que está em vigor não muda. `ao_andar` recebe o andamento na thread de quem chamou.
+    /// Devolve o número da que entrou, com a ressalva de `instalar`.
     ///
     /// A que entrou pode reconhecer uma ainda mais nova, que esta não reconhecia: a procura do dia recomeça.
     pub fn atualizar<R: Rede>(
@@ -421,7 +459,18 @@ impl Runtimes {
     ) -> Result<Procurada<Feito<String>>, Falha> {
         ao_andar(Passo::Procurando);
         let achada = self.procurar(github, cancelamento)?;
-        achada.seguir(|publicada| {
+        achada.seguir(|melhor| {
+            cancelamento.conferir()?;
+            let publicada = match melhor {
+                Melhor::Publicada(publicada) => publicada,
+                Melhor::Guardada(feito) => {
+                    self.voltar()?;
+                    let ressalva = None;
+                    return Ok(Feito { feito, ressalva });
+                }
+            };
+            // Refazer a que está em vigor pede os apps fechados, e isso é dito antes do download.
+            self.conferir_que_da_para_por(&publicada.lista.numero)?;
             let fontes = self.reunir(github, &publicada, cancelamento, ao_andar)?;
             let andar = std::cell::RefCell::new(ao_andar);
             let instalada = self.instalar_publicada(
@@ -434,8 +483,6 @@ impl Runtimes {
                 cancelamento.conferir()?;
             }
             let ressalva = instalada?.ressalva;
-            // A versão nova já vale: sem isto, a procura do dia só fica para amanhã.
-            let _ = self.guardar(PROCURA, &Procura::default().escrever());
             Ok(Feito {
                 feito: publicada.lista.numero,
                 ressalva,

@@ -179,6 +179,8 @@ pub enum Acao {
     Baixar(String),
     ProcurarRuntime,
     AtualizarRuntime,
+    /// Conferir o APK Runtime arquivo por arquivo, e refazê-lo se algum mudou.
+    ConsertarRuntime,
     /// Parar o trabalho em curso.
     Cancelar,
 }
@@ -217,6 +219,8 @@ pub struct Tela {
     pub novidade: Option<Novidade>,
     /// Procurar uma versão mais nova do próprio APK Runtime, no menu do programa.
     pub procurar: Botao,
+    /// Conferir e consertar o próprio APK Runtime, no mesmo menu.
+    pub consertar: Botao,
     /// O que está sendo feito, enquanto dura.
     pub trabalho: Option<Andamento>,
     pub aviso: Option<Aviso>,

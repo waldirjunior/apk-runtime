@@ -115,7 +115,16 @@ impl Mundo {
             .c
             .runtimes
             .procurar(&self.github(), &Cancelamento::default())?;
-        achada.seguir(|a| Ok(a.lista.numero))
+        achada.seguir(|a| Ok(a.numero().to_owned()))
+    }
+
+    /// O que a procura que a janela faz sozinha achou; nada se não era a hora.
+    fn procurar_a_do_dia(&self) -> Result<Option<Procurada<String>>, Falha> {
+        let (github, desistir) = (self.github(), Cancelamento::default());
+        let achada = self.c.runtimes.procurar_a_do_dia(&github, &desistir)?;
+        achada
+            .map(|a| a.seguir(|a| Ok(a.numero().to_owned())))
+            .transpose()
     }
 
     fn atualizar(&self) -> Result<Procurada<String>, Falha> {
@@ -231,7 +240,11 @@ fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
     assert_eq!(m.numero(), "0.1.0");
     for numero in ["0.3.0", "0.5.0"] {
         m.publicar(numero);
-        assert_eq!(m.procurar(), Ok(Procurada::Nenhuma), "{numero}");
+        assert_eq!(
+            m.procurar(),
+            Ok(Procurada::Nova("0.5.0".into())),
+            "{numero}"
+        );
     }
     m.publicar("0.6.0");
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.6.0".into())));
@@ -394,19 +407,10 @@ fn a_rede_que_cai_e_quem_desiste_deixam_tudo_como_estava() {
 fn a_janela_procura_sozinha_uma_vez_por_dia() {
     let m = Mundo::novo();
     m.publicar("0.2.0");
-    let do_dia = || {
-        let github = m.github();
-        let achada =
-            m.c.runtimes
-                .procurar_a_do_dia(&github, &Cancelamento::default());
-        achada.and_then(|a| a.seguir(|a| Ok(a.lista.numero)))
-    };
-    assert_eq!(do_dia(), Ok(Procurada::Nova("0.2.0".into())));
+    let do_dia = || m.procurar_a_do_dia();
+    assert_eq!(do_dia(), Ok(Some(Procurada::Nova("0.2.0".into()))));
     m.rede.pedidos();
-    assert_eq!(
-        (do_dia(), m.rede.pedidos()),
-        (Ok(Procurada::Nenhuma), Vec::new())
-    );
+    assert_eq!((do_dia(), m.rede.pedidos()), (Ok(None), Vec::new()));
     // A pessoa pode pedir quando quiser.
     assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
 
@@ -419,7 +423,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
         em: ontem,
         ..Procura::default()
     });
-    assert!(do_dia().unwrap().nova().is_some());
+    assert!(do_dia().unwrap().is_some());
     // O limite do GitHub vale até para o pedido da pessoa.
     let limite = [("X-RateLimit-Remaining", "0"), ("Retry-After", "600")];
     let tags = api("git/matching-refs/tags/v");
@@ -432,7 +436,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
     fs::write(m.espera(), "x").unwrap();
     m.c.runtimes.guardar(PROCURA, "{").unwrap();
     m.publicar("0.2.0");
-    assert!(do_dia().unwrap().nova().is_some());
+    assert!(do_dia().unwrap().is_some());
 }
 
 #[test]
@@ -454,11 +458,7 @@ fn sem_chave_no_runtime_ninguem_procura() {
     let em_vigor = m.c.runtimes.em_vigor().unwrap();
     fs::write(em_vigor.join(CHAVES), "# nenhuma ainda\n").unwrap();
     assert!(!m.c.runtimes.sabe_atualizar());
-    let github = m.github();
-    let do_dia =
-        m.c.runtimes
-            .procurar_a_do_dia(&github, &Cancelamento::default());
-    assert_eq!(do_dia, Ok(Procurada::Nenhuma));
+    assert_eq!(m.procurar_a_do_dia(), Ok(None));
     assert!(m.recusa().contains("ainda não tem a chave"));
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
 }
@@ -503,12 +503,9 @@ fn quem_pulou_a_troca_de_chave_chega_a_mais_nova_em_dois_passos() {
     assert_eq!(m.c.runtimes.versao_achada(), Some("0.2.0".into()));
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
     // A janela não espera um dia para saber da que ela passou a reconhecer.
-    let github = m.github();
-    let do_dia =
-        m.c.runtimes
-            .procurar_a_do_dia(&github, &Cancelamento::default());
-    assert_eq!(do_dia.unwrap().nova().unwrap().lista.numero, *ultima);
-    assert_eq!(m.atualizar(), Ok(Procurada::Nova(ultima.clone())));
+    let ultima = Procurada::Nova(ultima.clone());
+    assert_eq!(m.procurar_a_do_dia(), Ok(Some(ultima.clone())));
+    assert_eq!(m.atualizar(), Ok(ultima));
 }
 
 /// Além do limite, a pessoa fica sabendo que há uma nova e o que fazer.
@@ -548,12 +545,11 @@ fn a_chave_retirada_nao_volta_com_a_versao_anterior() {
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
     m.com_chaves("0.9.0", &[&PRIVADA], &PRIVADA);
     m.tags(&["v0.9.0"]);
-    for _ in 0..2 {
-        assert!(matches!(m.atualizar(), Ok(Procurada::Recusada { .. })));
-        m.c.runtimes.voltar().unwrap();
-    }
+    assert!(matches!(m.atualizar(), Ok(Procurada::Recusada { .. })));
     m.c.runtimes.voltar().unwrap();
     assert_eq!(m.numero(), "0.1.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    m.c.runtimes.voltar().unwrap();
     m.com_chaves("0.10.0", &[&OUTRA], &OUTRA);
     m.tags(&["v0.9.0", "v0.10.0"]);
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.10.0".into())));
@@ -584,8 +580,7 @@ fn a_espera_do_github_e_uma_so_para_os_apps_e_para_o_runtime() {
     assert_eq!(instalador.procurar("a.b", &github, &desistir), limitada);
     m.rede.pedidos();
     assert!(matches!(m.procurar(), Err(Falha::Limite { .. })));
-    let do_dia = m.c.runtimes.procurar_a_do_dia(&github, &desistir);
-    assert_eq!(do_dia, Ok(Procurada::Nenhuma));
+    assert_eq!(m.procurar_a_do_dia(), Ok(None));
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
 
     fs::remove_file(m.espera()).unwrap();
@@ -598,4 +593,117 @@ fn a_espera_do_github_e_uma_so_para_os_apps_e_para_o_runtime() {
         Ok(vec![])
     );
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
+}
+
+const FRAMEWORK: &str = "system/framework/framework.jar";
+
+/// Um arquivo que falta, um vazio e um trocado: a versão em uso é refeita, sem baixar o que o disco tem.
+#[test]
+fn a_versao_em_uso_que_mudou_e_refeita_a_pedido() {
+    let m = Mundo::novo();
+    m.publicar("0.2.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    let framework = m.c.runtimes.em_vigor().unwrap().join(FRAMEWORK);
+    let mudar = [|| None, || Some(""), || Some("0.2.1")];
+    for conteudo in mudar.map(|m| m()) {
+        assert!(m.c.runtimes.em_vigor_confere());
+        assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+        match conteudo {
+            None => fs::remove_file(&framework).unwrap(),
+            Some(conteudo) => fs::write(&framework, conteudo).unwrap(),
+        }
+        assert!(!m.c.runtimes.em_vigor_confere());
+        assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
+        assert_eq!(m.c.runtimes.versao_achada(), Some("0.2.0".into()));
+        // Com um app aberto nela, isso é dito antes de baixar.
+        let em_vigor = m.c.runtimes.em_vigor().unwrap().canonicalize().unwrap();
+        let app = usar(&em_vigor).unwrap();
+        m.rede.pedidos();
+        let motivo = m.atualizar().unwrap_err().to_string();
+        assert!(motivo.contains("feche os apps"), "{motivo}");
+        let pedidos = m.rede.pedidos();
+        assert!(
+            !pedidos.iter().any(|p| p.ends_with(".parte")),
+            "{pedidos:?}"
+        );
+        drop(app);
+
+        assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+        assert_eq!(fs::read_to_string(&framework).unwrap(), "0.2.0");
+        assert_eq!(m.c.runtimes.versao_achada(), None);
+        assert_eq!(m.c.papeis().len(), 2);
+    }
+    // Uma mais velha não entra nem no lugar da que mudou.
+    fs::write(&framework, "").unwrap();
+    m.publicar("0.1.5");
+    assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+}
+
+/// O Runtime que vem com o programa conserta na hora, e é mais velho. A versão de antes pode voltar.
+#[test]
+fn quem_foi_consertado_com_uma_versao_velha_nao_fica_preso_nela() {
+    let m = Mundo::novo();
+    m.publicar("0.2.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    let framework = m.c.runtimes.em_vigor().unwrap().join(FRAMEWORK);
+    for faltando in [true, false] {
+        if faltando {
+            fs::remove_file(&framework).unwrap();
+        } else {
+            fs::write(&framework, "").unwrap();
+        }
+        let do_programa = m.pacote("0.1.0");
+        let falta = m.c.runtimes.falta(&do_programa);
+        assert_eq!(
+            falta,
+            faltando.then_some(crate::runtimes::Falta::Incompleto)
+        );
+        m.c.runtimes.instalar(&do_programa).unwrap();
+        assert_eq!(m.numero(), "0.1.0");
+        m.publicar("0.2.0");
+        if faltando {
+            let sozinha = Ok(Some(Procurada::Nova("0.2.0".into())));
+            assert_eq!(m.procurar_a_do_dia(), sozinha);
+        }
+        assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+        assert_eq!(fs::read_to_string(&framework).unwrap(), "0.2.0");
+    }
+}
+
+/// A 0.3.0 está no ar e no disco, e em uso está a 0.1.0: a procura a pedido não diz que ela é a mais nova.
+#[test]
+fn quem_voltou_acha_a_versao_guardada_so_quando_pede_e_nao_a_baixa() {
+    let m = Mundo::novo();
+    m.publicar("0.3.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
+    m.c.runtimes.voltar().unwrap();
+    assert_eq!(m.numero(), "0.1.0");
+    assert_eq!(m.procurar_a_do_dia(), Ok(Some(Procurada::Nenhuma)));
+    assert_eq!(m.c.runtimes.versao_achada(), None);
+
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.3.0".into())));
+    assert_eq!(m.c.runtimes.versao_achada(), Some("0.3.0".into()));
+    m.rede.pedidos();
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
+    let pedidos = m.rede.pedidos();
+    assert!(
+        !pedidos.iter().any(|p| p.ends_with(".parte")),
+        "{pedidos:?}"
+    );
+    assert_eq!(
+        (m.numero(), m.c.runtimes.versao_achada()),
+        ("0.3.0".into(), None)
+    );
+
+    // A guardada que mudou não serve: a mesma é baixada, e a do ar, se é mais velha que ela, também vale.
+    m.c.runtimes.voltar().unwrap();
+    let guardada = m.c.runtimes.caminho(&m.c.papeis()[1].0);
+    fs::write(guardada.join(FRAMEWORK), "").unwrap();
+    // Sozinha, a janela não lê os Runtimes, e para ela a pessoa só voltou.
+    assert_eq!(m.procurar_a_do_dia(), Ok(Some(Procurada::Nenhuma)));
+    m.publicar("0.2.0");
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
+    m.publicar("0.3.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
+    assert!(m.c.runtimes.em_vigor_confere());
 }

@@ -12,10 +12,11 @@ use objc2_foundation::{NSInteger, NSString, ns_string};
 
 use super::Controle;
 use super::pecas::Pedido;
-use crate::painel::{Acao, Botao, Comando, LinhaDeApp};
+use crate::painel::{Acao, Botao, Comando, LinhaDeApp, Tela};
 
 pub struct Menus {
     procurar: Retained<NSMenuItem>,
+    consertar: Retained<NSMenuItem>,
     escolher: Retained<NSMenuItem>,
     app: Retained<NSMenu>,
 }
@@ -52,6 +53,8 @@ impl Menus {
         do_programa.setAutoenablesItems(false);
         let procurar = NSMenuItem::new(mtm);
         do_programa.addItem(&procurar);
+        let consertar = NSMenuItem::new(mtm);
+        do_programa.addItem(&consertar);
         do_programa.addItem(&NSMenuItem::separatorItem(mtm));
         itens(
             &do_programa,
@@ -102,13 +105,15 @@ impl Menus {
         NSApplication::sharedApplication(mtm).setMainMenu(Some(&barra));
         Menus {
             procurar,
+            consertar,
             escolher,
             app,
         }
     }
 
-    pub fn mostrar_procurar(&self, controle: &Controle, procurar: &Botao) {
-        por(controle, &self.procurar, procurar);
+    pub fn mostrar_do_programa(&self, controle: &Controle, tela: &Tela) {
+        por(controle, &self.procurar, &tela.procurar);
+        por(controle, &self.consertar, &tela.consertar);
     }
 
     pub fn mostrar_escolher(&self, controle: &Controle, escolher: &Botao) {

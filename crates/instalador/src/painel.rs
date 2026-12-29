@@ -30,7 +30,7 @@ use crate::lugares::Lugares;
 use crate::origem::{
     Cancelamento, GitHub, Origem, Passo as PassoDaOrigem, Procurada, RedeDoSistema, runtime,
 };
-use crate::runtimes::{Falta, Passo, Runtimes, numero_do};
+use crate::runtimes::{Falta, Passo, Runtimes, numero_do, versao_do};
 use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
 
 mod versoes;
@@ -93,6 +93,13 @@ pub trait Motor: Send + Sync + 'static {
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
     ) -> Resultado<Procurada<Feito<String>>>;
+    /// Confere o APK Runtime em vigor, arquivo por arquivo, e o refaz se algum mudou: com a mesma versão ou uma mais
+    /// nova ou, sem conseguir baixar, com a que vem com o programa. Diz a que ficou; nada se ele está inteiro.
+    fn consertar_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<Feito<String>>>;
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
@@ -129,6 +136,49 @@ impl<F> ComInstalador<F> {
             runtimes,
             do_programa,
             uso: Mutex::new(uso),
+        })
+    }
+}
+
+impl<F> ComInstalador<F> {
+    /// Faz isto com o Runtime em vigor solto: preso por esta janela, ele não poderia ser refeito no lugar. O
+    /// código dela já está na memória.
+    fn sem_prender<T>(&self, fazer: impl FnOnce() -> T) -> T {
+        let mut uso = self.uso.lock().unwrap_or_else(PoisonError::into_inner);
+        *uso = None;
+        let feito = fazer();
+        *uso = usar(&self.runtimes.caminho_do_em_vigor()).ok();
+        feito
+    }
+
+    fn refazer_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Feito<String>> {
+        let do_programa = self.do_programa.as_deref();
+        // A mesma versão, que veio com o programa, não precisa ser baixada.
+        let a_mesma = do_programa.filter(|p| versao_do(p).ok() == self.runtimes.versao_em_vigor());
+        let mut motivo = String::new();
+        if a_mesma.is_none() {
+            match self.runtimes.atualizar(&self.github, desistir, dizer) {
+                Ok(Procurada::Nova(entrou)) => return Ok(entrou),
+                Ok(_) => motivo = "não há de onde o baixar".into(),
+                Err(falha) => motivo = falha.into(),
+            }
+        }
+        let do_programa = do_programa
+            .filter(|_| !desistir.cancelado())
+            .ok_or(motivo)?;
+        let dizer = std::cell::RefCell::new(dizer);
+        let instalado = self.runtimes.instalar_ou_desistir(
+            do_programa,
+            &|| desistir.cancelado(),
+            &|passo, fracao| (dizer.borrow_mut())(runtime::Passo::Instalando(passo, fracao)),
+        )?;
+        Ok(Feito {
+            feito: numero_do(do_programa).unwrap_or(instalado.feito.0),
+            ressalva: instalado.ressalva,
         })
     }
 }
@@ -244,7 +294,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         let apps = self.instalador.procurar_as_do_dia(github, &sem_cancelar);
         let do_runtime = self.runtimes.procurar_a_do_dia(github, &sem_cancelar);
         apps.is_ok_and(|procurados| !procurados.is_empty())
-            || matches!(do_runtime, Ok(Procurada::Nova(_)))
+            || matches!(do_runtime, Ok(Some(Procurada::Nova(_))))
     }
 
     fn do_runtime(&self) -> DoRuntime {
@@ -257,7 +307,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
 
     fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Procurada<String>> {
         let achada = self.runtimes.procurar(&self.github, desistir)?;
-        achada.seguir(|nova| Ok(nova.lista.numero))
+        achada.seguir(|nova| Ok(nova.numero().to_owned()))
     }
 
     fn atualizar_o_runtime(
@@ -265,7 +315,19 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
     ) -> Resultado<Procurada<Feito<String>>> {
-        Ok(self.runtimes.atualizar(&self.github, desistir, dizer)?)
+        self.sem_prender(|| Ok(self.runtimes.atualizar(&self.github, desistir, dizer)?))
+    }
+
+    fn consertar_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<Feito<String>>> {
+        if self.runtimes.em_vigor_confere() {
+            return Ok(None);
+        }
+        self.sem_prender(|| self.refazer_o_runtime(desistir, dizer))
+            .map(Some)
     }
 }
 
@@ -560,6 +622,7 @@ impl<M: Motor> Painel<M> {
             Acao::Baixar(pacote) => self.baixar(estado, pacote),
             Acao::ProcurarRuntime => self.procurar_o_runtime(estado),
             Acao::AtualizarRuntime => self.atualizar_o_runtime(estado),
+            Acao::ConsertarRuntime => self.consertar_o_runtime(estado),
         }
         self.avisar();
         true
@@ -890,7 +953,7 @@ fn oferece(tela: &Tela, comando: &Comando) -> bool {
         .chain(do_centro)
         .chain(do_trabalho)
         .chain(da_novidade)
-        .chain([&tela.procurar])
+        .chain([&tela.procurar, &tela.consertar])
         .any(|b| b.ligado && b.comando == *comando)
 }
 
@@ -981,6 +1044,13 @@ impl Estado {
             apps: apps.map(|app| linha(app, livre)).collect(),
             novidade: self.novidade(livre),
             procurar: self.procurar_no_menu(livre),
+            consertar: Botao {
+                ligado: livre,
+                ..botao(
+                    "Conferir e consertar o APK Runtime",
+                    Comando::Fazer(Acao::ConsertarRuntime),
+                )
+            },
             trabalho: self.trabalho.as_ref().map(|t| Andamento {
                 texto: t.texto.clone(),
                 quanto: t.quanto.clone(),

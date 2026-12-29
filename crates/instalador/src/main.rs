@@ -16,7 +16,7 @@ use instalador::origem::runtime::{Passo as PassoDoRuntime, recusada, sem_arquivo
 use instalador::origem::{
     Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, Procurada, RedeDoSistema,
 };
-use instalador::runtimes::{Papel, Runtimes, versao_do};
+use instalador::runtimes::{Papel, Runtimes, numero_do, versao_do};
 use instalador::{Feito, Instalador, Resultado, Troca};
 
 const AJUDA: &str = "\
@@ -166,10 +166,18 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
             let github = lugares.github()?;
             let achada = runtimes.procurar(&github, &Cancelamento::default())?;
             if let Some(nova) = do_runtime(achada)? {
-                println!(
-                    "saiu a versão {} do APK Runtime; para baixar, use runtime atualizar",
-                    nova.lista.numero
-                );
+                let em_vigor = runtimes.em_vigor().as_deref().and_then(numero_do);
+                let numero = nova.numero();
+                if em_vigor.as_deref() == Some(numero) {
+                    println!(
+                        "arquivos do APK Runtime em uso, {numero}, mudaram depois de instalados; para o \
+                         refazer, use runtime atualizar"
+                    );
+                } else {
+                    println!(
+                        "saiu a versão {numero} do APK Runtime; para baixar, use runtime atualizar"
+                    );
+                }
             }
             return Ok(());
         }

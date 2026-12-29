@@ -97,7 +97,7 @@ A lógica está em [`painel/versoes.rs`](../../crates/instalador/src/painel/vers
 
 **De um app.** No menu dele, **Ligar a um endereço do GitHub** pede o endereço de uma versão, confere-o e mostra o que entendeu antes de guardar. A partir daí, a janela procura uma vez por dia. O que ela acha sozinha aparece só como um botão na linha do app, **Baixar a versão 2.0**. O clique baixa, com andamento e Cancelar, e mostra o APK na mesma folha de um arquivo escolhido. O app só muda depois de **Atualizar**.
 
-**Do APK Runtime.** A versão nova aparece numa faixa acima da lista. **Atualizar** baixa, confere e põe em vigor. Os apps abertos e a janela seguem com a versão de antes até fechar. Enquanto o Runtime não tem uma chave, o item **Procurar versão nova do APK Runtime**, no menu do programa, fica desligado e diz por quê.
+**Do APK Runtime.** A versão nova aparece numa faixa acima da lista. **Atualizar** baixa, confere e põe em vigor. Os apps abertos e a janela seguem com a versão de antes até fechar. Enquanto o Runtime não tem uma chave, o item **Procurar versão nova do APK Runtime**, no menu do programa, fica desligado e diz por quê. Ao lado dele, **Conferir e consertar o APK Runtime** refaz um Runtime com algum arquivo mudado, com ou sem chave.
 
 | | Claro | Escuro |
 |---|---|---|
