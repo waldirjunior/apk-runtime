@@ -2,7 +2,7 @@
 
 Este guia responde como um arquivo APK vira um app com nome e ícone no macOS, como ele é atualizado sem perder os dados, como abre e fecha e o que falta para distribuir.
 
-Estado: em `main`, o comando `apk-runtime` e uma janela instalam, atualizam, voltam e removem um APK; o Instalador cria um app do macOS para cada um e mantém o Runtime numa pasta própria; nada é assinado com certificado da Apple nem notarizado.
+Estado: em `main`, o comando `apk-runtime` e uma janela instalam, atualizam, voltam e removem um APK; o Instalador cria um app do macOS para cada um e mantém o Runtime numa pasta própria; `scripts/gerar-dmg` faz o arquivo para baixar, que ainda não foi publicado; nada é assinado com certificado da Apple nem notarizado.
 
 ## O problema
 
@@ -188,13 +188,39 @@ A janela some no pedido. Se o app tem uma página aberta, o processo continua se
 
 ## A janela do Instalador
 
-A mesma coisa que o comando faz, para quem não usa o terminal ([ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). Ainda não há o que baixar: o pacote em DMG é uma meta que vem depois. A janela tem três partes:
+A mesma coisa que o comando faz, para quem não usa o terminal ([ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)). A janela tem três partes:
 
 - **O que ela mostra e o que cada botão faz** é dado, e não conhece sistema nenhum ([`painel.rs`](../../crates/instalador/src/painel.rs)). Ler um APK, instalar e desenhar o ícone rodam em outra thread. Cancelar e fechar a janela valem na hora, enquanto o trabalho ainda não começou a mudar o app.
 - **O desenho** é de cada sistema, na Camada de hospedeiro ([`host/src/painel.rs`](../../crates/host/src/painel.rs)). No macOS são os controles do AppKit. No Linux e no Windows, abrir a janela falha com o nome do que falta.
-- **O programa** do `APK Runtime.app` tem poucas linhas de C ([`janela.c`](../../glue/processo/janela.c)). Como o Lançador, ele carrega a biblioteca do Runtime em vigor, a `libjanela`. Atualizar o Runtime atualiza a janela.
+- **O programa** do `APK Runtime.app` tem poucas linhas de C ([`janela.c`](../../glue/processo/janela.c)). Como o Lançador, ele carrega a biblioteca do Runtime em vigor, a `libjanela`. Atualizar o Runtime atualiza a janela. Sem um Runtime que sirva, usa o que vai [dentro do app](#o-arquivo-para-baixar).
 
 O teste usa a janela sem ela aparecer ([`teste_painel.py`](../../scripts/teste_painel.py)). Os cliques são eventos criados dentro do processo dela, o que está escrito nela sai do que ela conta à acessibilidade, e a foto é ela se desenhando na memória.
+
+## O arquivo para baixar
+
+Quem baixa um app para o Mac espera um DMG: abrir, arrastar para Aplicativos e usar. [`scripts/gerar-dmg`](../../scripts/gerar-dmg) faz esse arquivo. O `APK Runtime.app` leva um Runtime inteiro dentro.
+
+O problema é a primeira abertura. A janela é uma biblioteca do Runtime instalado, e ainda não há nenhum. Por isso o programa procura a biblioteca primeiro no Runtime em vigor e depois no de dentro do app. Aberta por este, a janela o instala, com o andamento à vista, e segue.
+
+```mermaid
+flowchart TD
+    a["Abrir o APK Runtime.app"] --> b{"O Runtime em vigor abre a janela?"}
+    b -->|sim| c["Janela do em vigor"]
+    b -->|não| d["Janela do que vai no app"]
+    c --> e{"Falta um pedaço, ou é mais velho que o do app?"}
+    d --> f["Instala o do app"]
+    e -->|sim| f
+    e -->|não| g["Lista de apps"]
+    f --> g
+```
+
+**Qual é mais novo** quem diz é o arquivo `versao` do pacote, com três números. O nome da pasta, que é o commit e um resumo, não tem ordem. Quem usou `voltar` não recebe de novo a versão de que saiu só por abrir o app.
+
+**O Lançador é congelado.** O resumo do programa dele está em [`lancador.sha256`](../../compilacao/pacote/lancador.sha256), e um build que dê outro não vira DMG. É o que mantém [a identidade](#a-identidade-não-pode-mudar) de um app quando ele é refeito por outra versão do Runtime.
+
+**A janela do DMG** é escrita por nós, e não pelo Finder: pedir a ele abriria uma janela e um pedido de permissão. O lugar dos ícones e o fundo ficam num `.DS_Store`, de formato conhecido mas sem documentação da Apple ([`pasta_do_dmg.py`](../../scripts/pasta_do_dmg.py)).
+
+Reinstalar a mesma versão, se a pasta dela foi mexida, também não deixa os apps sem Runtime: a cópia nova fica pronta ao lado, e as duas trocam de nome numa operação só ([`pastas.rs`](../../crates/host/src/pastas.rs)).
 
 ## Remover
 
@@ -221,12 +247,16 @@ O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e no
 | O VoiceOver leria só "Abrir" em cada linha, sem o nome do app | Quem fala por um botão do AppKit é a célula dele, e o rótulo tinha sido posto na vista | Pôr o rótulo na célula ([`pecas.rs`](../../crates/host/src/painel/macos/pecas.rs)) |
 | O Encerrar do Dock não chegava ao `terminate:` da aplicação | O AppKit atende o evento de sair do macOS por outro caminho | Tratar o evento ([`macos.rs`](../../crates/host/src/hospedeiro/macos.rs)) |
 | ⌘⌫ funcionava no menu e não no botão | O AppKit só reconhece a tecla como `0x08` num item de menu e como `0x7F` num botão | Um código para cada ([`folha.rs`](../../crates/host/src/painel/macos/folha.rs)) |
+| O fundo do DMG some no macOS 26.2, segundo quem mantém outras ferramentas | Elas gravam duas referências à imagem, e o Finder tenta primeiro a `pBBk`, que não vale fora do Mac que a fez ([relato](https://github.com/kortix-ai/suna/pull/9194)) | Gravar só o alias ([`pasta_do_dmg.py`](../../scripts/pasta_do_dmg.py)) |
+| O `.DS_Store` levaria o nome do disco e a pasta de quem fez o DMG | O alias feito pelo macOS guarda onde o volume e a imagem estão | Tirar essas partes. O teste procura por elas ([`teste_dmg.py`](../../scripts/teste_dmg.py)) |
+| Reinstalar o Runtime deixava todos os apps sem ele durante a cópia | A pasta mexida, por exemplo pelo Finder, era apagada antes de a nova existir | Trocar as duas de uma vez ([`runtimes.rs`](../../crates/instalador/src/runtimes.rs)) |
 
 ## Números medidos
 
 | O que | Valor | Onde foi medido |
 |---|---|---|
 | Instalar um Runtime de 482 MB | 1,7 s (no APFS a cópia é um clone) | [ADR 0047](../adr/0047-runtime-num-lugar-proprio-com-uma-pasta-por-versao.md#o-que-foi-medido), MacBook do projeto, 2026-12-23 |
+| O DMG, e o app instalado | 175 MB e 514 MB | [Medida](../../evidencias/instalador/pacote.txt), 2026-12-29 |
 | Ler a chave mestra no Keychain | 1 a 3 ms | [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), chaveiro de teste |
 | Criar a chave, uma vez por Instalação | cerca de 170 ms | [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), chaveiro de teste |
 | Ler a confiança do Mac a cada abertura | 0,12 a 0,14 s | [Degrau 6](../medicoes/degrau-6.md), MacBook de 10 núcleos, arm64 |
@@ -241,7 +271,7 @@ Tempos de abertura de um app estão em [desempenho](desempenho.md).
 - Encerrar a sessão ou desligar o Mac com um app aberto não foi feito de verdade. O teste entrega ao app o mesmo evento que o macOS manda.
 - A escolha de arquivo do macOS e o menu Mais ações aberto não têm teste automático, porque apareceriam na tela: o teste responde à escolha e aciona os itens do menu.
 - Os avisos na tela (Runtime apagado, Keychain que recusa) só são lidos no log pelos testes.
-- O que o macOS faz com um Runtime baixado da internet, sem notarização, não foi provado.
+- O que o macOS faz com o DMG baixado da internet, sem notarização, não foi provado. Falta uma pessoa abri-lo numa conta nova ([o que conferir](../roadmap/degrau-i-instalador.md#o-pacote-para-baixar)).
 - Um app que se numera acima das tags dele no GitHub não é atualizado pelo endereço: o comando diz isso, e a versão nova vem de um arquivo.
 - A troca de chave de assinatura com prova de rotação, que o esquema 3 permite, é recusada até um app precisar.
 - Levar a pasta da Instalação para outro Mac não leva as credenciais, que ficam no Keychain.

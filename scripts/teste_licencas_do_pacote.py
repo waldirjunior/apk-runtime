@@ -187,6 +187,33 @@ class Conferencia(PacoteDeMentira):
         self.assertIn("o boot classpath compila external/lib", saida)
 
 
+class Dmg(PacoteDeMentira):
+    def setUp(self) -> None:
+        super().setUp()
+        self.registro["dmg"] = [{"caminho": "fundo.tiff", "pecas": ["apk-runtime"]}]
+        self.escrever("dmg/fundo.tiff", "")
+        self.escrever(f"dmg/{l.RUNTIME_NO_DMG}/lib/liba.dylib", "")
+        self.escrever(f"dmg/{l.RUNTIME_NO_DMG}/AVISOS.txt", "PEÇAS\n\nAPK Runtime\n    MPL-2.0\n")
+
+    def recusado(self, motivo: str) -> None:
+        codigo, saida = self.rodar("--dmg", str(self.raiz / "dmg"))
+        self.assertEqual(codigo, 1)
+        self.assertIn(motivo, saida)
+
+    def test_o_que_o_dmg_acrescenta_tem_peca(self) -> None:
+        self.assertEqual(self.rodar("--dmg", str(self.raiz / "dmg")), (0, ""))
+        self.escrever("dmg/leia-me.txt", "")
+        self.recusado("leia-me.txt: sem peça")
+
+    def test_registro_que_sobra(self) -> None:
+        (self.raiz / "dmg/fundo.tiff").unlink()
+        self.recusado("fundo.tiff: regra sem arquivo no DMG")
+
+    def test_peca_que_o_pacote_nao_avisa(self) -> None:
+        self.registro["dmg"][0]["pecas"].append("external/lib")
+        self.recusado("external/lib: fora do AVISOS.txt do pacote")
+
+
 class Avisos(PacoteDeMentira):
     def ler(self) -> str:
         return (self.raiz / "saida/pacote/AVISOS.txt").read_text(encoding="utf-8")

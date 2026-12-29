@@ -1,0 +1,9 @@
+O pacote para baixar, DI.9 (ADR 0049): o que foi medido em 2026-12-29, por scripts/gerar-dmg e pacote.sh.
+Mac com Apple Silicon, macOS 26. O DMG ficou em saida/ e não foi publicado.
+
+   download                                 175.387.714 bytes (LZMA)
+   o app, copiado do DMG                    514 MB, em 5 s
+   a mais, com o Runtime instalado          0 MB no APFS, onde a cópia é um clone; em 12 e 16 s
+
+Duas leituras. Os tempos são de um volume APFS só para a medida, em arquivo, com outros trabalhos no Mac.
+A instalação é quase toda a conferência que o macOS faz do código novo.

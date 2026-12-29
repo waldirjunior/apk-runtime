@@ -56,6 +56,7 @@ POR_TESTE = (
     "teste_fuso",
     "teste_idioma",
     "teste_runtime",
+    "teste_dmg",
 )
 NUCLEOS = {
     "teste_jit": 4,
@@ -84,6 +85,7 @@ DURACAO = {
     "teste_fim_da_pagina": 60,
     "teste_cofre": 15,
     "teste_runtime": 25,
+    "teste_dmg": 60,
     "teste_rede": 15,
     "teste_integrar": 15,
     "teste_preparar_arvore": 15,

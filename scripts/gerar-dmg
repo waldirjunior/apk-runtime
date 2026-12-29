@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Faz de saida/pacote o arquivo para baixar no macOS (ADR 0049): saida/dmg/APK-Runtime-<versão>.dmg, com
+# o APK Runtime.app, que leva o Runtime dentro, e o atalho para a pasta Aplicativos. Requer
+# scripts/empacotar. Tudo é assinado de forma ad hoc: a conta da Apple entra depois, no lugar do "-".
+#
+#   scripts/gerar-dmg            gera o DMG e imprime o tamanho do download e o do app instalado
+#
+# O DMG não vai para o git nem para o GitHub: publicar uma versão é outra decisão.
+#
+# O volume é montado sem aparecer no Finder, numa pasta temporária de nome neutro, porque o arquivo da
+# janela dele guarda referências à pasta em que está. Ele é desmontado também se algo falhar.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+PACOTE="$SAIDA/pacote"
+PASTA="$SAIDA/dmg"
+MOLDE="$RAIZ/compilacao/dmg"
+NOME="APK Runtime"
+MB=1000000
+
+(($# == 0)) || falha "scripts/gerar-dmg não recebe opções"
+[[ -f $PACOTE/AVISOS.txt ]] || falha "pacote ausente: rode scripts/empacotar"
+versao="$(cat "$PACOTE/versao")"
+congelado="$(cat "$RAIZ/compilacao/pacote/lancador.sha256")"
+printf '%s  %s\n' "$congelado" "$PACOTE/system/bin/lancador" | shasum -a 256 --check --status ||
+  falha "o executável do Lançador não é o congelado em compilacao/pacote/lancador.sha256 (ADR 0049)"
+
+# imagem COMANDO...: o hdiutil sem o andamento, mas com os erros.
+imagem() {
+  hdiutil "$@" >/dev/null
+}
+
+# Quem confere arquivos novos no Mac, como o Spotlight e um antivírus, pode segurar o volume por segundos.
+desmontar() {
+  local vez
+  for vez in 1 2 3 4 5 6; do
+    if imagem detach "$volume"; then
+      montado=0
+      return
+    fi
+    ((vez == 6)) || sleep "$vez"
+  done
+  return 1
+}
+
+etapa "DMG: $NOME.app"
+rm -rf "$PASTA"
+app="$PASTA/$NOME.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$PASTA/icone.iconset"
+limitado clang -O1 -Wall -Wextra -Werror -o "$PASTA/desenhar" "$MOLDE/desenhar.c" -framework CoreGraphics \
+  -framework CoreText -framework ImageIO -framework CoreFoundation
+"$PASTA/desenhar" icone "$PASTA/icone.iconset"
+iconutil --convert icns --output "$app/Contents/Resources/icone.icns" "$PASTA/icone.iconset"
+cp -c "$PACOTE/system/bin/janela" "$app/Contents/MacOS/janela"
+cp -c -R "$PACOTE" "$app/Contents/Resources/Runtime"
+plutil -replace CFBundleShortVersionString -string "$versao" -o "$app/Contents/Info.plist" \
+  "$MOLDE/Info.plist"
+plutil -replace CFBundleVersion -string "$versao" "$app/Contents/Info.plist"
+codesign --force --sign - --options runtime \
+  --entitlements "$RAIZ/compilacao/pacote/permissoes-sem-jit.plist" "$app" 2>/dev/null
+codesign --verify --strict --deep "$app"
+
+etapa "DMG: volume"
+temporaria="$(mktemp -d /private/tmp/apk-runtime-dmg.XXXXXX)"
+volume="$temporaria/volume"
+montado=0
+terminar() {
+  ((montado == 0)) || imagem detach -force "$volume"
+  rm -rf "$temporaria"
+}
+trap terminar EXIT
+mkdir "$volume"
+# A folga é para o catálogo do volume e os arquivos da janela; ela some na compressão.
+do_app="$(du -sm "$app" | cut -f 1)"
+imagem create -size "$((do_app * 11 / 10 + 20))m" -fs HFS+ -volname "$NOME" \
+  "$temporaria/aberto.dmg"
+imagem attach -nobrowse -noautoopen -owners off -mountpoint "$volume" \
+  "$temporaria/aberto.dmg"
+montado=1
+cp -R "$app" "$volume/"
+ln -s /Applications "$volume/Aplicativos"
+/usr/bin/python3 "$RAIZ/scripts/pasta_do_dmg.py" medidas >"$PASTA/medidas"
+read -r largura altura x1 y1 x2 y2 <"$PASTA/medidas"
+for escala in 1 2; do
+  "$PASTA/desenhar" fundo "$PASTA/fundo-$escala.png" "$escala" "$largura" "$altura" \
+    "$x1" "$y1" "$x2" "$y2" "$PACOTE/system/fonts/Roboto-Regular.ttf"
+done
+mkdir "$volume/.background"
+tiffutil -cathidpicheck "$PASTA/fundo-1.png" "$PASTA/fundo-2.png" \
+  -out "$volume/.background/fundo.tiff" >/dev/null 2>&1
+/usr/bin/python3 "$RAIZ/scripts/pasta_do_dmg.py" gravar "$volume"
+rm -rf "$volume/.fseventsd"
+/usr/bin/python3 "$RAIZ/scripts/licencas_do_pacote.py" --dmg "$volume"
+codesign --verify --strict --deep "$volume/$NOME.app"
+desmontar
+
+etapa "DMG: compressão"
+dmg="$PASTA/APK-Runtime-$versao.dmg"
+# LZMA, que o macOS lê desde o 10.15.
+leve hdiutil convert "$temporaria/aberto.dmg" -format ULMO -o "$dmg" >/dev/null
+codesign --sign - "$dmg" 2>/dev/null
+imagem verify "$dmg" 2>/dev/null
+baixado="$(stat -f %z "$dmg")"
+instalado="$(find "$app" -type f -print0 | xargs -0 stat -f %z | awk '{ soma += $1 } END { print soma }')"
+printf 'download: %s MB, em %s\n' "$((baixado / MB))" "${dmg/#$RAIZ/<raiz>}"
+printf 'instalado: %s MB\n' "$((instalado / MB))"

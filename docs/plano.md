@@ -66,7 +66,7 @@ Metas medidas neste MacBook M4 de 16 GB a partir do Degrau 3. Os números são m
 
 ## 6. Instalação e Atualização manual
 
-- **Instalar:** um comando recebe o caminho de um APK baixado pelo usuário, confere a assinatura, cria a Instalação (APK, bibliotecas e dados em pasta própria do app) e gera o Lançador. O Runtime não baixa nem distribui APK.
+- **Instalar:** um comando recebe o caminho de um APK baixado pelo usuário, confere a assinatura, cria a Instalação (APK, bibliotecas e dados em pasta própria do app) e gera o Lançador. O Runtime não distribui nem embute APK. Para um app já instalado, e só depois de um pedido da pessoa, o Instalador baixa a versão nova do endereço que ela ligou ao app, e só a usa com a assinatura do instalado ([ADR 0049](adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md#a-mudança-nas-regras)).
 - **Atualizar:** o mesmo comando com um APK novo. Vale a regra do Android: mesmo pacote, mesma assinatura, versão igual ou maior. Os dados são preservados e o APK anterior fica guardado para voltar atrás.
 - **Remover:** apaga a Instalação, o Lançador e as credenciais do app no Keychain.
 - **Isolamento:** cada app roda em processo próprio, sob sandbox, e só enxerga a própria Instalação.

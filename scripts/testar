@@ -39,6 +39,7 @@ compilacao() {
   "$RAIZ/scripts/compilar-servicos"
   "$RAIZ/scripts/compilar-cef"
   "$RAIZ/scripts/empacotar"
+  "$RAIZ/scripts/gerar-dmg"
   "$RAIZ/scripts/compilar-hello-kotlin"
   "$RAIZ/scripts/compilar-hello-jni"
   "$RAIZ/scripts/compilar-rn-template"
