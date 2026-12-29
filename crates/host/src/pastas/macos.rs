@@ -14,6 +14,8 @@ use std::path::Path;
 const AT_FDCWD: c_int = -2;
 const AT_SYMLINK_NOFOLLOW: c_int = 0x20;
 const ACL_TYPE_EXTENDED: c_int = 0x100;
+// De <sys/unistd.h>: o access também responde se dá para apagar.
+const DELETE_OK: c_int = 1 << 12;
 
 unsafe extern "C" {
     fn lchflags(caminho: *const c_char, marcas: c_uint) -> c_int;
@@ -40,6 +42,17 @@ pub fn liberar(caminho: &Path, pasta: bool) {
         if pasta {
             fchmodat(AT_FDCWD, caminho.as_ptr(), 0o700, AT_SYMLINK_NOFOLLOW);
         }
+    }
+}
+
+pub fn conferir_que_sai(caminho: &Path) -> io::Result<()> {
+    let caminho = CString::new(caminho.as_os_str().as_bytes())?;
+    // SAFETY: o caminho termina em NUL.
+    let sai =
+        unsafe { libc::faccessat(AT_FDCWD, caminho.as_ptr(), DELETE_OK, AT_SYMLINK_NOFOLLOW) };
+    match sai {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
     }
 }
 

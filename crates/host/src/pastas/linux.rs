@@ -18,6 +18,18 @@ pub fn liberar(caminho: &Path, pasta: bool) {
     }
 }
 
+/// Quem decide é a pasta em que ele está.
+pub fn conferir_que_sai(caminho: &Path) -> io::Result<()> {
+    fs::symlink_metadata(caminho)?;
+    let pasta = caminho.parent().unwrap_or(caminho);
+    let pasta = CString::new(pasta.as_os_str().as_bytes())?;
+    // SAFETY: o caminho termina em NUL.
+    match unsafe { libc::access(pasta.as_ptr(), libc::W_OK | libc::X_OK) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
 pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()> {
     let uma = CString::new(uma.as_os_str().as_bytes())?;
     let outra = CString::new(outra.as_os_str().as_bytes())?;

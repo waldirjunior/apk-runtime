@@ -13,10 +13,10 @@
 //! troca um `.app` que diz ser daquela Instalação.
 
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use host::pastas;
 use instalacao::de_fora::so_o_visivel;
 use instalacao::identificador_do_lancador;
 use sha2::{Digest, Sha256};
@@ -180,8 +180,24 @@ pub fn mudar(antigo: &Path, novo: &Path) -> Resultado<()> {
     if antigo == novo {
         return Ok(());
     }
-    // Entre dois discos, ou com um Lançador já no lugar novo, fica só o de lá, que é refeito.
-    fs::rename(antigo, novo).or_else(|_| apagar(antigo))
+    conferir_que_sai(antigo)?;
+    match fs::rename(antigo, novo) {
+        // Com um Lançador já no lugar novo, fica só o de lá, que é refeito.
+        Err(_) if novo.exists() => pastas::apagar(antigo),
+        outro => outro.map_err(em(antigo)),
+    }
+}
+
+/// Erro, com o que a pessoa faz, se o macOS não deixa tirar o Lançador do lugar: Bloqueado no Finder, por exemplo.
+/// Saber disso só no meio da remoção deixaria o app instalado, sem ele e sem as senhas.
+pub fn conferir_que_sai(app: &Path) -> Resultado<()> {
+    pastas::conferir_que_sai(app).map_err(|e| {
+        format!(
+            "o macOS não deixa tirar {} do lugar ({e}). No Finder, em Obter Informações, desmarque Bloqueado e \
+             confira se você pode mudar a pasta dele. Depois, tente de novo",
+            app.display()
+        )
+    })
 }
 
 /// Cria o Lançador no lugar escolhido, ao lado do qual ele é montado para aparecer inteiro. Se já há um
@@ -189,7 +205,7 @@ pub fn mudar(antigo: &Path, novo: &Path) -> Resultado<()> {
 /// feita do Runtime.
 pub fn gerar(destino: &Path, descricao: &Descricao, assinado: Option<&Path>) -> Resultado<()> {
     let novo = destino.with_file_name(format!("{EM_MONTAGEM}{}.app", std::process::id()));
-    apagar(&novo)?;
+    pastas::apagar(&novo)?;
     let pronto = montar(&novo, destino, descricao, assinado).and_then(|()| {
         if !destino.is_dir() {
             return fs::rename(&novo, destino).map_err(em(destino));
@@ -209,7 +225,7 @@ pub fn gerar(destino: &Path, descricao: &Descricao, assinado: Option<&Path>) -> 
         })
     });
     // O que importa é se ele ficou pronto. O resto, se houver, sai no próximo.
-    let _ = apagar(&novo);
+    let _ = pastas::apagar(&novo);
     pronto
 }
 
@@ -242,12 +258,12 @@ pub fn concluir(destino: &Path, montagem: &Path) -> Resultado<()> {
     if montagem.join(ANTERIOR).exists() && novo.exists() && destino.is_dir() && !conteudo.exists() {
         fs::rename(&novo, &conteudo).map_err(em(&conteudo))?;
     }
-    apagar(montagem)
+    pastas::apagar(montagem)
 }
 
 /// Apaga um Lançador.
 pub fn remover(lancador: &Atual) -> Resultado<()> {
-    apagar(&lancador.app)
+    pastas::apagar(&lancador.app)
 }
 
 /// Faz o Lançador abrir o Runtime dado, se ele abre outro.
@@ -548,13 +564,6 @@ fn icns(icones: &Icones) -> Resultado<Vec<u8>> {
     dados.extend((imagens.len() as u32 + 8).to_be_bytes());
     dados.extend(imagens);
     Ok(dados)
-}
-
-fn apagar(pasta: &Path) -> Resultado<()> {
-    match fs::remove_dir_all(pasta) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(em(pasta)(e)),
-        _ => Ok(()),
-    }
 }
 
 #[cfg(test)]

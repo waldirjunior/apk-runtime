@@ -245,7 +245,7 @@ Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versã
 
 ## Remover
 
-`remover` apaga os itens do app no Keychain, o Lançador e a Instalação, nessa ordem. O Keychain pode recusar, e por isso vem antes: o app que não saiu continua com o Lançador. Se parar no meio, a Instalação ainda existe para remover de novo. O Runtime fica.
+`remover` apaga os itens do app no Keychain, o Lançador e a Instalação, nessa ordem. Antes de tudo, vê se o macOS deixa tirar o Lançador do lugar: a caixa Bloqueado do Finder impede, e aí nada muda e a mensagem diz o que desmarcar. O Keychain também pode recusar, e por isso vem antes: o app que não saiu continua com o Lançador. Se parar no meio, a Instalação ainda existe para remover de novo. O Runtime fica.
 
 ## O que falta para distribuir
 
