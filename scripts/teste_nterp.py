@@ -25,17 +25,24 @@ from __future__ import annotations
 
 import os
 import re
-import resource
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
 from subconjunto_art import MODOS
+from teste_janela import pids_do_grupo
 from teste_vm_art import TESTE, compilar, executar_art, raiz_de_teste
 
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "tests" / "degrau-1-app-kotlin-em-janela"))
+
+from memoria_e_repouso import instrucoes  # noqa: E402
+
 PROGRAMAS = sorted((RAIZ / "tests" / "degrau-j-java-mais-rapido" / "nterp").glob("*.java"))
 GERADO = RAIZ / "saida" / "art" / "build" / "gerado"
 ART = RAIZ / "saida" / "art" / "aosp" / "art"
@@ -207,13 +214,39 @@ class Nterp(Programas, unittest.TestCase):
                 self.assertEqual("Created JitMemoryRegion" in resultado.stderr, com_jit)
 
     def test_sem_o_jit_roda_o_nterp_e_o_xint_volta_ao_interpretador_em_cpp(self) -> None:
-        gastos = {}
-        for modo in ("nterp", "switch"):
-            antes = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime
-            self.rodar("-Xmx64m", *MODOS[modo], "-cp", f"{TESTE}/nterp.jar", "j.Laco")
-            gastos[modo] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime - antes
-        # O nterp executa quatro vezes menos instruções neste laço.
-        self.assertGreater(gastos["switch"], 2 * gastos["nterp"], gastos)
+        por_volta = {modo: self.instrucoes_por_volta(*MODOS[modo]) for modo in ("nterp", "switch")}
+        # O interpretador em C++ gasta quatro vezes as instruções do nterp neste laço. Com um só dos
+        # dois nos dois modos, a razão é 1: o limite fica no meio.
+        self.assertGreater(por_volta["switch"], 2 * por_volta["nterp"], por_volta)
+
+    def instrucoes_por_volta(self, *opcoes: str) -> float:
+        """Quantas instruções da máquina cada volta do Laco custa. Ao contrário do tempo de CPU, não
+        muda com a carga do computador."""
+        with subprocess.Popen(
+            [
+                *(str(self.SCRIPT), *raiz_de_teste(self.pasta), "-Xmx64m", *opcoes),
+                *("-cp", f"{TESTE}/nterp.jar", "j.Laco"),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            start_new_session=True,
+        ) as processo:
+            prazo = threading.Timer(PRAZO_S, os.killpg, (processo.pid, signal.SIGKILL))
+            prazo.start()
+            try:
+                voltas = int(processo.stdout.readline())
+                antes = instrucoes(pids_do_grupo(processo.pid))
+                processo.stdin.write("\n")
+                processo.stdin.flush()
+                processo.stdout.readline()
+                gastas = instrucoes(pids_do_grupo(processo.pid)) - antes
+                processo.stdin.close()
+                self.assertEqual(processo.wait(), 0)
+            finally:
+                prazo.cancel()
+        return gastas / voltas
 
     def test_um_sigbus_que_nao_e_da_pilha_derruba_o_processo(self) -> None:
         resultado = executar_art(
