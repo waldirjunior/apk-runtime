@@ -1,0 +1,207 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Apagar uma pasta com tudo o que há nela, também o que está protegido contra o próprio dono: sem
+//! permissão, com uma lista de acesso que nega, ou travado. É o que um app pode deixar nos dados dele.
+
+use std::fs::{self, FileType};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+
+#[cfg_attr(target_os = "macos", path = "pastas/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "pastas/linux.rs")]
+#[cfg_attr(target_os = "windows", path = "pastas/windows.rs")]
+mod do_sistema;
+
+/// Apaga a pasta, sem seguir link nenhum. O que não sai não impede o resto de sair: o erro é o do primeiro
+/// que ficou.
+///
+/// Cada pasta de dentro sobe para esta antes de ser esvaziada. Assim, pastas umas dentro das outras em
+/// qualquer quantidade não passam do maior caminho nem dos arquivos abertos que o sistema aceita.
+pub fn apagar(raiz: &Path) -> Result<(), String> {
+    let tipo = match fs::symlink_metadata(raiz) {
+        Ok(atributos) => atributos.file_type(),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(em(raiz, &e)),
+    };
+    let mut limpeza = Limpeza {
+        raiz,
+        por_esvaziar: Vec::new(),
+        subidas: 0,
+        erro: None,
+    };
+    if !tipo.is_dir() {
+        limpeza.tirar(raiz, tipo);
+    } else {
+        do_sistema::liberar(raiz, true);
+        limpeza.esvaziar(raiz);
+        while let Some(pasta) = limpeza.por_esvaziar.pop() {
+            limpeza.esvaziar(&pasta);
+            limpeza.anotar(&pasta, fs::remove_dir(&pasta));
+        }
+        limpeza.anotar(raiz, fs::remove_dir(raiz));
+    }
+    limpeza.erro.map_or(Ok(()), Err)
+}
+
+struct Limpeza<'a> {
+    raiz: &'a Path,
+    por_esvaziar: Vec<PathBuf>,
+    subidas: u64,
+    erro: Option<String>,
+}
+
+impl Limpeza<'_> {
+    /// Tira tudo da pasta, que já está liberada: o que é pasta sobe para a raiz, para ser esvaziado depois.
+    fn esvaziar(&mut self, pasta: &Path) {
+        let itens: Vec<_> = match fs::read_dir(pasta) {
+            Ok(itens) => itens.collect(),
+            Err(e) => return self.anotar(pasta, Err(e)),
+        };
+        for item in itens {
+            match item.and_then(|i| Ok((i.path(), i.file_type()?))) {
+                Ok((caminho, tipo)) => self.tirar(&caminho, tipo),
+                Err(e) => self.anotar(pasta, Err(e)),
+            }
+        }
+    }
+
+    fn tirar(&mut self, caminho: &Path, tipo: FileType) {
+        if !tipo.is_dir() {
+            let feito = fs::remove_file(caminho).or_else(|_| {
+                do_sistema::liberar(caminho, false);
+                fs::remove_file(caminho)
+            });
+            return self.anotar(caminho, feito);
+        }
+        do_sistema::liberar(caminho, true);
+        let subida = loop {
+            self.subidas += 1;
+            let livre = self.raiz.join(format!(".apagar-{}", self.subidas));
+            if fs::symlink_metadata(&livre).is_err() {
+                break livre;
+            }
+        };
+        match fs::rename(caminho, &subida) {
+            Ok(()) => self.por_esvaziar.push(subida),
+            Err(e) => self.anotar(caminho, Err(e)),
+        }
+    }
+
+    fn anotar(&mut self, caminho: &Path, feito: io::Result<()>) {
+        if let Err(e) = feito {
+            self.erro.get_or_insert_with(|| em(caminho, &e));
+        }
+    }
+}
+
+fn em(caminho: &Path, erro: &io::Error) -> String {
+    format!("{}: {erro}", caminho.display())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn nova(nome: &str) -> PathBuf {
+        let pasta = std::env::temp_dir().join(format!("pastas-{nome}-{}", std::process::id()));
+        fs::create_dir(&pasta).unwrap();
+        pasta
+    }
+
+    #[test]
+    fn a_pasta_que_nao_existe_ja_esta_apagada() {
+        assert_eq!(apagar(Path::new("/nao/existe")), Ok(()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn o_que_nega_permissao_ao_dono_sai() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let pasta = nova("negadas");
+        let alheia = nova("alheia");
+        fs::write(alheia.join("a"), "fica").unwrap();
+        fs::create_dir_all(pasta.join("a/b/c")).unwrap();
+        fs::create_dir(pasta.join(".apagar-1")).unwrap();
+        fs::write(pasta.join("a/b/c/d"), "").unwrap();
+        symlink(&alheia, pasta.join("a/b/link")).unwrap();
+        for (nome, modo) in [("a/b/c/d", 0), ("a/b/c", 0), ("a/b", 0o500), ("a", 0)] {
+            let modo = fs::Permissions::from_mode(modo);
+            fs::set_permissions(pasta.join(nome), modo).unwrap();
+        }
+        assert!(fs::remove_dir_all(&pasta).is_err());
+        assert_eq!(apagar(&pasta), Ok(()));
+        assert!(!pasta.exists());
+
+        symlink(&alheia, &pasta).unwrap();
+        assert_eq!(apagar(&pasta), Ok(()));
+        assert_eq!(fs::read_to_string(alheia.join("a")).unwrap(), "fica");
+        fs::remove_dir_all(&alheia).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn o_travado_e_o_negado_pela_lista_de_acesso_saem() {
+        use std::process::Command;
+
+        let pasta = nova("travadas");
+        fs::create_dir_all(pasta.join("a/b")).unwrap();
+        fs::write(pasta.join("a/arquivo"), "").unwrap();
+        fs::write(pasta.join("a/b/arquivo"), "").unwrap();
+        for (programa, como, onde) in [
+            ("/bin/chmod", ["+a", "everyone deny delete"], "a/arquivo"),
+            (
+                "/bin/chmod",
+                ["+a", "everyone deny delete,list,delete_child"],
+                "a/b",
+            ),
+            ("/usr/bin/chflags", ["-h", "uchg"], "a/b/arquivo"),
+            ("/usr/bin/chflags", ["-h", "uchg"], "a/b"),
+            ("/usr/bin/chflags", ["-h", "uappnd"], "a"),
+        ] {
+            let feito = Command::new(programa)
+                .args(como)
+                .arg(pasta.join(onde))
+                .status();
+            assert!(feito.unwrap().success(), "{onde}");
+        }
+        assert!(fs::remove_dir_all(&pasta).is_err());
+        assert_eq!(apagar(&pasta), Ok(()));
+        assert!(!pasta.exists());
+    }
+
+    /// Mais fundo do que o maior caminho e do que os arquivos que um programa pode ter abertos.
+    #[cfg(unix)]
+    #[test]
+    fn mil_pastas_uma_dentro_da_outra_saem() {
+        let pasta = nova("fundas");
+        let nivel = "n".repeat(100);
+        for _ in 0..1000 {
+            let topo = pasta.join("topo");
+            fs::create_dir(&topo).unwrap();
+            if pasta.join(&nivel).exists() {
+                fs::rename(pasta.join(&nivel), topo.join(&nivel)).unwrap();
+            }
+            fs::rename(&topo, pasta.join(&nivel)).unwrap();
+        }
+        assert_eq!(apagar(&pasta), Ok(()));
+        assert!(!pasta.exists());
+    }
+
+    #[test]
+    fn o_que_nao_sai_nao_segura_o_resto() {
+        let mut limpeza = Limpeza {
+            raiz: Path::new("/"),
+            por_esvaziar: Vec::new(),
+            subidas: 0,
+            erro: None,
+        };
+        limpeza.anotar(Path::new("/a"), Err(ErrorKind::PermissionDenied.into()));
+        limpeza.anotar(Path::new("/b"), Err(ErrorKind::NotFound.into()));
+        limpeza.anotar(Path::new("/c"), Ok(()));
+        let erro = limpeza.erro.unwrap();
+        assert!(erro.starts_with("/a: permission denied"), "{erro}");
+    }
+}

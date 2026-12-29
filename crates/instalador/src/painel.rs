@@ -13,7 +13,7 @@
 //! de uma folha que já fechou e o de um app que já saiu da lista não terem efeito.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -21,7 +21,7 @@ use host::painel::{Acao, Aviso, Botao, Comando, Conteudo, Folha, LinhaDeApp, Sem
 use instalacao::Registro;
 
 use crate::lancador::so_o_visivel;
-use crate::{Apk, Exame, Instalado, Instalador, Resultado, Situacao};
+use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao};
 
 /// O lado, em pixels, do ícone do APK que a folha mostra.
 const LADO_DO_ICONE: u32 = 256;
@@ -36,7 +36,7 @@ pub trait Motor: Send + Sync + 'static {
     /// O APK que `voltar` poria em uso.
     fn anterior(&self, pacote: &str) -> Resultado<Apk>;
     fn voltar(&self, pacote: &str) -> Resultado<(Registro, Registro)>;
-    fn remover(&self, pacote: &str) -> Resultado<()>;
+    fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>>;
     fn abrir(&self, pacote: &str) -> Resultado<()>;
     /// Se outro comando está mexendo nas Instalações.
     fn ocupado(&self) -> bool;
@@ -79,8 +79,8 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         self.instalador.voltar(pacote)
     }
 
-    fn remover(&self, pacote: &str) -> Resultado<()> {
-        self.instalador.remover(pacote).map(|_| ())
+    fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>> {
+        self.instalador.remover(pacote)
     }
 
     fn abrir(&self, pacote: &str) -> Resultado<()> {
@@ -111,13 +111,15 @@ struct Estado {
     apps: Option<Vec<Instalado>>,
     folha: Option<Aberta>,
     trabalho: Option<String>,
-    /// O texto e se é um erro.
-    aviso: Option<(String, bool)>,
+    aviso: Option<Dito>,
     /// Quantas folhas já abriram: o número da última.
     folhas: u64,
     /// Quantas leituras da lista já foram pedidas. Só a última pedida vale.
     leituras: u64,
 }
+
+/// O texto de um aviso e se é um erro.
+type Dito = (String, bool);
 
 struct Aberta {
     numero: u64,
@@ -269,7 +271,7 @@ impl<M: Motor> Painel<M> {
         &self,
         mut estado: MutexGuard<Estado>,
         texto: String,
-        trabalho: impl FnOnce(&Painel<M>) -> Resultado<Option<String>> + Send + 'static,
+        trabalho: impl FnOnce(&Painel<M>) -> Resultado<Option<Dito>> + Send + 'static,
     ) {
         estado.aviso = None;
         estado.trabalho = Some(texto.clone());
@@ -285,7 +287,7 @@ impl<M: Motor> Painel<M> {
             let mut estado = painel.estado();
             estado.trabalho = None;
             match feito {
-                Ok(aviso) => estado.aviso = aviso.map(|texto| (texto, false)),
+                Ok(aviso) => estado.aviso = aviso,
                 Err(motivo) => {
                     estado.aviso = Some((com_ponto(motivo), true));
                     if estado.app_da_folha() != antes {
@@ -334,7 +336,7 @@ impl<M: Motor> Painel<M> {
         }
     }
 
-    fn examinar(&self, arquivo: &Path, para: Option<String>) -> Resultado<Option<String>> {
+    fn examinar(&self, arquivo: &Path, para: Option<String>) -> Resultado<Option<Dito>> {
         let exame = self.0.motor.examinar(arquivo).map_err(|motivo| {
             // A pessoa acabou de escolher o arquivo: o caminho inteiro só atrapalha a leitura.
             let sem_caminho = motivo.strip_prefix(&format!("{}: ", arquivo.display()));
@@ -370,7 +372,7 @@ impl<M: Motor> Painel<M> {
     }
 
     /// Faz o que a folha pedia e a fecha.
-    fn concluir(&self, assunto: &Assunto) -> Resultado<Option<String>> {
+    fn concluir(&self, assunto: &Assunto) -> Resultado<Option<Dito>> {
         let motor = &self.0.motor;
         let app = assunto.nome();
         let trocado = |verbo: &str, (de, para): (Registro, Registro), fim: &str| {
@@ -381,6 +383,7 @@ impl<M: Motor> Painel<M> {
                 versao(&para)
             )
         };
+        let sem_ressalva = |texto: String| (texto, false);
         let feito = match assunto {
             Assunto::Apk { exame, .. } if exame.situacao == Situacao::Novo => motor
                 .instalar(exame)
@@ -396,6 +399,7 @@ impl<M: Motor> Painel<M> {
                         _ => format!("{app} instalado."),
                     }
                 })
+                .map(sem_ressalva)
                 .map_err(|e| format!("{app} não foi instalado: {e}")),
             Assunto::Apk { exame, .. } => motor
                 .atualizar(exame)
@@ -403,14 +407,18 @@ impl<M: Motor> Painel<M> {
                     let volta = " Se algo não funcionar, use Voltar.";
                     trocado("atualizado", troca, volta)
                 })
+                .map(sem_ressalva)
                 .map_err(|e| format!("{app} não foi atualizado: {e}")),
             Assunto::Volta { app: atual, .. } => motor
                 .voltar(&atual.app.pacote)
-                .map(|troca| trocado("voltou", troca, ""))
+                .map(|troca| sem_ressalva(trocado("voltou", troca, "")))
                 .map_err(|e| format!("{app} não voltou: {e}")),
             Assunto::Remocao { app: atual } => motor
                 .remover(&atual.app.pacote)
-                .map(|()| format!("{app} removido, com os dados dele."))
+                .map(|removido| match removido.ressalva {
+                    None => sem_ressalva(format!("{app} removido, com os dados dele.")),
+                    Some(ressalva) => (com_ponto(format!("{app} removido, mas {ressalva}")), true),
+                })
                 .map_err(|e| format!("{app} não foi removido: {e}")),
         }?;
         self.estado().folha = None;

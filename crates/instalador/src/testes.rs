@@ -63,7 +63,15 @@ impl Cenario {
 
 impl Drop for Cenario {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.pasta);
+        let _ = pastas::apagar(&self.pasta);
+    }
+}
+
+/// O que um comando fez sem deixar nada por fazer.
+fn inteiro<T>(feito: T) -> Feito<T> {
+    Feito {
+        feito,
+        ressalva: None,
     }
 }
 
@@ -344,7 +352,7 @@ fn remover_apaga_a_instalacao_com_os_dados() {
     let (_, pasta) = c.instalar(PACOTE).unwrap();
     fs::create_dir_all(pasta.join("dados/files/a")).unwrap();
     fs::write(pasta.join("dados/files/a/b"), "x").unwrap();
-    assert_eq!(c.instalador.remover(PACOTE), Ok(pasta.clone()));
+    assert_eq!(c.instalador.remover(PACOTE), Ok(inteiro(pasta.clone())));
     assert!(!pasta.exists());
     assert_eq!(c.na_raiz(), Vec::<String>::new());
     let erro = c.instalador.remover(PACOTE).unwrap_err();
@@ -416,7 +424,7 @@ fn com_o_app_aberto_nao_abre_de_novo_nem_remove() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let esperado = Err(format!("{PACOTE} está aberto"));
-        assert_eq!(c.instalador.remover(PACOTE), esperado);
+        assert_eq!(c.instalador.remover(PACOTE).map(|r| r.feito), esperado);
         assert_eq!(c.atualizar(8, &MINHA).map(|_| PathBuf::new()), esperado);
         assert_eq!(
             c.instalador.voltar(PACOTE).map(|_| PathBuf::new()),
@@ -437,7 +445,7 @@ fn com_o_app_aberto_nao_abre_de_novo_nem_remove() {
             "--janela",
         ]
     );
-    assert_eq!(c.instalador.remover(PACOTE), Ok(pasta));
+    assert_eq!(c.instalador.remover(PACOTE), Ok(inteiro(pasta)));
 }
 
 const MINHA: Chave = Chave(1);
@@ -662,8 +670,14 @@ fn falha_ao_gravar_a_troca_deixa_a_instalacao_como_estava() {
 }
 
 fn somente_leitura(pasta: &Path, sim: bool) {
-    let modo = if sim { "a-w" } else { "u+w" };
-    let chmod = Command::new("/bin/chmod").arg(modo).arg(pasta).status();
+    chmod(if sim { "a-w" } else { "u+w" }, pasta);
+}
+
+fn chmod(modo: &str, caminho: &Path) {
+    let chmod = Command::new("/bin/chmod")
+        .args(modo.split('|'))
+        .arg(caminho)
+        .status();
     assert!(chmod.unwrap().success());
 }
 
@@ -709,6 +723,45 @@ fn o_proximo_comando_apaga_o_que_um_interrompido_deixou() {
     deixar();
     c.instalador.remover(PACOTE).unwrap();
     assert_eq!(c.na_raiz(), ["a.b"]);
+}
+
+/// O app manda nos dados dele, e pode tirar dali a permissão de quem o remove.
+#[test]
+fn pasta_sem_permissao_nos_dados_de_um_app_nao_segura_a_remocao_nem_os_outros() {
+    let c = Cenario::novo();
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    let sem_permissao = pasta.join("dados/files");
+    fs::create_dir_all(sem_permissao.join("a")).unwrap();
+    fs::write(sem_permissao.join("a/segredo"), "do app").unwrap();
+    somente_leitura(&sem_permissao.join("a"), true);
+    chmod("000", &sem_permissao);
+    assert_eq!(c.instalador.remover(PACOTE), Ok(inteiro(pasta)));
+    assert_eq!(c.na_raiz(), Vec::<String>::new());
+}
+
+/// Na raiz deste teste, cada pasta só pode sair do lugar pela permissão que nasce com ela. A remoção tira
+/// todas as listas de acesso do que vai apagar, e aí a raiz não deixa.
+#[test]
+fn o_resto_que_nao_sai_e_dito_e_nao_segura_os_outros_apps() {
+    let c = Cenario::novo();
+    let raiz = c.pasta.join("Instalacoes");
+    fs::create_dir(&raiz).unwrap();
+    chmod("+a|everyone deny delete_child", &raiz);
+    chmod(
+        "+a|everyone allow delete,directory_inherit,only_inherit",
+        &raiz,
+    );
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    let removido = c.instalador.remover(PACOTE).unwrap();
+    assert_eq!(removido.feito, pasta);
+    let ressalva = removido.ressalva.unwrap();
+    assert!(ressalva.contains("parte dos dados ficou em"), "{ressalva}");
+    c.instalar("a.b").unwrap();
+    let sobrou = c.na_raiz();
+    assert_eq!((sobrou.len(), sobrou[1].as_str()), (2, "a.b"));
+    chmod("-N", &raiz);
+    c.instalar("a.c").unwrap();
+    assert_eq!(c.na_raiz(), ["a.b", "a.c"]);
 }
 
 #[test]

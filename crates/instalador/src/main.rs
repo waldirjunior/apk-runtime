@@ -16,7 +16,7 @@ use instalador::origem::{
     Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, RedeDoSistema,
 };
 use instalador::runtimes::{Papel, Runtimes, versao_do};
-use instalador::{Instalador, Resultado};
+use instalador::{Feito, Instalador, Resultado};
 
 const AJUDA: &str = "\
 uso: apk-runtime [--raiz PASTA] [--lancadores PASTA] [--runtimes PASTA] COMANDO
@@ -350,8 +350,14 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
         }
         "remover" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
-            let pasta = instalador.remover(&pacote)?;
-            println!("{pacote} removido: {} apagada", pasta.display());
+            let Feito { feito, ressalva } = instalador.remover(&pacote)?;
+            match ressalva {
+                None => println!("{pacote} removido: {} apagada", feito.display()),
+                Some(ressalva) => {
+                    println!("{pacote} removido");
+                    return Err(ressalva.into());
+                }
+            }
         }
         "origem" => mexer_na_origem(&instalador, github.as_deref(), argumentos)?,
         "ajuda" | "--help" | "-h" => println!("{AJUDA}"),
