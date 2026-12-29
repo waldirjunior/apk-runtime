@@ -31,8 +31,12 @@ A cópia de um APK e dos dados do app na máquina, uma por app, criada a partir 
 _Avoid_: deploy, imagem, perfil
 
 **Atualização manual**:
-A troca do APK de uma Instalação por uma versão mais nova do mesmo app, fornecida pelo usuário, com os dados preservados.
+A troca do APK de uma Instalação por uma versão mais nova do mesmo app, com os dados preservados. O usuário fornece o arquivo ou manda baixá-lo da Origem de versões.
 _Avoid_: auto-update, reinstalação, upgrade
+
+**Origem de versões**:
+O endereço no GitHub que o usuário liga a uma Instalação e onde o Instalador procura versões novas daquele app. Não diz de quem o app é: isso é da assinatura, a mesma do APK instalado.
+_Avoid_: loja, repositório, canal, feed
 
 ### Execução do projeto
 
@@ -81,8 +85,8 @@ A única parte do Runtime que fala com o sistema operacional da máquina. Tudo o
 _Avoid_: backend, HAL, plataforma, port
 
 **Instalador**:
-O comando que cria, lista, abre e remove Instalações.
-_Avoid_: gerenciador de pacotes, CLI, setup
+A parte do Runtime que examina um APK e cria, lista, abre, atualiza e remove Instalações. O usuário a usa pela janela do APK Runtime ou pelo comando `apk-runtime`.
+_Avoid_: gerenciador de pacotes, CLI, setup, loja
 
 **Janela nativa**:
 A janela que o sistema operacional mostra ao usuário, com barra de título. Um app aberto tem uma só.

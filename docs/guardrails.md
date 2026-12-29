@@ -65,7 +65,7 @@ Vale para o desenvolvimento. O desempenho do Runtime em si está em G8.
 | Nenhum APK de terceiro é versionado. | **Automática:** falha se houver `.apk` versionado. |
 | Os apps de teste dos Degraus 1 a 4 são compilados a partir do fonte em `apps/`. | **Automática**. |
 | O APK do Orca Mobile é baixado do release oficial, guardado fora do versionamento e conferido por SHA-256 fixado. | **Automática**. |
-| O Runtime não baixa, não distribui e não embute APK. O Instalador só recebe um caminho local. | **Revisão** e teste do Instalador. |
+| O Runtime não distribui nem embute APK. O Instalador recebe um caminho local. **Exceção:** para um app já instalado, e só depois de um pedido da pessoa, ele baixa a versão nova do endereço que ela ligou ao app. O APK baixado só é usado se tiver a assinatura do instalado. | Teste do Instalador: APK de outra chave, de outro pacote, mais antigo e com o resumo errado são recusados, e nada é baixado sem pedido. |
 
 ## G5. Segredos e privacidade
 
@@ -73,7 +73,7 @@ Vale para o desenvolvimento. O desempenho do Runtime em si está em G8.
 |---|---|
 | Nenhum segredo no repositório: chaves de assinatura, tokens, senhas. A chave de assinatura, quando existir, fica no Keychain. | **Automática:** varredura de segredos no gancho de commit. |
 | Código de pareamento, credenciais do app e conteúdo de terminal nunca aparecem em log, captura de tela de teste, evidência ou arquivo de referência. | **Revisão**; os testes usam valores sintéticos. |
-| O Runtime não envia telemetria nem abre porta de escuta. | Teste do Degrau 6 que observa as conexões do processo. |
+| O Runtime não envia telemetria nem abre porta de escuta. A procura de versão nova é a única conexão que o Runtime faz por conta própria. Só acontece com a janela do Instalador aberta, só para os endereços ligados e para o do próprio Runtime, e não leva nada que identifique a pessoa ou o computador. | Teste do Degrau 6 que observa as conexões do processo. |
 
 ## G6. Segurança do Runtime
 
