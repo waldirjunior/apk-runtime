@@ -39,6 +39,10 @@ Duas origens, com a mesma conferência no fim:
 
 **Quem manda é a assinatura, e nunca o endereço.** Valem as regras do [ADR 0028](0028-assinatura-do-apk-e-troca-atomica-na-atualizacao.md): mesmo pacote, mesma chave do app instalado, versão igual ou maior. Um repositório tomado por outra pessoa consegue, no máximo, oferecer um APK que é recusado. O resumo SHA-256 que o GitHub publica é conferido também, para dizer "o download veio errado" em vez de "assinatura inválida".
 
+> **Nota de 2026-12-29:** não é bem assim. Quem toma o repositório também pode oferecer uma versão que o autor assinou e publicou, se for mais nova que a instalada, e pode apagar as outras. Não consegue fazer entrar um APK de outra chave, nem um mais antigo.
+
+> **Nota de 2026-12-29:** pelo endereço, a versão precisa ser maior que a instalada, e o APK precisa dizer o mesmo número que a tag. Um app que se numera de outro jeito na tag não atualiza pelo endereço, e a tela explica.
+
 **A primeira instalação é sempre de um arquivo.** É ela que fixa a chave, e por isso a pessoa precisa saber de onde ele veio.
 
 **A janela procura quando está aberta**, no máximo uma vez por dia por app, e quando a pessoa pede. Não há processo em segundo plano. **Baixa só depois do clique.** A versão anterior fica guardada para voltar, como hoje.
