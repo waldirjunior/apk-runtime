@@ -229,7 +229,8 @@ impl<M: Motor> Painel<M> {
         }
     }
 
-    /// Liga o app e procura a primeira vez: a pessoa acabou de dizer que quer saber.
+    /// Liga o app e procura a primeira vez: a pessoa acabou de dizer que quer saber. Com o endereço guardado, a
+    /// folha fecha, e o Cancelar que fica é o da procura.
     pub(super) fn ligar(
         &self,
         app: &Registro,
@@ -239,10 +240,19 @@ impl<M: Motor> Painel<M> {
         let (motor, pacote) = (&self.0.motor, &app.app.pacote);
         let app = nome(app);
         motor
-            .ligar(pacote, origem.clone())
+            .ligar(pacote, origem.clone(), desistir)
             .map_err(|e| format!("{app} não foi ligado: {e}"))?;
         let ligado = format!("{app} ligado a {}.", repositorio(origem));
         let de_quem = format!("de {app}");
+        let mut estado = self.estado();
+        estado.folha = None;
+        if let Some(trabalho) = &mut estado.trabalho {
+            trabalho.tipo = Tipo::Cancelavel;
+            let texto = format!("{app} ligado. Procurando uma versão nova…");
+            trabalho.andou(texto, None, None);
+        }
+        drop(estado);
+        self.avisar();
         Ok(match motor.procurar(pacote, desistir) {
             Ok(Some(nova)) => (
                 format!("{ligado} {}", saiu(&nova, &de_quem)),
@@ -256,8 +266,8 @@ impl<M: Motor> Painel<M> {
         })
     }
 
-    pub(super) fn desligar(&self, app: &Registro) -> Resultado<Dito> {
-        let desligado = self.0.motor.desligar(&app.app.pacote);
+    pub(super) fn desligar(&self, app: &Registro, desistir: &Cancelamento) -> Resultado<Dito> {
+        let desligado = self.0.motor.desligar(&app.app.pacote, desistir);
         let app = nome(app);
         desligado.map_err(|e| format!("{app} não foi desligado: {e}"))?;
         let texto = format!("{app} desligado do endereço de versões.");

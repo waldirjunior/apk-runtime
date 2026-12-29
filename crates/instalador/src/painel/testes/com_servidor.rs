@@ -211,3 +211,71 @@ fn a_faixa_some_quando_a_versao_anunciada_sai_do_ar() {
     esperar(&painel, |t| t.novidade.is_none());
     assert_eq!(mesa.servidor.pedidos().len(), 1);
 }
+
+impl Mesa {
+    /// Uma versão do app, assinada por esta chave.
+    fn publicar_o_app(&self, repositorio: &str, tag: &str, (codigo, nome): (u32, &str), chave: u8) {
+        let apk = apk_da_versao(APP, (codigo, nome), &Chave(chave));
+        let arquivo = format!("app-{}.apk", &tag[1..]);
+        self.servidor.versao(repositorio, tag, &[(arquivo, apk)]);
+    }
+
+    fn origem(&self) -> Option<String> {
+        let origem = self.instalador().origem(APP).unwrap();
+        origem.map(|o| o.repositorio)
+    }
+}
+
+fn clicar<M: Motor>(painel: &Painel<M>, texto: &str) {
+    let Comando::Fazer(acao) = achar(&painel.tela(), texto).comando else {
+        panic!("{texto} pede um arquivo");
+    };
+    assert!(painel.fazer(acao), "{texto} não estava ligado");
+}
+
+/// O aviso com que o trabalho em curso termina.
+fn fim<M: Motor>(painel: &Painel<M>) -> Option<String> {
+    let tela = esperar(painel, |t| t.trabalho.is_none());
+    tela.aviso.map(|aviso| aviso.texto)
+}
+
+/// Outro comando está mexendo nas Instalações, e a pessoa desiste enquanto a janela espera por ele.
+#[test]
+fn cancelar_ligar_e_desligar_na_espera_nao_muda_nada() {
+    let mesa = Mesa::nova();
+    mesa.publicar_o_app("dono/um", "v1.0", (1, "1.0"), 1);
+    mesa.servidor.tags("dono/um", &["v1.0"]);
+    let painel = mesa.painel();
+    esperar(&painel, |t| t.apps.len() == 1);
+    let pedir_e_desistir = |botao: &str| {
+        let outro = File::open(mesa.c.pasta.join("Instalacoes")).unwrap();
+        outro.lock().unwrap();
+        clicar(&painel, botao);
+        esperar(&painel, |t| {
+            dito(t).is_some_and(|d| d.starts_with("Esperando"))
+        });
+        clicar(&painel, "Cancelar");
+        // Sem esperar o outro terminar.
+        assert_eq!(fim(&painel), None);
+        assert_eq!(painel.tela().folha, None);
+    };
+    let entender = || {
+        clicar(&painel, "Ligar a um endereço do GitHub…");
+        let Comando::EnviarCampo(folha) = achar(&painel.tela(), "Continuar").comando else {
+            panic!();
+        };
+        let endereco = "github.com/dono/um/releases/tag/v1.0".into();
+        assert!(painel.fazer(Acao::Entender { folha, endereco }));
+        esperar(&painel, |t| t.trabalho.is_none());
+    };
+    entender();
+    pedir_e_desistir("Ligar");
+    assert_eq!(mesa.origem(), None);
+    entender();
+    clicar(&painel, "Ligar");
+    let ligado = fim(&painel).unwrap();
+    assert!(ligado.contains("ligado a github.com/dono/um."), "{ligado}");
+    clicar(&painel, "Desligar do endereço do GitHub…");
+    pedir_e_desistir("Desligar");
+    assert_eq!(mesa.origem(), Some("um".into()));
+}

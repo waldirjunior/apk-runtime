@@ -71,8 +71,9 @@ pub trait Motor: Send + Sync + 'static {
     fn licencas(&self) -> PathBuf;
     /// O que um endereço colado diz, conferido no GitHub. Não guarda nada.
     fn entender(&self, endereco: &str, desistir: &Cancelamento) -> Resultado<Origem>;
-    fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()>;
-    fn desligar(&self, pacote: &str) -> Resultado<()>;
+    /// Com `desistir`, não guarda, se ainda não guardou. O mesmo em `desligar`.
+    fn ligar(&self, pacote: &str, origem: Origem, desistir: &Cancelamento) -> Resultado<()>;
+    fn desligar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<()>;
     /// Procura uma versão mais nova do app, sem a baixar.
     fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Option<String>>;
     /// Baixa e examina a versão mais nova do app, sem mexer nele; nada se não há nenhuma.
@@ -258,12 +259,12 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         Ok(Origem::entender(&self.github, endereco, None, desistir)?)
     }
 
-    fn ligar(&self, pacote: &str, origem: Origem) -> Resultado<()> {
-        self.instalador.ligar(pacote, origem)
+    fn ligar(&self, pacote: &str, origem: Origem, desistir: &Cancelamento) -> Resultado<()> {
+        self.instalador.ligar(pacote, origem, desistir)
     }
 
-    fn desligar(&self, pacote: &str) -> Resultado<()> {
-        let desligado = self.instalador.desligar(pacote);
+    fn desligar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<()> {
+        let desligado = self.instalador.desligar(pacote, desistir);
         // O endereço que não se lia saiu também, com o motivo como erro.
         if self.instalador.origem(pacote) == Ok(None) {
             return Ok(());
@@ -742,8 +743,12 @@ impl<M: Motor> Painel<M> {
         let painel = self.clone();
         thread::spawn(move || {
             painel.esperar_a_vez(texto, &desistencia);
-            // O APK é de quem a pessoa quis, e pode ser feito para derrubar quem o lê.
-            let feito = a_salvo(|| trabalho(&painel, &desistencia));
+            // Quem desistiu na espera não começa. O APK é de quem a pessoa quis, e pode ser feito para derrubar
+            // quem o lê.
+            let feito = a_salvo(|| {
+                desistencia.conferir()?;
+                trabalho(&painel, &desistencia)
+            });
             let antes = painel.estado().app_da_folha();
             painel.ler_a_lista();
             let mut estado = painel.estado();
@@ -934,7 +939,7 @@ impl<M: Motor> Painel<M> {
                 .map_err(|e| format!("{app} não foi removido: {e}")),
             Assunto::Endereco { .. } => return Ok(None),
             Assunto::Ligacao { app, origem } => self.ligar(app, origem, desistir),
-            Assunto::Desligamento { app, .. } => self.desligar(app),
+            Assunto::Desligamento { app, .. } => self.desligar(app, desistir),
         }?;
         self.estado().folha = None;
         Ok(Some(feito))

@@ -143,6 +143,26 @@ fn ligado_sem_rede_para_a_primeira_procura_continua_ligado() {
     achar(&j.painel.tela(), "Desligar do endereço do GitHub…");
 }
 
+/// O endereço já está guardado: o que se cancela é a procura, e a tela diz isso antes e depois.
+#[test]
+fn com_o_app_ligado_o_cancelar_e_o_da_procura() {
+    let j = Janela::com(vec![instalado("a.a", 1)]);
+    j.clicar("Ligar a um endereço do GitHub…");
+    assert!(colar(&j, COLADO));
+    j.pronta();
+    j.falso.mudar(|m| m.presas.extend(["ligar", "procurar"]));
+    j.clicar("Ligar");
+    assert!(j.painel.tela().folha.is_some());
+    j.falso.mudar(|m| m.presas.retain(|p| *p != "ligar"));
+    let tela = j.esperar(|t| t.folha.is_none());
+    let texto = "“App a.a” ligado. Procurando uma versão nova…";
+    assert_eq!(dito(&tela), Some(texto));
+    j.clicar("Cancelar");
+    let texto = "“App a.a” ligado a github.com/dono/repo.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+    achar(&j.painel.tela(), "Desligar do endereço do GitHub…");
+}
+
 #[test]
 fn desligar_diz_de_onde_e_pede_confirmacao() {
     let ilegivel = Instalado {

@@ -571,7 +571,9 @@ fn a_espera_do_github_e_uma_so_para_os_apps_e_para_o_runtime() {
         comeco: "v".into(),
         arquivo: "a.apk".into(),
     };
-    instalador.ligar("a.b", origem).unwrap();
+    instalador
+        .ligar("a.b", origem, &Cancelamento::default())
+        .unwrap();
     let do_app = "https://api.github.com/repos/dono/repo/git/matching-refs/tags/v";
     let limite = [("Retry-After", "600")];
     m.rede.responder(do_app, 429, &limite, b"{}");
