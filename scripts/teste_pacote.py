@@ -10,12 +10,16 @@ relocável.
 - O pacote copiado para outra pasta, num caminho que não é o do build, roda de lá, só com um
   ambiente mínimo (sem variável que aponte para a pasta de build): o conjunto DEX de D0.1 e o
   programa da B.1, que resolve android.app.ActivityThread no framework.
+- Tudo está assinado, e os programas têm hardened runtime, como a notarização pede.
+- O executável do Lançador é o congelado (ADR 0049): a assinatura de cada app depende dele.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -33,7 +37,10 @@ PACOTE = RAIZ / "saida" / "pacote"
 DEX_TESTES = RAIZ / "saida" / "dex-testes"
 ORIGEM_DOS_DEX = RAIZ / "apps" / "dex-testes"
 CEF = Path("system/bin/cef")
+FRAMEWORK_DO_CEF = CEF / "Chromium Embedded Framework.framework"
 PRAZO_S = 120
+LANCADOR_CONGELADO = RAIZ / "compilacao" / "pacote" / "lancador.sha256"
+MH_EXECUTE = 2
 MACH_O = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
 
 
@@ -43,6 +50,11 @@ def binarios(pasta: Path) -> list[Path]:
         for p in sorted(pasta.rglob("*"))
         if p.is_file() and not p.is_symlink() and p.read_bytes()[:4] in MACH_O
     ]
+
+
+def tipo_do_mach_o(binario: Path) -> int:
+    with binario.open("rb") as arquivo:
+        return struct.unpack("<4I", arquivo.read(16))[3]
 
 
 def comandos_de_carga(binario: Path) -> list[tuple[str, str]]:
@@ -108,6 +120,45 @@ class PacoteDoRuntime(unittest.TestCase):
                 self.assertTrue(
                     carga_aceita(no_pacote, comando, caminho), f"{no_pacote}: {comando} {caminho}"
                 )
+
+    def test_tudo_assinado_e_os_programas_com_hardened_runtime(self) -> None:
+        programas = 0
+        for arquivo in [*binarios(PACOTE), PACOTE / FRAMEWORK_DO_CEF]:
+            no_pacote = str(arquivo.relative_to(PACOTE))
+            conferido = subprocess.run(
+                ["codesign", "--verify", "--strict", str(arquivo)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(conferido.returncode, 0, conferido.stderr)
+            if arquivo.is_dir() or tipo_do_mach_o(arquivo) != MH_EXECUTE:
+                continue
+            programas += 1
+            dito = subprocess.run(
+                ["codesign", "--display", "--verbose", str(arquivo)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stderr
+            self.assertRegex(dito, r"flags=\S*\(\S*\bruntime\b", no_pacote)
+            self.assertRegex(dito, r"(?m)^Identifier=apkruntime\.[a-z.-]+$", no_pacote)
+        self.assertEqual(programas, 9)
+
+    def test_o_lancador_e_o_congelado(self) -> None:
+        congelado = LANCADOR_CONGELADO.read_text(encoding="utf-8").strip()
+        atual = hashlib.sha256((PACOTE / "system/bin/lancador").read_bytes()).hexdigest()
+        self.assertEqual(
+            atual,
+            congelado,
+            "o executável do Lançador mudou. Os apps que já existem ficam com o antigo, e o macOS "
+            "trata o refeito com este como outro app (ADR 0049). Volte ao que era, ou leve a troca "
+            "ao dono do projeto.",
+        )
+
+    def test_o_pacote_diz_a_versao(self) -> None:
+        versao = (PACOTE / "versao").read_text(encoding="utf-8")
+        self.assertRegex(versao, r"\A\d+\.\d+\.\d+\n\Z")
 
     def test_so_o_identificador_de_biblioteca_do_cef_e_relativo_a_pasta(self) -> None:
         do_cef, nossa = CEF / "Libraries" / "libx.dylib", Path("system/lib64/libx.dylib")

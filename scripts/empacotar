@@ -9,15 +9,16 @@
 # que o lançador do pacote (compilacao/pacote/executar, copiado para a raiz do pacote) mostra à VM.
 # As cópias são clones do APFS, sem ocupar disco, menos as dos binários, que vão sem o mapa de
 # depuração (strip -S: os símbolos ficam, os nomes dos objetos do build, com o caminho absoluto das
-# fontes do AOSP, saem) e reassinadas; os executáveis que rodam a VM, com hardened runtime e as
-# permissões de compilacao/pacote/permissoes.plist (ADR 0016), como no produto. Em system/lib64 vão
+# fontes do AOSP, saem) e reassinadas; os executáveis, com hardened runtime, como no produto. Os que
+# rodam a VM levam as permissões de compilacao/pacote/permissoes.plist (ADR 0016), e os que carregam
+# ou mapeiam bibliotecas do Runtime sem rodá-la, as de permissoes-sem-jit.plist. Em system/lib64 vão
 # também os arquivos ELF de fachada das bibliotecas de sistema do Android, que o loader gera das
 # tabelas de símbolos dele (ADR 0004). Requer scripts/compilar-art, scripts/compilar-boot-classpath,
 # scripts/compilar-framework, scripts/compilar-servicos e scripts/compilar-cef. Compila e põe na raiz
 # do pacote o comando do Instalador (crates/instalador), apk-runtime, ao lado do lançador que ele usa, a
 # LICENSE do projeto e o AVISOS.txt, com as licenças e os avisos de tudo (scripts/licencas_do_pacote.py).
 # Em system vão a janela do Instalador (crates/janela) e o programa que a abre (glue/processo/janela.c,
-# ADR 0049).
+# ADR 0049). O arquivo versao, de compilacao/pacote/versao, é o número que decide qual pacote é mais novo.
 #
 #   scripts/empacotar            monta o pacote e imprime o tamanho
 #
@@ -50,18 +51,20 @@ copiar() {
   cp -c -R "$1" "$2"
 }
 
-# binario ORIGEM DESTINO: o binário sem o mapa de depuração, com assinatura ad hoc nova.
+# binario ORIGEM DESTINO [OPÇÕES]: o binário sem o mapa de depuração, com assinatura ad hoc nova.
 binario() {
-  mkdir -p "$(dirname "$2")"
-  strip -S -o "$2" "$1"
-  codesign --force --sign - "$2" 2>/dev/null
+  local origem="$1" destino="$2" nome
+  shift 2
+  nome="${destino##*/}"
+  mkdir -p "$(dirname "$destino")"
+  strip -S -o "$destino" "$origem"
+  codesign --force --sign - --identifier "apkruntime.${nome%.dylib}" "$@" "$destino" 2>/dev/null
 }
 
-# executavel ORIGEM DESTINO: o binário assinado com hardened runtime.
+# executavel ORIGEM DESTINO [PERMISSÕES]: o binário com hardened runtime e, se dito, com as permissões
+# desse arquivo de compilacao/pacote.
 executavel() {
-  binario "$1" "$2"
-  codesign --force --sign - --options runtime \
-    --entitlements "$RAIZ/compilacao/pacote/permissoes.plist" "$2" 2>/dev/null
+  binario "$1" "$2" --options runtime ${3:+--entitlements "$RAIZ/compilacao/pacote/$3"}
 }
 
 etapa "Pacote do Runtime: Instalador e fachada de sistema"
@@ -74,15 +77,17 @@ done
 
 etapa "Pacote do Runtime"
 rm -rf "$PACOTE"
-binario "$CARGO_TARGET_DIR/release/apk-runtime" "$PACOTE/apk-runtime"
+executavel "$CARGO_TARGET_DIR/release/apk-runtime" "$PACOTE/apk-runtime"
 copiar "$RAIZ/compilacao/pacote/executar" "$PACOTE/executar"
-executavel "$CONSTRUCAO_NATIVA/dalvikvm" "$PACOTE/system/bin/dalvikvm"
-executavel "$CONSTRUCAO_NATIVA/processo-do-app" "$PACOTE/system/bin/processo-do-app"
-binario "$CONSTRUCAO_NATIVA/lancador" "$PACOTE/system/bin/lancador"
-binario "$CONSTRUCAO_NATIVA/janela" "$PACOTE/system/bin/janela"
-binario "$CARGO_TARGET_DIR/release/acompanhante" "$PACOTE/system/bin/acompanhante"
-binario "$CARGO_TARGET_DIR/release/preparar-codigo" "$PACOTE/system/bin/preparar-codigo"
-binario "$CONSTRUCAO_NATIVA/preferencias-do-mac" "$PACOTE/system/bin/preferencias-do-mac"
+copiar "$RAIZ/compilacao/pacote/versao" "$PACOTE/versao"
+executavel "$CONSTRUCAO_NATIVA/dalvikvm" "$PACOTE/system/bin/dalvikvm" permissoes.plist
+executavel "$CONSTRUCAO_NATIVA/processo-do-app" "$PACOTE/system/bin/processo-do-app" permissoes.plist
+executavel "$CONSTRUCAO_NATIVA/lancador" "$PACOTE/system/bin/lancador" permissoes-sem-jit.plist
+executavel "$CONSTRUCAO_NATIVA/janela" "$PACOTE/system/bin/janela" permissoes-sem-jit.plist
+executavel "$CARGO_TARGET_DIR/release/acompanhante" "$PACOTE/system/bin/acompanhante"
+executavel "$CARGO_TARGET_DIR/release/preparar-codigo" "$PACOTE/system/bin/preparar-codigo" \
+  permissoes-sem-jit.plist
+executavel "$CONSTRUCAO_NATIVA/preferencias-do-mac" "$PACOTE/system/bin/preferencias-do-mac"
 for biblioteca in "$CONSTRUCAO_NATIVA"/*.dylib; do
   binario "$biblioteca" "$PACOTE/system/lib64/${biblioteca##*/}"
 done
