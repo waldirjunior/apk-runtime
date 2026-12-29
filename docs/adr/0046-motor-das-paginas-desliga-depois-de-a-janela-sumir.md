@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # O app some na hora, e o processo desliga o motor das páginas antes de sair
 
-Ao fechar um app, a janela some no pedido. O processo continua sem janela até o motor das páginas gravar o que elas guardaram e desligar por inteiro, num prazo de 3,3 s contado do pedido. Quem passa dele sai com o que estiver feito. Direção dada pelo coordenador em 2026-12-29.
+Ao fechar um app, a janela some no pedido. O processo continua sem janela até o motor das páginas gravar o que elas guardaram e desligar por inteiro, num prazo de 3,3 s contado do pedido. Quem passa dele sai com o que estiver feito. Direção dada pelo coordenador e aceita pelo dono do projeto em 2026-12-29.
 
 ## O que se perdia
 
