@@ -141,6 +141,7 @@ The commands and scripts have Portuguese names:
 | `scripts/compilar-hello-kotlin` | Build the Kotlin sample app |
 | `apk-runtime instalar` | Install an APK |
 | `apk-runtime executar` | Run an installed app |
+| `apk-runtime origem` | Link an installed app to its GitHub releases, and update it from there when asked |
 | `apk-runtime remover` | Remove an installed app |
 | `--raiz` | Root: the folder that holds the installed apps |
 | `./verificar` | Verify: run the project's checks. `--rapida` is the quick part |

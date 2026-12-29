@@ -1,0 +1,88 @@
+A origem de versões, DI.7 (ADR 0049): o que foi conferido em 2026-12-29.
+Mac com Apple Silicon, macOS 26.7.5. Tudo em pastas temporárias. Nenhum app foi instalado para o usuário.
+
+1. Uma leitura do GitHub de verdade, sem conta      origem.sh ENDEREÇO PACOTE VERSÃO
+
+   Às 09:04. O app é um APK de teste com o pacote do Orca Mobile. São três pedidos, e o APK não foi baixado.
+
+   $ apk-runtime instalar TEMPORÁRIA/teste.apk
+   dev.orca.app instalado: Teste, versão 0.0.75, em TEMPORÁRIA/Instalacoes/dev.orca.app
+   $ apk-runtime origem ligar dev.orca.app https://github.com/stablyai/orca/releases/tag/android-v0.0.82
+   repositório: stablyai/orca
+   versões: as que começam com android-v
+   arquivo: app-release.apk
+   dev.orca.app ligado a esta origem
+   $ apk-runtime origem procurar dev.orca.app
+   dev.orca.app: saiu a versão 0.0.86 (prévia), em app-release.apk, com 135.5 MB; para baixar, use origem atualizar
+
+   o que ficou guardado:
+   {
+     "formato": "apk-runtime origem 1",
+     "dono": "stablyai",
+     "repositorio": "orca",
+     "comeco": "android-v",
+     "arquivo": "app-release.apk",
+     "instaladas": [],
+     "procurada_em": 1798545847,
+     "achada": "android-v0.0.86"
+   }
+
+2. O apk-runtime antes e depois de ganhar a rede    build de release, 200 execuções de cada, alternadas
+
+   antes    1.298.640 bytes   listar: mediana 14,3 ms (p10 12,3, p90 25,3)
+   depois   1.613.360 bytes   listar: mediana 17,3 ms (p10 13,9, p90 27,1)
+   Com o binário do pacote, já com a janela em main, e o de antes tratado do mesmo jeito (strip e assinatura),
+   duas rodadas de 200, com carga de 9 no Mac:
+   antes    1.309.216 bytes   listar: mediana 18,9 e 18,4 ms
+   depois   1.623.360 bytes   listar: mediana 20,7 e 20,6 ms
+
+   As bibliotecas a mais ao abrir: Foundation e libobjc. Ligado ao host inteiro, seriam também AppKit,
+   CoreGraphics, CoreText, IOSurface, Network, QuartzCore e Security.
+
+3. Cada proteção tirada do código, e o teste que falha sem ela
+
+   tags do app, e não as de outro produto -> acha_a_mais_nova_pelo_numero_entre_as_tags_do_app
+   ordem pelo número -> acha_a_mais_nova_pelo_numero_entre_as_tags_do_app
+   prévia lida -> acha_a_mais_nova_pelo_numero_entre_as_tags_do_app
+   versão sem APK dá lugar à anterior -> a_tag_sem_apk_da_lugar_a_anterior
+   arquivo ainda em envio -> a_tag_sem_apk_da_lugar_a_anterior
+   muitas sem APK é erro -> a_tag_sem_apk_da_lugar_a_anterior
+   resumo conferido -> o_download_errado_e_dito_como_errado
+   tamanho conferido -> o_download_errado_e_dito_como_errado
+   tamanho máximo do download -> o_download_errado_e_dito_como_errado
+   APK grande demais -> o_download_errado_e_dito_como_errado
+   outra chave -> quem_manda_e_a_assinatura
+   mais antiga -> quem_manda_e_a_assinatura
+   outro pacote -> quem_manda_e_a_assinatura
+   redirecionamento só no GitHub -> o_redirecionamento_so_vale_dentro_do_github
+   site do endereço conferido -> so_se_pede_ao_github
+   letras do site -> so_se_pede_ao_github
+   limite da resposta da API -> a_resposta_enorme_ou_malformada_e_erro
+   lista em partes -> a_resposta_enorme_ou_malformada_e_erro
+   versão trocada na resposta -> a_resposta_enorme_ou_malformada_e_erro
+   limite guardado -> o_limite_de_pedidos_vale_para_todos_os_apps_ate_passar
+   limite lido da resposta -> o_limite_de_pedidos_vale_para_todos_os_apps_ate_passar
+   uma procura por dia -> sem_pedido_procura_uma_vez_por_dia_e_nunca_baixa
+   a procura que falha conta -> sem_pedido_procura_uma_vez_por_dia_e_nunca_baixa
+   cancelar durante o download -> cancelar_para_no_meio_e_nao_muda_o_app
+   app aberto -> com_o_app_aberto_nada_e_baixado
+   ligação trocada no meio -> a_ligacao_trocada_durante_a_procura_nao_recebe_a_resposta
+   tag anotada ao atualizar -> baixa_confere_atualiza_e_lembra_de_que_tag_veio
+   instalada acima de todas -> a_instalada_que_veio_de_um_arquivo_se_compara_pelo_nome_da_versao
+   arquivo temporário sem nome -> o_arquivo_temporario_nao_tem_nome
+   tag com letra proibida -> o_endereco_que_nao_serve_diz_por_que
+   cabeçalhos fixos -> o_pedido_so_leva_o_que_todo_pedido_leva
+   não seguir redirecionamento -> o_redirecionamento_volta_como_resposta_e_nao_e_seguido
+   queda no meio -> a_conexao_que_cai_antes_do_fim_e_erro
+   cancelar com a rede parada -> cancelar_vale_tambem_com_o_servidor_calado
+   prazo -> o_prazo_vale_para_o_pedido_inteiro
+   erro de quem recebe -> quem_recebe_encerra_uma_resposta_sem_fim
+   aninhamento -> o processo cai
+   escape em duas partes -> o_escape_de_duas_partes_e_uma_letra_so
+   letras invisíveis -> a_tag_com_letras_invisiveis_nao_e_oferecida
+   cancelar depois do exame -> cancelar_para_no_meio_e_nao_muda_o_app
+
+   Com as proteções do download, do limite, dos cabeçalhos e da assinatura tiradas de uma vez, e o host
+   inteiro ligado, falham também os testes do comando (scripts/teste_origem.py) que tratam delas. Neles, o
+   de outro pacote e o do mais antigo vêm depois de outra chave no mesmo app, que já tinha sido atualizado:
+   a prova desses dois é a da lista acima.
