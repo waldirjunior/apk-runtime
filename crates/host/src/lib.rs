@@ -55,6 +55,7 @@ pub mod quadros;
 pub mod rede;
 pub mod sandbox;
 pub mod sistema;
+pub mod transferencia;
 mod vigia;
 #[cfg(target_os = "macos")]
 pub mod zona_de_alocacao;
