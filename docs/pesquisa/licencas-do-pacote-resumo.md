@@ -16,7 +16,7 @@ O download leva um arquivo `AVISOS.txt`, com o que há dentro, de quem é e sob 
 
 ## O que não podia, e já saiu
 
-Um conjunto de anotações, uma cópia do Kotlin, uma biblioteca de matemática e uma lista de domínios da internet. O Runtime não usava nenhuma. O arquivo ficou 3,4 MB menor, e os testes do framework passam.
+Um conjunto de anotações, uma cópia do Kotlin, uma biblioteca de matemática e uma lista de domínios da internet. O Runtime não usava nenhuma. O arquivo ficou 3,4 MB menor. Uma classe dos serviços do sistema do Android, que o Runtime não roda, deixou de carregar por isso.
 
 ## O que depende de você
 
