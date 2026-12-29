@@ -9,13 +9,14 @@
 //! tocar neles. A versão que estava em vigor fica para `voltar`; as outras saem quando nenhum app as usa.
 
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus, Stdio};
 
-use instalacao::runtime::{conferir, tomar};
+use instalacao::runtime::{JANELA, conferir, tomar};
 use sha2::{Digest, Sha256};
 
+use crate::origem::Numero;
 use crate::{Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
 
 /// O link para a versão em vigor.
@@ -28,6 +29,8 @@ const TROCA: &str = "troca";
 const PREPARADOR: &str = "system/bin/preparar-codigo";
 /// O arquivo do pacote que diz de que commit ele saiu.
 const COMMIT: &str = "commit";
+/// O arquivo do pacote com o número dele, que diz qual de dois é mais novo (ADR 0049).
+const NUMERO: &str = "versao";
 /// Quantas letras do commit e do resumo do conteúdo vão no nome da versão.
 const LETRAS: usize = 12;
 
@@ -52,6 +55,54 @@ pub enum Papel {
     DeSaida,
 }
 
+/// O que uma instalação está fazendo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Passo {
+    Copiando,
+    /// O macOS confere o código da cópia.
+    Conferindo,
+}
+
+/// Por que o Runtime que vem com o programa da janela tem de ser instalado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Falta {
+    /// Não há nenhum em vigor.
+    Nenhum,
+    /// Falta um pedaço do que está em vigor.
+    Incompleto,
+    /// O que está em vigor é mais velho, e a pessoa não voltou a ele de um tão novo quanto este.
+    MaisVelho,
+}
+
+/// Quanto da instalação cada parte costuma levar, para o andamento não parar nem correr: ler o pacote,
+/// copiá-lo, ler a cópia e a conferência do macOS.
+const PESOS: [f64; 4] = [0.15, 0.25, 0.1, 0.5];
+
+/// Diz a que ponto a instalação chegou, de 0 a 1.
+struct Andamento<'a> {
+    dizer: &'a dyn Fn(Passo, f64),
+    /// O tamanho do pacote, em bytes.
+    total: u64,
+}
+
+impl Andamento<'_> {
+    /// Quem conta os bytes de uma das partes.
+    fn parte(&self, qual: usize) -> impl FnMut(u64) {
+        let antes: f64 = PESOS[..qual].iter().sum();
+        let mut feitos = 0;
+        move |bytes| {
+            feitos += bytes;
+            let fracao = feitos as f64 / self.total.max(1) as f64;
+            (self.dizer)(Passo::Copiando, antes + PESOS[qual] * fracao.min(1.0));
+        }
+    }
+
+    fn conferencia(&self, fracao: f64) {
+        let antes: f64 = PESOS[..3].iter().sum();
+        (self.dizer)(Passo::Conferindo, antes + PESOS[3] * fracao.clamp(0.0, 1.0));
+    }
+}
+
 impl Runtimes {
     pub fn novo(pasta: PathBuf) -> Runtimes {
         Runtimes { pasta }
@@ -63,31 +114,74 @@ impl Runtimes {
         atual.is_dir().then_some(atual)
     }
 
+    /// O mesmo caminho, também enquanto não há nenhum.
+    pub fn caminho_do_em_vigor(&self) -> PathBuf {
+        self.pasta.join(ATUAL)
+    }
+
+    /// Se o Runtime dado, que vem com o programa da janela, tem de tomar o lugar do que está em vigor.
+    pub fn falta(&self, do_programa: &Path) -> Option<Falta> {
+        let Some(em_vigor) = self.em_vigor() else {
+            return Some(Falta::Nenhum);
+        };
+        if conferir(&em_vigor).is_err() || !em_vigor.join(JANELA).is_file() {
+            return Some(Falta::Incompleto);
+        }
+        let numero = |runtime: &Path| Numero::ler(&numero_do(runtime)?);
+        let deste = numero(do_programa);
+        let voltou = self
+            .anterior()
+            .is_some_and(|nome| numero(&self.pasta.join(nome)) >= deste);
+        (numero(&em_vigor) < deste && !voltou).then_some(Falta::MaisVelho)
+    }
+
     pub fn versao_em_vigor(&self) -> Option<String> {
         self.atual()
     }
 
     /// Instala o Runtime do pacote e o põe em vigor. Devolve a versão dele e a que saiu, se saiu uma.
     pub fn instalar(&self, pacote: &Path) -> Resultado<(String, Option<String>)> {
+        self.instalar_dizendo(pacote, &|_, _| ())
+    }
+
+    /// O mesmo, dizendo o passo e quanto já foi, de 0 a 1. Pode parar em qualquer ponto: o que ficar pela
+    /// metade não entra em vigor, e o próximo comando o apaga.
+    pub fn instalar_dizendo(
+        &self,
+        pacote: &Path,
+        dizer: &dyn Fn(Passo, f64),
+    ) -> Resultado<(String, Option<String>)> {
         let _trava = self.travar()?;
         conferir(pacote)?;
-        let versao = versao_do(pacote)?;
+        let andamento = Andamento {
+            dizer,
+            total: tamanho(pacote)?,
+        };
+        let versao = versao_dizendo(pacote, &mut andamento.parte(0))?;
         let destino = self.pasta.join(&versao);
-        // O nome sai do conteúdo: se ele não confere, a pasta foi mexida depois de instalada.
-        if destino.is_dir() && !versao_do(&destino).is_ok_and(|v| v == versao) {
-            self.apagar(&versao)?;
+        // O nome sai do conteúdo: se ele não confere, a pasta foi mexida depois de instalada. Ela serve aos
+        // apps até a nova ficar pronta.
+        let mexida = destino.is_dir() && !versao_do(&destino).is_ok_and(|v| v == versao);
+        if mexida {
+            tomar_versao(&destino)?;
         }
-        if !destino.is_dir() {
+        if mexida || !destino.is_dir() {
             let nova = self
                 .pasta
                 .join(format!("{TEMPORARIA}{}", std::process::id()));
-            let copiada = copiar(pacote, &nova).and_then(|()| {
-                if versao_do(&nova)? != versao {
+            let copiada = copiar(pacote, &nova, &andamento).and_then(|()| {
+                if versao_dizendo(&nova, &mut andamento.parte(2))? != versao {
                     return Err(format!("{}: mudou durante a cópia", pacote.display()));
                 }
                 quarentena::tirar(&nova)?;
-                preparar(&nova);
-                fs::rename(&nova, &destino).map_err(em(&destino))
+                preparar(&nova, &andamento);
+                if mexida {
+                    let _posse = tomar_versao(&destino)?;
+                    host::pastas::trocar(&nova, &destino).map_err(em(&destino))?;
+                    fs::remove_dir_all(&nova).map_err(em(&nova))
+                } else {
+                    fs::rename(&nova, &destino).map_err(em(&destino))
+                }
             });
             if let Err(erro) = copiada {
                 // O que importa é por que não copiou. O resto sai no próximo comando.
@@ -199,8 +293,7 @@ impl Runtimes {
     /// Tira a versão do lugar, inteira, e depois a apaga; erro se um app a usa.
     fn apagar(&self, versao: &str) -> Resultado<()> {
         let pasta = self.pasta.join(versao);
-        let _posse = tomar(&pasta)
-            .ok_or_else(|| format!("o Runtime {versao} está em uso por um app aberto"))?;
+        let _posse = tomar_versao(&pasta)?;
         let retirada = self.pasta.join(format!("{TEMPORARIA}{versao}"));
         fs::rename(&pasta, &retirada).map_err(em(&pasta))?;
         fs::remove_dir_all(&retirada).map_err(em(&retirada))
@@ -246,13 +339,22 @@ impl Runtimes {
     }
 }
 
+/// A posse da pasta de uma versão; erro se um app a usa.
+fn tomar_versao(pasta: &Path) -> Resultado<File> {
+    tomar(pasta).ok_or_else(|| {
+        let versao = nome_de(pasta);
+        format!("o Runtime {versao} está em uso por um app aberto")
+    })
+}
+
 /// O macOS confere cada arquivo com código na primeira vez que ele é usado, e o usuário esperaria por isso
 /// na primeira abertura. Aqui ele espera antes, com a versão nova ainda fora de vigor. Sem o preparo, o
 /// Runtime funciona do mesmo jeito.
-fn preparar(runtime: &Path) {
+fn preparar(runtime: &Path, andamento: &Andamento) {
     eprintln!("apk-runtime: o macOS está conferindo o Runtime novo; leva alguns segundos");
+    andamento.conferencia(0.0);
     let programa = runtime.join(PREPARADOR);
-    let falha = match Command::new(&programa).arg(runtime).status() {
+    let falha = match rodar_o_preparador(&programa, runtime, andamento) {
         Ok(estado) if estado.success() => return,
         Ok(estado) => estado.to_string(),
         Err(erro) => format!("{}: {erro}", programa.display()),
@@ -260,6 +362,48 @@ fn preparar(runtime: &Path) {
     eprintln!(
         "apk-runtime: a primeira abertura vai demorar mais, porque o preparo falhou: {falha}"
     );
+}
+
+/// O preparador escreve uma linha por arquivo com código, com quanto já foi, em bytes, e o total. Se quem o
+/// chamou termina antes, a linha seguinte não tem para onde ir, e ele também termina.
+fn rodar_o_preparador(
+    programa: &Path,
+    runtime: &Path,
+    andamento: &Andamento,
+) -> io::Result<ExitStatus> {
+    let mut processo = Command::new(programa)
+        .arg(runtime)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let linhas = processo.stdout.take().map(BufReader::new);
+    for linha in linhas.into_iter().flat_map(BufRead::lines) {
+        let linha = linha?;
+        let feito = linha.split_once(' ').and_then(|(feitos, total)| {
+            let (feitos, total): (f64, f64) = (feitos.parse().ok()?, total.parse().ok()?);
+            Some(feitos / total)
+        });
+        if let Some(fracao) = feito {
+            andamento.conferencia(fracao);
+        }
+    }
+    processo.wait()
+}
+
+/// O número da versão de um Runtime, se ele diz: os de antes do ADR 0049 não dizem.
+pub fn numero_do(runtime: &Path) -> Option<String> {
+    let texto = fs::read_to_string(runtime.join(NUMERO)).ok()?;
+    Some(texto.trim().to_owned()).filter(|t| !t.is_empty())
+}
+
+/// O tamanho dos arquivos do pacote, em bytes.
+fn tamanho(pacote: &Path) -> Resultado<u64> {
+    let mut total = 0;
+    for relativo in arquivos(pacote)? {
+        let arquivo = pacote.join(relativo);
+        total += fs::metadata(&arquivo).map_err(em(&arquivo))?.len();
+    }
+    Ok(total)
 }
 
 fn nome_de(caminho: &Path) -> String {
@@ -280,6 +424,10 @@ fn eh_versao(nome: &str) -> bool {
 /// O nome da versão de um pacote: o commit de que ele saiu e o resumo do conteúdo, que separa dois builds
 /// do mesmo commit.
 pub fn versao_do(pacote: &Path) -> Resultado<String> {
+    versao_dizendo(pacote, &mut |_| ())
+}
+
+fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<String> {
     let arquivo = pacote.join(COMMIT);
     let commit = fs::read_to_string(&arquivo).map_err(em(&arquivo))?;
     let (commit, resto) = commit.trim().split_at_checked(LETRAS).unwrap_or_default();
@@ -297,7 +445,10 @@ pub fn versao_do(pacote: &Path) -> Resultado<String> {
         loop {
             match arquivo.read(&mut parte).map_err(em(&caminho))? {
                 0 => break,
-                lidos => resumo.update(&parte[..lidos]),
+                quantos => {
+                    resumo.update(&parte[..quantos]);
+                    lidos(quantos as u64);
+                }
             }
         }
         // O nome não tem NUL, e o resumo tem tamanho fixo: duas listas diferentes não dão os mesmos bytes.
@@ -345,7 +496,18 @@ fn arquivos(pacote: &Path) -> Resultado<Vec<PathBuf>> {
 }
 
 /// Copia o pacote, até o disco. No APFS a cópia é um clone, que não ocupa espaço.
-fn copiar(pacote: &Path, destino: &Path) -> Resultado<()> {
+fn copiar(pacote: &Path, destino: &Path, andamento: &Andamento) -> Resultado<()> {
+    let mut copiados = andamento.parte(1);
+    let falta_espaco = |e: &io::Error| {
+        (e.kind() == io::ErrorKind::StorageFull).then(|| {
+            let megas = andamento.total.div_ceil(1_000_000);
+            format!("falta espaço no disco: o APK Runtime ocupa {megas} MB")
+        })
+    };
+    let em = |caminho: &Path| {
+        let caminho = caminho.to_owned();
+        move |e| falta_espaco(&e).unwrap_or_else(|| em(&caminho)(e))
+    };
     fs::create_dir(destino).map_err(em(destino))?;
     let mut pastas = vec![destino.to_owned()];
     for relativo in arquivos(pacote)? {
@@ -356,10 +518,11 @@ fn copiar(pacote: &Path, destino: &Path) -> Resultado<()> {
             fs::create_dir_all(pasta).map_err(em(pasta))?;
             pastas.push(pasta.to_owned());
         }
-        fs::copy(pacote.join(&relativo), &copia).map_err(em(&copia))?;
+        let bytes = fs::copy(pacote.join(&relativo), &copia).map_err(em(&copia))?;
         File::open(&copia)
             .and_then(|a| a.sync_all())
             .map_err(em(&copia))?;
+        copiados(bytes);
     }
     for pasta in pastas {
         File::open(&pasta)

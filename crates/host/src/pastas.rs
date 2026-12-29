@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Apagar uma pasta com tudo o que há nela, também o que está protegido contra o próprio dono: sem
+//! O que a biblioteca padrão não faz com uma pasta: trocar duas de uma vez, e apagar uma com tudo o que há nela, também o que está protegido contra o próprio dono: sem
 //! permissão, com uma lista de acesso que nega, ou travado. É o que um app pode deixar nos dados dele.
 
 use std::fs::{self, FileType};
@@ -13,6 +13,12 @@ use std::path::{Path, PathBuf};
 #[cfg_attr(target_os = "linux", path = "pastas/linux.rs")]
 #[cfg_attr(target_os = "windows", path = "pastas/windows.rs")]
 mod do_sistema;
+
+/// Cada uma fica com o nome da outra. Quem abre um dos dois nomes acha sempre uma pasta inteira, e parar no
+/// meio deixa como estava ou como ficaria. As duas são do mesmo disco.
+pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()> {
+    do_sistema::trocar(uma, outra)
+}
 
 /// Apaga a pasta, sem seguir link nenhum. O que não sai não impede o resto de sair: o erro é o do primeiro
 /// que ficou.
@@ -203,5 +209,23 @@ mod testes {
         limpeza.anotar(Path::new("/c"), Ok(()));
         let erro = limpeza.erro.unwrap();
         assert!(erro.starts_with("/a: permission denied"), "{erro}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cada_uma_fica_com_o_nome_da_outra() {
+        let pasta = nova("trocadas");
+        let (uma, outra) = (pasta.join("uma"), pasta.join("outra"));
+        for (lugar, conteudo) in [(&uma, "1"), (&outra, "2")] {
+            fs::create_dir_all(lugar).unwrap();
+            fs::write(lugar.join("a"), conteudo).unwrap();
+        }
+        trocar(&uma, &outra).unwrap();
+        assert_eq!(fs::read_to_string(uma.join("a")).unwrap(), "2");
+        assert_eq!(fs::read_to_string(outra.join("a")).unwrap(), "1");
+        let falta = trocar(&uma, &pasta.join("nenhuma")).unwrap_err();
+        assert_eq!(falta.kind(), ErrorKind::NotFound);
+        assert!(uma.is_dir());
+        fs::remove_dir_all(&pasta).unwrap();
     }
 }

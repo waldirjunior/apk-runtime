@@ -631,7 +631,7 @@ fn eh_apk(nome: &str) -> bool {
 /// O número de uma versão, na ordem do versionamento semântico: `0.0.100` vem depois de `0.0.75`, e
 /// `1.0-rc.1` antes de `1.0`.
 #[derive(Clone, Debug)]
-struct Numero {
+pub(crate) struct Numero {
     /// Sem os zeros do fim: `1.0` e `1.0.0` são a mesma.
     partes: Vec<u64>,
     /// O que vem depois do número, até um `+`.
@@ -647,7 +647,7 @@ enum Marca {
 
 impl Numero {
     /// O número com que o texto começa.
-    fn ler(texto: &str) -> Option<Numero> {
+    pub(crate) fn ler(texto: &str) -> Option<Numero> {
         let fim = fim_do_numero(texto);
         let mut partes = texto[..fim]
             .split('.')

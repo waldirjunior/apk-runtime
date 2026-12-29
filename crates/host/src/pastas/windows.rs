@@ -2,10 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O que protege um item do disco contra o próprio dono, no Windows: a marca de só leitura.
+//! O que falta da troca de duas pastas, e o que protege um item do disco contra o próprio dono, no Windows: a marca de só leitura.
 
 use std::fs;
+use std::io;
 use std::path::Path;
+
+use crate::falta::falta;
+
+falta! {
+    "pastas" com_erro;
+    pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()>;
+}
 
 /// Tira a marca de só leitura do item. Se não der, é a remoção que diz o erro.
 pub fn liberar(caminho: &Path, _pasta: bool) {
