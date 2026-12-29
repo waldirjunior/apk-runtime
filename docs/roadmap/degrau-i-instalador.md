@@ -43,6 +43,7 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.5, pronta em 2026-12-29**, com a janela e o programa do `APK Runtime.app`. O pacote dele é da DI.9.
 - **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
 - **DI.7, com a lógica, a rede do macOS e os comandos prontos em 2026-12-29.** Falta a janela usá-la.
+- **DI.11, com a conferência pronta em 2026-12-29.** Faltam as respostas do dono do projeto, os avisos na janela e o fonte do CEF.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
@@ -83,6 +84,9 @@ Atualizar e Voltar estão no menu App, que é do app escolhido. O VoiceOver diz 
 - O app que se numera acima das próprias tags não é atualizado por aqui, e o comando diz isso.
 - Ligar o `instalador` ao `host` inteiro punha o AppKit na abertura do `apk-runtime`. O `host` ganhou a feature `app`, e o comando fica sem ela: de 1,31 para 1,62 MB, e `listar` leva de 2 a 3 ms a mais ([medida](../../evidencias/instalador/origem.txt)).
 
+
+
+**Como ficaram as licenças (DI.11).** A conferência está em [`licencas-do-pacote.md`](../pesquisa/licencas-do-pacote.md), e as perguntas ao dono do projeto, numa página, em [`licencas-do-pacote-resumo.md`](../pesquisa/licencas-do-pacote-resumo.md). O pacote leva o `AVISOS.txt`, e a verificação completa falha com o nome do arquivo sem licença ou sem aviso. Enquanto uma pergunta estiver aberta, `scripts/licencas_do_pacote.py --para-publicar` falha. `scripts/juntar_fontes.py` junta os fontes. Falta a revisão do dono do projeto, mostrar os avisos na janela e baixar o fonte do CEF.
 ## A prova da quarentena
 
 Dez minutos, por alguém na frente do Mac. Mostra avisos na tela. Não muda configuração nenhuma: o botão autoriza só a Sonda. Repetir num macOS 27.

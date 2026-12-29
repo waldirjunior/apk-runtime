@@ -100,7 +100,7 @@
       "origem": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/",
       "licenca": "Apache-2.0 AND BSD-3-Clause AND MIT AND Unicode-3.0 AND domínio-público",
       "avisos": ["compilacao/licencas/framework/frameworks_base.txt", "compilacao/licencas/framework/cabecalhos.txt"],
-      "citacao": "Compiled by the Robolectric project from the Android Open Source Project and converted to DEX by the APK Runtime project, which removed the parts listed in compilacao/ferramentas/framework.py and the tracing calls of the message queue.",
+      "citacao": "Compiled by the Robolectric project from the Android Open Source Project and converted to DEX by the APK Runtime project, which removed the parts listed in compilacao/ferramentas/framework.py and the tracing calls of the message queue. It includes software developed by the University of California, Berkeley.",
       "pendente": "a redistribuição do que o Robolectric compilou espera a decisão do dono do projeto (ADR 0006 e ADR 0049)"
     },
     "tzdata": {
