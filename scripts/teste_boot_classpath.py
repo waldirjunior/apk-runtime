@@ -174,6 +174,17 @@ class Recursos(unittest.TestCase):
         nomes = [nome for _, nome in bc.recursos_do_jar(raiz, jar)]
         self.assertEqual(nomes, ["a/x.properties", "c/d.dat"])
 
+    def test_o_jar_nao_guarda_a_hora_do_build(self) -> None:
+        raiz = Path(tempfile.mkdtemp())
+        with zipfile.ZipFile(raiz / "classes.jar", "w") as classes:
+            classes.writestr("a/A.class", "")
+            classes.writestr("a/x.properties", "x")
+        zipfile.ZipFile(raiz / "dex.jar", "w").close()
+        bc._copiar_recursos(raiz / "classes.jar", raiz / "dex.jar")
+        with zipfile.ZipFile(raiz / "dex.jar") as dex:
+            [recurso] = dex.infolist()
+        self.assertEqual((recurso.filename, recurso.date_time[0]), ("a/x.properties", 1980))
+
 
 class ArvoreDoBootClasspath(unittest.TestCase):
     def setUp(self) -> None:
