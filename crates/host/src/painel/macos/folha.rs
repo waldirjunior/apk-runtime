@@ -3,16 +3,20 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A folha que desce sobre a lista: o APK conferido, a volta e a remoção, à espera de uma resposta.
+//!
+//! O que ela diz vem em parte do APK, e rola numa área de altura máxima. O trabalho em curso, o aviso e os
+//! botões ficam fora dela: nada os empurra para fora da tela.
 
 use std::cell::RefCell;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSEventModifierFlags, NSFont, NSFontWeightSemibold, NSGridCellPlacement,
-    NSGridView, NSImageView, NSLayoutAttribute, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
+    NSBorderType, NSButton, NSColor, NSEventModifierFlags, NSFont, NSFontWeightSemibold,
+    NSGridCellPlacement, NSGridView, NSImageView, NSLayoutAttribute, NSLayoutPriorityDefaultHigh,
+    NSScrollView, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSSize, NSString, ns_string};
 
@@ -24,6 +28,24 @@ use crate::painel::{Aviso, Folha, Tom};
 const MARGEM: f64 = 20.0;
 const LADO_DO_ICONE: f64 = 64.0;
 const LARGURA_DO_TEXTO: f64 = 380.0;
+/// A maior altura do que rola. Uma folha comum cabe inteira.
+const MAIOR_ALTURA: f64 = 320.0;
+
+define_class!(
+    // SAFETY: NSView aceita subclasse, e a vista não implementa Drop.
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "APKRuntimeConteudoDaFolha"]
+    /// O que rola. De cabeça para baixo para o AppKit, o que faz a rolagem começar no alto.
+    struct Rolado;
+
+    impl Rolado {
+        #[unsafe(method(isFlipped))]
+        fn de_cima_para_baixo(&self) -> bool {
+            true
+        }
+    }
+);
 
 pub struct JanelaDaFolha {
     janela: Retained<NSWindow>,
@@ -224,8 +246,56 @@ fn coluna(
         coluna.addArrangedSubview(&detalhes.botao);
         coluna.addArrangedSubview(&detalhes.grade);
     }
-    coluna.addArrangedSubview(faixa.vista());
-    coluna
+    let partes: [&NSView; 2] = [&com_rolagem(mtm, &coluna), faixa.vista()];
+    let com_a_faixa = NSStackView::stackViewWithViews(&NSArray::from_slice(&partes), mtm);
+    com_a_faixa.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    com_a_faixa.setAlignment(NSLayoutAttribute::Leading);
+    com_a_faixa.setSpacing(12.0);
+    com_a_faixa.setTranslatesAutoresizingMaskIntoConstraints(false);
+    pecas::ativar(&[partes[0]
+        .widthAnchor()
+        .constraintEqualToAnchor(&com_a_faixa.widthAnchor())]);
+    com_a_faixa
+}
+
+/// A vista na altura dela, até a maior; dali em diante, ela rola.
+fn com_rolagem(mtm: MainThreadMarker, vista: &NSView) -> Retained<NSScrollView> {
+    // SAFETY: init de NSView.
+    let rolado: Retained<Rolado> =
+        unsafe { msg_send![super(Rolado::alloc(mtm).set_ivars(())), init] };
+    rolado.setTranslatesAutoresizingMaskIntoConstraints(false);
+    rolado.addSubview(vista);
+    let rolagem = NSScrollView::new(mtm);
+    rolagem.setDocumentView(Some(&rolado));
+    rolagem.setDrawsBackground(false);
+    rolagem.setBorderType(NSBorderType::NoBorder);
+    rolagem.setHasVerticalScroller(true);
+    rolagem.setAutohidesScrollers(true);
+    rolagem.setTranslatesAutoresizingMaskIntoConstraints(false);
+    pecas::prender(vista, &rolado);
+    let area = rolagem.contentView();
+    let na_altura_dela = rolagem
+        .heightAnchor()
+        .constraintEqualToAnchor(&rolado.heightAnchor());
+    // Menor que a dos textos, para a área ceder antes de eles perderem linhas, e maior que a de a janela
+    // ficar do tamanho em que nasceu.
+    na_altura_dela.setPriority(NSLayoutPriorityDefaultHigh - 50.0);
+    pecas::ativar(&[
+        rolado
+            .leadingAnchor()
+            .constraintEqualToAnchor(&area.leadingAnchor()),
+        rolado
+            .trailingAnchor()
+            .constraintEqualToAnchor(&area.trailingAnchor()),
+        rolado
+            .topAnchor()
+            .constraintEqualToAnchor(&area.topAnchor()),
+        na_altura_dela,
+        rolagem
+            .heightAnchor()
+            .constraintLessThanOrEqualToConstant(MAIOR_ALTURA),
+    ]);
+    rolagem
 }
 
 fn linha(mtm: MainThreadMarker, tom: Tom, texto: &str) -> Retained<NSView> {
@@ -302,5 +372,12 @@ impl Detalhes {
         } else {
             ns_string!("Mostrar detalhes")
         });
+        if mostrar {
+            // Eles vêm no fim do que rola, e podem ter ficado fora da área.
+            if let Some(janela) = self.grade.window() {
+                janela.layoutIfNeeded();
+            }
+            self.grade.scrollRectToVisible(self.grade.bounds());
+        }
     }
 }

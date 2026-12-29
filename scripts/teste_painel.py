@@ -292,6 +292,31 @@ class Painel(ComInstalador):
         self.assertEqual(self.instalados(), "")
         self.assertEqual(list(self.raiz.glob("*")), [])
 
+    def test_a_folha_tem_altura_maxima_com_os_botoes_a_vista(self) -> None:
+        """O texto é de quem fez o APK. Com o dobro dele, a folha tem a mesma altura."""
+        janela = self.abrir()
+        janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")
+        alturas = []
+        for versao, letras in ((2, 40), (3, 78)):
+            nomes = (f"{chr(ord('A') + n)}{'W' * letras}" for n in range(5))
+            pedidas = "".join(f'<uses-library android:name="{nome}" />' for nome in nomes)
+            montado = apk_de_teste.montar(self.pasta, "W" * 80, versao, na_aplicacao=pedidas)
+            apk = self.pasta / f"alto-{versao}.apk"
+            apk_de_teste.assinar(montado, apk, apk_de_teste.chave_de_depuracao())
+            self.assertTrue(janela.fazer(f"arrastar {apk}"))
+            janela.esperar(lambda t: t.ligado("Fechar"), "a folha do APK")
+            # O botão deles pode estar mais abaixo do que se vê. O atalho os traz para a área.
+            janela.fazer("tecla cmd+i")
+            janela.esperar(lambda t: PACOTE in t.textos(), "os detalhes")
+            foto = self.pasta / "folha.png"
+            janela.fazer(f"foto folha {foto}")
+            # A foto tem dois pontos de imagem para cada um da janela.
+            alturas.append(int.from_bytes(foto.read_bytes()[20:24], "big") / 2)
+            janela.fazer("clicar Fechar")
+            janela.esperar(lambda t: t.folha is None, "a folha fechada")
+        self.assertEqual(alturas[0], alturas[1])
+        self.assertLess(alturas[0], 450)
+
     def test_so_com_o_teclado(self) -> None:
         janela = self.abrir()
         janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a lista vazia")

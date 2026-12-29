@@ -67,10 +67,16 @@ def assinar(origem: Path, destino: Path, chave: Chave, *opcoes: str) -> Path:
 
 
 def montar(
-    pasta: Path, rotulo: str, versao: int, nome_da_versao: str = "", pacote: str = ""
+    pasta: Path,
+    rotulo: str,
+    versao: int,
+    nome_da_versao: str = "",
+    pacote: str = "",
+    *,
+    na_aplicacao: str = "",
 ) -> Path:
     """O hello-kotlin com outro rótulo e outra versão, sem assinatura; se dados, com outro nome da
-    versão e outro pacote."""
+    versão, outro pacote e mais elementos no começo do application do manifesto."""
     recursos = pasta / f"res-{versao}"
     valores = recursos / "values"
     valores.mkdir(parents=True)
@@ -80,9 +86,12 @@ def montar(
         shutil.copytree(APP / "res" / outra, recursos / outra)
     compilados, ligado, montado = (pasta / f"{versao}-{n}" for n in ("r.zip", "l.apk", "m.apk"))
     ferramenta("aapt2", "compile", "--dir", recursos, "-o", compilados)
+    manifesto = pasta / f"{versao}-AndroidManifest.xml"
+    texto = (APP / "AndroidManifest.xml").read_text(encoding="utf-8")
+    manifesto.write_text(texto.replace("<activity", f"{na_aplicacao}<activity"), encoding="utf-8")
     ferramenta(
         "aapt2",
-        *("link", "-I", ANDROID_JAR, "--manifest", APP / "AndroidManifest.xml"),
+        *("link", "-I", ANDROID_JAR, "--manifest", manifesto),
         *("--min-sdk-version", "26", "--target-sdk-version", "36"),
         *("--version-code", str(versao), "--version-name", nome_da_versao or f"{versao}.0"),
         *(("--rename-manifest-package", pacote) if pacote else ()),
