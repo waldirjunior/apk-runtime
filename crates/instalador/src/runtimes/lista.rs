@@ -14,7 +14,7 @@
 //! assinatura conferir com uma das chaves do Runtime em vigor, e nada de uma parte baixada é aberto antes de
 //! o SHA-256 dela conferir com a lista. Mesmo assim, o que ela diz tem limite: quem a assina também erra.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -41,6 +41,24 @@ const MAIOR_NOME_DE_PARTE: usize = 30;
 const PEDACO: usize = 1 << 16;
 /// O nível do deflate. No Runtime de hoje, o maior tiraria 0,3 MB de 225 e levaria o dobro do tempo.
 const COMPRESSAO: u8 = 6;
+
+/// O nome de cada arquivo do pacote, como a lista o escreve.
+fn nomes(pacote: &Path) -> Resultado<Vec<String>> {
+    let relativos = arquivos(pacote)?;
+    let nomes = relativos.iter().map(|r| r.to_string_lossy());
+    Ok(nomes.map(|nome| nome.replace('\\', "/")).collect())
+}
+
+/// O nome e o SHA-256 de cada arquivo do pacote, lido agora.
+pub fn resumos_do_pacote(pacote: &Path) -> Resultado<BTreeMap<String, [u8; 32]>> {
+    let nomes = nomes(pacote)?.into_iter();
+    nomes
+        .map(|nome| {
+            let resumo = resumo_do(&pacote.join(&nome), &mut |_| ())?;
+            Ok((nome, resumo))
+        })
+        .collect()
+}
 
 /// O sistema e o processador deste Runtime: a lista de outro não serve, nem bem assinada.
 pub fn sistema() -> String {
@@ -265,10 +283,7 @@ impl Lista {
             let arquivo = pacote.join(NUMERO);
             format!("{}: não é um número como 0.1.0", arquivo.display())
         })?;
-        let nomes: Vec<String> = arquivos(pacote)?
-            .iter()
-            .map(|relativo| relativo.to_string_lossy().replace('\\', "/"))
-            .collect();
+        let nomes = nomes(pacote)?;
         let mut partes = Vec::new();
         for nome in PARTES.iter().map(|(nome, _)| *nome).chain([DO_PROJETO]) {
             let da_parte: Vec<&String> = nomes.iter().filter(|n| parte_de(n) == nome).collect();
@@ -283,6 +298,12 @@ impl Lista {
         }
         // O que não se leria do outro lado não sai daqui.
         Lista::ler(&Lista { numero, partes }.escrever())
+    }
+
+    /// O nome e o SHA-256 de cada arquivo.
+    pub fn resumos(&self) -> BTreeMap<String, [u8; 32]> {
+        let itens = self.arquivos();
+        itens.map(|item| (item.nome.clone(), item.resumo)).collect()
     }
 
     pub fn tamanho_instalado(&self) -> u64 {
