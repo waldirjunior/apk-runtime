@@ -123,7 +123,7 @@ O terminal do Orca Mobile é uma página web dentro do app. No primeiro `WebView
 
 ### 9. Fechar encerra tudo
 
-O botão de fechar vira o fim normal de uma Activity, e o app salva o que tem de salvar. Nenhum processo do Runtime continua vivo depois ([Degrau 1](../roadmap/degrau-1-app-kotlin-em-janela.md#d110-fechar-a-janela-encerra-o-processo)).
+O botão de fechar vira o fim normal de uma Activity, e o app salva o que tem de salvar. A janela some na hora. O processo sai depois de o motor de páginas gravar o que elas guardaram. Nenhum processo do Runtime continua vivo depois ([Degrau 1](../roadmap/degrau-1-app-kotlin-em-janela.md#d110-fechar-a-janela-encerra-o-processo)).
 
 ## As três ideias que sustentam o resto
 

@@ -78,7 +78,7 @@ Putting the GPU and network in the app process copies what Android's WebView doe
 
 The switches that turn off Chromium processes and services aren't a stable interface. One of them can vanish in a new version without warning. So the test checks effects, not names: how many processes there are, whether the Keychain was touched, how many connections went out, which files were written and how much CPU is spent ([`teste_cef.py`](../../../scripts/teste_cef.py)). The same list turns off anything that would open a macOS dialog or write outside the app's folder, such as Chromium's Keychain item, notifications and component updates.
 
-Closing the app ends the helpers. The pace also drops when nobody can see the page: with the window covered or minimised, it draws 4 times per second, while still being visible as far as the page itself can tell ([`pagina.cc`](../../../glue/cef/pagina.cc)).
+Closing the app ends the helpers, after the engine has written what the pages stored ([below](#closing-without-losing-what-the-page-stored)). The pace also drops when nobody can see the page: with the window covered or minimised, it draws 4 times per second, while still being visible as far as the page itself can tell ([`pagina.cc`](../../../glue/cef/pagina.cc)).
 
 ## The process's memory allocator gets replaced
 
@@ -155,6 +155,14 @@ Inside the profile, Chromium only found its helpers once its bundle identifier b
 
 The page's data stays inside the Installation. Cookies with an expiry date and `localStorage` last from one launch to the next. The cookies are encrypted with a fixed Chromium key, because the Keychain is turned off for it: anyone who can read the Installation can read them.
 
+## Closing without losing what the page stored
+
+Chromium doesn't write straight away. `localStorage` reaches the disk five seconds after the write, and cookies in up to thirty. On Android this never shows: the app's process stays alive after the screen closes. The Runtime used to exit as soon as the Activity finished, and whatever the page had just stored was gone.
+
+Today the window disappears at once, and the process shuts the engine down before exiting ([ADR 0046](../../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md)). It writes the cookies, closes the pages, which writes `localStorage`, and ends. This holds for every way of closing, `System.exit` included. The deadline is 3.3 s, and a process that goes past it exits with whatever has been written ([`fechamento.rs`](../../../crates/host/src/hospedeiro/fechamento.rs), [`teste_fim_da_pagina.py`](../../../scripts/teste_fim_da_pagina.py)).
+
+The engine only shuts down while the main thread's loop is free. When macOS sends the quit event, AppKit runs another loop inside that one while it waits for the app's answer. So the Runtime handles that event itself ([`macos.rs`](../../../crates/host/src/hospedeiro/macos.rs)).
+
 ## Licence and redistribution
 
 CEF's code is BSD, but the official library has parts under LGPL and MPL linked into it, among them part of Blink, the page engine. The Runtime's package redistributes the official CEF binary as a separate library, without altering the library, and leaves out whole files it doesn't use (the languages and software Vulkan). The obligations, and the exception the project made for this, are in [licences](licencas.md).
@@ -171,6 +179,7 @@ CEF's code is BSD, but the official library has parts under LGPL and MPL linked 
 | Every `WebView` stops | A thread limit for requests, with stuck responses | No limit ([`ProvedorDaPagina.kt`](../../../services/src/webview/kotlin/apkruntime/webview/ProvedorDaPagina.kt)) |
 | An `onPageFinished` from an old load, 1 time in 34 | The error page comes up in another process and finishes late | The engine discards the late notice ([`pagina.cc`](../../../glue/cef/pagina.cc)) |
 | Crash when the engine shuts down, 35 in 40 with a page that has just loaded | A frame still on its way in the GPU finishes after Chromium has taken down whoever would receive it | One last, empty page: the engine shuts down when its frame arrives ([`motor.cc`](../../../glue/cef/motor.cc)) |
+| `localStorage` and cookies just written were gone after closing | The process exited with the engine running, and Chromium writes later | The engine shuts down before the process exits ([`fechamento.rs`](../../../crates/host/src/hospedeiro/fechamento.rs)) |
 | Going back didn't call the app | Chromium's back/forward cache keeps the page alive | Cache turned off, as in Android's WebView ([`motor.cc`](../../../glue/cef/motor.cc)) |
 | Cmd+V arrived as Ctrl+V | Command was translated to Ctrl in the page as well | Meta for the page, Ctrl for the Views ([report](../../../evidencias/degrau-4/relatorio-webview.md#revisão-independente)) |
 | `svg` and `wasm` have no type | The full MIME map wasn't installed | [`ProcessoDoApp.kt`](../../../services/src/main/kotlin/apkruntime/servicos/ProcessoDoApp.kt) |
@@ -186,7 +195,7 @@ Measured on the project's MacBook (10 cores, arm64), with the 360 x 640 test win
 | Of which app process, page helper and storage helper | 122.0, 30.8 and 19.1 MB | [Step 4](../../medicoes/degrau-4.md) |
 | Sum of each process's peak | 284.7 MB | [Step 4](../../medicoes/degrau-4.md) |
 | Idle CPU, with a focused field | 0.36% of a core | [Step 4](../../medicoes/degrau-4.md) |
-| All processes gone after closing | 0.11 s | [Step 4](../../medicoes/degrau-4.md) |
+| All processes gone after closing, on 2026-12-29 | 0.71 s | [Step 4](../../medicoes/degrau-4.md#2026-12-29-o-que-a-página-guarda-ao-fechar) |
 | Runtime package and, within it, the CEF folder | 480 MB and 280 MB | [Step 4](../../medicoes/degrau-4.md) |
 | Opening, in the 2026-12-24 acceptance check | 1.8 to 3.3 s | [acceptance check](../../roadmap/degrau-4-webview.md#a-conferência-de-2026-12-24) |
 | Animation in the page, visible and covered | 9 to 15% and 1.1% of a core | [report](../../../evidencias/degrau-4/relatorio-webview.md#revisão-independente) |
@@ -201,7 +210,7 @@ Measured on the project's MacBook (10 cores, arm64), with the 360 x 640 test win
 - A `WebView` open for a long time inside the profile, with a large page, hasn't been tested.
 - The user has to be able to replace the CEF library. With a developer signature, that depends on keeping library validation turned off in the processes that load it ([report](../../../evidencias/degrau-4/relatorio-webview.md#o-que-as-próximas-etapas-precisam-saber)).
 - Until a document's first paint with content, Chromium discards touches and clicks. A test that acts at that very instant is talking to the old page.
-- The app exits without shutting the engine down, and what the page wrote to `localStorage` or cookies just before closing can be lost ([findings, in Portuguese](../../roadmap/degrau-4-webview.md#descobertas)).
+- An app that is force-quit, or that calls `exit` from a native library, still loses what the page wrote in the last few seconds.
 
 ## Read more
 
@@ -209,6 +218,7 @@ Measured on the project's MacBook (10 cores, arm64), with the 360 x 640 test win
 - [ADR 0022](../../adr/0022-motor-das-paginas-no-processo-do-app.md): the engine, the loop, the processes and the allocator.
 - [ADR 0023](../../adr/0023-camada-da-pagina-atras-da-janela-do-app.md): the page behind the window.
 - [ADR 0024](../../adr/0024-provider-de-android-webkit-no-runtime.md): the provider.
+- [ADR 0046](../../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md): closing.
 - [APIs and licences](../../pesquisa/webview-cef.md): the table of what is supported.
 - [`glue/cef`](../../../glue/cef/motor.cc) and [the provider](../../../services/src/webview/kotlin/apkruntime/webview/Fabrica.kt): the code.
 - [`apps/hello-webview`](../../../apps/hello-webview/src/main/kotlin/apkruntime/hellowebview/MainActivity.kt): the test app.

@@ -71,6 +71,11 @@ DIARIO_DA_PAGINA = re.compile(
 )
 
 
+def nome_do_servidor() -> str:
+    """O nome com que o servidor de teste aparece na lista do app: o deste Mac."""
+    return socket.gethostname().partition(".")[0]
+
+
 class App:
     """O app aberto pelo Lançador com o AppPorComandos no lugar do programa dele."""
 
@@ -392,7 +397,7 @@ class ComServidor(unittest.TestCase):
         """Abre sem parear de novo e volta à sessão de terminal que ficou aberta."""
         app = self.abrir(vez)
         app.fazer("esperar Computers")
-        app.fazer(f"tocar Open {socket.gethostname().partition('.')[0]}")
+        app.fazer(f"tocar Open {nome_do_servidor()}")
         self.abrir_o_projeto(app)
         self.esperar_terminal(app)
         self.conferir_a_sessao(app)

@@ -32,6 +32,8 @@ pub const CHAVES_DO_COFRE: &str = "chaves.json";
 pub const PASTA_DE_BIBLIOTECAS: &str = "lib/arm64";
 /// O arquivo vazio que o processo do app mantém travado enquanto roda.
 pub const TRAVA: &str = "em-uso";
+/// O arquivo vazio que o processo do app trava, sem soltar o de cima, quando começa a fechar.
+pub const TRAVA_DO_FECHAMENTO: &str = "fechando";
 
 /// A faixa de uid de aplicativo do Android (`Process.FIRST_APPLICATION_UID` a
 /// `LAST_APPLICATION_UID`).

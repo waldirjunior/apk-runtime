@@ -109,6 +109,8 @@ A solução é um processo pequeno fora do sandbox, o `acompanhante`, que o Lan�
 - O app está em primeiro plano, e o usuário clicou ou digitou nele há menos de 2 segundos.
 - Uma ação abre um endereço só, e o navegador é o padrão do Mac.
 
+Pelo mesmo pipe, um app que está fechando pede que o abram de novo, quando o usuário o reabre antes de o processo sair ([ADR 0046](../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md)). O processo de fora só abre o Lançador de que o app saiu, uma vez, e o caminho dele não vem do app.
+
 O que sobra para um app hostil: abrir uma página pegando carona num clique, com os cookies do usuário no navegador. A regra confere o endereço pedido, e não para onde o servidor redireciona. Os testes usam um navegador falso ou só leem o log ([`teste_navegador.py`](../../scripts/teste_navegador.py)).
 
 ## O que as revisões acharam

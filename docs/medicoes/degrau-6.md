@@ -149,3 +149,20 @@ O nterp entrou na `main` durante este trabalho. Antes dele e dos patches, os mes
 **O que resta** é quase todo o trabalho do React Native por anel e por quadro. Dez anéis ainda gastam 832 milhões de instruções por segundo, e cada anel a mais custa cerca de 70 milhões. Baixar daí depende do JIT.
 
 **Os ícones cortados na troca de escala são do app, e não do desenho.** Num pacote sem estes patches, com o app aberto em 1x e a janela levada para 2x, os textos já montados ficam com metade do tamanho. Ao trocar de aba, os ícones que mudam de estado saem com o dobro do tamanho, e só o primeiro quarto deles aparece. De volta a 1x, e com outra troca de aba, tudo se conserta. Aberto já em 2x, o app sai inteiro: o jeito de contornar é fechar e abrir de novo no monitor em que ele vai ficar. O app declara que trata a mudança de densidade sozinho (`density` em `configChanges`), e por isso o Android não recria a Activity. Mas o React Native não remonta os textos, e cada nó do `react-native-svg` guarda a densidade de quando foi criado. Num Android com mudança de densidade, o código é o mesmo. Aqui aparece mais, porque basta levar a janela para um monitor de outra escala.
+
+## 2026-12-29, o Orca Mobile ao fechar
+
+Orca Mobile 0.0.82 pareado com o servidor de teste, 20 fechamentos em cada pacote ([`medir_fechamento.py`](../../tests/degrau-6-primeira-entrega/medir_fechamento.py), [saída](../../evidencias/degrau-6/fechamento-do-orca.txt)).
+
+**O Orca não perdia nada que ele use.** O app abre a página dele sem `localStorage` (`domStorageEnabled` desligado), e num endereço sorteado a cada abertura. O que ela gravasse não voltaria na abertura seguinte. A página não tinha cookie nenhum. A sessão e o pareamento ficam no banco do app, que não passa pelo motor das páginas.
+
+Para medir o motor dentro dele, o teste gravou um cookie e um valor no IndexedDB por aquela página e os procurou no disco depois de fechar, a 0, 1, 3 e 10 s da gravação:
+
+| | Antes | Com o [ADR 0046](../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md) |
+|---|---|---|
+| Cookie no disco | 0 de 20 | 20 de 20 |
+| IndexedDB no disco | 20 de 20 | 20 de 20 |
+| Fim de todos os processos, mediana | 0,03 s | 0,12 s |
+| Fim de todos os processos, pior | 0,08 s | 1,58 s |
+
+O prazo do fechamento era de 3,8 s nesta medida, e hoje é de 3,3 s.

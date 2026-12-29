@@ -3,9 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O processo que acompanha um app aberto, fora do sandbox dele, e faz o que o app não pode fazer: abrir
-//! no navegador os endereços que ele pede (ADR 0031) e dizer ao usuário por que ele fechou, se o Runtime
-//! sumiu (ADR 0047). O app não tem como dar esse aviso: sem o Runtime, ele quebra na próxima classe ou
-//! biblioteca que pedir.
+//! no navegador os endereços que ele pede (ADR 0031), abrir outro processo do app que o usuário abriu de
+//! novo enquanto fechava (ADR 0046) e dizer ao usuário por que ele fechou, se o Runtime sumiu (ADR 0047).
+//! O app não tem como dar esse aviso: sem o Runtime, ele quebra na próxima classe ou biblioteca que pedir.
 //!
 //! O Lançador o cria antes de o perfil valer, e ele termina com o app.
 
@@ -38,15 +38,27 @@ pub const PROGRAMA: &str = "system/bin/acompanhante";
 /// Nos testes, o que ele abriria ou mostraria só vai para a saída de erro.
 pub const SO_NO_LOG: &str = "--so-no-log";
 
+/// O Lançador do app, para abri-lo de novo.
+const LANCADOR: &str = "--lancador";
+
 /// Quem apaga o Runtime pode ainda estar no meio quando o app quebra por causa disso.
 const ESPERA_DO_FIM: Duration = Duration::from_millis(500);
 
 /// Cria o processo que acompanha este, com o ambiente do usuário, e devolve o pipe por onde vão os
-/// endereços.
-pub fn criar(programa: &Path, runtime: &Path, nome: &str, so_no_log: bool) -> io::Result<File> {
-    let filho = Command::new(programa)
-        .arg(runtime)
-        .arg(nome)
+/// pedidos. O `lancador` é o de que este processo saiu, se saiu de um.
+pub fn criar(
+    programa: &Path,
+    runtime: &Path,
+    nome: &str,
+    lancador: Option<&Path>,
+    so_no_log: bool,
+) -> io::Result<File> {
+    let mut comando = Command::new(programa);
+    comando.arg(runtime).arg(nome);
+    if let Some(lancador) = lancador {
+        comando.arg(LANCADOR).arg(lancador);
+    }
+    let filho = comando
         .args(so_no_log.then_some(SO_NO_LOG))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -60,6 +72,7 @@ struct Acompanhado {
     pid: u32,
     /// Já entre aspas.
     nome: String,
+    lancador: Option<PathBuf>,
     vigia: Vigia,
     so_no_log: bool,
     /// Quem dá o aviso e encerra este processo, que é um só.
@@ -74,19 +87,25 @@ fn dizer(o_que: impl Display) {
     let _ = io::stderr().write_all(linha.as_bytes());
 }
 
-/// O programa `acompanhante RUNTIME NOME [--so-no-log]`.
+/// O programa `acompanhante RUNTIME NOME [--lancador PASTA] [--so-no-log]`.
 pub fn executar(argumentos: Vec<String>) -> ExitCode {
-    let motivo = match argumentos.as_slice() {
-        [runtime, nome] => acompanhar(runtime, nome, false),
-        [runtime, nome, opcao] if opcao == SO_NO_LOG => acompanhar(runtime, nome, true),
-        _ => io::Error::other("uso: acompanhante RUNTIME NOME"),
+    let (so_no_log, argumentos) = match argumentos.as_slice() {
+        [antes @ .., opcao] if opcao == SO_NO_LOG => (true, antes),
+        todos => (false, todos),
+    };
+    let motivo = match argumentos {
+        [runtime, nome] => acompanhar(runtime, nome, None, so_no_log),
+        [runtime, nome, opcao, lancador] if opcao == LANCADOR => {
+            acompanhar(runtime, nome, Some(PathBuf::from(lancador)), so_no_log)
+        }
+        _ => io::Error::other("uso: acompanhante RUNTIME NOME [--lancador PASTA]"),
     };
     dizer(motivo);
     ExitCode::FAILURE
 }
 
 /// Acompanha o app até ele terminar; só volta se não pode começar.
-fn acompanhar(runtime: &str, nome: &str, so_no_log: bool) -> io::Error {
+fn acompanhar(runtime: &str, nome: &str, lancador: Option<PathBuf>, so_no_log: bool) -> io::Error {
     let pid = do_sistema::pai();
     let vigia = match Vigia::novo(&PathBuf::from(runtime), pid) {
         Ok(vigia) => vigia,
@@ -100,6 +119,7 @@ fn acompanhar(runtime: &str, nome: &str, so_no_log: bool) -> io::Error {
     let app = Arc::new(Acompanhado {
         pid,
         nome: citado(nome),
+        lancador,
         vigia,
         so_no_log,
         encerrando: Mutex::new(()),

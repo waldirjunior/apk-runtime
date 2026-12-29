@@ -21,3 +21,33 @@ Medido por `tests/degrau-4-webview/medir-webview.sh` ([`evidencias/degrau-4/medi
 O pico do processo do app é da abertura: o Chromium carrega e compila os shaders, e devolve a memória em segundos.
 
 **O que estes números não cobrem.** A página do app do Degrau é pequena, a janela também, e a tela tem escala 1. Uma tela de escala 2 tem quatro vezes os pixels, em três buffers por superfície. A página do Orca Mobile ainda não foi medida.
+
+## 2026-12-29, o que a página guarda ao fechar
+
+O `hello-webview` instalado, com uma página que grava no `localStorage`, num cookie e no IndexedDB, fechado pela janela e aberto de novo ([`medir-fechamento.sh`](../../tests/degrau-4-webview/medir-fechamento.sh), [saída](../../evidencias/degrau-4/fechamento-com-pagina.txt)). "Antes" é o `main` em `a091a66`, que saía com o motor ligado.
+
+| Gravado antes de fechar | `localStorage`, antes | Cookie, antes | Os dois, com o [ADR 0046](../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md) |
+|---|---|---|---|
+| 0 s | 0 de 15 | 0 de 15 | 100 de 100 |
+| 1 s | 0 de 5 | 0 de 5 | 10 de 10 |
+| 3 s | 1 de 15 | 0 de 15 | 20 de 20 |
+| 10 s | 5 de 5 | 0 de 5 | 10 de 10 |
+
+O IndexedDB ficou em todas, antes e depois.
+
+**Quanto o processo vive depois do pedido,** até não haver mais nenhum:
+
+| Situação | Mediana | Pior |
+|---|---|---|
+| Antes, um app por vez | 0,53 s | 0,56 s |
+| Agora, um app por vez | 0,71 s | 0,74 s |
+| Agora, seis apps por vez, em 60 | 0,83 s | 2,48 s |
+| Agora, com o app parado, que gasta os 3 s dele | | 4,14 s |
+| Agora, com o motor parado, no fim do prazo de 3,3 s | 3,95 s | 4,16 s |
+
+- **O Mac não estava parado.** Com um app por vez, a carga média era de 6 no pacote antigo e de 14 no novo, com outros programas do usuário. Com seis, chegou a 38.
+- **O prazo começou em 3,8 s** e caiu para 3,3 s, para o processo sair em cerca de 4 s no pior caso. As pausas de 1 e 10 s, parte das de 0 e 3 s, a abertura e a memória foram medidas com o prazo antigo. Nenhum fechamento dessas medidas chegou a ele.
+- **Perto de meio segundo é do macOS,** que desfaz o processo. Já era assim antes.
+- **Fechar assim que a página carrega demora mais.** O motor espera a GPU terminar o primeiro desenho: 1,34 s na mediana e 2,66 s no pior, em 24, com seis apps por vez.
+- **A janela** sumiu 0,12 s depois do pedido com a thread de interface do app presa e o Mac ocupado. Antes, pelo código, ela só saía com o processo, 3 s depois.
+- **A abertura e a memória não mudaram:** 1,25 s até a página lida e 190 MB, nos dois pacotes.

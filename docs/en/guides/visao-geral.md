@@ -123,7 +123,7 @@ Orca Mobile's terminal is a web page inside the app. At the first `WebView`, the
 
 ### 9. Closing ends everything
 
-The close button becomes the normal end of an Activity, and the app saves what it has to save. No Runtime process is left alive afterwards ([Step 1](../../roadmap/degrau-1-app-kotlin-em-janela.md#d110-fechar-a-janela-encerra-o-processo)).
+The close button becomes the normal end of an Activity, and the app saves what it has to save. The window disappears at once. The process exits after the page engine has written what the pages stored. No Runtime process is left alive afterwards ([Step 1](../../roadmap/degrau-1-app-kotlin-em-janela.md#d110-fechar-a-janela-encerra-o-processo)).
 
 ## The three ideas that hold up the rest
 

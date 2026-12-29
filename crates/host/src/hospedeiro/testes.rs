@@ -242,6 +242,8 @@ impl Implementacao for Ocupada {
     fn trocar_laco(&self, _laco: Tarefa) -> io::Result<()> {
         unreachable!("o teste não troca o laço")
     }
+    fn sumir(&self) {}
+    fn atender_o_que_chegou(&self) {}
     fn sintetizar(&self, _entrada: EntradaSintetica) {
         unreachable!("o teste não faz entrada")
     }
@@ -515,6 +517,8 @@ impl Implementacao for &'static Adiada {
     fn area_de_transferencia(&self) -> &dyn AreaDeTransferencia {
         unreachable!("o teste não copia nem cola")
     }
+    fn sumir(&self) {}
+    fn atender_o_que_chegou(&self) {}
     fn sintetizar(&self, _entrada: EntradaSintetica) {
         unreachable!("o teste não faz entrada")
     }

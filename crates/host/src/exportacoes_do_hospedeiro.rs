@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use crate::constantes;
 use crate::hospedeiro::eventos::{AcaoDoBotao, Evento};
+use crate::hospedeiro::fechamento::{self, AoSair};
 use crate::hospedeiro::janelas::{JanelaDoApp, Retangulo};
 use crate::hospedeiro::{
     self, CamadaFilha, EntradaSintetica, Hospedeiro, Imagem, Modificadoras, Modo, Superficie, Tela,
@@ -537,6 +538,37 @@ pub extern "C" fn host_sintetizar_fechar(sair: bool) {
     } else {
         EntradaSintetica::FecharJanela
     });
+}
+
+/// O fim do app pedido pelo sistema, no fim da sessão do usuário, para os testes.
+#[unsafe(no_mangle)]
+pub extern "C" fn host_sintetizar_fim_da_sessao() {
+    do_processo().sintetizar(EntradaSintetica::FimDaSessao);
+}
+
+/// O pedido de abrir o app de novo que o sistema manda ao processo vivo, para os testes.
+#[unsafe(no_mangle)]
+pub extern "C" fn host_sintetizar_reabrir() {
+    do_processo().sintetizar(EntradaSintetica::Reabrir);
+}
+
+/// A thread principal para de vez, e com ela o motor das páginas, para os testes do prazo.
+#[unsafe(no_mangle)]
+pub extern "C" fn host_sintetizar_principal_parada() {
+    do_processo().sintetizar(EntradaSintetica::PrincipalParada);
+}
+
+/// Registra, uma vez, o que termina antes de o processo sair. A função recebe quantos milissegundos
+/// tem, e volta neles.
+#[unsafe(no_mangle)]
+pub extern "C" fn host_processo_ao_sair(ao_sair: AoSair) {
+    fechamento::ao_sair(ao_sair);
+}
+
+/// Termina o processo do app com o código. De qualquer thread, menos a principal; não volta.
+#[unsafe(no_mangle)]
+pub extern "C" fn host_processo_sair(codigo: i32) -> ! {
+    fechamento::sair(codigo)
 }
 
 /// Uma janela do app, como a entrada a vê.

@@ -262,6 +262,15 @@ object Hospedeiro {
     /** O fim do app pedido pelo processo: pelo botão de fechar da janela ou por sair do app. */
     fun sintetizarFechar(sair: Boolean) = nativeSintetizarFechar(sair)
 
+    /** O sistema manda sair: o fim da sessão, o desligamento do computador ou o Encerrar do Dock. */
+    fun sintetizarFimDaSessao() = nativeSintetizarFimDaSessao()
+
+    /** O usuário abre o app de novo com este processo ainda vivo. */
+    fun sintetizarReabrir() = nativeSintetizarReabrir()
+
+    /** A thread principal do processo, que é a do motor das páginas, para de vez. */
+    fun sintetizarPrincipalParada() = nativeSintetizarPrincipalParada()
+
     @JvmStatic private external fun nativeIdDaCamada(camada: SurfaceControl): Long
 
     @JvmStatic private external fun nativeIdDoCanal(canal: InputChannel): Long
@@ -288,6 +297,12 @@ object Hospedeiro {
     @JvmStatic private external fun nativeSintetizarCopiado(texto: String)
 
     @JvmStatic private external fun nativeSintetizarFechar(sair: Boolean)
+
+    @JvmStatic private external fun nativeSintetizarFimDaSessao()
+
+    @JvmStatic private external fun nativeSintetizarReabrir()
+
+    @JvmStatic private external fun nativeSintetizarPrincipalParada()
 
     @JvmStatic private external fun nativeOuvir(ouvinte: Ouvinte)
 

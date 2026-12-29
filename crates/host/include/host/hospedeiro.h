@@ -35,6 +35,15 @@ int32_t host_hospedeiro_iniciar(int32_t modo, char* erro, size_t tamanho);
 // O laço da thread principal; não volta.
 __attribute__((noreturn)) void host_hospedeiro_executar(void);
 
+// Termina o processo do app com o código, sem rodar destrutores nem o que depende da VM (ADR 0046):
+// a janela some, a função de host_processo_ao_sair roda, e o processo sai no máximo 3,3 s depois de
+// o fim começar. De qualquer thread, menos a principal.
+__attribute__((noreturn)) void host_processo_sair(int32_t codigo);
+// Registra, uma vez, o que termina antes de o processo sair: o desligamento do motor das páginas. A
+// função recebe quantos milissegundos tem, e volta neles.
+typedef void (*host_ao_sair)(int32_t prazo_ms);
+void host_processo_ao_sair(host_ao_sair ao_sair);
+
 typedef struct {
   uint32_t largura_px;
   uint32_t altura_px;
@@ -76,8 +85,8 @@ enum {
   HOST_EVENTO_TECLA = 3,
   // O texto que o teclado produziu, já composto, em UTF-16.
   HOST_EVENTO_TEXTO = 4,
-  // O fim do app, pedido ao fechar a janela, ao sair do app ou no fim da sessão. O processo que não
-  // termina em 3 s depois do pedido é encerrado, com o motivo na saída de erro.
+  // O fim do app, pedido ao fechar a janela, ao sair do app ou no fim da sessão. A janela já sumiu.
+  // O app que não chama host_processo_sair em 3 s é encerrado, com o motivo na saída de erro.
   HOST_EVENTO_FECHAR = 5,
   // A roda do mouse ou o trackpad na posição, com ou sem o foco: direita_px e baixo_px são quanto o
   // conteúdo anda, e a inércia do trackpad já vem do sistema.
@@ -187,6 +196,12 @@ void host_sintetizar_texto(const char* texto);
 void host_sintetizar_copiado(const char* texto);
 // O botão de fechar da janela, ou sair do app.
 void host_sintetizar_fechar(bool sair);
+// O sistema manda sair: o fim da sessão, o desligamento do computador ou o Encerrar do Dock.
+void host_sintetizar_fim_da_sessao(void);
+// O pedido de abrir o app de novo, que o sistema manda ao processo enquanto ele vive.
+void host_sintetizar_reabrir(void);
+// A thread principal para de vez, e com ela o motor das páginas.
+void host_sintetizar_principal_parada(void);
 
 // A área de transferência do sistema, só com texto, em UTF-8. Nos testes, uma com nome próprio, ou
 // só do processo sem janela. Um número que muda a cada conteúdo novo, posto por este processo ou

@@ -83,6 +83,7 @@ Uma pasta por app, criada pelo Instalador a partir de um APK que o usuário forn
    certificados/     as autoridades certificadoras do macOS que o app reconhece, refeitas quando mudam (ADR 0043)
    origem.json       de que endereço do GitHub sai a versão nova, se o app foi ligado a um
    em-uso            arquivo vazio que o processo do app mantém travado enquanto roda
+   fechando          arquivo vazio que ele trava também, quando começa a fechar (ADR 0046)
    temporaria/       pastas temporárias da execução aberta pelo Lançador, esvaziadas a cada abertura
    troca/            só durante uma atualização: o que ela muda, já valendo (ADR 0028)
 ```

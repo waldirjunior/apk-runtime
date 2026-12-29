@@ -4,6 +4,12 @@
 
 //! O uso de uma Instalação por um processo de cada vez, e a troca de APK que ficou no meio.
 //!
+//! O app que o usuário fechou ainda grava por um instante, sem janela (ADR 0046). Ele continua com a
+//! Instalação presa e prende também a trava do fechamento: para quem pergunta, já não está aberto, e quem
+//! quer a Instalação espera por ele. São duas travas, e não uma que muda de tipo, porque a troca solta
+//! antes de prender. Um Runtime de antes da segunda trava nunca a prende, e o app dele conta como aberto
+//! até sair.
+//!
 //! A troca do APK é montada pelo Instalador numa pasta dentro da Instalação e vale quando essa pasta
 //! ganha o nome `troca`. Falta então só levar cada item para o lugar, e quem abre, atualiza ou
 //! remove a Instalação conclui isso antes, se um comando parou no meio.
@@ -12,9 +18,9 @@ use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use crate::{REGISTRO, TRAVA};
+use crate::{REGISTRO, TRAVA, TRAVA_DO_FECHAMENTO};
 
 /// A pasta com o que uma troca de APK muda na Instalação.
 pub const TROCA: &str = "troca";
@@ -54,12 +60,25 @@ pub fn recusar_links(pasta: &Path) -> Result<(), String> {
 /// Quanto dura, com muita folga, a consulta de `aberto`.
 const CONSULTA: Duration = Duration::from_millis(50);
 
+/// Quanto se espera por um app que está fechando. Ele sai antes, em 3,3 s
+/// (`host::hospedeiro::fechamento::PRAZO_DO_FIM`), a não ser que o Mac o tenha parado.
+const ESPERA_DO_FIM: Duration = Duration::from_secs(6);
+const ENTRE_TENTATIVAS: Duration = Duration::from_millis(10);
+
 /// A trava da Instalação, que o processo do app mantém enquanto roda e que vale até o arquivo ser
-/// fechado; erro se o app está aberto.
+/// fechado; erro se o app está aberto. Espera o que está fechando.
 pub fn travar(pasta: &Path, pacote: &str) -> Result<File, String> {
     let caminho = pasta.join(TRAVA);
     let trava = File::open(&caminho).map_err(em(&caminho))?;
+    let limite = Instant::now() + ESPERA_DO_FIM;
     let mut tentativa = trava.try_lock();
+    while matches!(tentativa, Err(TryLockError::WouldBlock))
+        && fechando(pasta)
+        && Instant::now() < limite
+    {
+        thread::sleep(ENTRE_TENTATIVAS);
+        tentativa = trava.try_lock();
+    }
     if matches!(tentativa, Err(TryLockError::WouldBlock)) {
         // Pode ser só alguém perguntando se o app está aberto: sem outra tentativa, a pergunta feita na
         // hora em que ele abre o impediria de abrir.
@@ -73,9 +92,24 @@ pub fn travar(pasta: &Path, pacote: &str) -> Result<File, String> {
     }
 }
 
-/// Se o app da Instalação está aberto. Prende a trava só pelo tempo da pergunta.
+/// Se o app da Instalação está aberto para o usuário: o que está fechando não conta.
 pub fn aberto(pasta: &Path) -> bool {
-    File::open(pasta.join(TRAVA))
+    preso(&pasta.join(TRAVA)) && !fechando(pasta)
+}
+
+/// O arquivo que o processo do app trava quando começa a fechar.
+pub fn trava_do_fechamento(pasta: &Path) -> Result<File, String> {
+    let caminho = pasta.join(TRAVA_DO_FECHAMENTO);
+    File::create(&caminho).map_err(em(&caminho))
+}
+
+fn fechando(pasta: &Path) -> bool {
+    preso(&pasta.join(TRAVA_DO_FECHAMENTO))
+}
+
+/// Se outro processo mantém o arquivo travado. Prende a trava só pelo tempo da pergunta.
+fn preso(caminho: &Path) -> bool {
+    File::open(caminho)
         .is_ok_and(|trava| matches!(trava.try_lock_shared(), Err(TryLockError::WouldBlock)))
 }
 
@@ -138,6 +172,35 @@ mod testes {
             drop(app);
         });
         assert!(!aberto(&pasta));
+        fs::remove_dir_all(&pasta).unwrap();
+    }
+
+    #[test]
+    fn quem_quer_a_instalacao_espera_o_app_que_esta_fechando() {
+        let pasta = std::env::temp_dir().join(format!("fechando-{}", std::process::id()));
+        fs::create_dir(&pasta).unwrap();
+        File::create(pasta.join(TRAVA)).unwrap();
+        let app = travar(&pasta, "a.b").unwrap();
+        let fechamento = trava_do_fechamento(&pasta).unwrap();
+        // A trava que ninguém prendeu é a de um app aberto, ou a de um Runtime que não a conhece.
+        assert!(aberto(&pasta));
+        assert!(travar(&pasta, "a.b").is_err());
+
+        fechamento.lock().unwrap();
+        assert!(!aberto(&pasta), "para o usuário, ele fechou");
+        thread::scope(|escopo| {
+            let vivo = escopo.spawn(|| {
+                thread::sleep(CONSULTA * 4);
+                // O fim do processo solta as duas, em qualquer ordem.
+                drop(fechamento);
+                drop(app);
+                Instant::now()
+            });
+            let novo = travar(&pasta, "a.b").unwrap();
+            assert!(Instant::now() >= vivo.join().unwrap());
+            assert!(aberto(&pasta), "o novo está aberto");
+            drop(novo);
+        });
         fs::remove_dir_all(&pasta).unwrap();
     }
 }
