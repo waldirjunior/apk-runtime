@@ -103,7 +103,7 @@ impl Falso {
         }
     }
 
-    fn trocar(&self, feito: &str, pacote: &str, versao: i64) -> (Registro, Registro) {
+    fn trocar(&self, feito: &str, pacote: &str, versao: i64) -> Feito<Troca> {
         let mut mundo = self.mundo();
         mundo.feitos.push(format!("{feito} {pacote}"));
         let app = mundo
@@ -113,7 +113,11 @@ impl Falso {
         let app = app.unwrap();
         let antes = std::mem::replace(&mut app.registro, registro(pacote, versao));
         app.tem_anterior = true;
-        (antes, app.registro.clone())
+        let depois = app.registro.clone();
+        Feito {
+            feito: (antes, depois),
+            ressalva: mundo.ressalva.clone(),
+        }
     }
 }
 
@@ -146,17 +150,20 @@ impl Motor for Falso {
         Ok(format!("{} {lado}", exame.apk().pacote).into_bytes())
     }
 
-    fn instalar(&self, exame: &Exame) -> Resultado<Registro> {
+    fn instalar(&self, exame: &Exame) -> Resultado<Feito<Registro>> {
         self.passar("instalar")?;
         let apk = exame.apk();
         let mut mundo = self.mundo();
         mundo.feitos.push(format!("instalar {}", apk.pacote));
         let app = instalado(&apk.pacote, apk.codigo_da_versao);
         mundo.apps.push(app.clone());
-        Ok(app.registro)
+        Ok(Feito {
+            feito: app.registro,
+            ressalva: mundo.ressalva.clone(),
+        })
     }
 
-    fn atualizar(&self, exame: &Exame) -> Resultado<(Registro, Registro)> {
+    fn atualizar(&self, exame: &Exame) -> Resultado<Feito<Troca>> {
         self.passar("atualizar")?;
         let apk = exame.apk();
         Ok(self.trocar("atualizar", &apk.pacote, apk.codigo_da_versao))
@@ -167,7 +174,7 @@ impl Motor for Falso {
         Ok(apk(pacote, 1))
     }
 
-    fn voltar(&self, pacote: &str) -> Resultado<(Registro, Registro)> {
+    fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>> {
         self.passar("voltar")?;
         Ok(self.trocar("voltar", pacote, 1))
     }
@@ -582,20 +589,56 @@ fn a_falha_diz_por_que_e_a_folha_fica_para_tentar_de_novo() {
     assert_eq!(j.feitos(), ["instalar a.a"]);
 }
 
-/// O Instalador pode falhar depois de instalar, no Lançador. A folha ofereceria instalar outra vez.
+/// Outro comando pode ter mudado o app no meio. A folha ofereceria instalar outra vez.
 #[test]
 fn a_falha_depois_de_mudar_o_app_fecha_a_folha() {
     let j = Janela::com(Vec::new());
     j.examinado(apk("a.a", 1), Situacao::Novo);
     j.falso.mudar(|m| {
-        m.falhas
-            .insert("instalar", "está instalado, mas o Lançador não");
+        m.falhas.insert("instalar", "já está instalado");
         m.apps.push(instalado("a.a", 1));
     });
     j.clicar("Instalar");
     let tela = j.pronta();
     assert_eq!((tela.folha, tela.apps.len()), (None, 1));
     assert!(tela.aviso.unwrap().erro);
+}
+
+/// O que valeu é dito, mesmo com o Lançador por refazer: senão a pessoa tentaria de novo o que já foi feito.
+#[test]
+fn a_ressalva_vem_depois_do_que_valeu_e_fecha_a_folha() {
+    let j = Janela::com(Vec::new());
+    j.falso
+        .mudar(|m| m.ressalva = Some("o Lançador dele não ficou pronto".into()));
+    let mut ditos = Vec::new();
+    for (versao, situacao, botao) in [
+        (1, Situacao::Novo, "Instalar"),
+        (1, Situacao::Igual(registro("a.a", 1)), "Instalar de novo"),
+        (2, Situacao::MaisNovo(registro("a.a", 1)), "Atualizar"),
+    ] {
+        j.examinado(apk("a.a", versao), situacao);
+        j.clicar(botao);
+        let tela = j.pronta();
+        assert_eq!(tela.folha, None);
+        ditos.push(tela.aviso.unwrap());
+    }
+    j.clicar("Voltar…");
+    j.pronta();
+    j.clicar("Voltar");
+    ditos.push(j.pronta().aviso.unwrap());
+    assert!(ditos.iter().all(|aviso| aviso.erro));
+    let textos: Vec<&str> = ditos.iter().map(|aviso| aviso.texto.as_str()).collect();
+    assert_eq!(
+        textos,
+        [
+            "App a.a instalado, mas o Lançador dele não ficou pronto.",
+            "App a.a instalado de novo, na versão 1.1, com os dados mantidos, mas o Lançador dele não ficou pronto.",
+            "App a.a atualizado da versão 1.1 para a 1.2, com os dados mantidos, mas o Lançador dele não \
+             ficou pronto.",
+            "App a.a voltou da versão 1.2 para a 1.1, com os dados mantidos, mas o Lançador dele não ficou \
+             pronto.",
+        ]
+    );
 }
 
 #[test]

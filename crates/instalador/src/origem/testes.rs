@@ -216,10 +216,10 @@ impl Cenario {
     }
 
     /// Baixa e atualiza, como o comando faz.
-    fn atualizar(&self) -> Resultado<Option<(Registro, Registro)>> {
+    fn atualizar(&self) -> Resultado<Option<Troca>> {
         let baixada = self.baixar()?;
         baixada
-            .map(|baixada| self.instalador.atualizar_baixada(&baixada))
+            .map(|baixada| Ok(self.instalador.atualizar_baixada(&baixada)?.feito))
             .transpose()
     }
 
@@ -637,7 +637,7 @@ fn baixa_confere_atualiza_e_lembra_de_que_tag_veio() {
         [baixando(total), Passo::Conferindo]
     );
 
-    let (antes, depois) = c.instalador.atualizar_baixada(&baixada).unwrap();
+    let (antes, depois) = c.instalador.atualizar_baixada(&baixada).unwrap().feito;
     assert_eq!(
         (
             antes.codigo_da_versao & 0xffff,

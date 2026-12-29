@@ -19,14 +19,23 @@ use crate::{Resultado, em, gravar_app};
 
 const INCOMPLETA: &str = ".troca-incompleta";
 
-/// Põe na Instalação o APK e o registro dados e guarda o APK que estava em uso como o anterior.
-pub fn trocar(pasta: &Path, apk: &[u8], registro: &Registro) -> Resultado<()> {
-    preparar(pasta, apk, registro)?;
+/// O APK que fica como o anterior depois da troca.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Guardar {
+    /// O que estava em uso.
+    OQueSai,
+    /// O que já era o anterior.
+    OQueJaEsta,
+}
+
+/// Põe na Instalação o APK e o registro dados.
+pub fn trocar(pasta: &Path, apk: &[u8], registro: &Registro, guardar: Guardar) -> Resultado<()> {
+    preparar(pasta, apk, registro, guardar)?;
     concluir_troca(pasta)
 }
 
 /// Monta a troca e a faz valer, sem levar os itens para o lugar.
-fn preparar(pasta: &Path, apk: &[u8], registro: &Registro) -> Resultado<()> {
+fn preparar(pasta: &Path, apk: &[u8], registro: &Registro, guardar: Guardar) -> Resultado<()> {
     let incompleta = pasta.join(INCOMPLETA);
     apagar(&incompleta)?;
     fs::create_dir(&incompleta).map_err(em(&incompleta))?;
@@ -35,8 +44,13 @@ fn preparar(pasta: &Path, apk: &[u8], registro: &Registro) -> Resultado<()> {
     let montada = gravar_app(&incompleta, apk, registro).and_then(|()| {
         // Mesmo vazia, a pasta entra na troca: é ela que tira do lugar as bibliotecas do APK que sai.
         fs::create_dir_all(&bibliotecas).map_err(em(&bibliotecas))?;
-        fs::copy(pasta.join(APK), &anterior).map_err(em(&anterior))?;
-        for caminho in [&anterior, &bibliotecas, &incompleta] {
+        if guardar == Guardar::OQueSai {
+            fs::copy(pasta.join(APK), &anterior).map_err(em(&anterior))?;
+            File::open(&anterior)
+                .and_then(|a| a.sync_all())
+                .map_err(em(&anterior))?;
+        }
+        for caminho in [&bibliotecas, &incompleta] {
             let arquivo = File::open(caminho).map_err(em(caminho))?;
             arquivo.sync_all().map_err(em(caminho))?;
         }
@@ -63,7 +77,7 @@ pub mod testes {
 
     /// Uma troca que parou depois de valer, com os itens dados já levados para o lugar.
     pub fn interrompida(pasta: &Path, apk: &[u8], registro: &Registro, levados: &[&str]) {
-        preparar(pasta, apk, registro).unwrap();
+        preparar(pasta, apk, registro, Guardar::OQueSai).unwrap();
         for item in levados {
             fs::rename(pasta.join(TROCA).join(item), pasta.join(item)).unwrap();
         }

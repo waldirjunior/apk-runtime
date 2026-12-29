@@ -30,7 +30,7 @@ use instalacao::json::{self, Valor};
 use sha2::{Digest, Sha256};
 
 use crate::lancador::so_o_visivel;
-use crate::{Exame, Instalador, Lido, Raiz, Resultado, em, gravar};
+use crate::{Exame, Feito, Instalador, Lido, Raiz, Resultado, Troca, em, gravar};
 
 /// A origem na Instalação, onde o app só lê.
 const ARQUIVO: &str = "origem.json";
@@ -1203,12 +1203,12 @@ impl Instalador {
     }
 
     /// Atualiza o app com o que foi baixado para ele, pelas regras de `atualizar`, e anota de que tag saiu a
-    /// versão. Devolve o registro de antes e o novo.
-    pub fn atualizar_baixada(&self, baixada: &Baixada) -> Resultado<(Registro, Registro)> {
+    /// versão. Devolve o registro de antes e o novo, com a ressalva de `atualizar`.
+    pub fn atualizar_baixada(&self, baixada: &Baixada) -> Resultado<Feito<Troca>> {
         let trocados = self.atualizar_examinado(&baixada.exame)?;
         let anotar = || {
             let raiz = Raiz::travar(&self.raiz)?;
-            let (registro, pasta) = self.instalacao(&trocados.1.app.pacote)?;
+            let (registro, pasta) = self.instalacao(&trocados.feito.1.app.pacote)?;
             if let Some(mut ligada) = ler_ligada(&pasta)? {
                 let codigo = registro.codigo_da_versao;
                 ligada.instaladas.retain(|(_, outro)| *outro != codigo);

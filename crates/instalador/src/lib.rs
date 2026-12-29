@@ -51,6 +51,7 @@ use instalacao::{
 
 pub use crate::apk::Apk;
 use crate::credenciais::Chaveiro;
+use crate::troca::Guardar;
 use crate::zip::Zip;
 
 pub type Resultado<T> = Result<T, String>;
@@ -108,6 +109,9 @@ pub struct Feito<T> {
     pub feito: T,
     pub ressalva: Option<String>,
 }
+
+/// O registro de antes e o de depois de uma troca de APK.
+pub type Troca = (Registro, Registro);
 
 /// Um app instalado, como a lista o mostra.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,17 +318,18 @@ impl Instalador {
         desenhado
     }
 
-    /// Cria a Instalação do APK e devolve o registro e a pasta dela. O APK que não abriria é recusado.
-    pub fn instalar(&self, apk: &Path) -> Resultado<(Registro, PathBuf)> {
+    /// Cria a Instalação do APK e devolve o registro e a pasta dela. O APK que não abriria é recusado. A
+    /// ressalva diz por que o Lançador não ficou pronto.
+    pub fn instalar(&self, apk: &Path) -> Resultado<Feito<(Registro, PathBuf)>> {
         self.instalar_lido(&Lido::ler(apk)?)
     }
 
     /// O mesmo, com o APK já examinado.
-    pub fn instalar_examinado(&self, exame: &Exame) -> Resultado<(Registro, PathBuf)> {
+    pub fn instalar_examinado(&self, exame: &Exame) -> Resultado<Feito<(Registro, PathBuf)>> {
         self.instalar_lido(&exame.lido)
     }
 
-    fn instalar_lido(&self, lido: &Lido) -> Resultado<(Registro, PathBuf)> {
+    fn instalar_lido(&self, lido: &Lido) -> Resultado<Feito<(Registro, PathBuf)>> {
         lido.conferir_que_abre()?;
         let raiz = Raiz::travar(&self.raiz)?;
         let destino = self.raiz.join(&lido.apk.pacote);
@@ -340,23 +345,28 @@ impl Instalador {
             let _ = pastas::apagar(&nova);
             return Err(erro);
         }
-        self.refazer_lancador(&raiz, &destino, &mut registro)?;
-        Ok((registro, destino))
+        let ressalva = self.refazer_lancador(&raiz, &destino, &mut registro).err();
+        Ok(Feito {
+            feito: (registro, destino),
+            ressalva,
+        })
     }
 
     /// Troca o APK da Instalação por outro do mesmo app e devolve o registro de antes e o novo. Os
-    /// dados do app não são tocados, e o APK que sai fica guardado para `voltar`.
-    pub fn atualizar(&self, pacote: &str, apk: &Path) -> Resultado<(Registro, Registro)> {
+    /// dados do app não são tocados, e o APK que sai fica guardado para `voltar`, a não ser que o novo
+    /// seja da mesma versão e já haja um guardado, ou que seja o mesmo arquivo. A ressalva diz por que o
+    /// Lançador não ficou pronto; a troca já vale.
+    pub fn atualizar(&self, pacote: &str, apk: &Path) -> Resultado<Feito<Troca>> {
         conferir_pacote(pacote)?;
         self.atualizar_com(pacote, &Lido::ler(apk)?)
     }
 
     /// O mesmo, com o APK já examinado, no app do pacote dele.
-    pub fn atualizar_examinado(&self, exame: &Exame) -> Resultado<(Registro, Registro)> {
+    pub fn atualizar_examinado(&self, exame: &Exame) -> Resultado<Feito<Troca>> {
         self.atualizar_com(&exame.lido.apk.pacote, &exame.lido)
     }
 
-    fn atualizar_com(&self, pacote: &str, novo: &Lido) -> Resultado<(Registro, Registro)> {
+    fn atualizar_com(&self, pacote: &str, novo: &Lido) -> Resultado<Feito<Troca>> {
         novo.conferir_que_abre()?;
         let (arquivo, lido) = (novo.arquivo.display(), &novo.apk);
         let raiz = Raiz::travar(&self.raiz)?;
@@ -378,9 +388,22 @@ impl Instalador {
             ));
         }
         let mut registro = com_o_apk(&atual, lido);
-        troca::trocar(&pasta, &novo.dados, &registro)?;
-        self.refazer_lancador(&raiz, &pasta, &mut registro)?;
-        Ok((atual, registro))
+        let da_mesma_versao = lido.codigo_da_versao == atual.codigo_da_versao;
+        let em_uso = pasta.join(APK);
+        let guardar = if da_mesma_versao
+            && (pasta.join(APK_ANTERIOR).exists()
+                || fs::read(&em_uso).map_err(em(&em_uso))? == novo.dados)
+        {
+            Guardar::OQueJaEsta
+        } else {
+            Guardar::OQueSai
+        };
+        troca::trocar(&pasta, &novo.dados, &registro, guardar)?;
+        let ressalva = self.refazer_lancador(&raiz, &pasta, &mut registro).err();
+        Ok(Feito {
+            feito: (atual, registro),
+            ressalva,
+        })
     }
 
     /// O APK que `voltar` poria em uso, lido e conferido.
@@ -391,16 +414,20 @@ impl Instalador {
     }
 
     /// Troca o APK em uso pelo que estava antes dele e devolve o registro de antes e o novo. O que
-    /// sai fica guardado no lugar do que volta. Os dados do app não são tocados.
-    pub fn voltar(&self, pacote: &str) -> Resultado<(Registro, Registro)> {
+    /// sai fica guardado no lugar do que volta. Os dados do app não são tocados. A ressalva é a de
+    /// `atualizar`.
+    pub fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>> {
         let raiz = Raiz::travar(&self.raiz)?;
         let (atual, pasta, _trava) = self.fechada(pacote)?;
         recusar_links(&pasta)?;
         let anterior = ler_anterior(&atual, &pasta)?;
         let mut novo = com_o_apk(&atual, &anterior.apk);
-        troca::trocar(&pasta, &anterior.dados, &novo)?;
-        self.refazer_lancador(&raiz, &pasta, &mut novo)?;
-        Ok((atual, novo))
+        troca::trocar(&pasta, &anterior.dados, &novo, Guardar::OQueSai)?;
+        let ressalva = self.refazer_lancador(&raiz, &pasta, &mut novo).err();
+        Ok(Feito {
+            feito: (atual, novo),
+            ressalva,
+        })
     }
 
     /// As Instalações da raiz, por pacote. Pasta que não é do Instalador não entra.
@@ -613,8 +640,8 @@ impl Instalador {
         let _ = pastas::apagar(&icones);
         feito.map_err(|e: String| {
             format!(
-                "{} está instalado, mas o Lançador dele não ficou pronto: {e}",
-                registro.app.pacote
+                "o Lançador dele, o app que se abre no Mac, não ficou pronto: {e}. Para refazê-lo, \
+                 instale de novo o APK desta versão"
             )
         })
     }

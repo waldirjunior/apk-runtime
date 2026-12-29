@@ -38,13 +38,15 @@ impl Cenario {
     }
 
     fn instalar(&self, pacote: &str) -> Resultado<(Registro, PathBuf)> {
-        self.instalador
-            .instalar(&self.arquivo("app.apk", &apk(pacote)))
+        sem_ressalva(
+            self.instalador
+                .instalar(&self.arquivo("app.apk", &apk(pacote))),
+        )
     }
 
-    fn atualizar(&self, versao: u32, chave: &Chave) -> Resultado<(Registro, Registro)> {
+    fn atualizar(&self, versao: u32, chave: &Chave) -> Resultado<Troca> {
         let apk = self.arquivo("novo.apk", &apk_de(PACOTE, versao, chave));
-        self.instalador.atualizar(PACOTE, &apk)
+        sem_ressalva(self.instalador.atualizar(PACOTE, &apk))
     }
 
     /// O que há na raiz das Instalações.
@@ -67,12 +69,10 @@ impl Drop for Cenario {
     }
 }
 
-/// O que um comando fez sem deixar nada por fazer.
-fn inteiro<T>(feito: T) -> Feito<T> {
-    Feito {
-        feito,
-        ressalva: None,
-    }
+/// O que o comando fez; erro também se ele deixou algo por fazer.
+fn sem_ressalva<T>(feito: Resultado<Feito<T>>) -> Resultado<T> {
+    let Feito { feito, ressalva } = feito?;
+    ressalva.map_or(Ok(feito), Err)
 }
 
 #[test]
@@ -115,7 +115,11 @@ fn as_bibliotecas_nativas_vao_para_a_instalacao() {
             ("lib/x86_64/liba.so", b"a de x86"),
         ],
     );
-    let (_, pasta) = c.instalador.instalar(&c.arquivo("app.apk", &app)).unwrap();
+    let (_, pasta) = c
+        .instalador
+        .instalar(&c.arquivo("app.apk", &app))
+        .unwrap()
+        .feito;
     let bibliotecas = pasta.join("lib/arm64");
     assert_eq!(
         fs::read(bibliotecas.join("liba.so")).unwrap(),
@@ -206,7 +210,7 @@ fn apk_que_nao_abriria_nao_instala_nem_atualiza_mas_volta() {
 
     // Instalado antes de o Instalador o recusar, ele ainda é a volta de quem atualizou.
     fs::write(pasta.join("anterior.apk"), apk_dividido(PACOTE)).unwrap();
-    let (_, voltou) = c.instalador.voltar(PACOTE).unwrap();
+    let (_, voltou) = c.instalador.voltar(PACOTE).unwrap().feito;
     assert_eq!(voltou.codigo_da_versao, 9);
 }
 
@@ -267,7 +271,7 @@ fn o_que_entra_e_o_que_foi_examinado_e_nao_o_arquivo_de_agora() {
         exame
     };
     let exame = trocar_depois(7);
-    let (_, pasta) = c.instalador.instalar_examinado(&exame).unwrap();
+    let (_, pasta) = c.instalador.instalar_examinado(&exame).unwrap().feito;
     let instalado = || fs::read(pasta.join("base.apk")).unwrap();
     assert_eq!(instalado(), apk_de(PACOTE, 7, &MINHA));
     let exame = trocar_depois(8);
@@ -352,7 +356,10 @@ fn remover_apaga_a_instalacao_com_os_dados() {
     let (_, pasta) = c.instalar(PACOTE).unwrap();
     fs::create_dir_all(pasta.join("dados/files/a")).unwrap();
     fs::write(pasta.join("dados/files/a/b"), "x").unwrap();
-    assert_eq!(c.instalador.remover(PACOTE), Ok(inteiro(pasta.clone())));
+    assert_eq!(
+        sem_ressalva(c.instalador.remover(PACOTE)),
+        Ok(pasta.clone())
+    );
     assert!(!pasta.exists());
     assert_eq!(c.na_raiz(), Vec::<String>::new());
     let erro = c.instalador.remover(PACOTE).unwrap_err();
@@ -445,7 +452,7 @@ fn com_o_app_aberto_nao_abre_de_novo_nem_remove() {
             "--janela",
         ]
     );
-    assert_eq!(c.instalador.remover(PACOTE), Ok(inteiro(pasta)));
+    assert_eq!(sem_ressalva(c.instalador.remover(PACOTE)), Ok(pasta));
 }
 
 const MINHA: Chave = Chave(1);
@@ -492,7 +499,8 @@ fn atualizar_troca_o_apk_guarda_o_anterior_e_nao_toca_nos_dados() {
     let pasta = com_dados(&c);
     let dados = dados_do_app(&pasta);
     let pasta_dos_dados = fs::metadata(pasta.join("dados")).unwrap();
-    for (de, para) in [(7, 8), (8, 8), (8, 30)] {
+    // A mesma versão de novo não toma o lugar da guardada para voltar.
+    for (de, para, guardada) in [(7, 8, 7), (8, 8, 7), (8, 30, 8)] {
         let (antes, depois) = c.atualizar(para, &MINHA).unwrap();
         assert_eq!(antes.codigo_da_versao & 0xffff, i64::from(de));
         assert_eq!(depois.codigo_da_versao & 0xffff, i64::from(para));
@@ -500,8 +508,8 @@ fn atualizar_troca_o_apk_guarda_o_anterior_e_nao_toca_nos_dados() {
             (depois.app.clone(), depois.instalado_em),
             (antes.app, antes.instalado_em)
         );
-        let de = apk_de(PACOTE, de, &MINHA);
-        assert_eq!(fs::read(pasta.join("anterior.apk")).unwrap(), de);
+        let guardada = apk_de(PACOTE, guardada, &MINHA);
+        assert_eq!(fs::read(pasta.join("anterior.apk")).unwrap(), guardada);
         let para = apk_de(PACOTE, para, &MINHA);
         assert_eq!(fs::read(pasta.join("base.apk")).unwrap(), para);
         assert_eq!(c.instalador.listar(), Ok(vec![depois]));
@@ -546,7 +554,8 @@ fn as_bibliotecas_nativas_trocam_com_o_apk() {
                 ("lib/arm64-v8a/libvelha.so", b"velha"),
             ],
         ))
-        .unwrap();
+        .unwrap()
+        .feito;
     let bibliotecas = || retrato(&pasta.join("lib"));
     let da_7 = bibliotecas();
 
@@ -604,7 +613,10 @@ fn voltar_restaura_o_apk_anterior_e_desfaz_a_volta() {
     let (sete, oito) = c.atualizar(8, &MINHA).unwrap();
     let dados = dados_do_app(&pasta);
     for (de, para, versao) in [(&oito, &sete, 7), (&sete, &oito, 8)] {
-        assert_eq!(c.instalador.voltar(PACOTE), Ok((de.clone(), para.clone())));
+        assert_eq!(
+            sem_ressalva(c.instalador.voltar(PACOTE)),
+            Ok((de.clone(), para.clone()))
+        );
         let apk = apk_de(PACOTE, versao, &MINHA);
         assert_eq!(fs::read(pasta.join("base.apk")).unwrap(), apk);
         assert_eq!(c.instalador.listar(), Ok(vec![para.clone()]));
@@ -735,7 +747,7 @@ fn pasta_sem_permissao_nos_dados_de_um_app_nao_segura_a_remocao_nem_os_outros() 
     fs::write(sem_permissao.join("a/segredo"), "do app").unwrap();
     somente_leitura(&sem_permissao.join("a"), true);
     chmod("000", &sem_permissao);
-    assert_eq!(c.instalador.remover(PACOTE), Ok(inteiro(pasta)));
+    assert_eq!(sem_ressalva(c.instalador.remover(PACOTE)), Ok(pasta));
     assert_eq!(c.na_raiz(), Vec::<String>::new());
 }
 
@@ -825,7 +837,7 @@ fn a_copia_instalada_e_a_conferida_mesmo_com_o_arquivo_trocado_no_meio() {
             }
         });
         for _ in 0..40 {
-            let (registro, pasta) = c.instalador.instalar(&apk).unwrap();
+            let (registro, pasta) = c.instalador.instalar(&apk).unwrap().feito;
             let instalado = Apk::ler(&fs::read(pasta.join("base.apk")).unwrap()).unwrap();
             let igual = instalado.codigo_da_versao == registro.codigo_da_versao;
             c.instalador.remover(PACOTE).unwrap();
@@ -974,11 +986,11 @@ fn atualizar_refaz_o_lancador_com_o_nome_novo_e_voltar_tambem() {
     let (c, lancadores) = com_lancadores();
     c.instalar(PACOTE).unwrap();
     let apk = c.arquivo("novo.apk", &apk_com_rotulo(PACOTE, 8, &MINHA, "Nome/novo"));
-    let (_, novo) = c.instalador.atualizar(PACOTE, &apk).unwrap();
+    let (_, novo) = c.instalador.atualizar(PACOTE, &apk).unwrap().feito;
     assert_eq!(nomes(&lancadores), ["Nome-novo.app"]);
     let caminho = lancadores.join("Nome-novo.app");
     assert_eq!(novo.lancador.as_deref(), caminho.to_str());
-    let (_, velho) = c.instalador.voltar(PACOTE).unwrap();
+    let (_, velho) = c.instalador.voltar(PACOTE).unwrap().feito;
     assert_eq!(nomes(&lancadores), ["Olá.app"]);
     assert_eq!(c.instalador.listar(), Ok(vec![velho]));
 }
@@ -1283,14 +1295,65 @@ fn lancador_que_nao_fica_pronto_diz_por_que_e_deixa_o_app_instalado() {
         "#!/bin/bash\necho 'java.lang.Error: sem ícone' >&2\nexit 3\n",
     )
     .unwrap();
-    let erro = c.instalar(PACOTE).unwrap_err();
+    let app = c.arquivo("app.apk", &apk(PACOTE));
+    let instalado = c.instalador.instalar(&app).unwrap();
+    assert_eq!(instalado.feito.0.app.pacote, PACOTE);
+    let ressalva = instalado.ressalva.unwrap();
     assert!(
-        erro.contains("está instalado, mas o Lançador") && erro.contains("sem ícone"),
-        "{erro}"
+        ressalva.contains("o Lançador dele") && ressalva.contains("sem ícone"),
+        "{ressalva}"
     );
     assert!(!lancadores.exists());
     assert_eq!(c.na_raiz(), [PACOTE]);
     assert_eq!(c.instalador.listar().unwrap()[0].lancador, None);
+}
+
+#[test]
+fn a_mesma_versao_de_novo_so_guarda_a_que_sai_se_ela_e_outra() {
+    let c = Cenario::novo();
+    c.instalar(PACOTE).unwrap();
+    let em_uso = c.instalador.listar().unwrap().remove(0);
+    c.atualizar(7, &MINHA).unwrap();
+    assert!(c.instalador.anterior(PACOTE).is_err(), "é o mesmo arquivo");
+    let outro = apk_com_rotulo(PACOTE, 7, &MINHA, "Outro");
+    let outro = c.arquivo("outro.apk", &outro);
+    let (_, novo) = sem_ressalva(c.instalador.atualizar(PACOTE, &outro)).unwrap();
+    assert_eq!(novo.codigo_da_versao, em_uso.codigo_da_versao);
+    assert_eq!(c.instalador.anterior(PACOTE).unwrap().rotulo, em_uso.rotulo);
+}
+
+/// A troca do APK já vale quando o Lançador falha: dizer que não atualizou levaria a pessoa a tentar de
+/// novo, e a segunda vez não pode custar a versão guardada para voltar.
+#[test]
+fn com_o_apk_trocado_e_o_lancador_nao_a_volta_continua_no_lugar() {
+    let (c, lancadores) = com_lancadores();
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    let executar = c.pasta.join("runtime/executar");
+    let que_desenha = fs::read(&executar).unwrap();
+    let anterior = || Apk::ler(&fs::read(pasta.join(APK_ANTERIOR)).unwrap()).unwrap();
+    fs::write(&executar, "#!/bin/bash\nexit 3\n").unwrap();
+
+    let oito = c.arquivo("8.apk", &apk_de(PACOTE, 8, &MINHA));
+    let trocado = c.instalador.atualizar(PACOTE, &oito).unwrap();
+    assert!(trocado.ressalva.unwrap().contains("o Lançador dele"));
+    let (sete, em_uso) = trocado.feito;
+    assert_eq!(
+        c.instalador.listar().unwrap()[0].codigo_da_versao,
+        em_uso.codigo_da_versao
+    );
+    assert_eq!(anterior().codigo_da_versao, sete.codigo_da_versao);
+
+    // O mesmo APK, para refazer o Lançador.
+    fs::write(&executar, que_desenha).unwrap();
+    fs::remove_dir_all(lancadores.join("Olá.app")).unwrap();
+    sem_ressalva(c.instalador.atualizar(PACOTE, &oito)).unwrap();
+    assert_eq!(nomes(&lancadores), ["Olá.app"]);
+    assert_eq!(anterior().codigo_da_versao, sete.codigo_da_versao);
+
+    fs::write(&executar, "#!/bin/bash\nexit 3\n").unwrap();
+    let voltou = c.instalador.voltar(PACOTE).unwrap();
+    assert!(voltou.ressalva.is_some());
+    assert_eq!(voltou.feito.1.codigo_da_versao, sete.codigo_da_versao);
 }
 
 #[test]
