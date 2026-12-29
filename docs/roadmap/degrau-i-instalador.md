@@ -1,6 +1,6 @@
-# Proposta: Degrau do Instalador para baixar
+# Degrau I: Instalador para baixar
 
-**Estado:** Proposta de 2026-12-28, para decisão do dono do projeto. A DI.2 e a parte da quarentena da DI.9 estão feitas, porque corrigem defeitos que já havia. A DI.3 e a DI.4 também, porque não dependem da escolha da janela. · **Prazo:** a fechar depois da DI.3 · **Critério de parada:** o dobro do prazo · **Ordem:** depois do portão P6 para publicar; a janela pode andar antes
+**Estado:** Em andamento (iniciado em 2026-12-28) · **Prazo:** a fechar · **Critério de parada:** o dobro do prazo · **Ordem:** depois do portão P6 para publicar; a janela pode andar antes
 
 As escolhas e os motivos estão no [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md), e o que foi conferido, no [estudo](../pesquisa/instalador-para-baixar.md).
 
@@ -10,8 +10,8 @@ Uma pessoa que nunca abriu um terminal baixa o APK Runtime do GitHub num Mac, in
 
 ## Depende de
 
-- **Para a janela (DI.2 a DI.6):** o aceite do ADR 0049, pelo menos nas decisões 1 e 6. A DI.7 pede a decisão 2, e a DI.8, a 3.
-- **Para publicar (DI.9 a DI.12):** o [Degrau 6](degrau-6-primeira-entrega.md) concluído, com o portão P6, e as decisões 4 e 5. A D6.10, adiada, é retomada aqui pela DI.10.
+- **Para a janela, a origem de versões e a atualização do Runtime (DI.2 a DI.8):** o aceite do ADR 0049, dado pelo dono do projeto em 2026-12-28.
+- **Para publicar (DI.9 a DI.12):** o [Degrau 6](degrau-6-primeira-entrega.md) concluído, com o portão P6, e o inventário de licenças da DI.11. A conta da Apple (decisão 4 do ADR) ficou para depois; a D6.10, adiada, é retomada aqui pela DI.10 quando houver uma.
 
 ## App do Degrau
 
@@ -36,11 +36,14 @@ O `hello-kotlin`, compilado aqui, em todos os testes. O Orca Mobile oficial na c
 
 DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em ordem. DI.6, DI.7, DI.8 e DI.9 andam em paralelo depois da DI.5. DI.10 e DI.11 antes da DI.12.
 
+### Andamento
+
+- **DI.2 e a quarentena da DI.9, prontas em 2026-12-28**, porque corrigiam defeitos que já havia ([o antes e o depois](../../evidencias/instalador/resultados.txt)).
+- **DI.3 e DI.4, prontas em 2026-12-28.**
+
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
 **O exame de um APK (DI.3)** leva 0,14 s no Orca Mobile 0.0.78, com a assinatura conferida, e o ícone, que abre a VM, 0,7 s. No `hello-kotlin`, 3 ms e 1,4 s. É uma leitura só de cada, neste MacBook, em 2026-12-28. Por isso a folha do APK aparece antes, e o ícone entra depois.
-
-**O protótipo** é a DI.3, a DI.4 e a DI.5 sem o ícone de alta fidelidade, sem `voltar` e sem baixar nada.
 
 ## A prova da quarentena
 
@@ -105,7 +108,7 @@ Os da coluna "Verificação", e:
 Além da comum, em [`qualidade.md`](../qualidade.md):
 
 - [ ] DI.1 a DI.12 concluídas, ou a DI.10 adiada por decisão registrada.
-- [ ] O ADR 0049 aceito, e o G4 e o G5 mudados pelo dono do projeto.
+- [x] O ADR 0049 aceito, e o G4 e o G5 mudados com o texto que o dono do projeto aceitou (2026-12-28).
 - [ ] O guia [instalar e abrir](../guias/instalar-e-abrir.md) e o README, nas duas línguas, contam o caminho pela janela.
 
 ## Riscos e saída
@@ -117,3 +120,13 @@ Além da comum, em [`qualidade.md`](../qualidade.md):
 | O programa do Lançador precisa mudar depois da primeira versão | A migração das chaves entra antes da mudança, com teste |
 | O GitHub muda ou limita a API | A janela diz que não conseguiu procurar, e o arquivo escolhido à mão continua a valer |
 | Uma versão nova do app não roda no Runtime | `voltar`, na mesma tela. A janela lembra disso depois de atualizar |
+
+## Registro de conclusão
+
+| Campo | Valor |
+|---|---|
+| Data | |
+| Commit | |
+| Saída da verificação local | |
+| Medições | |
+| Conferência | |

@@ -1,6 +1,6 @@
 # O Instalador para baixar: o que foi conferido
 
-**Data:** 2026-12-28 · Sustenta o [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md), proposto, e a [proposta de Degrau](../roadmap/instalador-proposta.md)
+**Data:** 2026-12-28 · Sustenta o [ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md) e o [Degrau do Instalador](../roadmap/degrau-i-instalador.md)
 
 Marcas: **[M]** medido ou executado aqui, **[F]** lido na fonte citada, **[I]** leitura minha, **[S]** suposição. O Mac está no macOS 26.7.5. A versão atual do macOS é a 27.3.1 ([lista de 2026-12-21](https://eclecticlight.co/2026/12/21/apple-has-just-released-security-updates-to-macos-27-3-1-26-7-5-15-8-5-and-14-8-10/)), e **nada foi testado nela**. As saídas estão em [`resultados.txt`](../../evidencias/instalador/resultados.txt).
 

@@ -1,14 +1,14 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Um app para baixar, com uma janela por sistema sobre o mesmo Instalador, e a versão nova buscada só a pedido
 
-A pessoa baixa o **APK Runtime** do GitHub, abre, escolhe um APK, confere o que ele é e o instala como um app comum do computador. A mesma janela lista os apps, abre, atualiza, volta e remove. A lógica fica em `crates/instalador`, igual nos três sistemas, e cada sistema desenha a sua janela com o que já tem. Um app instalado pode ser ligado a um endereço de versões no GitHub: a janela avisa que saiu uma versão nova e a baixa quando a pessoa clica. Proposto em 2026-12-28, a pedido do dono do projeto.
+A pessoa baixa o **APK Runtime** do GitHub, abre, escolhe um APK, confere o que ele é e o instala como um app comum do computador. A mesma janela lista os apps, abre, atualiza, volta e remove. A lógica fica em `crates/instalador`, igual nos três sistemas, e cada sistema desenha a sua janela com o que já tem. Um app instalado pode ser ligado a um endereço de versões no GitHub: a janela avisa que saiu uma versão nova e a baixa quando a pessoa clica. Aceito pelo dono do projeto em 2026-12-28; proposto no mesmo dia, a pedido dele.
 
-As metas estão na [proposta de Degrau](../roadmap/instalador-proposta.md), e os fatos, com o que foi medido, no [estudo](../pesquisa/instalador-para-baixar.md).
+As metas estão no [Degrau do Instalador](../roadmap/degrau-i-instalador.md), e os fatos, com o que foi medido, no [estudo](../pesquisa/instalador-para-baixar.md).
 
-**Este ADR propõe mudar o G4 e sair do escopo do Degrau 6.** Nada disso vale até o dono do projeto aceitar. `guardrails.md` não foi tocado.
+**Este ADR muda o G4 e o G5** de [`guardrails.md`](../guardrails.md) e cria um Degrau novo, fora do escopo do Degrau 6.
 
 ## 1. A janela
 
@@ -49,7 +49,7 @@ O caso do Orca Mobile, conferido em 2026-12-28, pede três cuidados que valem pa
 - A ordem é pelo número, e não pelo texto: `0.0.100` vem depois de `0.0.75`.
 - Saíram 12 versões em 20 dias. O aviso é um sinal na lista, e nunca uma janela que se abre.
 
-### A mudança proposta nas regras
+### A mudança nas regras
 
 Texto para o G4, no lugar da última linha da tabela:
 
@@ -107,9 +107,9 @@ Um DMG com o `APK Runtime.app`, feito para ser arrastado para Aplicativos.
 
 Não é parecer jurídico. O que é fato e o que é leitura está [no estudo](../pesquisa/instalador-para-baixar.md#as-licenças-do-que-se-publica).
 
-| Peça | Recomendo | Fica com o dono do projeto |
+| Peça | Caminho | O que ainda depende de resposta |
 |---|---|---|
-| `framework.jar` e `framework-res.apk` | **Redistribuir com os avisos na primeira versão**, depois de um inventário da licença de cada pacote do jar. Compilar do fonte num Linux continua sendo o destino | Aceitar redistribuir o que o Robolectric publica |
+| `framework.jar` e `framework-res.apk` | **Redistribuir com os avisos na primeira versão**, depois de um inventário da licença de cada pacote do jar. Compilar do fonte num Linux continua sendo o destino | O resultado do inventário |
 | CEF | **Redistribuir**, como já decidido no G1, com o fonte guardado por nós | Confirmar que tirar idiomas e reassinar não é alterar |
 | Motor Java (GPLv2 com Classpath Exception) | **O fonte na mesma página do binário**, em cada versão: `ojluni`, `openjdkjvm`, os patches e os scripts | Nada: o G1 já pede |
 
@@ -131,15 +131,17 @@ Valem iguais: o exame do APK, as regras de instalar, atualizar e voltar, a orige
 | APK aceito | Com bibliotecas `x86_64` | O mesmo |
 | Depende de | W3.5 a W3.8, W4.3, W6.6 e W6.7 | L0.1 a L0.4, e das metas de janela, Lançador, cofre e sandbox, que ainda não estão escritas |
 
-## O que o dono do projeto decide
+## O que o dono do projeto decidiu
 
-| | Decisão | Recomendo |
+Em 2026-12-28.
+
+| | Decisão | Resposta |
 |---|---|---|
 | 1 | A janela: nativa por sistema ou comum | Nativa |
-| 2 | O Runtime baixar a versão nova de um app instalado, a pedido, e o texto do G4 e do G5 | Sim, com clique. Se não, a janela só avisa e abre a página |
+| 2 | O Runtime baixar a versão nova de um app instalado, a pedido, e o texto do G4 e do G5 | Sim, com o clique |
 | 3 | Atualizar o próprio Runtime pela janela, com uma chave de assinatura do projeto | Sim |
-| 4 | A conta da Apple, US$ 99 por ano | Abrir antes da primeira versão pública: evita a recusa ao abrir e a migração das chaves. Não é preciso agora, e a janela não espera por isso |
-| 5 | Redistribuir o framework do Robolectric com os avisos | Sim, depois do inventário |
+| 4 | A conta da Apple, US$ 99 por ano | **Fica para depois.** A recomendação é abrir antes da primeira versão pública: evita a recusa ao abrir e a migração das chaves. A janela não espera por isso |
+| 5 | O primeiro download levar o framework do Robolectric, com os avisos | Sim, depois de conferir as licenças |
 | 6 | App dividido: recusar agora, e instalar o conjunto depois | Recusar agora |
 
 ## Considered Options

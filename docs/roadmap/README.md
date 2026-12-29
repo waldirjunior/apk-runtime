@@ -23,6 +23,7 @@ O build, os testes e a execução no macOS acontecem num Mac, e os do Windows e 
 | 5 | [`degrau-5-orca-tela-inicial.md`](degrau-5-orca-tela-inicial.md) | Orca Mobile | 3 semanas | Em andamento |
 | 6 | [`degrau-6-primeira-entrega.md`](degrau-6-primeira-entrega.md) | Orca Mobile | 4 semanas | Em andamento |
 | J | [`degrau-j-java-mais-rapido.md`](degrau-j-java-mais-rapido.md), otimização pedida no portão P4 | Orca Mobile | a fechar na DJ.6 | Em andamento |
+| I | [`degrau-i-instalador.md`](degrau-i-instalador.md), o app para baixar, com janela ([ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md)) | `hello-kotlin` e Orca Mobile | a fechar | Em andamento |
 
 Os prazos são estimativa. Em sequência, somam de 7 a 10 meses, depois da revisão do Degrau 0 no portão P2. Cada Degrau para ao passar do dobro do prazo dele (Critério de parada).
 
