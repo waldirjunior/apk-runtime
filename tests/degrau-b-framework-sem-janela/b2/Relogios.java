@@ -15,9 +15,8 @@ import android.os.SystemClock;
  */
 public final class Relogios {
   private static final int AMOSTRAS = 2000;
-  // Tolerância entre os relógios: as três leituras de uma amostra não são simultâneas, e o
-  // uptimeMillis é truncado ao milissegundo.
-  private static final long TOLERANCIA_NS = 5_000_000L;
+  // Cada relógio arredonda para baixo a conta dos ciclos do processador.
+  private static final long ARREDONDAMENTO_NS = 1;
 
   private Relogios() {}
 
@@ -31,18 +30,21 @@ public final class Relogios {
     long realAnterior = Long.MIN_VALUE;
     long nanoAnterior = Long.MIN_VALUE;
     boolean naoRecuam = true;
-    long maiorDistanciaUptime = 0;
-    long menorSono = Long.MAX_VALUE;
-    long maiorSono = Long.MIN_VALUE;
+    boolean uptimeEntreOsNanos = true;
+    long menorSono = Long.MIN_VALUE;
+    long maiorSono = Long.MAX_VALUE;
     for (int i = 0; i < AMOSTRAS; i++) {
-      long nano = System.nanoTime();
+      // O processo pode perder a vez entre duas leituras: a do meio fica entre dois nanoTime, por
+      // mais que ele demore a voltar.
+      long antes = System.nanoTime();
       long uptime = SystemClock.uptimeMillis();
       long real = SystemClock.elapsedRealtimeNanos();
-      naoRecuam &= nano >= nanoAnterior && uptime >= uptimeAnterior && real >= realAnterior;
-      maiorDistanciaUptime = Math.max(maiorDistanciaUptime, Math.abs(uptime * 1_000_000L - nano));
-      menorSono = Math.min(menorSono, real - nano);
-      maiorSono = Math.max(maiorSono, real - nano);
-      nanoAnterior = nano;
+      long depois = System.nanoTime();
+      naoRecuam &= antes >= nanoAnterior && uptime >= uptimeAnterior && real >= realAnterior;
+      uptimeEntreOsNanos &= uptime >= antes / 1_000_000L && uptime <= depois / 1_000_000L;
+      menorSono = Math.max(menorSono, real - depois);
+      maiorSono = Math.min(maiorSono, real - antes);
+      nanoAnterior = depois;
       uptimeAnterior = uptime;
       realAnterior = real;
       if (i % 500 == 0) {
@@ -50,16 +52,16 @@ public final class Relogios {
       }
     }
     conferir(naoRecuam, "nenhum dos três recua em " + AMOSTRAS + " leituras");
-    conferir(maiorDistanciaUptime <= TOLERANCIA_NS,
-        "uptimeMillis anda junto com System.nanoTime (até 5 ms de distância)");
-    conferir(menorSono > -TOLERANCIA_NS && maiorSono - menorSono <= TOLERANCIA_NS,
+    conferir(uptimeEntreOsNanos, "uptimeMillis é o System.nanoTime em milissegundos");
+    // Um sono só, o mesmo em todas as leituras.
+    conferir(maiorSono >= 0 && menorSono <= maiorSono + ARREDONDAMENTO_NS,
         "elapsedRealtimeNanos soma o tempo dormido ao System.nanoTime");
-    long inicioNano = System.nanoTime();
-    long inicioUptime = SystemClock.uptimeMillis();
+    long inicio = SystemClock.uptimeMillis();
     Thread.sleep(200);
-    long passouNano = (System.nanoTime() - inicioNano) / 1_000_000L;
-    long passouUptime = SystemClock.uptimeMillis() - inicioUptime;
-    conferir(passouUptime >= 200 && Math.abs(passouUptime - passouNano) <= 5,
+    long antes = System.nanoTime() / 1_000_000L;
+    long uptime = SystemClock.uptimeMillis();
+    long depois = System.nanoTime() / 1_000_000L;
+    conferir(uptime - inicio >= 200 && uptime >= antes && uptime <= depois,
         "200 ms de espera contam igual nos dois relógios");
     System.out.println(System.nanoTime() + " " + SystemClock.elapsedRealtimeNanos());
   }

@@ -153,7 +153,7 @@ fn relogios_pelos_numeros_do_android() {
         (1, libc::CLOCK_UPTIME_RAW),
         (4, libc::CLOCK_UPTIME_RAW),
         (6, libc::CLOCK_UPTIME_RAW),
-        (7, libc::CLOCK_MONOTONIC),
+        (7, libc::CLOCK_MONOTONIC_RAW),
     ] {
         let antes = relogio_ns(hospedeiro);
         let (segundos, nanos) = tempo::ler(android).unwrap();
