@@ -15,7 +15,7 @@ use std::sync::Mutex;
 #[cfg_attr(target_os = "windows", path = "cofre/windows.rs")]
 mod do_sistema;
 
-pub use do_sistema::{criar, ler};
+pub use do_sistema::{criar, criar_a_das_versoes, ler, ler_a_das_versoes};
 
 pub const TAMANHO: usize = 32;
 pub type Chave = [u8; TAMANHO];

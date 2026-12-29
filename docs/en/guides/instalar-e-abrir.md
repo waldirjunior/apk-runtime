@@ -222,6 +222,17 @@ flowchart TD
 
 Reinstalling the same version, when its folder was touched, doesn't leave the apps without a Runtime either: the new copy is made ready alongside, and the two swap names in a single operation ([`pastas.rs`](../../../crates/host/src/pastas.rs)).
 
+## The Runtime updates itself, and only accepts what the project signed
+
+People who downloaded the APK Runtime once shouldn't have to download the DMG again. `apk-runtime runtime atualizar` (update) fetches the new version from the project's repository, over the same network and under the same rules [as an app's source](#the-new-version-can-come-from-github-when-asked). The window doesn't use it yet.
+
+The risk is greater than with an app: a tampered Runtime reaches all of them. So GitHub only says where the file is. Two things it doesn't control make the decision ([`runtime.rs`](../../../crates/instalador/src/origem/runtime.rs)):
+
+- **The signature.** Each version brings a list of its files, with each one's SHA-256, signed with the project's key. The Runtime in use has the public key. Nothing in the list is read before the signature checks out, and nothing in the download is opened before its digest matches the list.
+- **The number.** It has to be higher than that of every version already on the computer. An old version stays correctly signed forever, and without this rule someone could bring back one with a known flaw.
+
+`voltar` (go back) doesn't change: it only goes to the version already on disk. For a lost or leaked key there is a [proposal for two keys](../../adr/0051-duas-chaves-para-assinar-as-versoes.md), not yet decided. Until then the Runtime carries no key, and the search stays off.
+
 ## Removing
 
 `remover` deletes the app's Keychain items, the Launcher and the Installation, in that order. The Keychain can refuse, so it comes first: an app that wasn't removed still has its Launcher. If it stops halfway, the Installation is still there to be removed again. The Runtime stays.

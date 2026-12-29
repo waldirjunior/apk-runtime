@@ -11,4 +11,6 @@ falta! {
     "cofre" com_erro;
     pub fn ler(servico: &str, chaveiro: &Chaveiro) -> Result<Chave, String>;
     pub fn criar(servico: &str, chaveiro: &Chaveiro) -> Result<Chave, String>;
+    pub fn ler_a_das_versoes(chaveiro: &Chaveiro, pergunta: bool) -> Result<Chave, String>;
+    pub fn criar_a_das_versoes(chaveiro: &Chaveiro, pergunta: bool) -> Result<Chave, String>;
 }

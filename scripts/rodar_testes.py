@@ -86,6 +86,7 @@ DURACAO = {
     "teste_cofre": 15,
     "teste_runtime": 25,
     "teste_dmg": 60,
+    "teste_versoes": 90,
     "teste_rede": 15,
     "teste_integrar": 15,
     "teste_preparar_arvore": 15,
