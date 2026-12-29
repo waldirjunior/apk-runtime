@@ -209,6 +209,20 @@ def metadados_do_cargo(manifesto: Path) -> dict:
 
 
 @cache
+def crates_da_resolucao(manifesto: Path, pacote: str) -> frozenset[tuple[str, str]]:
+    """O nome e a versão dos crates que o cargo usa quando compila só este pacote. O `metadata`
+    junta as features que todos os pacotes pedem, e por ele o apk-runtime ligaria o AppKit, que é do
+    host inteiro (scripts/empacotar)."""
+    comando = ["cargo", "tree", "--locked", "--offline", "--edges", "normal", "--prefix", "none"]
+    comando += ["--target", ALVO, "--manifest-path", str(manifesto), "--package", pacote]
+    resultado = subprocess.run(comando, check=False, capture_output=True, text=True)
+    if resultado.returncode:
+        raise ErroDeLicenca(f"cargo tree falhou: {resultado.stderr.strip()[-300:]}")
+    linhas = (linha.split() for linha in resultado.stdout.splitlines() if linha)
+    return frozenset((nome, versao.removeprefix("v")) for nome, versao, *_ in linhas)
+
+
+@cache
 def pasta_do_rust() -> Path:
     saida = subprocess.run(["rustc", "--print", "sysroot"], check=True, capture_output=True)
     return Path(saida.stdout.decode().strip())
@@ -404,7 +418,10 @@ class Conferencia:
 
     def _do_cargo(self, manifesto: Path, pacote: str) -> set[str]:
         achadas = {"rust-std"}
+        usados = crates_da_resolucao(manifesto, pacote)
         for crate in crates_ligados(metadados_do_cargo(manifesto), pacote):
+            if (crate["name"], crate["version"]) not in usados:
+                continue
             chave = f"crate:{crate['name']} {crate['version']}"
             achadas.add(chave)
             self.pecas.setdefault(chave, self._peca_do_crate(crate))
