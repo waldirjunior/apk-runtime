@@ -319,7 +319,7 @@ impl Motor for Falso {
         pacote: &str,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(PassoDaOrigem),
-    ) -> Resultado<Procurada<Exame>> {
+    ) -> Resultado<Procurada<(Exame, Origem)>> {
         dizer(PassoDaOrigem::Procurando);
         let Some(nova) = self.mundo().novas.get(pacote).copied() else {
             return self.mundo().sem_ela.clone().seguir(|_| unreachable!());
@@ -334,14 +334,15 @@ impl Motor for Falso {
         self.mudar(|m| m.feitos.push(format!("baixar {pacote}")));
         let mundo = self.mundo();
         let instalado = mundo.apps.iter().find(|a| a.registro.app.pacote == pacote);
-        Ok(Procurada::Nova(Exame {
+        let exame = Exame {
             lido: Lido {
                 arquivo: PathBuf::from("app.apk"),
                 dados: Vec::new(),
                 apk: apk(pacote, nova),
             },
             situacao: Situacao::MaisNovo(instalado.unwrap().registro.clone()),
-        }))
+        };
+        Ok(Procurada::Nova((exame, versoes::origem())))
     }
 
     fn procurar_as_do_dia(&self) -> bool {

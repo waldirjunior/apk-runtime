@@ -453,6 +453,7 @@ impl<R: Rede> GitHub<R> {
                         tag: tag.clone(),
                         previa: versao.previa,
                         arquivo: arquivo.clone(),
+                        origem: origem.clone(),
                     }));
                 }
             };
@@ -1011,6 +1012,8 @@ pub struct Novidade {
     /// Marcada no GitHub como prévia. Muitos apps só publicam assim, e por isso não a deixa de fora.
     pub previa: bool,
     pub arquivo: Arquivo,
+    /// De onde ela sai.
+    pub origem: Origem,
 }
 
 /// Como uma procura terminou.
@@ -1187,6 +1190,7 @@ pub(crate) fn ligacao(instalado: &Registro, pasta: &Path) -> Option<Resultado<Li
 /// app: a primeira instalação fixa a chave, e é sempre de um arquivo que a pessoa escolheu.
 pub struct Baixada {
     exame: Exame,
+    origem: Origem,
 }
 
 impl Baixada {
@@ -1196,9 +1200,9 @@ impl Baixada {
     }
 }
 
-impl From<Baixada> for Exame {
-    fn from(baixada: Baixada) -> Exame {
-        baixada.exame
+impl From<Baixada> for (Exame, Origem) {
+    fn from(baixada: Baixada) -> (Exame, Origem) {
+        (baixada.exame, baixada.origem)
     }
 }
 
@@ -1342,7 +1346,10 @@ impl Instalador {
                         Err(_) => motivo,
                     })?;
             cancelamento.conferir()?;
-            Ok(Baixada { exame })
+            Ok(Baixada {
+                exame,
+                origem: nova.origem,
+            })
         })
     }
 
