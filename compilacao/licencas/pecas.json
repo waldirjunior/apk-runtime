@@ -1,0 +1,244 @@
+{
+  "arquivos": [
+    {"caminho": "AVISOS.txt", "pecas": ["apk-runtime"]},
+    {"caminho": "LICENSE", "pecas": ["apk-runtime"]},
+    {"caminho": "commit", "pecas": ["apk-runtime"]},
+    {"caminho": "executar", "pecas": ["apk-runtime"]},
+    {"caminho": "apk-runtime", "pecas": ["apk-runtime", "apksim", "bionic", "unicode", "cargo:instalador"]},
+    {"caminho": "system/bin/acompanhante", "pecas": ["apk-runtime", "cargo:host"]},
+    {"caminho": "system/bin/preparar-codigo", "pecas": ["apk-runtime", "apksim", "bionic", "unicode", "cargo:loader"]},
+    {"caminho": "system/lib64/libhost.dylib", "pecas": ["apk-runtime", "apksim", "bionic", "unicode", "frameworks/native", "cargo:nativo"]},
+    {"caminho": "system/bin/dalvikvm", "pecas": ["ninja:art"]},
+    {"caminho": "system/bin/processo-do-app", "pecas": ["apk-runtime", "ninja:art"]},
+    {"caminho": "system/bin/lancador", "pecas": ["ninja:art"]},
+    {"caminho": "system/bin/preferencias-do-mac", "pecas": ["ninja:art"]},
+    {"caminho": "system/lib64/libwebview_cef.dylib", "pecas": ["ninja:cef"]},
+    {"caminho": "system/lib64/*.dylib", "pecas": ["ninja:art"]},
+    {"caminho": "system/lib64/*.so", "pecas": ["apk-runtime"]},
+    {"caminho": "system/bin/cef/auxiliar-do-cef", "pecas": ["ninja:cef"]},
+    {"caminho": "system/bin/cef/Info.plist", "pecas": ["apk-runtime"]},
+    {"caminho": "system/bin/cef/*", "pecas": ["cef"]},
+    {"caminho": "system/framework/framework.jar", "pecas": ["framework"]},
+    {"caminho": "system/framework/framework-res.apk", "pecas": ["framework"]},
+    {"caminho": "system/framework/servicos.jar", "pecas": ["apk-runtime", "kotlin-stdlib", "jetbrains-annotations"]},
+    {"caminho": "system/framework/webview.jar", "pecas": ["apk-runtime"]},
+    {"caminho": "system/build.prop", "pecas": ["apk-runtime"]},
+    {"caminho": "system/etc/*", "pecas": ["frameworks/base"]},
+    {"caminho": "system/fonts/Roboto-Regular.ttf", "pecas": ["external/roboto-fonts"]},
+    {"caminho": "system/usr/keychars/Virtual.kcm", "pecas": ["frameworks/base"]},
+    {"caminho": "apex/com.android.art/javalib/core-oj.jar", "pecas": ["libcore"]},
+    {"caminho": "apex/com.android.art/javalib/core-libart.jar", "pecas": ["libcore", "art", "frameworks/libs/modules-utils", "tools/platform-compat"]},
+    {"caminho": "apex/com.android.art/javalib/okhttp.jar", "pecas": ["external/okhttp"]},
+    {"caminho": "apex/com.android.art/javalib/bouncycastle.jar", "pecas": ["external/bouncycastle"]},
+    {"caminho": "apex/com.android.art/javalib/apache-xml.jar", "pecas": ["external/apache-xml"]},
+    {"caminho": "apex/com.android.i18n/javalib/core-icu4j.jar", "pecas": ["external/icu"]},
+    {"caminho": "apex/com.android.i18n/etc/icu/icudt76l.dat", "pecas": ["external/icu"]},
+    {"caminho": "apex/com.android.conscrypt/javalib/conscrypt.jar", "pecas": ["external/conscrypt"]},
+    {"caminho": "apex/com.android.tzdata/etc/*.res", "pecas": ["external/icu", "tzdata"]},
+    {"caminho": "apex/com.android.tzdata/etc/*", "pecas": ["system/timezone", "tzdata"]}
+  ],
+  "pecas": {
+    "apk-runtime": {
+      "nome": "APK Runtime",
+      "origem": "https://github.com/waldirjunior/apk-runtime",
+      "licenca": "MPL-2.0",
+      "avisos": ["LICENSE"]
+    },
+    "apksim": {
+      "nome": "apksim (partes adaptadas no loader e nos shims)",
+      "origem": "https://github.com/aglose/apksim",
+      "licenca": "Apache-2.0",
+      "avisos": ["third_party/apksim/LICENSE", "third_party/apksim/NOTICE"]
+    },
+    "bionic": {
+      "nome": "bionic (partes adaptadas nos shims)",
+      "origem": "https://android.googlesource.com/platform/bionic",
+      "licenca": "BSD-2-Clause",
+      "avisos": ["third_party/bionic/LICENSE"]
+    },
+    "unicode": {
+      "nome": "Unicode Character Database (tabelas dos shims)",
+      "origem": "https://www.unicode.org/ucd/",
+      "licenca": "Unicode-3.0",
+      "avisos": ["third_party/unicode/LICENSE"]
+    },
+    "art-darwin": {
+      "nome": "art-darwin (partes dos patches do ART)",
+      "origem": "https://github.com/tiann/art-darwin",
+      "licenca": "Apache-2.0",
+      "avisos": ["third_party/art-darwin/LICENSE", "third_party/art-darwin/NOTICE"]
+    },
+    "rust-std": {
+      "nome": "Biblioteca padrão do Rust",
+      "origem": "https://github.com/rust-lang/rust",
+      "licenca": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "avisos": ["rust:share/doc/rust/COPYRIGHT-library.html"]
+    },
+    "kotlin-stdlib": {
+      "nome": "kotlin-stdlib",
+      "origem": "https://github.com/JetBrains/kotlin",
+      "licenca": "Apache-2.0 AND BSD-3-Clause AND BSL-1.0",
+      "avisos": ["compilacao/licencas/textos/kotlin.txt", "third_party/apksim/LICENSE"],
+      "pendente": "o kotlin.math tem três funções derivadas da Boost, sob a BSL-1.0, fora da lista do G1"
+    },
+    "jetbrains-annotations": {
+      "nome": "JetBrains annotations",
+      "origem": "https://github.com/JetBrains/java-annotations",
+      "licenca": "Apache-2.0",
+      "avisos": ["third_party/apksim/LICENSE"],
+      "citacao": "JetBrains annotations. Copyright 2000-2012 JetBrains s.r.o."
+    },
+    "cef": {
+      "nome": "Chromium Embedded Framework e Chromium",
+      "origem": "https://cef-builds.spotifycdn.com/",
+      "licenca": "BSD-3-Clause AND LGPL-2.1-or-later AND MPL-2.0",
+      "avisos": ["saida/cef/bin/cef/LICENSE.txt"],
+      "citacao": "This product uses the Chromium Embedded Framework (CEF) and Chromium. The licenses of everything inside them, including the parts under the LGPL and the MPL, are in system/bin/cef/CREDITS.html. The library is a separate file that you may replace or modify, and reverse engineering for debugging such modifications is allowed. The matching source is published on the same page as this binary."
+    },
+    "framework": {
+      "nome": "Framework do Android 16 (android-all do Robolectric)",
+      "origem": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/",
+      "licenca": "Apache-2.0 AND BSD-3-Clause AND MIT AND Unicode-3.0 AND domínio-público",
+      "avisos": ["compilacao/licencas/framework/frameworks_base.txt", "compilacao/licencas/framework/cabecalhos.txt"],
+      "citacao": "Compiled by the Robolectric project from the Android Open Source Project and converted to DEX by the APK Runtime project, which removed the parts listed in compilacao/ferramentas/framework.py and the tracing calls of the message queue.",
+      "pendente": "a redistribuição do que o Robolectric compilou espera a decisão do dono do projeto (ADR 0006 e ADR 0049)"
+    },
+    "tzdata": {
+      "nome": "Time Zone Database da IANA",
+      "origem": "https://www.iana.org/time-zones",
+      "licenca": "domínio-público",
+      "avisos": [],
+      "citacao": "The IANA Time Zone Database is in the public domain."
+    },
+    "art": {
+      "nome": "Android Runtime (ART)",
+      "licenca": "Apache-2.0 AND GPL-2.0-only-WITH-Classpath-exception-2.0",
+      "avisos": ["aosp:art/NOTICE", "patches/libcore/LICENSE"],
+      "citacao": "openjdkjvm/OpenjdkJvm.cc is under the GPLv2 with the Classpath Exception. The source, with the changes of the APK Runtime project, is published on the same page as this binary."
+    },
+    "libcore": {
+      "nome": "Biblioteca Java do Android (libcore, com o OpenJDK em ojluni)",
+      "licenca": "GPL-2.0-only-WITH-Classpath-exception-2.0 AND Apache-2.0 AND W3C-20021231 AND MIT AND Unicode-3.0 AND domínio-público",
+      "avisos": ["aosp:libcore/NOTICE", "patches/libcore/LICENSE", "third_party/w3c/LICENSE"],
+      "citacao": "The files under ojluni come from OpenJDK, Copyright (c) Oracle and/or its affiliates, under the GPLv2 with the Classpath Exception. The source, with the changes of the APK Runtime project, is published on the same page as this binary."
+    },
+    "libnativehelper": {
+      "nome": "libnativehelper", "licenca": "Apache-2.0", "avisos": ["aosp:libnativehelper/NOTICE"]
+    },
+    "external/apache-xml": {
+      "nome": "Apache Xalan e Xerces", "licenca": "Apache-2.0 AND W3C-20021231",
+      "avisos": ["aosp:external/apache-xml/NOTICE", "third_party/w3c/LICENSE"]
+    },
+    "external/boringssl": {
+      "nome": "BoringSSL", "licenca": "Apache-2.0 AND domínio-público", "avisos": ["aosp:external/boringssl/LICENSE"]
+    },
+    "external/bouncycastle": {
+      "nome": "Bouncy Castle", "licenca": "MIT AND Apache-2.0 AND domínio-público",
+      "avisos": ["aosp:external/bouncycastle/NOTICE"]
+    },
+    "external/conscrypt": {
+      "nome": "Conscrypt", "licenca": "Apache-2.0", "avisos": ["aosp:external/conscrypt/NOTICE"]
+    },
+    "external/cpu_features": {
+      "nome": "cpu_features", "licenca": "Apache-2.0", "avisos": ["aosp:external/cpu_features/LICENSE"]
+    },
+    "external/dlmalloc": {
+      "nome": "dlmalloc", "licenca": "domínio-público", "avisos": ["aosp:external/dlmalloc/NOTICE"]
+    },
+    "external/expat": {
+      "nome": "Expat", "licenca": "MIT AND domínio-público", "avisos": ["aosp:external/expat/COPYING"]
+    },
+    "external/fdlibm": {
+      "nome": "fdlibm", "licenca": "ISC AND domínio-público", "avisos": ["aosp:external/fdlibm/NOTICE"]
+    },
+    "external/fmtlib": {
+      "nome": "fmt", "licenca": "MIT AND domínio-público", "avisos": ["aosp:external/fmtlib/LICENSE"]
+    },
+    "external/freetype": {
+      "nome": "FreeType", "licenca": "FTL AND MIT", "avisos": ["aosp:external/freetype/docs/FTL.TXT"],
+      "citacao": "Portions of this software are copyright © 2023 The FreeType Project (www.freetype.org). All rights reserved."
+    },
+    "external/googletest": {
+      "nome": "GoogleTest (só cabeçalhos)", "licenca": "BSD-3-Clause",
+      "avisos": ["aosp:external/googletest/LICENSE"]
+    },
+    "external/harfbuzz_ng": {
+      "nome": "HarfBuzz", "licenca": "MIT AND ISC AND Unicode-3.0 AND domínio-público",
+      "avisos": ["aosp:external/harfbuzz_ng/COPYING"]
+    },
+    "external/icu": {
+      "nome": "ICU, com os dados do CLDR", "licenca": "Unicode-3.0 AND Apache-2.0 AND BSD-3-Clause AND domínio-público",
+      "avisos": ["aosp:external/icu/LICENSE"]
+    },
+    "external/libjpeg-turbo": {
+      "nome": "libjpeg-turbo", "licenca": "IJG AND BSD-3-Clause AND Zlib",
+      "avisos": ["aosp:external/libjpeg-turbo/README.ijg", "aosp:external/libjpeg-turbo/LICENSE.md"],
+      "citacao": "This software is based in part on the work of the Independent JPEG Group."
+    },
+    "external/libpng": {
+      "nome": "libpng", "licenca": "libpng-2.0 AND Zlib AND MIT", "avisos": ["aosp:external/libpng/LICENSE"]
+    },
+    "external/lz4": {
+      "nome": "LZ4", "licenca": "BSD-2-Clause", "avisos": ["aosp:external/lz4/LICENSE"]
+    },
+    "external/lzma": {
+      "nome": "LZMA SDK", "licenca": "domínio-público", "avisos": ["aosp:external/lzma/NOTICE"]
+    },
+    "external/okhttp": {
+      "nome": "OkHttp", "licenca": "Apache-2.0", "avisos": ["aosp:external/okhttp/LICENSE"]
+    },
+    "external/roboto-fonts": {
+      "nome": "Roboto", "licenca": "Apache-2.0", "avisos": ["aosp:external/roboto-fonts/NOTICE"],
+      "citacao": "Roboto: Copyright 2011 Google Inc. All Rights Reserved. Roboto is a trademark of Google."
+    },
+    "external/skia": {
+      "nome": "Skia", "licenca": "BSD-3-Clause AND MIT AND domínio-público", "avisos": ["aosp:external/skia/NOTICE"]
+    },
+    "external/sqlite": {
+      "nome": "SQLite", "licenca": "domínio-público AND Apache-2.0", "avisos": ["aosp:external/sqlite/LICENSE"]
+    },
+    "external/tinyxml2": {
+      "nome": "TinyXML-2", "licenca": "Zlib", "avisos": ["aosp:external/tinyxml2/LICENSE.txt"]
+    },
+    "external/vixl": {
+      "nome": "VIXL", "licenca": "BSD-3-Clause", "avisos": ["aosp:external/vixl/LICENCE"]
+    },
+    "external/vulkan-headers": {
+      "nome": "Vulkan-Headers", "licenca": "Apache-2.0", "avisos": ["aosp:external/vulkan-headers/LICENSE"]
+    },
+    "external/webp": {
+      "nome": "libwebp", "licenca": "BSD-3-Clause AND domínio-público", "avisos": ["aosp:external/webp/COPYING"]
+    },
+    "external/wuffs-mirror-release-c": {
+      "nome": "Wuffs", "licenca": "Apache-2.0", "avisos": ["aosp:external/wuffs-mirror-release-c/LICENSE"]
+    },
+    "external/zlib": {
+      "nome": "zlib (Chromium)", "licenca": "Zlib AND BSD-3-Clause AND domínio-público", "avisos": ["aosp:external/zlib/LICENSE"]
+    },
+    "frameworks/av": {
+      "nome": "Android: frameworks/av", "licenca": "Apache-2.0", "avisos": ["aosp:frameworks/av/NOTICE"]
+    },
+    "frameworks/base": {
+      "nome": "Android: frameworks/base", "licenca": "Apache-2.0 AND BSD-3-Clause AND domínio-público",
+      "avisos": ["aosp:frameworks/base/NOTICE"]
+    },
+    "frameworks/libs/modules-utils": {"nome": "Android: modules-utils", "licenca": "Apache-2.0", "avisos": []},
+    "frameworks/minikin": {"nome": "Minikin", "licenca": "Apache-2.0", "avisos": []},
+    "frameworks/native": {
+      "nome": "Android: frameworks/native", "licenca": "Apache-2.0 AND MIT", "avisos": ["aosp:frameworks/native/NOTICE"]
+    },
+    "hardware/libhardware": {
+      "nome": "Android: libhardware", "licenca": "Apache-2.0", "avisos": ["aosp:hardware/libhardware/NOTICE"]
+    },
+    "system/core": {
+      "nome": "Android: system/core", "licenca": "Apache-2.0 AND BSD-3-Clause AND ISC", "avisos": []
+    },
+    "system/incremental_delivery": {"nome": "Android: incremental_delivery", "licenca": "Apache-2.0", "avisos": []},
+    "system/libbase": {"nome": "Android: libbase", "licenca": "Apache-2.0", "avisos": ["aosp:system/libbase/NOTICE"]},
+    "system/libziparchive": {"nome": "Android: libziparchive", "licenca": "Apache-2.0", "avisos": []},
+    "system/logging": {"nome": "Android: liblog", "licenca": "Apache-2.0", "avisos": []},
+    "system/timezone": {"nome": "Android: dados de fuso horário", "licenca": "Apache-2.0", "avisos": []},
+    "system/unwinding": {"nome": "Android: libunwindstack", "licenca": "Apache-2.0", "avisos": []},
+    "tools/platform-compat": {"nome": "Android: platform-compat", "licenca": "Apache-2.0", "avisos": []}
+  }
+}
