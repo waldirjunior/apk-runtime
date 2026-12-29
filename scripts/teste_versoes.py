@@ -13,6 +13,7 @@ metade do tempo. A lógica, caso a caso e sem rede, está nos testes de crates/i
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -404,8 +405,14 @@ class Atualizar(ComVersoes):
         ocupa = self.runtimes / "ocupa"
         mega = bytes(1_000_000)
         with ocupa.open("wb", buffering=0) as enchendo:
-            while shutil.disk_usage(self.runtimes).free > 10 * len(mega):
-                enchendo.write(mega)
+            try:
+                while shutil.disk_usage(self.runtimes).free > 10 * len(mega):
+                    enchendo.write(mega)
+            except OSError as e:
+                # O APFS às vezes conta como livre o que a instalação apagou e ele não devolveu.
+                # Cheio de verdade, sobram 5 MB para os arquivos pequenos.
+                self.assertEqual(e.errno, errno.ENOSPC)
+                enchendo.truncate(enchendo.tell() - 5 * len(mega))
         self.assertRegex(self.recusa(), r"falta espaço no disco: a versão nova ocupa mais \d+ MB")
         ocupa.unlink()
         self.assertIn("para a versão 0.2.0", self.certo("runtime", "atualizar"))
