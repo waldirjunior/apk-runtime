@@ -8,6 +8,8 @@
 //! que os Lançadores acham o Runtime: renomear um link novo por cima do velho passa todos de uma vez, sem
 //! tocar neles. A versão que estava em vigor fica para `voltar`; as outras saem quando nenhum app as usa.
 
+pub mod lista;
+
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -16,6 +18,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use instalacao::runtime::{JANELA, conferir, tomar};
 use sha2::{Digest, Sha256};
 
+use self::lista::Lista;
 use crate::origem::Numero;
 use crate::{Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
 
@@ -114,6 +117,17 @@ impl Runtimes {
         atual.is_dir().then_some(atual)
     }
 
+    /// Um arquivo do Instalador ao lado dos Runtimes.
+    pub(crate) fn caminho(&self, nome: &str) -> PathBuf {
+        self.pasta.join(nome)
+    }
+
+    /// Grava esse arquivo inteiro, na vez deste comando.
+    pub(crate) fn guardar(&self, nome: &str, conteudo: &str) -> Resultado<()> {
+        let _trava = self.travar()?;
+        self.gravar_inteiro(nome, conteudo)
+    }
+
     /// O mesmo caminho, também enquanto não há nenhum.
     pub fn caminho_do_em_vigor(&self) -> PathBuf {
         self.pasta.join(ATUAL)
@@ -166,32 +180,96 @@ impl Runtimes {
             tomar_versao(&destino)?;
         }
         if mexida || !destino.is_dir() {
-            let nova = self
-                .pasta
-                .join(format!("{TEMPORARIA}{}", std::process::id()));
-            let copiada = copiar(pacote, &nova, &andamento).and_then(|()| {
-                if versao_dizendo(&nova, &mut andamento.parte(2))? != versao {
+            self.montar(|nova| {
+                copiar(pacote, nova, &andamento)?;
+                if versao_dizendo(nova, &mut andamento.parte(2))? != versao {
                     return Err(format!("{}: mudou durante a cópia", pacote.display()));
                 }
-                quarentena::tirar(&nova)?;
-                preparar(&nova, &andamento);
-                if mexida {
-                    let _posse = tomar_versao(&destino)?;
-                    host::pastas::trocar(&nova, &destino).map_err(em(&destino))?;
-                    fs::remove_dir_all(&nova).map_err(em(&nova))
-                } else {
-                    fs::rename(&nova, &destino).map_err(em(&destino))
-                }
-            });
-            if let Err(erro) = copiada {
-                // O que importa é por que não copiou. O resto sai no próximo comando.
-                let _ = fs::remove_dir_all(&nova);
-                return Err(erro);
-            }
+                quarentena::tirar(nova)?;
+                preparar(nova, &andamento);
+                por_no_lugar(nova, &destino)
+            })?;
         }
         let saiu = self.trocar(&versao)?;
         self.limpar()?;
         Ok((versao, saiu))
+    }
+
+    /// Instala a versão da lista, já conferida, com os arquivos que vêm em `guardados`, e a põe em vigor. É o
+    /// mesmo caminho de `instalar`: até o fim, o que está em vigor não muda. `cancelado` vale até a versão
+    /// nova ficar pronta. Devolve a versão dela e a que saiu.
+    pub fn instalar_publicada(
+        &self,
+        lista: &Lista,
+        guardados: &mut dyn Read,
+        cancelado: &dyn Fn() -> bool,
+        dizer: &dyn Fn(Passo, f64),
+    ) -> Resultado<(String, Option<String>)> {
+        let _trava = self.travar()?;
+        // De novo, agora que ninguém mais instala nada.
+        self.conferir_que_e_nova(&lista.numero)?;
+        let andamento = Andamento {
+            dizer,
+            total: lista.tamanho_instalado(),
+        };
+        let parar = || match cancelado() {
+            true => Err("cancelado".to_owned()),
+            false => Ok(()),
+        };
+        let versao = self.montar(|nova| {
+            let mut copiados = andamento.parte(1);
+            lista.extrair(guardados, nova, &mut |bytes| {
+                copiados(bytes);
+                parar()
+            })?;
+            conferir(nova)?;
+            if numero_do(nova).as_ref() != Some(&lista.numero) {
+                return Err("a versão nova diz outro número que não o da lista dela".into());
+            }
+            let versao = versao_dizendo(nova, &mut andamento.parte(2))?;
+            quarentena::tirar(nova)?;
+            preparar(nova, &andamento);
+            parar()?;
+            let destino = self.pasta.join(&versao);
+            // Uma que saiu de vigor e ainda espera um app fechar.
+            if destino.is_dir() && versao_do(&destino).is_ok_and(|v| v == versao) {
+                fs::remove_dir_all(nova).map_err(em(nova))?;
+            } else {
+                por_no_lugar(nova, &destino)?;
+            }
+            Ok(versao)
+        })?;
+        let saiu = self.trocar(&versao)?;
+        self.limpar()?;
+        Ok((versao, saiu))
+    }
+
+    /// Erro se o número não passa de todos os que se pode pôr em vigor sem baixar nada. Uma versão velha, bem
+    /// assinada quando saiu, traria de volta os defeitos dela; e quem voltou de uma versão a tem no disco.
+    pub fn conferir_que_e_nova(&self, numero: &str) -> Resultado<()> {
+        let novo = Numero::ler(numero).ok_or("a versão não tem número")?;
+        let instaladas = [self.atual(), self.anterior()].into_iter().flatten();
+        let mais_nova = instaladas
+            .filter_map(|nome| numero_do(&self.pasta.join(nome)))
+            .filter_map(|texto| Some((Numero::ler(&texto)?, texto)))
+            .max();
+        match mais_nova {
+            Some((outro, texto)) if outro >= novo => Err(format!(
+                "a versão {numero} não é mais nova que a {texto}, que já está neste computador"
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Dá a `fazer` o caminho de uma pasta temporária, e apaga o que ele deixar nela se falhar.
+    fn montar<T>(&self, fazer: impl FnOnce(&Path) -> Resultado<T>) -> Resultado<T> {
+        let nova = self
+            .pasta
+            .join(format!("{TEMPORARIA}{}", std::process::id()));
+        fazer(&nova).inspect_err(|_| {
+            // O que importa é por que não montou. O resto sai no próximo comando.
+            let _ = fs::remove_dir_all(&nova);
+        })
     }
 
     /// Põe em vigor a versão anterior, e a que estava em vigor passa a ser a anterior.
@@ -337,6 +415,22 @@ impl Runtimes {
             .and_then(|p| p.sync_all())
             .map_err(em(&self.pasta))
     }
+}
+
+/// Dá à pasta nova o nome dela. Se já há uma com ele, que foi mexida, as duas trocam de uma vez, e a outra
+/// sai; erro se um app a usa.
+fn por_no_lugar(nova: &Path, destino: &Path) -> Resultado<()> {
+    if !destino.is_dir() {
+        return fs::rename(nova, destino).map_err(em(destino));
+    }
+    let _posse = tomar_versao(destino)?;
+    host::pastas::trocar(nova, destino).map_err(em(destino))?;
+    fs::remove_dir_all(nova).map_err(em(nova))
+}
+
+fn sem_espaco(bytes: u64) -> String {
+    let megas = bytes.div_ceil(1_000_000);
+    format!("falta espaço no disco: o APK Runtime ocupa {megas} MB")
 }
 
 /// A posse da pasta de uma versão; erro se um app a usa.
@@ -499,10 +593,7 @@ fn arquivos(pacote: &Path) -> Resultado<Vec<PathBuf>> {
 fn copiar(pacote: &Path, destino: &Path, andamento: &Andamento) -> Resultado<()> {
     let mut copiados = andamento.parte(1);
     let falta_espaco = |e: &io::Error| {
-        (e.kind() == io::ErrorKind::StorageFull).then(|| {
-            let megas = andamento.total.div_ceil(1_000_000);
-            format!("falta espaço no disco: o APK Runtime ocupa {megas} MB")
-        })
+        (e.kind() == io::ErrorKind::StorageFull).then(|| sem_espaco(andamento.total))
     };
     let em = |caminho: &Path| {
         let caminho = caminho.to_owned();
@@ -533,4 +624,4 @@ fn copiar(pacote: &Path, destino: &Path, andamento: &Andamento) -> Resultado<()>
 }
 
 #[cfg(test)]
-mod testes;
+pub(crate) mod testes;

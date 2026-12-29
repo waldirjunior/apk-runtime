@@ -1,0 +1,3 @@
+# As chaves públicas que assinam as versões do APK Runtime (ADR 0049), uma por linha.
+# Um Runtime instalado só aceita uma versão nova assinada por uma das chaves que ele traz aqui.
+# Ainda não há nenhuma: sem ela, a procura por versão nova do Runtime fica desligada.

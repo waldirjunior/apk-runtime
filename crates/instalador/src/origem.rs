@@ -19,6 +19,8 @@
 //! Tudo o que vem da rede é tratado como de um estranho: o tamanho tem limite, cada redirecionamento só
 //! vale para endereços do GitHub, e o texto com letras que não se veem não é mostrado.
 
+pub mod runtime;
+
 use std::cmp::Ordering;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -1294,4 +1296,4 @@ fn guardar(_raiz: &Raiz, pasta: &Path, ligada: &Ligada) -> Resultado<()> {
 }
 
 #[cfg(test)]
-mod testes;
+pub(crate) mod testes;
