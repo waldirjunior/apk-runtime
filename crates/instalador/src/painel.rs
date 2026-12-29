@@ -21,7 +21,7 @@ use host::painel::{Acao, Aviso, Botao, Comando, Conteudo, Folha, LinhaDeApp, Sem
 use instalacao::Registro;
 
 use crate::lancador::so_o_visivel;
-use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao};
+use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
 
 /// O lado, em pixels, do ícone do APK que a folha mostra.
 const LADO_DO_ICONE: u32 = 256;
@@ -31,11 +31,11 @@ pub trait Motor: Send + Sync + 'static {
     fn instalados(&self) -> Resultado<Vec<Instalado>>;
     fn examinar(&self, arquivo: &Path) -> Resultado<Exame>;
     fn icone(&self, exame: &Exame, lado: u32) -> Resultado<Vec<u8>>;
-    fn instalar(&self, exame: &Exame) -> Resultado<Registro>;
-    fn atualizar(&self, exame: &Exame) -> Resultado<(Registro, Registro)>;
+    fn instalar(&self, exame: &Exame) -> Resultado<Feito<Registro>>;
+    fn atualizar(&self, exame: &Exame) -> Resultado<Feito<Troca>>;
     /// O APK que `voltar` poria em uso.
     fn anterior(&self, pacote: &str) -> Resultado<Apk>;
-    fn voltar(&self, pacote: &str) -> Resultado<(Registro, Registro)>;
+    fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>>;
     fn remover(&self, pacote: &str) -> Resultado<Feito<PathBuf>>;
     fn abrir(&self, pacote: &str) -> Resultado<()>;
     /// Se outro comando está mexendo nas Instalações.
@@ -63,11 +63,15 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         self.instalador.icone(exame, lado)
     }
 
-    fn instalar(&self, exame: &Exame) -> Resultado<Registro> {
-        Ok(self.instalador.instalar_examinado(exame)?.0)
+    fn instalar(&self, exame: &Exame) -> Resultado<Feito<Registro>> {
+        let instalado = self.instalador.instalar_examinado(exame)?;
+        Ok(Feito {
+            feito: instalado.feito.0,
+            ressalva: instalado.ressalva,
+        })
     }
 
-    fn atualizar(&self, exame: &Exame) -> Resultado<(Registro, Registro)> {
+    fn atualizar(&self, exame: &Exame) -> Resultado<Feito<Troca>> {
         self.instalador.atualizar_examinado(exame)
     }
 
@@ -75,7 +79,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         self.instalador.anterior(pacote)
     }
 
-    fn voltar(&self, pacote: &str) -> Resultado<(Registro, Registro)> {
+    fn voltar(&self, pacote: &str) -> Resultado<Feito<Troca>> {
         self.instalador.voltar(pacote)
     }
 
@@ -375,49 +379,56 @@ impl<M: Motor> Painel<M> {
     fn concluir(&self, assunto: &Assunto) -> Resultado<Option<Dito>> {
         let motor = &self.0.motor;
         let app = assunto.nome();
-        let trocado = |verbo: &str, (de, para): (Registro, Registro), fim: &str| {
-            format!(
-                "{} {verbo} da versão {} para a {}, com os dados mantidos.{fim}",
+        // O que valeu, com a ressalva no lugar do que se diria a mais.
+        let dito = |feito: String, fim: &str, ressalva: Option<String>| match ressalva {
+            None => (format!("{feito}.{fim}"), false),
+            Some(ressalva) => (com_ponto(format!("{feito}, mas {ressalva}")), true),
+        };
+        let trocado = |verbo: &str, troca: Feito<Troca>, fim: &str| {
+            let (de, para) = troca.feito;
+            if de.codigo_da_versao == para.codigo_da_versao {
+                let feito = format!(
+                    "{} instalado de novo, na versão {}, com os dados mantidos",
+                    nome(&para),
+                    versao(&para)
+                );
+                return dito(feito, "", troca.ressalva);
+            }
+            let feito = format!(
+                "{} {verbo} da versão {} para a {}, com os dados mantidos",
                 nome(&para),
                 versao(&de),
                 versao(&para)
-            )
+            );
+            dito(feito, fim, troca.ressalva)
         };
-        let sem_ressalva = |texto: String| (texto, false);
         let feito = match assunto {
             Assunto::Apk { exame, .. } if exame.situacao == Situacao::Novo => motor
                 .instalar(exame)
                 .map(|novo| {
-                    let arquivo = novo.lancador.as_ref().map(Path::new);
-                    match arquivo
-                        .and_then(Path::file_stem)
+                    let arquivo = novo.feito.lancador.as_ref().map(Path::new);
+                    let arquivo = arquivo.and_then(Path::file_stem);
+                    let outro = arquivo
                         .map(|n| n.to_string_lossy())
-                    {
-                        Some(outro) if outro != app => {
-                            format!("{app} instalado. Entre os apps, ele se chama {outro}.")
-                        }
-                        _ => format!("{app} instalado."),
-                    }
+                        .filter(|outro| *outro != app)
+                        .map(|outro| format!(" Entre os apps, ele se chama {outro}."));
+                    let feito = format!("{app} instalado");
+                    dito(feito, &outro.unwrap_or_default(), novo.ressalva)
                 })
-                .map(sem_ressalva)
                 .map_err(|e| format!("{app} não foi instalado: {e}")),
             Assunto::Apk { exame, .. } => motor
                 .atualizar(exame)
-                .map(|troca| {
-                    let volta = " Se algo não funcionar, use Voltar.";
-                    trocado("atualizado", troca, volta)
-                })
-                .map(sem_ressalva)
+                .map(|troca| trocado("atualizado", troca, " Se algo não funcionar, use Voltar."))
                 .map_err(|e| format!("{app} não foi atualizado: {e}")),
             Assunto::Volta { app: atual, .. } => motor
                 .voltar(&atual.app.pacote)
-                .map(|troca| sem_ressalva(trocado("voltou", troca, "")))
+                .map(|troca| trocado("voltou", troca, ""))
                 .map_err(|e| format!("{app} não voltou: {e}")),
             Assunto::Remocao { app: atual } => motor
                 .remover(&atual.app.pacote)
                 .map(|removido| match removido.ressalva {
-                    None => sem_ressalva(format!("{app} removido, com os dados dele.")),
-                    Some(ressalva) => (com_ponto(format!("{app} removido, mas {ressalva}")), true),
+                    None => (format!("{app} removido, com os dados dele."), false),
+                    ressalva => dito(format!("{app} removido"), "", ressalva),
                 })
                 .map_err(|e| format!("{app} não foi removido: {e}")),
         }?;

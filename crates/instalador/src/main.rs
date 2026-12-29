@@ -9,14 +9,13 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use instalacao::Registro;
 use instalacao::runtime::usar;
 use instalador::lugares::{Lugares, Opcoes};
 use instalador::origem::{
     Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, RedeDoSistema,
 };
 use instalador::runtimes::{Papel, Runtimes, versao_do};
-use instalador::{Feito, Instalador, Resultado};
+use instalador::{Feito, Instalador, Resultado, Troca};
 
 const AJUDA: &str = "\
 uso: apk-runtime [--raiz PASTA] [--lancadores PASTA] [--runtimes PASTA] COMANDO
@@ -183,11 +182,16 @@ fn executar(
     }
 }
 
-fn mostrar_troca(verbo: &str, (antes, depois): (Registro, Registro)) {
+/// Diz a troca, que vale mesmo com uma ressalva, e dá a ressalva como erro.
+fn mostrar_troca(verbo: &str, troca: Feito<Troca>) -> Resultado<()> {
+    let (antes, depois) = troca.feito;
     println!(
         "{} {verbo}: da versão {} para a {}, com os dados preservados",
         depois.app.pacote, antes.nome_da_versao, depois.nome_da_versao
     );
+    troca
+        .ressalva
+        .map_or(Ok(()), |r| Err(format!("{verbo}, mas {r}")))
 }
 
 fn mexer_na_origem(
@@ -244,7 +248,7 @@ fn mexer_na_origem(
                 instalador.baixar_da_origem(&pacote, &github, &sem_cancelar, &mut mostrar_passo)?;
             match baixada {
                 Some(baixada) => {
-                    mostrar_troca("atualizado", instalador.atualizar_baixada(&baixada)?);
+                    mostrar_troca("atualizado", instalador.atualizar_baixada(&baixada)?)?;
                 }
                 None => sem_versao_nova(instalador, &pacote)?,
             }
@@ -317,7 +321,8 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
     match comando.as_str() {
         "instalar" => {
             let apk = um_argumento(argumentos, "APK")?;
-            let (registro, pasta) = instalador.instalar(&PathBuf::from(apk))?;
+            let Feito { feito, ressalva } = instalador.instalar(&PathBuf::from(apk))?;
+            let (registro, pasta) = feito;
             println!(
                 "{} instalado: {}, versão {}, em {}",
                 registro.app.pacote,
@@ -325,6 +330,9 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
                 registro.nome_da_versao,
                 pasta.display()
             );
+            if let Some(ressalva) = ressalva {
+                return Err(format!("instalado, mas {ressalva}").into());
+            }
             if let Some(lancador) = registro.lancador {
                 println!("Lançador em {lancador}");
             }
@@ -342,11 +350,11 @@ fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
             mostrar_troca(
                 "atualizado",
                 instalador.atualizar(pacote, &PathBuf::from(apk))?,
-            );
+            )?;
         }
         "voltar" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
-            mostrar_troca("voltou", instalador.voltar(&pacote)?);
+            mostrar_troca("voltou", instalador.voltar(&pacote)?)?;
         }
         "remover" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
