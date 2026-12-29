@@ -325,14 +325,14 @@ pub mod testes {
     use crate::recursos::testes::{Dado, No, tabela, xml};
     use crate::zip::testes::zip;
 
-    fn manifesto(pacote: &str, versao: u32) -> Vec<u8> {
+    fn manifesto(pacote: &str, versao: u32, nome_da_versao: &str) -> Vec<u8> {
         xml(&No(
             "manifest",
             &[
                 (0, "package", Dado::Texto(pacote)),
                 (VERSION_CODE, "versionCode", Dado::Inteiro(versao)),
                 (VERSION_CODE_MAJOR, "versionCodeMajor", Dado::Inteiro(1)),
-                (VERSION_NAME, "versionName", Dado::Texto("1.7")),
+                (VERSION_NAME, "versionName", Dado::Texto(nome_da_versao)),
             ],
             &[No(
                 "application",
@@ -352,23 +352,28 @@ pub mod testes {
     }
 
     pub fn apk_com_rotulo(pacote: &str, versao: u32, chave: &Chave, rotulo: &str) -> Vec<u8> {
-        apk_completo(pacote, versao, chave, rotulo, &[])
+        apk_completo(pacote, (versao, "1.7"), chave, rotulo, &[])
+    }
+
+    /// Um APK de teste que diz ser a versão com este nome.
+    pub fn apk_da_versao(pacote: &str, versao: (u32, &str), chave: &Chave) -> Vec<u8> {
+        apk_completo(pacote, versao, chave, "Olá", &[])
     }
 
     /// Um APK de teste com mais entradas.
     pub fn apk_com(pacote: &str, versao: u32, mais: &[(&str, &[u8])]) -> Vec<u8> {
-        apk_completo(pacote, versao, &Chave(1), "Olá", mais)
+        apk_completo(pacote, (versao, "1.7"), &Chave(1), "Olá", mais)
     }
 
     fn apk_completo(
         pacote: &str,
-        versao: u32,
+        (versao, nome_da_versao): (u32, &str),
         chave: &Chave,
         rotulo: &str,
         mais: &[(&str, &[u8])],
     ) -> Vec<u8> {
         let recursos = tabela(&[("", &[Some(Dado::Texto(rotulo))])]);
-        let manifesto = manifesto(pacote, versao);
+        let manifesto = manifesto(pacote, versao, nome_da_versao);
         let mut entradas: Vec<(&str, &[u8])> = vec![
             ("AndroidManifest.xml+", &manifesto),
             ("resources.arsc", &recursos),
@@ -666,7 +671,7 @@ pub mod testes {
             (apk("../../fora.daqui"), "nome de pacote inválido"),
             (apk("semponto"), "nome de pacote inválido"),
             (
-                zip(&[("AndroidManifest.xml", &manifesto("a.b", 1))]),
+                zip(&[("AndroidManifest.xml", &manifesto("a.b", 1, "1"))]),
                 "APK sem assinatura",
             ),
         ] {

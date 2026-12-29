@@ -383,7 +383,7 @@ impl Conteudo<'_> {
     }
 }
 
-fn hexadecimal(dados: &[u8]) -> String {
+pub fn hexadecimal(dados: &[u8]) -> String {
     dados.iter().map(|b| format!("{b:02x}")).collect()
 }
 

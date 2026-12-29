@@ -7,7 +7,11 @@
 //!
 //! **Quem manda é a assinatura, e nunca o endereço.** O que se baixa passa pelo mesmo exame e pela mesma
 //! atualização de um arquivo escolhido: mesmo pacote, mesma chave, versão igual ou maior. A origem só diz
-//! onde procurar, e quem tomar o repositório consegue, no máximo, oferecer um APK que é recusado.
+//! onde procurar.
+//!
+//! O número da tag também não vale sozinho, porque quem tomar o repositório escreve nela o que quiser: o APK
+//! baixado tem de dizer que é daquela versão, e que é mais nova que a instalada. A que não passa é recusada
+//! com o motivo e não é oferecida de novo, para não esconder a que vier depois.
 //!
 //! A procura é pelas tags com o mesmo começo da que a pessoa colou, e não pela "última versão" do
 //! repositório, que pode ser a de outro produto dele. O número da tag diz a ordem.
@@ -25,10 +29,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering as Memoria};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use host::transferencia::{self, Pedido, Receber, Resposta};
-use instalacao::Registro;
 use instalacao::json::{self, Valor};
 use sha2::{Digest, Sha256};
 
+use crate::assinatura::hexadecimal;
 use crate::lancador::so_o_visivel;
 use crate::{Exame, Feito, Instalador, Lido, Raiz, Resultado, Troca, em, gravar};
 
@@ -49,6 +53,11 @@ const PRAZO_DO_APK: Duration = Duration::from_secs(2 * 60 * 60);
 const REDIRECIONAMENTOS: usize = 5;
 /// Em quantas das versões mais novas se procura um APK: uma tag pode ainda não ter o arquivo.
 const VERSOES_CONFERIDAS: usize = 5;
+
+/// Quantas versões recusadas se guardam.
+const MAIS_RECUSADAS: usize = 100;
+/// De quantas delas, as mais novas, se pergunta se o arquivo mudou.
+const RECUSADAS_CONFERIDAS: usize = 5;
 
 /// O intervalo das procuras que a pessoa não pediu.
 const UM_DIA: i64 = 24 * 60 * 60;
@@ -328,13 +337,10 @@ impl<R: Rede> GitHub<R> {
         Ok(tags)
     }
 
-    /// A versão mais nova da origem que passa da instalada e tem um APK para baixar.
-    fn procurar(
-        &self,
-        origem: &Origem,
-        instalada: &Instalada,
-        cancelamento: &Cancelamento,
-    ) -> Achada {
+    /// A versão mais nova da origem que passa da instalada e tem um APK para baixar, sem as já recusadas.
+    fn procurar(&self, ligada: &Ligada, instalada: &str, cancelamento: &Cancelamento) -> Achada {
+        let origem = &ligada.origem;
+        let numero_da_instalada = Numero::achar(instalada);
         let mut novas: Vec<(Numero, String)> = self
             .tags(origem, cancelamento)?
             .into_iter()
@@ -342,24 +348,42 @@ impl<R: Rede> GitHub<R> {
             .filter_map(|tag| Some((origem.numero(&tag)?, tag)))
             .collect();
         novas.sort_by(|a, b| b.cmp(a));
-        if let (Instalada::PeloNome(numero, nome), Some((maior, tag))) = (instalada, novas.first())
+        if let (Some(numero), Some((maior, tag))) = (&numero_da_instalada, novas.first())
             && numero > maior
         {
             return Err(Falha::Outra(format!(
                 "a versão instalada, {}, está acima de todas as de {}/{}, onde a mais nova é {tag}. Se o \
                  app se numera de outro jeito lá, a versão nova tem de vir de um arquivo",
-                so_o_visivel(nome),
+                so_o_visivel(instalada),
                 origem.dono,
                 origem.repositorio
             )));
         }
-        novas.retain(|(numero, _)| instalada.numero().is_none_or(|i| numero > i));
-        for (_, tag) in novas.iter().take(VERSOES_CONFERIDAS) {
+        novas.retain(|(numero, _)| numero_da_instalada.as_ref().is_none_or(|i| numero > i));
+        let (mut conferidas, mut reconferidas) = (0, 0);
+        for (_, tag) in &novas {
+            let recusada = ligada.recusadas.iter().find(|r| r.tag == *tag);
+            if recusada.is_some() {
+                reconferidas += 1;
+                if reconferidas > RECUSADAS_CONFERIDAS {
+                    continue;
+                }
+            } else {
+                conferidas += 1;
+            }
+            if conferidas > VERSOES_CONFERIDAS {
+                return Err(Falha::Outra(format!(
+                    "nenhuma das {VERSOES_CONFERIDAS} versões mais novas de {}/{} tem um APK",
+                    origem.dono, origem.repositorio
+                )));
+            }
             let Some(versao) = self.versao(origem.repositorio(), tag, cancelamento)? else {
                 continue;
             };
             let modelo = Some(origem.arquivo.as_str());
-            if let Some(arquivo) = escolher(&versao, &origem.comeco, modelo)? {
+            if let Some(arquivo) = escolher(&versao, &origem.comeco, modelo)?
+                && recusada.is_none_or(|r| r.arquivo != arquivo.marca())
+            {
                 return Ok(Some(Novidade {
                     versao: tag[origem.comeco.len()..].to_owned(),
                     tag: tag.clone(),
@@ -367,12 +391,6 @@ impl<R: Rede> GitHub<R> {
                     arquivo: arquivo.clone(),
                 }));
             }
-        }
-        if novas.len() > VERSOES_CONFERIDAS {
-            return Err(Falha::Outra(format!(
-                "nenhuma das {VERSOES_CONFERIDAS} versões mais novas de {}/{} tem um APK",
-                origem.dono, origem.repositorio
-            )));
         }
         Ok(None)
     }
@@ -741,6 +759,16 @@ pub struct Arquivo {
     endereco: String,
 }
 
+impl Arquivo {
+    /// O que muda se outro arquivo for publicado no lugar deste.
+    fn marca(&self) -> String {
+        match self.resumo {
+            Some(resumo) => hexadecimal(&resumo),
+            None => format!("{} bytes", self.tamanho),
+        }
+    }
+}
+
 impl Versao {
     fn ler(lida: &Valor, tag: &str) -> Resultado<Versao> {
         let campo = |de: &Valor, nome: &str| {
@@ -912,24 +940,6 @@ impl Origem {
     }
 }
 
-/// O número da versão instalada, para comparar com o das tags.
-enum Instalada {
-    /// O da tag de que ela foi baixada.
-    PelaTag(Numero),
-    /// O que o APK diz, com o nome inteiro. Quem publica pode numerar as tags de outro jeito.
-    PeloNome(Numero, String),
-    SemNumero,
-}
-
-impl Instalada {
-    fn numero(&self) -> Option<&Numero> {
-        match self {
-            Instalada::PelaTag(numero) | Instalada::PeloNome(numero, _) => Some(numero),
-            Instalada::SemNumero => None,
-        }
-    }
-}
-
 /// Uma versão mais nova que a instalada, pronta para baixar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Novidade {
@@ -948,16 +958,22 @@ pub type Achada = Result<Option<Novidade>, Falha>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ligada {
     pub origem: Origem,
-    /// As tags de que saíram os últimos APKs instalados, com o código da versão de cada um: o em uso e o
-    /// que fica guardado para voltar. Dizem a que tag a instalada corresponde mesmo que o app se numere de
-    /// outro jeito.
-    instaladas: Vec<(String, i64)>,
+    /// As últimas versões baixadas que não serviam.
+    recusadas: Vec<Recusada>,
     /// A última procura, em segundos desde 1970, com ou sem resposta.
     procurada_em: Option<i64>,
     /// A tag mais nova que a última procura achou.
     achada: Option<String>,
     /// Até quando o GitHub pediu para esperar.
     espera_ate: Option<i64>,
+}
+
+/// Uma versão que não é oferecida de novo, a não ser que o arquivo dela mude.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Recusada {
+    tag: String,
+    /// A `Arquivo::marca` do que foi baixado.
+    arquivo: String,
 }
 
 impl Ligada {
@@ -972,10 +988,13 @@ impl Ligada {
         if campo("formato")? != FORMATO {
             return Err("não é uma origem de versões guardada pelo Instalador".into());
         }
-        let instaladas = lida.campo("instaladas").and_then(Valor::como_lista);
-        let instaladas = instaladas.unwrap_or_default().iter().filter_map(|i| {
-            let tag = i.campo("tag")?.como_texto()?;
-            Some((tag.to_owned(), i.campo("codigo")?.como_inteiro()?))
+        let recusadas = lida.campo("recusadas").and_then(Valor::como_lista);
+        let recusadas = recusadas.unwrap_or_default().iter().filter_map(|r| {
+            let texto = |nome| r.campo(nome)?.como_texto().map(str::to_owned);
+            Some(Recusada {
+                tag: texto("tag")?,
+                arquivo: texto("arquivo")?,
+            })
         });
         Ok(Ligada {
             origem: Origem {
@@ -984,7 +1003,7 @@ impl Ligada {
                 comeco: campo("comeco")?,
                 arquivo: campo("arquivo")?,
             },
-            instaladas: instaladas.collect(),
+            recusadas: recusadas.collect(),
             procurada_em: inteiro("procurada_em"),
             achada: opcional("achada"),
             espera_ate: inteiro("espera_ate"),
@@ -992,10 +1011,11 @@ impl Ligada {
     }
 
     fn escrever(&self) -> String {
-        let instaladas = self.instaladas.iter().map(|(tag, codigo)| {
-            format!("{{\"tag\": {}, \"codigo\": {codigo}}}", json::texto(tag))
+        let recusadas = self.recusadas.iter().map(|r| {
+            let (tag, arquivo) = (json::texto(&r.tag), json::texto(&r.arquivo));
+            format!("{{\"tag\": {tag}, \"arquivo\": {arquivo}}}")
         });
-        let instaladas = instaladas.collect::<Vec<_>>().join(", ");
+        let recusadas = recusadas.collect::<Vec<_>>().join(", ");
         let texto = |t: &str| Some(json::texto(t));
         let numero = |n: Option<i64>| n.map(|n| n.to_string());
         let campos = [
@@ -1004,7 +1024,7 @@ impl Ligada {
             ("repositorio", texto(&self.origem.repositorio)),
             ("comeco", texto(&self.origem.comeco)),
             ("arquivo", texto(&self.origem.arquivo)),
-            ("instaladas", Some(format!("[{instaladas}]"))),
+            ("recusadas", Some(format!("[{recusadas}]"))),
             ("procurada_em", numero(self.procurada_em)),
             ("achada", self.achada.as_deref().and_then(texto)),
             ("espera_ate", numero(self.espera_ate)),
@@ -1014,19 +1034,6 @@ impl Ligada {
             .filter_map(|(nome, valor)| Some(format!("  \"{nome}\": {}", valor?)))
             .collect();
         format!("{{\n{}\n}}\n", campos.join(",\n"))
-    }
-
-    /// O que se sabe da versão instalada.
-    fn a_instalada(&self, registro: &Registro) -> Instalada {
-        let mut instaladas = self.instaladas.iter();
-        let da_tag = instaladas
-            .find(|(_, codigo)| *codigo == registro.codigo_da_versao)
-            .and_then(|(tag, _)| self.origem.numero(tag));
-        let nome = &registro.nome_da_versao;
-        da_tag
-            .map(Instalada::PelaTag)
-            .or_else(|| Some(Instalada::PeloNome(Numero::achar(nome)?, nome.clone())))
-            .unwrap_or(Instalada::SemNumero)
     }
 
     /// Se já passou um dia da última procura. Uma data no futuro é de quando o relógio estava errado.
@@ -1045,11 +1052,10 @@ impl Ligada {
 /// app: a primeira instalação fixa a chave, e é sempre de um arquivo que a pessoa escolheu.
 pub struct Baixada {
     exame: Exame,
-    tag: String,
 }
 
 impl Baixada {
-    /// O que mostrar antes de atualizar. A chave e a versão ainda podem não servir: a situação diz.
+    /// O que mostrar antes de atualizar.
     pub fn exame(&self) -> &Exame {
         &self.exame
     }
@@ -1063,7 +1069,7 @@ impl Instalador {
         let (_, pasta) = self.instalacao(pacote)?;
         let ligada = Ligada {
             origem,
-            instaladas: Vec::new(),
+            recusadas: Vec::new(),
             procurada_em: None,
             achada: None,
             espera_ate: None,
@@ -1100,8 +1106,7 @@ impl Instalador {
         Ok(ler_ligada(&pasta)?.and_then(|ligada| {
             let tag = ligada.achada.as_ref()?;
             let numero = ligada.origem.numero(tag)?;
-            let instalada = ligada.a_instalada(&registro);
-            let nova = instalada.numero().is_none_or(|i| numero > *i);
+            let nova = Numero::achar(&registro.nome_da_versao).is_none_or(|i| numero > i);
             nova.then(|| tag[ligada.origem.comeco.len()..].to_owned())
         }))
     }
@@ -1127,8 +1132,7 @@ impl Instalador {
         };
         // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
         let (registro, ligada) = mudar(&|ligada| ligada.procurada_em = Some(agora()))?;
-        let instalada = ligada.a_instalada(&registro);
-        let achada = github.procurar(&ligada.origem, &instalada, cancelamento);
+        let achada = github.procurar(&ligada, &registro.nome_da_versao, cancelamento);
         let guardado = mudar(&|atual| {
             // Enquanto a rede respondia, a pessoa pode ter ligado o app a outro endereço.
             if atual.origem != ligada.origem {
@@ -1175,9 +1179,9 @@ impl Instalador {
     }
 
     /// Procura a versão mais nova do app e, se há uma, a baixa e examina, sem mexer no app. É para um pedido
-    /// da pessoa. O que volta segue para `atualizar_baixada`, que confere a chave e a versão; `ao_andar`
-    /// recebe o andamento, na thread de quem chamou, e `cancelamento` vale até o fim. Nada se não há versão
-    /// nova.
+    /// da pessoa. O que volta segue para `atualizar_baixada`; `ao_andar` recebe o andamento, na thread de
+    /// quem chamou, e `cancelamento` vale até o fim. Nada se não há versão nova. A que não serve é um erro com
+    /// o motivo, e a próxima procura passa por ela.
     pub fn baixar_da_origem<R: Rede>(
         &self,
         pacote: &str,
@@ -1192,39 +1196,69 @@ impl Instalador {
             return Ok(None);
         };
         let dados = github.baixar(&nova, cancelamento, ao_andar)?;
-        let lido = Lido::dos_dados(PathBuf::from(nova.arquivo.nome), dados)?;
-        lido.conferir_o_pacote(pacote)?;
-        let exame = self.examinar_lido(lido)?;
+        let exame = self
+            .examinar_a_baixada(pacote, &nova, dados)
+            .map_err(|motivo| match self.recusar(pacote, &nova) {
+                Ok(()) => format!("{motivo}. Ela não é oferecida de novo"),
+                Err(_) => motivo,
+            })?;
         cancelamento.conferir()?;
-        Ok(Some(Baixada {
-            exame,
-            tag: nova.tag,
-        }))
+        Ok(Some(Baixada { exame }))
     }
 
-    /// Atualiza o app com o que foi baixado para ele, pelas regras de `atualizar`, e anota de que tag saiu a
-    /// versão. Devolve o registro de antes e o novo, com a ressalva de `atualizar`.
+    /// O exame do que foi baixado, se é mesmo a versão nova do app: a assinatura diz de quem o APK é, e o que
+    /// ele diz de si, e não a tag, diz qual ele é.
+    fn examinar_a_baixada(
+        &self,
+        pacote: &str,
+        nova: &Novidade,
+        dados: Vec<u8>,
+    ) -> Resultado<Exame> {
+        let lido = Lido::dos_dados(PathBuf::from(&nova.arquivo.nome), dados)?;
+        let (instalado, _) = self.instalacao(pacote)?;
+        lido.conferir_que_atualiza(&instalado)?;
+        let (tag, nome) = (&nova.versao, so_o_visivel(&lido.apk.nome_da_versao));
+        let numero = Numero::achar(&nome);
+        if numero.as_ref().map(|n| &n.partes) != Numero::ler(tag).as_ref().map(|n| &n.partes) {
+            return Err(format!(
+                "a versão {tag} de lá traz um APK que diz ser a {nome}. Se o app se numera de outro jeito \
+                 nesse endereço, a versão nova tem de vir de um arquivo"
+            ));
+        }
+        if numero <= Numero::achar(&instalado.nome_da_versao) {
+            return Err(format!(
+                "a versão {tag} de lá traz o APK da {nome}, que não é mais nova que a instalada"
+            ));
+        }
+        self.examinar_lido(lido)
+    }
+
+    fn recusar(&self, pacote: &str, nova: &Novidade) -> Resultado<()> {
+        let raiz = self.travar()?;
+        let (_, pasta) = self.instalacao(pacote)?;
+        let Some(mut ligada) = ler_ligada(&pasta)? else {
+            return Ok(());
+        };
+        ligada.recusadas.retain(|r| r.tag != nova.tag);
+        ligada.recusadas.insert(
+            0,
+            Recusada {
+                tag: nova.tag.clone(),
+                arquivo: nova.arquivo.marca(),
+            },
+        );
+        ligada.recusadas.truncate(MAIS_RECUSADAS);
+        ligada.achada = None;
+        guardar(&raiz, &pasta, &ligada)
+    }
+
+    /// Atualiza o app com o que foi baixado para ele, como `atualizar_examinado`.
     pub fn atualizar_baixada(
         &self,
         baixada: &Baixada,
         cancelamento: &Cancelamento,
     ) -> Resultado<Feito<Troca>> {
-        let trocados = self.atualizar_examinado(&baixada.exame, cancelamento)?;
-        let anotar = || {
-            let raiz = self.travar()?;
-            let (registro, pasta) = self.instalacao(&trocados.feito.1.app.pacote)?;
-            if let Some(mut ligada) = ler_ligada(&pasta)? {
-                let codigo = registro.codigo_da_versao;
-                ligada.instaladas.retain(|(_, outro)| *outro != codigo);
-                ligada.instaladas.insert(0, (baixada.tag.clone(), codigo));
-                ligada.instaladas.truncate(2);
-                guardar(&raiz, &pasta, &ligada)?;
-            }
-            Ok::<_, String>(())
-        };
-        // A versão nova já vale. Sem a anotação, o pior é a mesma versão ser oferecida de novo.
-        let _ = anotar();
-        Ok(trocados)
+        self.atualizar_examinado(&baixada.exame, cancelamento)
     }
 
     /// Quantos segundos faltam da espera que o GitHub pediu. O limite é por endereço de internet: o de um
