@@ -10,7 +10,6 @@
 #include <dlfcn.h>
 #include <host/painel.h>
 #include <limits.h>
-#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -39,9 +38,7 @@ int main(int argc, char** argv) {
   if (argc > 1) return Falhar("o programa não recebe opções.");
   const char* casa = getenv("HOME");
   if (casa == NULL || casa[0] != '/') {
-    const struct passwd* usuario = getpwuid(getuid());
-    if (usuario == NULL) return Falhar("o macOS não disse qual é a pasta pessoal do usuário.");
-    casa = usuario->pw_dir;
+    return Falhar("o macOS não disse qual é a pasta pessoal do usuário (HOME).");
   }
   snprintf(runtime, sizeof(runtime), "%s/Library/Application Support/APK Runtime/Runtime/atual",
            casa);

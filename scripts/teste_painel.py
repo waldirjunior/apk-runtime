@@ -361,12 +361,13 @@ class Painel(ComInstalador):
                 (BOTAO, "Escolher APK…"),
             ],
         )
-        # O ícone ainda pode estar sendo desenhado, e instalar espera por ele.
+        # O que passa rápido demais para aparecer na janela também não é dito, e instalar pode
+        # esperar pelo desenho do ícone.
+        *andamento, fim = janela.fazer("anuncios")
+        self.assertEqual(fim, f"{NOME} instalado.")
+        self.assertIn(f"Instalando {NOME}…", andamento)
         espera = "Esperando outro trabalho do APK Runtime terminar…"
-        self.assertEqual(
-            [a for a in janela.fazer("anuncios") if a != espera],
-            ["Conferindo o APK…", f"Instalando {NOME}…", f"{NOME} instalado."],
-        )
+        self.assertLessEqual(set(andamento), {"Conferindo o APK…", espera, f"Instalando {NOME}…"})
         janela.fazer(f"menu {NOME};Remover…")
         folha = janela.esperar(lambda t: t.ligado("Remover"), "a folha da remoção")
         self.assertEqual(folha.folha["nome"], f"Remover {NOME}?")

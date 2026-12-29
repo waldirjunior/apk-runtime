@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-CRATES = ("host", "loader", "nativo", "shims")
+CRATES = ("host", "instalador", "janela", "loader", "nativo", "shims")
 
 
 class OutrosSistemas(unittest.TestCase):
