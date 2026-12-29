@@ -1130,6 +1130,57 @@ fn mudanca_so_de_maiusculas_e_troca_interrompida_ficam_na_mesma_pasta() {
     assert_eq!(nome_mostrado(&lancadores.join("OLÁ.app")), "OLÁ");
 }
 
+/// O conteúdo de um Lançador é trocado em duas renomeações. Quem para entre elas deixa o app vazio, e o macOS
+/// não o mostra mais.
+#[test]
+fn a_troca_do_lancador_que_parou_no_meio_termina_no_proximo_comando() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    let app = lancadores.join("Olá.app");
+    let montagem = lancadores.join(".lancador-1.app");
+    let copiar = |de: &Path, para: &Path| {
+        let cp = Command::new("/bin/cp").arg("-R").args([de, para]).status();
+        assert!(cp.unwrap().success());
+    };
+    let parar_no_meio = || {
+        fs::create_dir(&montagem).unwrap();
+        fs::rename(app.join("Contents"), montagem.join("anterior")).unwrap();
+        copiar(&montagem.join("anterior"), &montagem.join("Contents"));
+        fs::write(montagem.join("Contents/novo"), "").unwrap();
+    };
+    let inteiro = || {
+        assert_eq!(nomes(&lancadores), ["Olá.app"]);
+        assert!(app.join("Contents/novo").exists(), "é o novo");
+    };
+    parar_no_meio();
+    assert_eq!(c.instalador.lancador(PACOTE), Ok(app.clone()));
+    inteiro();
+    parar_no_meio();
+    let aberto = c.instalador.executar(PACOTE, Path::new("/nao/existe"), &[]);
+    assert!(aberto.unwrap().success());
+    inteiro();
+    parar_no_meio();
+    c.instalador
+        .apontar_lancadores(Path::new("/outro"))
+        .unwrap();
+    inteiro();
+
+    // Antes da primeira renomeação e depois da segunda, o Lançador está inteiro e o resto só sobra.
+    fs::create_dir(&montagem).unwrap();
+    copiar(&app.join("Contents"), &montagem.join("Contents"));
+    fs::remove_file(montagem.join("Contents/novo")).unwrap();
+    c.instalador.apontar_lancadores(Path::new("/r")).unwrap();
+    inteiro();
+    fs::create_dir(&montagem).unwrap();
+    copiar(&app.join("Contents"), &montagem.join("anterior"));
+    c.instalador.apontar_lancadores(Path::new("/s")).unwrap();
+    inteiro();
+
+    parar_no_meio();
+    c.instalador.remover(PACOTE).unwrap();
+    assert_eq!(nomes(&lancadores), Vec::<String>::new());
+}
+
 /// Um app do Mac com os nomes que o `Info.plist` dele diz.
 fn app_do_mac(app: &Path, nomes: &[(&str, &str)]) {
     fs::create_dir_all(app.join("Contents")).unwrap();
