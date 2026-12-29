@@ -4,16 +4,18 @@
 
 // O programa do APK Runtime.app (ADR 0049). Só acha o Runtime em vigor do usuário e lhe entrega o
 // processo: a janela é a da libjanela dele. Assim, atualizar o Runtime atualiza a janela, e o .app
-// não precisa ser trocado. Sem um Runtime em vigor que abra a janela, ela é a do que vem dentro do
-// .app, que a janela então instala.
+// não precisa ser trocado. Sem um Runtime em vigor que abra a janela, ou com a libjanela dele
+// mudada, ela é a do que vem dentro do .app, que a janela então instala, se falta algum.
 
 #include <CoreFoundation/CoreFoundation.h>
+#include <Security/Security.h>
 #include <dlfcn.h>
 #include <host/painel.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 // Diz na saída de erro por que a janela não abriu e, se foi o Finder ou o Dock que abriu o programa
@@ -38,9 +40,29 @@ static bool AcharDoPrograma(char* caminho, size_t tamanho) {
   return achou;
 }
 
+// Diz se o arquivo ainda é o que foi assinado. O dlopen só vê o começo dele: o resto é conferido
+// página por página, quando é lido, e na primeira que mudou o macOS mata o processo.
+static bool EstaInteira(const char* biblioteca) {
+  CFURLRef lugar = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8*)biblioteca,
+                                                           (CFIndex)strlen(biblioteca), false);
+  if (lugar == NULL) return false;
+  SecStaticCodeRef codigo = NULL;
+  OSStatus estado = SecStaticCodeCreateWithPath(lugar, kSecCSDefaultFlags, &codigo);
+  CFRelease(lugar);
+  if (estado == errSecSuccess) {
+    estado = SecStaticCodeCheckValidity(codigo, kSecCSDefaultFlags, NULL);
+    CFRelease(codigo);
+  }
+  if (estado == errSecSuccess) return true;
+  fprintf(stderr, "APK Runtime: %s falta ou não é mais a que foi assinada (%d)\n", biblioteca,
+          (int)estado);
+  return false;
+}
+
 static void* Carregar(const char* runtime) {
   char biblioteca[PATH_MAX + 64];
   snprintf(biblioteca, sizeof(biblioteca), "%s/system/lib64/libjanela.dylib", runtime);
+  if (!EstaInteira(biblioteca)) return NULL;
   void* carregada = dlopen(biblioteca, RTLD_NOW | RTLD_LOCAL);
   if (carregada == NULL) fprintf(stderr, "APK Runtime: %s\n", dlerror());
   return carregada;
