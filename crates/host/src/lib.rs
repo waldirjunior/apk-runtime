@@ -8,13 +8,14 @@
 //! framework (glue/jni) chamam este crate pela interface em C de `include/host/`, exportada pela
 //! biblioteca dinâmica `libhost` (crate `nativo`).
 //!
-//! Tudo é da feature `app`, ligada por padrão, menos o que o Instalador usa: a rede (`transferencia`) e a
-//! tela da janela dele, que é só dado (`painel`). O comando `apk-runtime` fica sem ela: as funções em C que
+//! Tudo é da feature `app`, ligada por padrão, menos o que o Instalador usa: a rede (`transferencia`),
+//! os nomes dos apps do computador (`apps`) e a tela da janela dele, que é só dado (`painel`). O comando `apk-runtime` fica sem ela: as funções em C que
 //! o crate exporta levam para qualquer programa que o ligue o AppKit e o resto do que elas pedem ao
 //! sistema.
 
 #[cfg(feature = "app")]
 pub mod acompanhante;
+pub mod apps;
 #[cfg(feature = "app")]
 mod aviso;
 #[cfg(feature = "app")]

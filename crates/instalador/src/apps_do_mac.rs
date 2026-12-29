@@ -4,42 +4,15 @@
 
 //! Os apps que o usuário vê no Mac e os nomes que eles mostram.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::Resultado;
+use crate::lancador::so_o_visivel;
 
 /// Até quantas pastas abaixo das dadas um app é procurado.
 const NIVEIS: usize = 3;
-
-/// Diz quais dos nomes dados, que vêm antes de um argumento vazio, algum dos apps, que vêm depois, já
-/// mostra: o do arquivo, o que o Finder exibe, no idioma do usuário, e os do `Info.plist`. Não distingue
-/// maiúsculas, acentos nem largura, e responde uma linha por nome.
-const NOMES_EM_USO: &str = r"
-ObjC.import('Foundation');
-function run(argumentos) {
-  const meio = argumentos.indexOf(''), apps = argumentos.slice(meio + 1), emUso = new Set();
-  const CAIXA = 1, ACENTO = 128, LARGURA = 256;
-  const texto = (v) => (v.isNil() ? '' : ObjC.unwrap(v.description));
-  const dobrar = (nome) =>
-    ObjC.unwrap($(nome).stringByFoldingWithOptionsLocale(CAIXA | ACENTO | LARGURA, $()))
-      .replace(/\p{Default_Ignorable_Code_Point}|\p{Cf}/gu, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .replace(/\.app$/, '');
-  for (const app of apps) {
-    emUso.add(dobrar(app.split('/').pop()));
-    emUso.add(dobrar(texto($.NSFileManager.defaultManager.displayNameAtPath(app))));
-    const pacote = $.NSBundle.bundleWithPath(app);
-    if (pacote.isNil()) continue;
-    for (const chave of ['CFBundleDisplayName', 'CFBundleName']) {
-      emUso.add(dobrar(texto(pacote.objectForInfoDictionaryKey(chave))));
-    }
-  }
-  return argumentos.slice(0, meio).map((nome) => emUso.has(dobrar(nome))).join('\n');
-}
-";
 
 /// Os `.app` das pastas e das subpastas delas, sem os que estão dentro de outro.
 pub fn achar<'a>(pastas: impl IntoIterator<Item = &'a PathBuf>) -> Vec<PathBuf> {
@@ -60,23 +33,22 @@ pub fn achar<'a>(pastas: impl IntoIterator<Item = &'a PathBuf>) -> Vec<PathBuf> 
     apps
 }
 
-/// Para cada nome, se um dos apps já o tem.
+/// Para cada nome, se um dos apps já o tem: o do arquivo, o que o sistema mostra, no idioma do usuário, ou
+/// um dos que o app diz ter. Não distingue maiúsculas, acentos, largura nem o que não se vê.
 pub fn nomes_em_uso(nomes: &[String], apps: &[&Path]) -> Resultado<Vec<bool>> {
-    let saida = Command::new("/usr/bin/osascript")
-        .args(["-l", "JavaScript", "-e", NOMES_EM_USO])
-        .args(nomes)
-        .arg("")
-        .args(apps)
-        .output()
-        .map_err(|e| format!("osascript: {e}"))?;
-    let texto = String::from_utf8_lossy(&saida.stdout);
-    let em_uso: Vec<bool> = texto.lines().map(|linha| linha == "true").collect();
-    if saida.status.success() && em_uso.len() == nomes.len() {
-        Ok(em_uso)
-    } else {
-        Err(format!(
-            "os nomes dos apps do Mac: {}",
-            String::from_utf8_lossy(&saida.stderr).trim()
-        ))
+    let mut em_uso = HashSet::new();
+    for app in apps {
+        let do_arquivo = app.file_name().unwrap_or_default().to_string_lossy();
+        em_uso.insert(dobrar(&do_arquivo)?);
+        for nome in host::apps::nomes(app)? {
+            em_uso.insert(dobrar(&nome)?);
+        }
     }
+    let dobrados = nomes.iter().map(|nome| dobrar(nome));
+    dobrados.map(|nome| Ok(em_uso.contains(&nome?))).collect()
+}
+
+fn dobrar(nome: &str) -> Resultado<String> {
+    let dobrado = so_o_visivel(&host::apps::dobrar(nome)?);
+    Ok(dobrado.strip_suffix(".app").unwrap_or(&dobrado).to_owned())
 }
