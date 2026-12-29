@@ -217,6 +217,29 @@ class Separacao(unittest.TestCase):
             ],
         )
 
+    def test_peca_com_licenca_fora_do_g1_sai_com_os_recursos_dela(self) -> None:
+        fica = [
+            "android/app/Activity.class",
+            "javax/annotation/Nullable.class",
+            "com/android/server/SystemServer.class",
+            "android/media/internal/guava_common/net/HostAndPort.class",
+        ]
+        sai = [
+            "javax/annotation/concurrent/GuardedBy.class",
+            "android/net/connectivity/javax/annotation/concurrent/Immutable.class",
+            "com/android/server/permission/jarjar/kotlin/math/MathKt.class",
+            "com/android/server/permission/jarjar/kotlin/kotlin.kotlin_builtins",
+            "org/apache/commons/math/util/FastMath.class",
+            "android/media/internal/guava_thirdparty/publicsuffix/PublicSuffixPatterns.class",
+            "android/media/internal/guava_common/net/InternetDomainName.class",
+            "android/media/internal/guava_common/net/HostSpecifier.class",
+        ]
+        self.assertEqual(fw.sem_as_pecas_fora_do_g1([*fica, *sai]), fica)
+
+    def test_peca_que_sumiu_do_android_all_para_a_montagem(self) -> None:
+        with self.assertRaisesRegex(fw.ErroDeFramework, "javax/annotation/concurrent/"):
+            fw.conferir_pecas_fora_do_g1(["android/app/Activity.class"])
+
     def test_dados_dos_tipos_de_arquivo_vao_com_a_classe_que_os_le(self) -> None:
         entradas = [
             "android/content/type/DefaultMimeMapFactory.class",
@@ -494,6 +517,11 @@ class SaidaDoFramework(unittest.TestCase):
             for nome in pacote.namelist():
                 self.assertFalse(nome.startswith(("native/", "assets/", "icu/")), nome)
                 self.assertNotIn(nome, ("resources.arsc", "AndroidManifest.xml", "build.prop"))
+
+    def test_sem_as_pecas_fora_do_g1(self) -> None:
+        classes = self.definidas(SAIDA / "dex" / "framework.jar")
+        for peca in fw.FORA_DO_G1:
+            self.assertEqual([c for c in classes if c.startswith(f"L{peca}")], [], peca)
 
     def test_referencias_sem_definicao_sao_as_conhecidas(self) -> None:
         def alvos(arquivo: Path) -> list[str]:
