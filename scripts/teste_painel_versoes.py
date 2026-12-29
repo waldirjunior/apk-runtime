@@ -30,13 +30,13 @@ from teste_lancador import runtime_de_teste
 from teste_origem import REPOSITORIO, Servidor
 from teste_painel import CITADO, NOME, ComJanela, JanelaDeTeste, Tela, compilar_janela
 from teste_runtime import sem_preparo
-from teste_versoes import PRAZO_S, TAGS, ComVersoes
-from teste_versoes import REPOSITORIO as DO_PROJETO
+from teste_versoes import PRAZO_S, ComVersoes
 
 COLADO = "https://github.com/dono/repo/releases/tag/app-v1.0"
 LIGAR = f"menu {NOME};Ligar a um endereço do GitHub…"
 BAIXAR = f"Baixar a versão 2.0 de {NOME}"
 PROCURAR_RUNTIME = "programa Procurar versão nova do APK Runtime"
+CONSERTAR_RUNTIME = "programa Conferir e consertar o APK Runtime"
 
 
 def ocupada(tela: Tela) -> bool:
@@ -205,8 +205,8 @@ class DoRuntime(ComVersoes):
         janela.esperar(lambda t: t.diz(saiu) and t.ligado("Atualizar"), "a versão nova")
         self.assertEqual(
             self.servidor.caminhos(),
-            [TAGS, f"{DO_PROJETO}/releases/tags/v0.2.0"],
-            "sem pedido, nada é baixado",
+            self.pedidos_da_procura(),
+            "sem pedido, só a lista é baixada",
         )
         janela.fotografar("11-runtime-novo")
 
@@ -232,6 +232,19 @@ class DoRuntime(ComVersoes):
         janela.fazer(PROCURAR_RUNTIME)
         dito = "O APK Runtime já está na versão mais nova, 0.2.0."
         janela.esperar(lambda t: t.diz(dito), "a procura pelo menu")
+
+        framework = self.runtimes / "atual/system/framework/framework.jar"
+        inteiro = framework.read_bytes()
+        framework.write_bytes(b"")
+        self.servidor.caminhos()
+        janela.fazer(CONSERTAR_RUNTIME)
+        dito = "APK Runtime consertado, na mesma versão, 0.2.0."
+        janela.esperar(lambda t: t.diz(dito), "o conserto")
+        self.assertEqual(framework.read_bytes(), inteiro)
+        self.assertEqual(self.baixadas(), [], "o arquivo está na versão guardada")
+        janela.fazer(CONSERTAR_RUNTIME)
+        dito = "O APK Runtime está inteiro, como foi instalado."
+        janela.esperar(lambda t: t.diz(dito), "a conferência")
 
     def test_sem_a_chave_o_menu_diz_que_nao_sabe(self) -> None:
         (self.runtimes / "atual/chaves-das-versoes").write_text("# nenhuma\n", encoding="utf-8")

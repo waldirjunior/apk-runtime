@@ -233,6 +233,10 @@ O risco é maior que o de um app: um Runtime trocado alcança todos eles. Por is
 - **A assinatura.** Cada versão traz uma lista dos arquivos, com o SHA-256 de cada um, assinada com uma chave do projeto. O Runtime traz as chaves públicas, e valem as do mais novo que está no computador: `voltar` não traz de volta uma chave retirada. Nada da lista é lido antes de a assinatura conferir, e nada do que foi baixado é aberto antes de o resumo dele conferir com a lista.
 - **O número.** Ele tem de passar do de todas as versões que já estão no computador. Uma versão velha continua bem assinada para sempre, e sem essa regra alguém poderia devolver uma com um defeito conhecido.
 
+**Uma versão só conta se está como foi instalada.** O nome da pasta dela sai do conteúdo, e refazer a conta diz se algum arquivo mudou, some ou ficou vazio. A mesma versão pode então ser baixada de novo. Isso lê o Runtime inteiro, de 0,3 a 0,7 s num pacote de 488 MB, e por isso só acontece quando a pessoa procura, atualiza ou pede no menu para **Conferir e consertar o APK Runtime**. Sem rede, o conserto usa o Runtime que veio dentro do app, mesmo mais velho. Abrir a janela ou um app só vê se falta um dos arquivos essenciais.
+
+**Quem voltou de uma versão a tem no disco.** A procura a pedido compara com a que está em uso, e a oferece; aceita, ela volta sem baixar nada. A procura que a janela faz sozinha não a anuncia: a pessoa saiu dela de propósito.
+
 O Runtime vem em quatro partes, pelo que muda junto. O Chromium sozinho é mais da metade e quase nunca muda. Só se baixa a parte com algum arquivo diferente dos que já estão no disco; as outras são copiadas de lá, e conferidas do mesmo jeito. Uma versão que muda só o nosso código custa 13,3 MB, e não 224.
 
 Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versão não reconhece a última, assinada pela nova. Por isso a procura desce, da mais nova para baixo, até uma que uma das chaves daqui assinou, e só anuncia essa. Dela, a pessoa chega à última no segundo pedido. São no máximo 20 versões conferidas. Se nenhuma serve, a janela diz qual saiu e que o caminho é baixar o APK Runtime de novo.

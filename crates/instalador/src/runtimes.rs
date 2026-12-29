@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 
 use self::lista::{Fonte, Lista, Parte};
 use crate::origem::Numero;
+use crate::origem::runtime::PROCURA;
 use crate::{Feito, Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
 
 /// O link para a versão em vigor.
@@ -89,11 +90,21 @@ const PESOS: [f64; 4] = [0.15, 0.25, 0.1, 0.5];
 /// Diz a que ponto a instalação chegou, de 0 a 1.
 struct Andamento<'a> {
     dizer: &'a dyn Fn(Passo, f64),
+    /// Se a pessoa desistiu.
+    cancelado: &'a dyn Fn() -> bool,
     /// O tamanho do pacote, em bytes.
     total: u64,
 }
 
 impl Andamento<'_> {
+    /// Erro se a pessoa desistiu.
+    fn seguir(&self) -> Resultado<()> {
+        match (self.cancelado)() {
+            true => Err("cancelado".into()),
+            false => Ok(()),
+        }
+    }
+
     /// Quem conta os bytes de uma das partes.
     fn parte(&self, qual: usize) -> impl FnMut(u64) {
         let antes: f64 = PESOS[..qual].iter().sum();
@@ -143,14 +154,13 @@ impl Runtimes {
         let Some(em_vigor) = self.em_vigor() else {
             return Some(Falta::Nenhum);
         };
-        if conferir(&em_vigor).is_err() || !em_vigor.join(JANELA).is_file() {
+        if !tem_tudo(&em_vigor) {
             return Some(Falta::Incompleto);
         }
         let numero = |runtime: &Path| Numero::ler(&numero_do(runtime)?);
         let deste = numero(do_programa);
-        let voltou = self
-            .anterior()
-            .is_some_and(|nome| numero(&self.pasta.join(nome)) >= deste);
+        let guardado = self.anterior().map(|nome| self.pasta.join(nome));
+        let voltou = guardado.is_some_and(|g| tem_tudo(&g) && numero(&g) >= deste);
         (numero(&em_vigor) < deste && !voltou).then_some(Falta::MaisVelho)
     }
 
@@ -179,8 +189,18 @@ impl Runtimes {
         pacote: &Path,
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<Feito<Entrada>> {
+        self.instalar_ou_desistir(pacote, &|| false, dizer)
+    }
+
+    /// O mesmo, com `cancelado` valendo até a versão nova ficar pronta.
+    pub fn instalar_ou_desistir(
+        &self,
+        pacote: &Path,
+        cancelado: &dyn Fn() -> bool,
+        dizer: &dyn Fn(Passo, f64),
+    ) -> Resultado<Feito<Entrada>> {
         let trava = self.travar()?;
-        self.instalar_na_vez(&trava, pacote, dizer)
+        self.instalar_na_vez(&trava, pacote, cancelado, dizer)
     }
 
     /// Instala o Runtime do pacote só se ele ainda falta, como `falta` diz. Isso é visto na vez deste comando:
@@ -193,7 +213,9 @@ impl Runtimes {
         let trava = self.travar()?;
         match self.falta(pacote) {
             None => Ok(None),
-            Some(_) => self.instalar_na_vez(&trava, pacote, dizer).map(Some),
+            Some(_) => self
+                .instalar_na_vez(&trava, pacote, &|| false, dizer)
+                .map(Some),
         }
     }
 
@@ -201,11 +223,13 @@ impl Runtimes {
         &self,
         _trava: &File,
         pacote: &Path,
+        cancelado: &dyn Fn() -> bool,
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<Feito<Entrada>> {
         conferir(pacote)?;
         let andamento = Andamento {
             dizer,
+            cancelado,
             total: tamanho(pacote)?,
         };
         let versao = versao_dizendo(pacote, &mut andamento.parte(0))?;
@@ -224,14 +248,11 @@ impl Runtimes {
                 }
                 quarentena::tirar(nova)?;
                 preparar(nova, &andamento);
+                andamento.seguir()?;
                 por_no_lugar(nova, &destino)
             })?;
         }
-        let saiu = self.trocar(&versao)?;
-        Ok(Feito {
-            feito: (versao, saiu),
-            ressalva: self.limpar(),
-        })
+        self.por_em_vigor(versao)
     }
 
     /// A pasta de um Runtime deste computador que tem a parte inteira, igual à da lista.
@@ -256,17 +277,14 @@ impl Runtimes {
         self.conferir_que_e_nova(&lista.numero)?;
         let andamento = Andamento {
             dizer,
+            cancelado,
             total: lista.tamanho_instalado(),
-        };
-        let parar = || match cancelado() {
-            true => Err("cancelado".to_owned()),
-            false => Ok(()),
         };
         let versao = self.montar(|nova| {
             let mut copiados = andamento.parte(1);
             lista.montar(fontes, nova, &mut |bytes| {
                 copiados(bytes);
-                parar()
+                andamento.seguir()
             })?;
             conferir(nova)?;
             if numero_do(nova).as_ref() != Some(&lista.numero) {
@@ -275,7 +293,7 @@ impl Runtimes {
             let versao = versao_dizendo(nova, &mut andamento.parte(2))?;
             quarentena::tirar(nova)?;
             preparar(nova, &andamento);
-            parar()?;
+            andamento.seguir()?;
             let destino = self.pasta.join(&versao);
             // Uma que saiu de vigor e ainda espera um app fechar.
             if destino.is_dir() && versao_do(&destino).is_ok_and(|v| v == versao) {
@@ -285,28 +303,94 @@ impl Runtimes {
             }
             Ok(versao)
         })?;
+        self.por_em_vigor(versao)
+    }
+
+    fn por_em_vigor(&self, versao: String) -> Resultado<Feito<Entrada>> {
         let saiu = self.trocar(&versao)?;
+        // O que se achou era comparado com o que havia.
+        self.esquecer_a_procura();
         Ok(Feito {
             feito: (versao, saiu),
             ressalva: self.limpar(),
         })
     }
 
-    /// Erro se o número não passa de todos os que se pode pôr em vigor sem baixar nada. Uma versão velha, bem
-    /// assinada quando saiu, traria de volta os defeitos dela; e quem voltou de uma versão a tem no disco.
+    fn esquecer_a_procura(&self) {
+        // Sem conseguir, a procura do dia seguinte a refaz.
+        let _ = fs::remove_file(self.pasta.join(PROCURA));
+    }
+
+    /// Erro se não há por que baixar a versão com este número: ela não passa da que está em vigor nem da
+    /// guardada. Uma versão velha, bem assinada quando saiu, traria de volta os defeitos dela.
+    ///
+    /// Um Runtime que não está mais como foi instalado não conta como presente: a mesma versão pode ser baixada
+    /// de novo no lugar da em vigor, e a guardada não segura nenhuma. Só se lê um Runtime inteiro, o que leva
+    /// perto de um segundo, quando o número dele não basta para responder.
     pub fn conferir_que_e_nova(&self, numero: &str) -> Resultado<()> {
         let novo = Numero::ler(numero).ok_or("a versão não tem número")?;
-        let instaladas = [self.atual(), self.anterior()].into_iter().flatten();
-        let mais_nova = instaladas
-            .filter_map(|nome| numero_do(&self.pasta.join(nome)))
-            .filter_map(|texto| Some((Numero::ler(&texto)?, texto)))
-            .max();
-        match mais_nova {
-            Some((outro, texto)) if outro >= novo => Err(format!(
-                "a versão {numero} não é mais nova que a {texto}, que já está neste computador"
-            )),
+        for (nome, em_vigor) in [(self.atual(), true), (self.anterior(), false)] {
+            let Some((nome, texto, outro)) = nome.and_then(|nome| {
+                let texto = numero_do(&self.pasta.join(&nome))?;
+                let outro = Numero::ler(&texto)?;
+                Some((nome, texto, outro))
+            }) else {
+                continue;
+            };
+            // A guardada que mudou não segura nada; a em vigor, só as mais velhas que ela.
+            let segura = em_vigor && novo < outro;
+            if novo <= outro && (segura || self.confere(&nome)) {
+                return Err(format!(
+                    "a versão {numero} não é mais nova que a {texto}, que já está neste computador"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Erro se a versão com este número tem de tomar o lugar da em vigor, e um app a usa.
+    pub fn conferir_que_da_para_por(&self, numero: &str) -> Resultado<()> {
+        match self.em_vigor() {
+            Some(atual) if numero_do(&atual).as_deref() == Some(numero) => {
+                tomar_versao(&atual.canonicalize().map_err(em(&atual))?).map(drop)
+            }
             _ => Ok(()),
         }
+    }
+
+    /// Se a versão com este número é novidade para quem não pediu nada, pelo que se vê sem ler os Runtimes. A de
+    /// que a pessoa voltou não é.
+    pub fn e_novidade(&self, numero: &str) -> bool {
+        let novo = Numero::ler(numero);
+        let mut instalados = [self.atual(), self.anterior()].into_iter().flatten();
+        instalados.all(|nome| {
+            let pasta = self.pasta.join(nome);
+            let outro = numero_do(&pasta).as_deref().and_then(Numero::ler);
+            novo > outro || novo == outro && !tem_tudo(&pasta)
+        })
+    }
+
+    /// O número da versão guardada, se ela é melhor que a em vigor: mais nova, ou a mesma e só ela inteira. Voltar
+    /// a ela não baixa nada.
+    pub fn guardada_melhor(&self) -> Option<String> {
+        let (atual, anterior) = (self.atual()?, self.anterior()?);
+        let numero = |nome: &str| Numero::ler(&numero_do(&self.pasta.join(nome))?);
+        let (da_atual, da_anterior) = (numero(&atual), numero(&anterior));
+        let melhor = da_anterior > da_atual || da_anterior == da_atual && !self.confere(&atual);
+        let serve = da_anterior.is_some() && melhor && self.confere(&anterior);
+        serve
+            .then(|| numero_do(&self.pasta.join(&anterior)))
+            .flatten()
+    }
+
+    /// Se todos os arquivos do Runtime em vigor são os que foram instalados. Lê o Runtime inteiro.
+    pub fn em_vigor_confere(&self) -> bool {
+        self.atual().is_some_and(|nome| self.confere(&nome))
+    }
+
+    /// Se a versão está como foi instalada: o nome dela sai do conteúdo.
+    fn confere(&self, nome: &str) -> bool {
+        versao_do(&self.pasta.join(nome)).is_ok_and(|versao| versao == nome)
     }
 
     /// Dá a `fazer` o caminho de uma pasta temporária, e apaga o que ele deixar nela se falhar.
@@ -335,6 +419,7 @@ impl Runtimes {
             .ok_or("não há Runtime anterior guardado para voltar a ele")?;
         conferir(&self.pasta.join(&anterior))?;
         let saiu = self.trocar(&anterior)?.unwrap_or_default();
+        self.esquecer_a_procura();
         Ok((saiu, anterior))
     }
 
@@ -484,6 +569,11 @@ impl Runtimes {
     }
 }
 
+/// Se o Runtime tem um item de cada parte e a janela, sem ler o conteúdo.
+fn tem_tudo(runtime: &Path) -> bool {
+    conferir(runtime).is_ok() && runtime.join(JANELA).is_file()
+}
+
 /// Dá à pasta nova o nome dela. Se já há uma com ele, que foi mexida, as duas trocam de uma vez, e a outra
 /// fica com o nome temporário, para ser apagada; erro se um app a usa.
 fn por_no_lugar(nova: &Path, destino: &Path) -> Resultado<()> {
@@ -498,7 +588,7 @@ fn por_no_lugar(nova: &Path, destino: &Path) -> Resultado<()> {
 fn tomar_versao(pasta: &Path) -> Resultado<File> {
     tomar(pasta).ok_or_else(|| {
         let versao = nome_de(pasta);
-        format!("o Runtime {versao} está em uso por um app aberto")
+        format!("o Runtime {versao} está em uso por um app aberto; feche os apps e tente de novo")
     })
 }
 
@@ -683,6 +773,7 @@ fn copiar(pacote: &Path, destino: &Path, andamento: &Andamento) -> Resultado<()>
             .and_then(|a| a.sync_all())
             .map_err(em(&copia))?;
         copiados(bytes);
+        andamento.seguir()?;
     }
     for pasta in pastas {
         File::open(&pasta)
