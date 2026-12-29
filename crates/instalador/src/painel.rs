@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A janela do APK Runtime, sem a janela: o que ela mostra e o que cada botão faz, igual em todos os
-//! sistemas (ADR 0049). A janela de cada sistema desenha a `Tela` e devolve o que a pessoa fez.
+//! sistemas (ADR 0049). A janela de cada sistema (`host::painel`) desenha a `Tela` e devolve o que a
+//! pessoa fez.
 //!
 //! O que demora (ler um APK, instalar, desenhar o ícone) roda em outra thread, um trabalho por vez, e
 //! `ao_mudar` avisa a janela de que há uma tela nova. A chamada vem da thread do trabalho.
@@ -12,10 +13,11 @@
 //! de uma folha que já fechou e o de um app que já saiu da lista não terem efeito.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
+use host::painel::{Acao, Aviso, Botao, Comando, Conteudo, Folha, LinhaDeApp, SemApps, Tela, Tom};
 use instalacao::Registro;
 
 use crate::lancador::so_o_visivel;
@@ -94,98 +96,6 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
     }
 }
 
-/// O que a pessoa fez.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Acao {
-    /// Escolheu um arquivo ou o arrastou para a janela. `para` é o pacote do app em que ela pediu para
-    /// atualizar, se foi de lá.
-    Examinar {
-        arquivo: PathBuf,
-        para: Option<String>,
-    },
-    /// A janela abriu ou voltou para a frente: um app pode ter sido aberto ou fechado.
-    Recarregar,
-    Abrir(String),
-    PedirVolta(String),
-    PedirRemocao(String),
-    /// O botão principal da folha com este número.
-    Confirmar(u64),
-    FecharFolha(u64),
-    FecharAviso,
-}
-
-/// O que um botão pede: algo do painel, ou que a janela mostre a escolha de arquivo e mande o escolhido
-/// em `Acao::Examinar`, com o mesmo `para`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Comando {
-    Fazer(Acao),
-    EscolherArquivo { para: Option<String> },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Botao {
-    pub texto: String,
-    pub comando: Comando,
-    pub ligado: bool,
-    /// Por que está desligado.
-    pub motivo: Option<String>,
-    /// Apaga algo que não volta.
-    pub destrutivo: bool,
-}
-
-/// Tudo o que a janela mostra.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tela {
-    pub escolher: Botao,
-    pub apps: Vec<LinhaDeApp>,
-    /// O que a lista diz no lugar dos apps, quando não há nenhum.
-    pub sem_apps: Option<String>,
-    /// O que está sendo feito, enquanto dura.
-    pub trabalho: Option<String>,
-    pub aviso: Option<Aviso>,
-    /// O que está por cima da lista, à espera de uma resposta.
-    pub folha: Option<Folha>,
-    /// Se um arquivo arrastado para a janela seria aceito agora.
-    pub aceita_arquivo: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LinhaDeApp {
-    pub pacote: String,
-    pub nome: String,
-    /// A versão e, se está aberto, que está.
-    pub descricao: String,
-    pub icone: Option<Vec<u8>>,
-    pub botoes: Vec<Botao>,
-}
-
-/// Como terminou o último trabalho.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Aviso {
-    pub texto: String,
-    pub erro: bool,
-    pub fechar: Botao,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tom {
-    Comum,
-    Atencao,
-    /// Por que não dá para seguir.
-    Impede,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Folha {
-    pub titulo: String,
-    pub icone: Option<Vec<u8>>,
-    pub linhas: Vec<(Tom, String)>,
-    /// O que só interessa a quem quer conferir: o nome e o valor.
-    pub detalhes: Vec<(String, String)>,
-    /// O que sai sem mudar nada e, se dá para seguir, o principal.
-    pub botoes: Vec<Botao>,
-}
-
 /// O painel de uma janela. As cópias são do mesmo painel.
 pub struct Painel<M>(Arc<Dentro<M>>);
 
@@ -238,6 +148,16 @@ impl<M> Clone for Painel<M> {
     }
 }
 
+impl<M: Motor> Conteudo for Painel<M> {
+    fn tela(&self) -> Tela {
+        Painel::tela(self)
+    }
+
+    fn fazer(&self, acao: Acao) -> bool {
+        Painel::fazer(self, acao)
+    }
+}
+
 impl<M: Motor> Painel<M> {
     /// O painel, com a primeira leitura da lista já pedida.
     pub fn novo(motor: M, ao_mudar: impl Fn() + Send + Sync + 'static) -> Painel<M> {
@@ -262,7 +182,7 @@ impl<M: Motor> Painel<M> {
         let vale = match &acao {
             Acao::Recarregar => true,
             Acao::Examinar { .. } => tela.aceita_arquivo,
-            outra => tela.oferece(outra),
+            outra => oferece(&tela, outra),
         };
         if !vale {
             return false;
@@ -498,16 +418,15 @@ impl<M: Motor> Painel<M> {
     }
 }
 
-impl Tela {
-    /// Se a ação é a de um botão ligado.
-    fn oferece(&self, acao: &Acao) -> bool {
-        let da_folha = self.folha.iter().flat_map(|f| &f.botoes);
-        let da_lista = self.apps.iter().flat_map(|a| &a.botoes);
-        let do_aviso = self.aviso.iter().map(|a| &a.fechar);
-        da_folha.chain(da_lista).chain(do_aviso).any(
-            |b| matches!(&b.comando, Comando::Fazer(oferecida) if b.ligado && oferecida == acao),
-        )
-    }
+/// Se a ação é a de um botão ligado da tela.
+fn oferece(tela: &Tela, acao: &Acao) -> bool {
+    let da_folha = tela.folha.iter().flat_map(|f| &f.botoes);
+    let da_lista = tela.apps.iter().flat_map(|a| &a.botoes);
+    let do_aviso = tela.aviso.iter().map(|a| &a.fechar);
+    da_folha
+        .chain(da_lista)
+        .chain(do_aviso)
+        .any(|b| matches!(&b.comando, Comando::Fazer(oferecida) if b.ligado && oferecida == acao))
 }
 
 impl Estado {
@@ -550,10 +469,10 @@ impl Estado {
             },
             apps: apps.map(|app| linha(app, livre)).collect(),
             sem_apps: match &self.apps {
-                Some(apps) if apps.is_empty() => Some(
-                    "Nenhum app instalado. Escolha um APK deste computador ou arraste-o para cá."
-                        .into(),
-                ),
+                Some(apps) if apps.is_empty() => Some(SemApps {
+                    titulo: "Nenhum app instalado".into(),
+                    texto: "Escolha um APK deste computador ou arraste-o para cá.".into(),
+                }),
                 _ => None,
             },
             trabalho: self.trabalho.clone(),
@@ -678,7 +597,7 @@ impl Estado {
                 [
                     format!("Versão {nova}."),
                     format!(
-                        "Assinado com a chave {}. As próximas versões precisam ter a mesma.",
+                        "Assinado com a chave que começa com {}. As próximas versões precisam ter a mesma.",
                         chave_curta(&apk.assinatura)
                     ),
                 ],
@@ -794,6 +713,7 @@ fn linha(app: &Instalado, livre: bool) -> LinhaDeApp {
             versao(registro),
             if app.aberto { ", aberto" } else { "" }
         ),
+        novidade: None,
         icone: app.icone.clone(),
         botoes,
     }
@@ -839,7 +759,7 @@ fn chave_curta(impressao: &str) -> String {
     let grupos: Vec<&str> = (0..4)
         .filter_map(|i| impressao.get(4 * i..4 * i + 4))
         .collect();
-    format!("{}…", grupos.join(" "))
+    grupos.join(" ")
 }
 
 /// O motivo como frase: com maiúscula e ponto.

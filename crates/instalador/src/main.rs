@@ -11,9 +11,9 @@ use std::process::ExitCode;
 
 use instalacao::Registro;
 use instalacao::runtime::usar;
-use instalador::credenciais::Chaveiro;
+use instalador::lugares::{Lugares, Opcoes};
 use instalador::runtimes::{Papel, Runtimes, versao_do};
-use instalador::{Instalador, Lancadores, Resultado};
+use instalador::{Instalador, Resultado};
 
 const AJUDA: &str = "\
 uso: apk-runtime [--raiz PASTA] [--lancadores PASTA] [--runtimes PASTA] COMANDO
@@ -74,81 +74,6 @@ fn runtime() -> Resultado<PathBuf> {
         .parent()
         .map(PathBuf::from)
         .ok_or_else(|| "a pasta do Runtime: o comando não está em uma pasta".into())
-}
-
-/// Onde ficam os apps que o usuário vê no Mac, além da pasta dele. Os do sistema estão em mais de uma: o
-/// Safari vem com a segunda, e o Finder está na última.
-const APPS_DO_MAC: [&str; 4] = [
-    "/Applications",
-    "/System/Applications",
-    "/System/Cryptexes/App/System/Applications",
-    "/System/Library/CoreServices",
-];
-
-/// Onde o comando mexe, pelas opções que vêm antes dele.
-struct Lugares {
-    raiz: PathBuf,
-    /// A pasta dos Lançadores e as outras de apps.
-    lancadores: Option<(PathBuf, Vec<PathBuf>)>,
-    chaveiro: Option<Chaveiro>,
-    runtimes: Option<Runtimes>,
-}
-
-impl Lugares {
-    /// O Instalador, com os Lançadores abrindo o Runtime dado.
-    fn instalador(self, runtime: PathBuf) -> Instalador {
-        let mut instalador = Instalador::novo(self.raiz);
-        if let Some((pasta, vizinhas)) = self.lancadores {
-            instalador = instalador.com_lancadores(Lancadores {
-                pasta,
-                vizinhas,
-                runtime,
-            });
-        }
-        if let Some(chaveiro) = self.chaveiro {
-            instalador = instalador.com_chaveiro(chaveiro);
-        }
-        instalador
-    }
-}
-
-/// Os lugares que as opções antes do comando dizem; elas saem dos argumentos.
-fn com_as_opcoes(argumentos: &mut Vec<String>) -> Result<Lugares, Falha> {
-    let (mut raiz, mut lancadores, mut chaveiro, mut runtimes) = (None, None, None, None);
-    loop {
-        let destino = match argumentos.first().map(String::as_str) {
-            Some("--raiz") => &mut raiz,
-            Some("--lancadores") => &mut lancadores,
-            Some("--chaveiro") => &mut chaveiro,
-            Some("--runtimes") => &mut runtimes,
-            _ => break,
-        };
-        if argumentos.len() < 2 {
-            return Err(Uso(format!("{} pede o caminho", argumentos[0])).into());
-        }
-        *destino = argumentos.drain(..2).nth(1).map(PathBuf::from);
-    }
-    // Uma raiz dada à mão não mexe em nada do usuário fora dela, a não ser que se diga onde.
-    let padrao = raiz.is_none();
-    let casa = env::home_dir().ok_or_else(|| "sem a pasta pessoal do usuário (HOME)".to_owned())?;
-    let do_runtime = casa.join("Library/Application Support/APK Runtime");
-    let pasta_de_apps = casa.join("Applications");
-    Ok(Lugares {
-        raiz: raiz.unwrap_or_else(|| do_runtime.join("Instalacoes")),
-        lancadores: lancadores
-            .or_else(|| padrao.then(|| pasta_de_apps.clone()))
-            .map(|pasta| {
-                let vizinhas = APPS_DO_MAC.map(PathBuf::from).into_iter();
-                let vizinhas = vizinhas.chain([pasta_de_apps]).filter(|_| padrao);
-                (pasta, vizinhas.collect())
-            }),
-        chaveiro: chaveiro
-            .map(Chaveiro::Arquivo)
-            .or_else(|| padrao.then_some(Chaveiro::DoUsuario)),
-        runtimes: runtimes
-            .or_else(|| padrao.then(|| do_runtime.join("Runtime")))
-            .map(Runtimes::novo),
-    })
 }
 
 /// O Runtime que os apps usam: o instalado que está em vigor ou, sem lugar para Runtimes instalados, o
@@ -245,7 +170,7 @@ fn mostrar_troca(verbo: &str, (antes, depois): (Registro, Registro)) {
 }
 
 fn rodar(mut argumentos: Vec<String>) -> Result<ExitCode, Falha> {
-    let lugares = com_as_opcoes(&mut argumentos)?;
+    let lugares = Opcoes::tirar_de(&mut argumentos).map_err(Uso)?.lugares()?;
     let Some((comando, argumentos)) = argumentos.split_first() else {
         return Err(Uso("falta o comando".into()).into());
     };

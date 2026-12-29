@@ -330,7 +330,7 @@ fn a_lista_mostra_cada_app_e_o_que_da_para_fazer_com_ele() {
     assert!(tela.escolher.ligado && tela.aceita_arquivo);
 
     let vazia = Janela::com(Vec::new()).painel.tela();
-    assert!(vazia.sem_apps.unwrap().contains("Escolha um APK"));
+    assert!(vazia.sem_apps.unwrap().texto.contains("Escolha um APK"));
 }
 
 #[test]
@@ -339,7 +339,11 @@ fn instalar_mostra_o_apk_antes_e_diz_como_terminou() {
     let folha = j.examinado(apk("a.a", 2), Situacao::Novo);
     assert_eq!(folha.titulo, "App a.a");
     assert_eq!(folha.linhas[0], (Tom::Comum, "Versão 1.2.".into()));
-    assert!(folha.linhas[1].1.contains("chave ab12 ab12 ab12 ab12…"));
+    assert!(
+        folha.linhas[1]
+            .1
+            .contains("chave que começa com ab12 ab12 ab12 ab12.")
+    );
     assert_eq!(textos(&folha.botoes), ["Cancelar", "Instalar"]);
     let detalhes: HashMap<_, _> = folha.detalhes.into_iter().collect();
     assert_eq!(detalhes["Pacote"], "a.a");

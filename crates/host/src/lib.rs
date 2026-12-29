@@ -48,6 +48,7 @@ pub mod imagem;
 pub mod lancamento;
 pub mod mapa_de_teclas;
 pub mod navegador;
+pub mod painel;
 pub mod parcel;
 pub mod processo;
 pub mod quadros;

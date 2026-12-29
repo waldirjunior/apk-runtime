@@ -1,0 +1,298 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A folha que desce sobre a lista: o APK conferido, a volta e a remoção, à espera de uma resposta.
+
+use std::cell::RefCell;
+
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2_app_kit::{
+    NSButton, NSColor, NSFont, NSFontWeightSemibold, NSGridCellPlacement, NSGridView, NSImageView,
+    NSLayoutAttribute, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSWindow, NSWindowStyleMask,
+};
+use objc2_foundation::{NSArray, NSSize, NSString, ns_string};
+
+use super::faixa::Faixa;
+use super::fundo::Fundo;
+use super::{Controle, pecas};
+use crate::painel::{Aviso, Folha, Tom};
+
+const MARGEM: f64 = 20.0;
+const LADO_DO_ICONE: f64 = 64.0;
+const LARGURA_DO_TEXTO: f64 = 380.0;
+
+pub struct JanelaDaFolha {
+    janela: Retained<NSWindow>,
+    /// O que ela mostra, sem o que muda no lugar.
+    folha: RefCell<Folha>,
+    icone: Retained<NSImageView>,
+    detalhes: Option<Detalhes>,
+    motivo: Retained<NSTextField>,
+    botoes: Vec<Retained<NSButton>>,
+    faixa: Faixa,
+}
+
+/// O que só interessa a quem quer conferir: começa escondido, com o botão que o mostra.
+struct Detalhes {
+    botao: Retained<NSButton>,
+    grade: Retained<NSGridView>,
+}
+
+impl JanelaDaFolha {
+    pub fn nova(controle: &Controle, folha: &Folha) -> JanelaDaFolha {
+        let mtm = controle.mtm();
+        let icone = pecas::vista_do_icone(mtm, LADO_DO_ICONE);
+        pecas::por_icone(&icone, folha.icone.as_deref(), LADO_DO_ICONE);
+        let faixa = Faixa::nova(mtm, controle);
+        let detalhes =
+            (!folha.detalhes.is_empty()).then(|| Detalhes::novos(mtm, controle, &folha.detalhes));
+        let coluna = coluna(mtm, folha, detalhes.as_ref(), &faixa);
+        let motivo = pecas::texto_corrido(mtm, "", &NSFont::systemFontOfSize(11.0));
+        motivo.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        let ultimo = folha.botoes.len() - 1;
+        let botoes: Vec<_> = folha
+            .botoes
+            .iter()
+            .enumerate()
+            .map(|(lugar, dados)| {
+                let botao = pecas::botao(mtm, controle, dados);
+                // O que apaga não responde à tecla Return.
+                if lugar == ultimo && !dados.destrutivo {
+                    botao.setKeyEquivalent(ns_string!("\r"));
+                } else if lugar == 0 {
+                    botao.setKeyEquivalent(ns_string!("\u{1b}"));
+                }
+                pecas::ativar(&[botao
+                    .widthAnchor()
+                    .constraintGreaterThanOrEqualToConstant(84.0)]);
+                botao
+            })
+            .collect();
+        let fundo = Fundo::novo(mtm);
+        let vistas: Vec<&NSView> = botoes.iter().map(|b| &***b as &NSView).collect();
+        let pe = NSStackView::stackViewWithViews(&NSArray::from_slice(&vistas), mtm);
+        pe.setSpacing(8.0);
+        pe.setTranslatesAutoresizingMaskIntoConstraints(false);
+        let partes: [&NSView; 4] = [&icone, &coluna, &motivo, &pe];
+        for parte in partes {
+            fundo.addSubview(parte);
+        }
+        pecas::ativar(&[
+            icone
+                .leadingAnchor()
+                .constraintEqualToAnchor_constant(&fundo.leadingAnchor(), MARGEM),
+            icone
+                .topAnchor()
+                .constraintEqualToAnchor_constant(&fundo.topAnchor(), MARGEM),
+            coluna
+                .leadingAnchor()
+                .constraintEqualToAnchor_constant(&icone.trailingAnchor(), 16.0),
+            coluna
+                .topAnchor()
+                .constraintEqualToAnchor(&icone.topAnchor()),
+            coluna
+                .widthAnchor()
+                .constraintEqualToConstant(LARGURA_DO_TEXTO),
+            coluna
+                .trailingAnchor()
+                .constraintEqualToAnchor_constant(&fundo.trailingAnchor(), -MARGEM),
+            pe.topAnchor()
+                .constraintGreaterThanOrEqualToAnchor_constant(&coluna.bottomAnchor(), MARGEM),
+            pe.topAnchor()
+                .constraintGreaterThanOrEqualToAnchor_constant(&icone.bottomAnchor(), MARGEM),
+            pe.trailingAnchor()
+                .constraintEqualToAnchor(&coluna.trailingAnchor()),
+            pe.bottomAnchor()
+                .constraintEqualToAnchor_constant(&fundo.bottomAnchor(), -MARGEM),
+            motivo
+                .leadingAnchor()
+                .constraintEqualToAnchor(&coluna.leadingAnchor()),
+            motivo
+                .trailingAnchor()
+                .constraintLessThanOrEqualToAnchor_constant(&pe.leadingAnchor(), -12.0),
+            motivo
+                .centerYAnchor()
+                .constraintEqualToAnchor(&pe.centerYAnchor()),
+        ]);
+        let janela = pecas::janela(
+            mtm,
+            &folha.titulo,
+            NSSize::new(LARGURA_DO_TEXTO, LADO_DO_ICONE),
+            NSWindowStyleMask::Titled,
+            controle.de_teste(),
+        );
+        janela.setContentView(Some(&fundo));
+        // Encerrar o programa com a folha aberta é o mesmo que cancelar.
+        janela.setPreventsApplicationTerminationWhenModal(false);
+        JanelaDaFolha {
+            janela,
+            folha: RefCell::new(folha.clone()),
+            icone,
+            detalhes,
+            motivo,
+            botoes,
+            faixa,
+        }
+    }
+
+    /// Se esta janela serve para a folha dada, mudando só o ícone, os botões e a faixa.
+    pub fn serve(&self, outra: &Folha) -> bool {
+        let folha = self.folha.borrow();
+        let comandos =
+            |f: &Folha| -> Vec<_> { f.botoes.iter().map(|b| b.comando.clone()).collect() };
+        (
+            &folha.titulo,
+            &folha.linhas,
+            &folha.detalhes,
+            comandos(&folha),
+        ) == (
+            &outra.titulo,
+            &outra.linhas,
+            &outra.detalhes,
+            comandos(outra),
+        )
+    }
+
+    pub fn mostrar(&self, folha: &Folha, trabalho: Option<&str>, aviso: Option<&Aviso>) {
+        let antes = self.folha.replace(folha.clone());
+        if antes.icone != folha.icone {
+            pecas::por_icone(&self.icone, folha.icone.as_deref(), LADO_DO_ICONE);
+        }
+        for (botao, dados) in self.botoes.iter().zip(&folha.botoes) {
+            pecas::mudar_botao(botao, dados);
+        }
+        let motivo = folha.botoes.iter().find_map(|b| b.motivo.as_deref());
+        pecas::por_texto(&self.motivo, motivo.unwrap_or_default());
+        self.faixa.mostrar(trabalho, aviso);
+    }
+
+    pub fn alternar_detalhes(&self) {
+        if let Some(detalhes) = &self.detalhes {
+            detalhes.alternar();
+        }
+    }
+
+    /// O botão que sai sem mudar nada.
+    pub fn sair(&self) -> &NSButton {
+        &self.botoes[0]
+    }
+
+    pub fn abrir(&self, sobre: &NSWindow) {
+        // O que apaga pede que a pessoa vá até ele: o foco começa no que sai sem mudar nada.
+        self.janela.setInitialFirstResponder(Some(self.sair()));
+        sobre.beginSheet_completionHandler(&self.janela, None);
+    }
+
+    pub fn fechar(self, sobre: &NSWindow) {
+        sobre.endSheet(&self.janela);
+        self.janela.orderOut(None);
+    }
+}
+
+fn coluna(
+    mtm: MainThreadMarker,
+    folha: &Folha,
+    detalhes: Option<&Detalhes>,
+    faixa: &Faixa,
+) -> Retained<NSStackView> {
+    // SAFETY: constante do AppKit.
+    let forte = unsafe { NSFontWeightSemibold };
+    let titulo = pecas::texto_corrido(
+        mtm,
+        &folha.titulo,
+        &NSFont::systemFontOfSize_weight(15.0, forte),
+    );
+    let coluna =
+        NSStackView::stackViewWithViews(&NSArray::from_slice(&[&**titulo as &NSView]), mtm);
+    coluna.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    coluna.setAlignment(NSLayoutAttribute::Leading);
+    coluna.setSpacing(8.0);
+    coluna.setTranslatesAutoresizingMaskIntoConstraints(false);
+    for (tom, texto) in &folha.linhas {
+        coluna.addArrangedSubview(&linha(mtm, *tom, texto));
+    }
+    if let Some(detalhes) = detalhes {
+        coluna.addArrangedSubview(&detalhes.botao);
+        coluna.addArrangedSubview(&detalhes.grade);
+    }
+    coluna.addArrangedSubview(faixa.vista());
+    coluna
+}
+
+fn linha(mtm: MainThreadMarker, tom: Tom, texto: &str) -> Retained<NSView> {
+    let texto = pecas::texto_corrido(mtm, texto, &NSFont::systemFontOfSize(13.0));
+    let simbolo = match tom {
+        Tom::Comum => return texto.into_super().into_super(),
+        Tom::Atencao => pecas::vista_do_simbolo(
+            mtm,
+            "exclamationmark.triangle.fill",
+            "Atenção",
+            &NSColor::systemOrangeColor(),
+        ),
+        Tom::Impede => pecas::vista_do_simbolo(
+            mtm,
+            "xmark.octagon.fill",
+            "Impede",
+            &NSColor::systemRedColor(),
+        ),
+    };
+    let itens: [&NSView; 2] = [&simbolo, &texto];
+    let linha = NSStackView::stackViewWithViews(&NSArray::from_slice(&itens), mtm);
+    linha.setAlignment(NSLayoutAttribute::FirstBaseline);
+    linha.setSpacing(6.0);
+    linha.into_super()
+}
+
+impl Detalhes {
+    fn novos(
+        mtm: MainThreadMarker,
+        controle: &Controle,
+        detalhes: &[(String, String)],
+    ) -> Detalhes {
+        let grade = NSGridView::gridViewWithNumberOfColumns_rows(2, 0, mtm);
+        grade.setRowSpacing(4.0);
+        grade.setColumnSpacing(8.0);
+        grade.setTranslatesAutoresizingMaskIntoConstraints(false);
+        grade.setHidden(true);
+        for (nome, valor) in detalhes {
+            let fonte = NSFont::systemFontOfSize(11.0);
+            let rotulo = NSTextField::labelWithString(&NSString::from_str(nome), mtm);
+            rotulo.setFont(Some(&fonte));
+            rotulo.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            let valor = pecas::texto_corrido(mtm, valor, &fonte);
+            valor.setSelectable(true);
+            let par: [&NSView; 2] = [&rotulo, &valor];
+            grade.addRowWithViews(&NSArray::from_slice(&par));
+        }
+        grade
+            .columnAtIndex(0)
+            .setXPlacement(NSGridCellPlacement::Trailing);
+        // SAFETY: o controle vive até o fim do processo e atende a ação.
+        let botao = unsafe {
+            NSButton::buttonWithTitle_target_action(
+                ns_string!("Mostrar detalhes"),
+                Some(controle as &AnyObject),
+                Some(sel!(mostrarDetalhes:)),
+                mtm,
+            )
+        };
+        botao.setBordered(false);
+        botao.setContentTintColor(Some(&NSColor::controlAccentColor()));
+        botao.setTranslatesAutoresizingMaskIntoConstraints(false);
+        Detalhes { botao, grade }
+    }
+
+    fn alternar(&self) {
+        let mostrar = self.grade.isHidden();
+        self.grade.setHidden(!mostrar);
+        self.botao.setTitle(if mostrar {
+            ns_string!("Ocultar detalhes")
+        } else {
+            ns_string!("Mostrar detalhes")
+        });
+    }
+}

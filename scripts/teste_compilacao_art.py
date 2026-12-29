@@ -26,6 +26,7 @@ EXECUTAVEIS = (
     "dalvikvm",
     "processo-do-app",
     "lancador",
+    "janela",
     "preferencias-do-mac",
     "conscrypt_generate_constants",
 )

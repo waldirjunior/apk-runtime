@@ -197,7 +197,7 @@ extern "C" fn rodar_tarefa<F: FnOnce(MainThreadMarker)>(contexto: *mut c_void) {
 }
 
 /// Roda a tarefa na thread principal, sem esperar.
-fn na_principal<F: FnOnce(MainThreadMarker) + Send + 'static>(tarefa: F) {
+pub(crate) fn na_principal<F: FnOnce(MainThreadMarker) + Send + 'static>(tarefa: F) {
     let contexto = Box::into_raw(Box::new(tarefa)).cast::<c_void>();
     // SAFETY: a fila principal existe enquanto o processo existe; o contexto é liberado pela
     // tarefa.
@@ -591,7 +591,7 @@ fn aparencia_escura(mtm: MainThreadMarker) -> bool {
 
 /// Põe só este processo numa aparência, sem mexer na do sistema: a dos testes não depende de como o
 /// usuário deixou o Mac.
-fn fixar_aparencia(mtm: MainThreadMarker, escura: bool) {
+pub(crate) fn fixar_aparencia(mtm: MainThreadMarker, escura: bool) {
     // SAFETY: nomes constantes do AppKit.
     let nome = unsafe {
         if escura {
@@ -1171,7 +1171,7 @@ pub struct Macos {
     eventos: Arc<FilaDeEventos>,
 }
 
-fn sessao_grafica() -> io::Result<()> {
+pub(crate) fn sessao_grafica() -> io::Result<()> {
     // SAFETY: devolve um dicionário retido ou nulo.
     let sessao = unsafe { CGSessionCopyCurrentDictionary() };
     if sessao.is_null() {
@@ -1251,7 +1251,7 @@ impl Macos {
 /// Tira da vista e do alcance do usuário a janela que só o teste usa: transparente, sem receber o mouse
 /// dele e fora do Mission Control. A transparência não muda o que o macOS considera visível nem o ritmo
 /// dos quadros, e a foto do teste é da camada, que continua opaca. Fora da tela o macOS a traria de volta.
-fn esconder_do_usuario(janela: &NSWindow, titulo: &str) {
+pub(crate) fn esconder_do_usuario(janela: &NSWindow, titulo: &str) {
     janela.setTitle(&NSString::from_str(&format!(
         "Teste do APK Runtime: {titulo}"
     )));
@@ -1629,7 +1629,7 @@ fn avisar_foco(janela: &NSWindow, foco: bool) {
 
 /// Troca a área de transferência geral deste processo, que é a do usuário, por uma com nome próprio.
 /// Vale também para o motor das páginas, que usa a geral sem passar por aqui.
-fn usar_area_de_teste() {
+pub(crate) fn usar_area_de_teste() {
     type Geral = extern "C-unwind" fn(&AnyClass, Sel) -> *mut NSPasteboard;
     extern "C-unwind" fn de_teste(_classe: &AnyClass, _seletor: Sel) -> *mut NSPasteboard {
         let nome = format!("apkruntime.teste.{}", std::process::id());

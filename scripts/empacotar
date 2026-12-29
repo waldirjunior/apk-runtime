@@ -14,7 +14,8 @@
 # também os arquivos ELF de fachada das bibliotecas de sistema do Android, que o loader gera das
 # tabelas de símbolos dele (ADR 0004). Requer scripts/compilar-art, scripts/compilar-boot-classpath,
 # scripts/compilar-framework, scripts/compilar-servicos e scripts/compilar-cef. Compila e põe na raiz
-# do pacote o comando do Instalador (crates/instalador), apk-runtime, ao lado do lançador que ele usa.
+# do pacote o comando do Instalador (crates/instalador), apk-runtime, ao lado do lançador que ele usa, e
+# em system a janela dele (crates/janela) e o programa que a abre (glue/processo/janela.c, ADR 0049).
 #
 #   scripts/empacotar            monta o pacote e imprime o tamanho
 #
@@ -64,7 +65,7 @@ executavel() {
 etapa "Pacote do Runtime: Instalador e fachada de sistema"
 RUSTFLAGS="--remap-path-prefix=$RAIZ=. --remap-path-prefix=$(rustc --print sysroot)=/rustc" \
   limitado cargo build --manifest-path "$RAIZ/Cargo.toml" --release --locked --package instalador \
-  --package loader --package host --bins
+  --package janela --package loader --package host --lib --bins
 
 etapa "Pacote do Runtime"
 rm -rf "$PACOTE"
@@ -73,12 +74,14 @@ copiar "$RAIZ/compilacao/pacote/executar" "$PACOTE/executar"
 executavel "$CONSTRUCAO_NATIVA/dalvikvm" "$PACOTE/system/bin/dalvikvm"
 executavel "$CONSTRUCAO_NATIVA/processo-do-app" "$PACOTE/system/bin/processo-do-app"
 binario "$CONSTRUCAO_NATIVA/lancador" "$PACOTE/system/bin/lancador"
+binario "$CONSTRUCAO_NATIVA/janela" "$PACOTE/system/bin/janela"
 binario "$CARGO_TARGET_DIR/release/acompanhante" "$PACOTE/system/bin/acompanhante"
 binario "$CARGO_TARGET_DIR/release/preparar-codigo" "$PACOTE/system/bin/preparar-codigo"
 binario "$CONSTRUCAO_NATIVA/preferencias-do-mac" "$PACOTE/system/bin/preferencias-do-mac"
 for biblioteca in "$CONSTRUCAO_NATIVA"/*.dylib; do
   binario "$biblioteca" "$PACOTE/system/lib64/${biblioteca##*/}"
 done
+binario "$CARGO_TARGET_DIR/release/libjanela.dylib" "$PACOTE/system/lib64/libjanela.dylib"
 limitado "$CARGO_TARGET_DIR/release/gerar-fachada-de-sistema" "$PACOTE/system/lib64" >/dev/null
 copiar "$RAIZ_DO_BUILD/sistema/build.prop" "$PACOTE/system/build.prop"
 copiar "$RAIZ_DO_BUILD/sistema/etc" "$PACOTE/system/etc"
