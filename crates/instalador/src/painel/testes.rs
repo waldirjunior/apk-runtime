@@ -84,6 +84,8 @@ struct Mundo {
     /// A versão nova que o endereço de cada app tem, e as que as procuras do dia vão achar.
     novas: HashMap<String, i64>,
     do_dia: Vec<(String, i64)>,
+    /// O que se diz de um app sem versão nova.
+    sem_ela: Procurada<String>,
     do_runtime: DoRuntime,
     /// O que o conserto do APK Runtime pôs no lugar, se ele não está inteiro.
     consertado: Option<String>,
@@ -303,12 +305,13 @@ impl Motor for Falso {
         Ok(())
     }
 
-    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Option<String>> {
+    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Procurada<String>> {
         self.passar_ou_desistir("procurar", desistir)?;
         let mut mundo = self.mundo();
         mundo.feitos.push(format!("procurar {pacote}"));
         let nova = mundo.novas.get(pacote).copied();
-        Ok(mundo.achar(pacote, nova))
+        let sem_ela = mundo.sem_ela.clone();
+        Ok(mundo.achar(pacote, nova).map_or(sem_ela, Procurada::Nova))
     }
 
     fn baixar(
@@ -316,10 +319,10 @@ impl Motor for Falso {
         pacote: &str,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(PassoDaOrigem),
-    ) -> Resultado<Option<Exame>> {
+    ) -> Resultado<Procurada<Exame>> {
         dizer(PassoDaOrigem::Procurando);
         let Some(nova) = self.mundo().novas.get(pacote).copied() else {
-            return Ok(None);
+            return self.mundo().sem_ela.clone().seguir(|_| unreachable!());
         };
         dizer(PassoDaOrigem::Baixando {
             versao: format!("1.{nova}"),
@@ -331,7 +334,7 @@ impl Motor for Falso {
         self.mudar(|m| m.feitos.push(format!("baixar {pacote}")));
         let mundo = self.mundo();
         let instalado = mundo.apps.iter().find(|a| a.registro.app.pacote == pacote);
-        Ok(Some(Exame {
+        Ok(Procurada::Nova(Exame {
             lido: Lido {
                 arquivo: PathBuf::from("app.apk"),
                 dados: Vec::new(),

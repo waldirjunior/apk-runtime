@@ -220,6 +220,15 @@ impl Mesa {
         self.servidor.versao(repositorio, tag, &[(arquivo, apk)]);
     }
 
+    fn ligar(&self, repositorio: &str) {
+        let desistir = Cancelamento::default();
+        let espera = self.c.pasta.join("espera");
+        let github = GitHub::do_sistema(Some(&self.servidor.endereco), espera).unwrap();
+        let endereco = format!("github.com/{repositorio}/releases/tag/v1.0");
+        let origem = Origem::entender(&github, &endereco, None, &desistir).unwrap();
+        self.instalador().ligar(APP, origem, &desistir).unwrap();
+    }
+
     fn origem(&self) -> Option<String> {
         let origem = self.instalador().origem(APP).unwrap();
         origem.map(|o| o.repositorio)
@@ -278,4 +287,36 @@ fn cancelar_ligar_e_desligar_na_espera_nao_muda_nada() {
     clicar(&painel, "Desligar do endereço do GitHub…");
     pedir_e_desistir("Desligar");
     assert_eq!(mesa.origem(), Some("um".into()));
+}
+
+/// A 2.0 é de outra chave. O clique diz por que ela não entrou, e a procura seguinte também.
+#[test]
+fn a_versao_de_outra_chave_continua_a_ser_dita() {
+    let mesa = Mesa::nova();
+    mesa.publicar_o_app("dono/um", "v1.0", (1, "1.0"), 1);
+    mesa.publicar_o_app("dono/um", "v2.0", (2, "2.0"), 2);
+    mesa.servidor.tags("dono/um", &["v1.0", "v2.0"]);
+    mesa.ligar("dono/um");
+    let painel = mesa.painel();
+    esperar(&painel, |t| t.apps.iter().any(|a| a.novidade.is_some()));
+    clicar(&painel, "Baixar a versão 2.0");
+    let recusa = fim(&painel).unwrap();
+    assert!(recusa.contains("outra chave"), "{recusa}");
+    for _ in 0..2 {
+        clicar(&painel, "Procurar versão nova");
+        let dito = fim(&painel).unwrap();
+        assert!(
+            dito.starts_with("Saiu a versão 2.0 de “Olá”, e ela não serve aqui")
+                && dito.contains("outra chave"),
+            "{dito}"
+        );
+    }
+    mesa.servidor.versao("dono/um", "v3.0", &[]);
+    mesa.servidor.tags("dono/um", &["v1.0", "v2.0", "v3.0"]);
+    clicar(&painel, "Procurar versão nova");
+    let dito = fim(&painel).unwrap();
+    assert!(
+        dito.starts_with("A versão 3.0 de “Olá” foi publicada"),
+        "{dito}"
+    );
 }

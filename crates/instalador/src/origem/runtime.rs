@@ -72,13 +72,6 @@ pub fn recusada(versao: &str, motivo: &str) -> String {
     )
 }
 
-/// O que dizer da versão nova que ainda não dá para baixar.
-pub fn sem_arquivo(versao: &str) -> String {
-    format!(
-        "a versão {versao} do APK Runtime foi publicada, e ainda não tem o arquivo para este computador"
-    )
-}
-
 /// Se o primeiro número passa do segundo.
 pub fn e_mais_nova(numero: &str, outro: &str) -> bool {
     Numero::ler(numero) > Numero::ler(outro)

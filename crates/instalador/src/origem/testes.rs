@@ -219,12 +219,12 @@ impl Cenario {
         guardar(&raiz, &pasta, &ligada).unwrap();
     }
 
-    fn procurar(&self) -> Result<Option<Novidade>, Falha> {
+    fn procurar(&self) -> Achada {
         self.instalador
             .procurar(PACOTE, &self.github(), &self.cancelamento)
     }
 
-    fn baixar(&self) -> Result<Option<Baixada>, Falha> {
+    fn baixar(&self) -> Result<Procurada<Baixada>, Falha> {
         let (github, cancelamento) = (self.github(), &self.cancelamento);
         self.instalador
             .baixar_da_origem(PACOTE, &github, cancelamento, &mut |_| {})
@@ -234,6 +234,7 @@ impl Cenario {
     fn atualizar(&self) -> Resultado<Option<Troca>> {
         let baixada = self.baixar()?;
         baixada
+            .nova()
             .map(|baixada| {
                 Ok(self
                     .instalador
@@ -601,7 +602,7 @@ fn acha_a_mais_nova_pelo_numero_entre_as_tags_do_app() {
     ]);
     c.rede
         .publicar("app-v0.0.100", &[("app-0.0.100.apk", b"a 100")]);
-    let nova = c.procurar().unwrap().unwrap();
+    let nova = c.procurar().unwrap().nova().unwrap();
     assert_eq!(
         (nova.tag.as_str(), nova.versao.as_str(), nova.previa),
         ("app-v0.0.100", "0.0.100", true)
@@ -627,7 +628,7 @@ fn acha_a_mais_nova_pelo_numero_entre_as_tags_do_app() {
     fs::write(&cem, apk_de(PACOTE, 100, &MINHA)).unwrap();
     c.instalador.atualizar(PACOTE, &cem).unwrap();
     assert_eq!(c.instalador.versao_achada(PACOTE), Ok(None));
-    assert_eq!(c.procurar(), Ok(None));
+    assert_eq!(c.procurar(), Ok(Procurada::Nenhuma));
 }
 
 #[test]
@@ -639,9 +640,10 @@ fn a_tag_sem_apk_da_lugar_a_anterior() {
     let endereco = format!("{SITE}app-v0.0.9/app-0.0.9.apk");
     let enviando = asset("app-0.0.9.apk", 5, "null", &endereco).replace("uploaded", "open");
     c.rede.versao("app-v0.0.9", &enviando);
-    assert_eq!(c.procurar(), Ok(None));
+    let versao = "0.0.9".into();
+    assert_eq!(c.procurar(), Ok(Procurada::SemArquivo { versao }));
     c.rede.publicar("app-v0.0.8", &[("app-0.0.8.apk", b"a 8")]);
-    assert_eq!(c.procurar().unwrap().unwrap().tag, "app-v0.0.8");
+    assert_eq!(c.procurar().unwrap().nova().unwrap().tag, "app-v0.0.8");
     // Com muitas sem APK, não se diz que não há nada novo sem ter olhado todas.
     let muitas: Vec<String> = (20..30).map(|n| format!("app-v0.0.{n}")).collect();
     c.rede
@@ -663,6 +665,7 @@ fn baixa_confere_e_atualiza() {
         .instalador
         .baixar_da_origem(PACOTE, &github, &c.cancelamento, &mut |p| passos.push(p))
         .unwrap()
+        .nova()
         .unwrap();
     assert!(matches!(
         baixada.exame().situacao,
@@ -708,7 +711,7 @@ fn baixa_confere_e_atualiza() {
     c.instalador
         .voltar(PACOTE, &Cancelamento::default())
         .unwrap();
-    assert!(c.procurar().unwrap().is_some());
+    assert!(c.procurar().unwrap().nova().is_some());
 }
 
 #[test]
@@ -719,7 +722,7 @@ fn quem_manda_e_a_assinatura() {
     let erro = c.recusa(&apk_de("br.com.outro", 8, &MINHA));
     assert!(erro.contains("é o APK de br.com.outro"), "{erro}");
     assert!(erro.ends_with("não é oferecida de novo"), "{erro}");
-    assert!(c.baixar().unwrap().is_none());
+    assert!(c.baixar().unwrap().nova().is_none());
     let erro = c.recusa(&apk_de(PACOTE, 6, &MINHA));
     assert!(erro.contains("mais antiga que a instalada"), "{erro}");
     let erro = c.recusa(b"nada");
@@ -854,7 +857,7 @@ fn a_tag_com_letras_invisiveis_nao_e_oferecida() {
     };
     let endereco = format!("{API}releases/tags/app-v9.0%E2%80%AE");
     c.rede.responder(&endereco, 200, &[], &versao);
-    assert_eq!(c.procurar(), Ok(None));
+    assert_eq!(c.procurar(), Ok(Procurada::Nenhuma));
     assert_eq!(c.rede.pedidos().len(), 1);
 }
 
@@ -895,10 +898,10 @@ fn o_limite_de_pedidos_vale_para_todos_os_apps_ate_passar() {
     );
     fs::write(c.espera(), agora().to_string()).unwrap();
     c.rede.tags(&[]);
-    assert_eq!(c.procurar(), Ok(None));
+    assert_eq!(c.procurar(), Ok(Procurada::Nenhuma));
     // Uma espera de quando o relógio estava errado não prende para sempre.
     fs::write(c.espera(), (agora() + 10 * UM_DIA).to_string()).unwrap();
-    assert_eq!(c.procurar(), Ok(None));
+    assert_eq!(c.procurar(), Ok(Procurada::Nenhuma));
 }
 
 #[test]
@@ -945,7 +948,7 @@ fn sem_pedido_procura_uma_vez_por_dia_e_nunca_baixa() {
     assert_eq!(procurados.len(), 1);
     assert_eq!(procurados[0].0, PACOTE);
     assert_eq!(
-        procurados[0].1.as_ref().unwrap().as_ref().unwrap().tag,
+        procurados[0].1.clone().unwrap().nova().unwrap().tag,
         "app-v0.0.8"
     );
     let pedidos = c.rede.pedidos();
@@ -954,7 +957,7 @@ fn sem_pedido_procura_uma_vez_por_dia_e_nunca_baixa() {
     assert_eq!(do_dia(), []);
     assert_eq!(c.rede.pedidos(), Vec::<String>::new());
     // A pedido, a qualquer hora.
-    assert!(c.procurar().unwrap().is_some());
+    assert!(c.procurar().unwrap().nova().is_some());
     c.mudar(PACOTE, |ligada| {
         ligada.procurada_em = Some(agora() - UM_DIA)
     });
@@ -1030,7 +1033,7 @@ fn a_ligacao_trocada_durante_a_procura_nao_recebe_a_resposta() {
             .ligar(PACOTE, origem.clone(), &Cancelamento::default())
             .unwrap();
     }));
-    assert!(c.procurar().unwrap().is_some());
+    assert!(c.procurar().unwrap().nova().is_some());
     assert_eq!((c.ligada().origem, c.ligada().achada), (nova, None));
 }
 
@@ -1046,6 +1049,7 @@ fn a_origem_guardada_e_lida_de_volta() {
         recusadas: vec![Recusada {
             tag: "\"1.0\"".into(),
             arquivo: "ab12".into(),
+            motivo: "de \"outra\" chave".into(),
         }],
         procurada_em: Some(7),
         achada: Some("1.1".into()),
@@ -1086,11 +1090,11 @@ fn o_arquivo_temporario_nao_tem_nome() {
 fn a_instalada_se_compara_pelo_nome_da_versao() {
     let c = Cenario::ligado();
     c.rede.tags(&["app-v0.0.6", "app-v0.0.7.0"]);
-    assert_eq!(c.procurar(), Ok(None));
+    assert_eq!(c.procurar(), Ok(Procurada::Nenhuma));
     c.rede.tags(&["app-v0.0.7", "app-v0.0.10"]);
     c.rede
         .publicar("app-v0.0.10", &[("app-0.0.10.apk", b"a 10")]);
-    assert_eq!(c.procurar().unwrap().unwrap().versao, "0.0.10");
+    assert_eq!(c.procurar().unwrap().nova().unwrap().versao, "0.0.10");
     // Acima de todas, não se diz que não há nada novo: o app pode se numerar de outro jeito.
     c.rede.tags(&["app-v0.0.5", "app-v0.0.3"]);
     let erro = motivo(c.procurar());
@@ -1126,7 +1130,7 @@ fn o_apk_do_autor_com_o_numero_de_outra_versao_nao_e_oferecido_nem_esconde_a_pro
         &[("app-0.0.9.apk", &apk_de(PACOTE, 9, &MINHA))],
     );
     for tag in versoes.iter().rev() {
-        assert_eq!(&c.procurar().unwrap().unwrap().tag, tag);
+        assert_eq!(&c.procurar().unwrap().nova().unwrap().tag, tag);
         let erro = motivo(c.baixar().map(|_| ()));
         assert!(
             erro.contains("diz ser a 0.0.8") && erro.contains("se numera de outro jeito"),
@@ -1136,7 +1140,7 @@ fn o_apk_do_autor_com_o_numero_de_outra_versao_nao_e_oferecido_nem_esconde_a_pro
         assert_eq!(c.instalador.versao_achada(PACOTE), Ok(None));
     }
     // A de verdade passa, e quem publica outro arquivo na recusada é ouvido de novo.
-    assert_eq!(c.procurar().unwrap().unwrap().tag, "app-v0.0.9");
+    assert_eq!(c.procurar().unwrap().nova().unwrap().tag, "app-v0.0.9");
     let certo = apk_da_versao(PACOTE, (10, "906.0"), &MINHA);
     c.rede.publicar("app-v906.0", &[("app-906.0.apk", &certo)]);
     let (_, depois) = c.atualizar().unwrap().unwrap();
@@ -1160,8 +1164,17 @@ fn a_tag_com_a_mesma_versao_escrita_de_outro_jeito_nao_volta_para_sempre() {
         "app-v0.0.8",
         &[("app-0.0.8.apk", &fs::read(&previa).unwrap())],
     );
-    assert!(c.procurar().unwrap().is_some());
+    assert!(c.procurar().unwrap().nova().is_some());
     let erro = motivo(c.baixar().map(|_| ()));
     assert!(erro.contains("não é mais nova que a instalada"), "{erro}");
-    assert_eq!(c.procurar(), Ok(None));
+    // A procura seguinte não a oferece, e diz que ela está lá e por que não serve.
+    let recusada = Procurada::Recusada {
+        versao: "0.0.8".into(),
+        motivo: erro
+            .strip_suffix(". Ela não é oferecida de novo")
+            .unwrap()
+            .into(),
+    };
+    assert_eq!(c.procurar(), Ok(recusada));
+    assert_eq!(c.instalador.versao_achada(PACOTE), Ok(None));
 }

@@ -17,7 +17,7 @@ use super::{
     Assunto, Dito, Estado, Motor, Painel, Tipo, TipoDeAviso, a_salvo, botao, com_ponto, frase,
     nome, versao,
 };
-use crate::origem::{Cancelamento, Origem, Passo, Procurada, runtime};
+use crate::origem::{Cancelamento, Origem, Passo, Procurada, recusada, runtime, sem_arquivo};
 use crate::{Feito, Instalado, Resultado};
 
 /// O que se sabe do próprio APK Runtime.
@@ -82,18 +82,32 @@ impl<M: Motor> Painel<M> {
             let achada = painel.0.motor.procurar(&pacote, desistir);
             let achada = achada.map_err(|e| nao_procurada(&de_quem, &e))?;
             Ok(Some(match achada {
-                Some(nova) => (saiu(&nova, &de_quem), TipoDeAviso::Recado),
-                None => painel.sem_versao_nova(&pacote),
+                Procurada::Nova(nova) => (saiu(&nova, &de_quem), TipoDeAviso::Recado),
+                outra => painel.sem_versao_nova(&pacote, outra),
             }))
         });
     }
 
-    fn sem_versao_nova(&self, pacote: &str) -> Dito {
+    /// Por que não há uma versão nova do app para baixar.
+    fn sem_versao_nova<N>(&self, pacote: &str, achada: Procurada<N>) -> Dito {
         let estado = self.estado();
-        let instalada = estado.registro(pacote).map(versao).unwrap_or_default();
         let app = estado.nome_de(pacote);
-        let texto = format!("Não há versão mais nova de {app} que a instalada, {instalada}.");
-        (texto, TipoDeAviso::Feito)
+        let de_quem = format!("de {app}");
+        match achada {
+            Procurada::Recusada { versao, motivo } => (
+                frase(&recusada(&versao, &de_quem, &motivo)),
+                TipoDeAviso::Falha,
+            ),
+            Procurada::SemArquivo { versao } => {
+                (frase(&sem_arquivo(&versao, &de_quem)), TipoDeAviso::Recado)
+            }
+            Procurada::Nova(_) | Procurada::Nenhuma => {
+                let instalada = estado.registro(pacote).map(versao).unwrap_or_default();
+                let texto =
+                    format!("Não há versão mais nova de {app} que a instalada, {instalada}.");
+                (texto, TipoDeAviso::Feito)
+            }
+        }
     }
 
     /// Baixa a versão nova e a mostra como a um APK escolhido. A atualização vem depois, se a pessoa
@@ -122,8 +136,9 @@ impl<M: Motor> Painel<M> {
             };
             let baixado = painel.0.motor.baixar(&pacote, desistir, andar);
             let baixado = baixado.map_err(|e| format!("A versão nova de {app} não entrou: {e}"))?;
-            let Some(exame) = baixado else {
-                return Ok(Some(painel.sem_versao_nova(&pacote)));
+            let exame = match baixado {
+                Procurada::Nova(exame) => exame,
+                outra => return Ok(Some(painel.sem_versao_nova(&pacote, outra))),
             };
             painel.mostrar_o_apk(exame, Some(pacote), de_onde, desistir);
             Ok(None)
@@ -152,9 +167,10 @@ impl<M: Motor> Painel<M> {
                 frase(&runtime::recusada(&versao, &motivo)),
                 TipoDeAviso::Falha,
             ),
-            Procurada::SemArquivo { versao } => {
-                (frase(&runtime::sem_arquivo(&versao)), TipoDeAviso::Recado)
-            }
+            Procurada::SemArquivo { versao } => (
+                frase(&sem_arquivo(&versao, DO_RUNTIME)),
+                TipoDeAviso::Recado,
+            ),
             Procurada::Nova(_) | Procurada::Nenhuma => {
                 let numero = self.0.motor.do_runtime().numero.unwrap_or_default();
                 let texto = format!("O APK Runtime já está na versão mais nova, {numero}.");
@@ -254,7 +270,7 @@ impl<M: Motor> Painel<M> {
         drop(estado);
         self.avisar();
         Ok(match motor.procurar(pacote, desistir) {
-            Ok(Some(nova)) => (
+            Ok(Procurada::Nova(nova)) => (
                 format!("{ligado} {}", saiu(&nova, &de_quem)),
                 TipoDeAviso::Recado,
             ),
@@ -262,6 +278,10 @@ impl<M: Motor> Painel<M> {
                 format!("{ligado} {}", nao_procurada(&de_quem, &motivo)),
                 TipoDeAviso::Falha,
             ),
+            Ok(outra @ (Procurada::Recusada { .. } | Procurada::SemArquivo { .. })) => {
+                let (texto, tipo) = self.sem_versao_nova(pacote, outra);
+                (format!("{ligado} {texto}"), tipo)
+            }
             _ => (ligado, TipoDeAviso::Feito),
         })
     }

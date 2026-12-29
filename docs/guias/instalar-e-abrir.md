@@ -98,7 +98,7 @@ Quem publica um app no GitHub solta versões que a pessoa teria de achar, baixar
 
 **Quem manda é a assinatura, e nunca o endereço.** O APK baixado passa pelo mesmo exame e pela mesma atualização de um arquivo escolhido: mesmo pacote, mesma chave, versão igual ou maior. Por isso a primeira instalação, que fixa a chave, é sempre de um arquivo.
 
-Quem tomar o repositório não tem a chave, mas tem os APKs que o autor já publicou, e pode dar a um deles o número que quiser. Por isso o número da tag não vale sozinho: o APK baixado tem de dizer que é daquela versão, e ela tem de ser mais nova que a instalada. O que não passa é recusado com o motivo e não é oferecido de novo, a não ser que o arquivo mude. Assim um número inventado não esconde a próxima versão. Um app que se numera de um jeito no APK e de outro nas tags não serve para isto, e a mensagem diz.
+Quem tomar o repositório não tem a chave, mas tem os APKs que o autor já publicou, e pode dar a um deles o número que quiser. Por isso o número da tag não vale sozinho: o APK baixado tem de dizer que é daquela versão, e ela tem de ser mais nova que a instalada. O que não passa é recusado com o motivo e não é oferecido de novo, a não ser que o arquivo mude. Assim um número inventado não esconde a próxima versão. Uma procura seguinte diz que essa versão existe e por que não serve, e não que não há nenhuma: é assim que a pessoa fica sabendo que o autor trocou de chave. Um app que se numera de um jeito no APK e de outro nas tags não serve para isto, e a mensagem diz.
 
 O que o endereço diz, e por que a procura não é pela "última versão" do repositório:
 

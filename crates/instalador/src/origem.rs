@@ -36,7 +36,7 @@ use sha2::{Digest, Sha256};
 
 use crate::assinatura::hexadecimal;
 use crate::{Exame, Feito, Instalador, Lido, Raiz, Registro, Resultado, Troca, em, gravar};
-use instalacao::de_fora::{limpo, lista, termo};
+use instalacao::de_fora::{MAIOR_MENSAGEM, limpo, lista, termo};
 
 /// A origem na Instalação, onde o app só lê.
 const ARQUIVO: &str = "origem.json";
@@ -392,7 +392,8 @@ impl<R: Rede> GitHub<R> {
         Ok(tags)
     }
 
-    /// A versão mais nova da origem que passa da instalada e tem um APK para baixar, sem as já recusadas.
+    /// A versão mais nova da origem que passa da instalada e tem um APK para baixar, sem as já recusadas. Sem
+    /// nenhuma assim, diz o que há com a mais nova das outras.
     fn procurar(&self, ligada: &Ligada, instalada: &str, cancelamento: &Cancelamento) -> Achada {
         let origem = &ligada.origem;
         let numero_da_instalada = Numero::achar(instalada);
@@ -416,6 +417,7 @@ impl<R: Rede> GitHub<R> {
         }
         novas.retain(|(numero, _)| numero_da_instalada.as_ref().is_none_or(|i| numero > i));
         let (mut conferidas, mut reconferidas) = (0, 0);
+        let mut sem_ela = Procurada::Nenhuma;
         for (_, tag) in &novas {
             let recusada = ligada.recusadas.iter().find(|r| r.tag == *tag);
             if recusada.is_some() {
@@ -436,18 +438,29 @@ impl<R: Rede> GitHub<R> {
                 continue;
             };
             let modelo = Some(origem.arquivo.as_str());
-            if let Some(arquivo) = escolher(&versao, &origem.comeco, modelo)?
-                && recusada.is_none_or(|r| r.arquivo != arquivo.marca())
-            {
-                return Ok(Some(Novidade {
-                    versao: tag[origem.comeco.len()..].to_owned(),
-                    tag: tag.clone(),
-                    previa: versao.previa,
-                    arquivo: arquivo.clone(),
-                }));
+            let numero = tag[origem.comeco.len()..].to_owned();
+            let achada = match (escolher(&versao, &origem.comeco, modelo)?, recusada) {
+                (None, _) => Procurada::SemArquivo { versao: numero },
+                (Some(arquivo), Some(recusada)) if recusada.arquivo == arquivo.marca() => {
+                    Procurada::Recusada {
+                        versao: numero,
+                        motivo: recusada.motivo.clone(),
+                    }
+                }
+                (Some(arquivo), _) => {
+                    return Ok(Procurada::Nova(Novidade {
+                        versao: numero,
+                        tag: tag.clone(),
+                        previa: versao.previa,
+                        arquivo: arquivo.clone(),
+                    }));
+                }
+            };
+            if sem_ela == Procurada::Nenhuma {
+                sem_ela = achada;
             }
         }
-        Ok(None)
+        Ok(sem_ela)
     }
 
     /// Os bytes do APK, conferidos com o tamanho e o resumo que o GitHub diz. Eles passam por um arquivo
@@ -1018,6 +1031,22 @@ pub enum Procurada<N> {
     },
 }
 
+/// O que dizer de uma versão que há e não serve aqui.
+pub fn recusada(versao: &str, de_quem: &str, motivo: &str) -> String {
+    format!(
+        "saiu a versão {} {de_quem}, e ela não serve aqui: {motivo}",
+        termo(versao)
+    )
+}
+
+/// O que dizer de uma versão publicada que ainda não dá para baixar.
+pub fn sem_arquivo(versao: &str, de_quem: &str) -> String {
+    format!(
+        "a versão {} {de_quem} foi publicada, e ainda não tem o arquivo para este computador",
+        termo(versao)
+    )
+}
+
 impl<N> Procurada<N> {
     /// O que se faz com a nova, se há uma.
     pub fn seguir<T, E>(self, fazer: impl FnOnce(N) -> Result<T, E>) -> Result<Procurada<T>, E> {
@@ -1037,8 +1066,8 @@ impl<N> Procurada<N> {
     }
 }
 
-/// O que uma procura achou; nada se não há versão nova.
-pub type Achada = Result<Option<Novidade>, Falha>;
+/// O que a procura de um app achou.
+pub type Achada = Result<Procurada<Novidade>, Falha>;
 
 /// A origem de um app instalado, como está guardada.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1058,6 +1087,8 @@ struct Recusada {
     tag: String,
     /// A `Arquivo::marca` do que foi baixado.
     arquivo: String,
+    /// Por que ela não serviu.
+    motivo: String,
 }
 
 impl Ligada {
@@ -1078,6 +1109,8 @@ impl Ligada {
             Some(Recusada {
                 tag: texto("tag")?,
                 arquivo: texto("arquivo")?,
+                // As recusadas por uma versão antiga do APK Runtime não o têm.
+                motivo: texto("motivo").unwrap_or_else(|| "não serviu quando foi baixada".into()),
             })
         });
         Ok(Ligada {
@@ -1095,8 +1128,8 @@ impl Ligada {
 
     fn escrever(&self) -> String {
         let recusadas = self.recusadas.iter().map(|r| {
-            let (tag, arquivo) = (json::texto(&r.tag), json::texto(&r.arquivo));
-            format!("{{\"tag\": {tag}, \"arquivo\": {arquivo}}}")
+            let [tag, arquivo, motivo] = [&r.tag, &r.arquivo, &r.motivo].map(|t| json::texto(t));
+            format!("{{\"tag\": {tag}, \"arquivo\": {arquivo}, \"motivo\": {motivo}}}")
         });
         let recusadas = recusadas.collect::<Vec<_>>().join(", ");
         let texto = |t: &str| Some(json::texto(t));
@@ -1245,8 +1278,10 @@ impl Instalador {
             if atual.origem != ligada.origem {
                 return;
             }
-            if let Ok(nova) = &achada {
-                atual.achada = nova.as_ref().map(|n| n.tag.clone());
+            match &achada {
+                Ok(Procurada::Nova(nova)) => atual.achada = Some(nova.tag.clone()),
+                Ok(_) => atual.achada = None,
+                Err(_) => {}
             }
         });
         let achada = achada?;
@@ -1285,30 +1320,30 @@ impl Instalador {
 
     /// Procura a versão mais nova do app e, se há uma, a baixa e examina, sem mexer no app. É para um pedido
     /// da pessoa. O que volta segue para `atualizar_baixada`; `ao_andar` recebe o andamento, na thread de
-    /// quem chamou, e `cancelamento` vale até o fim. Nada se não há versão nova. A que não serve é um erro com
-    /// o motivo, e a próxima procura passa por ela.
+    /// quem chamou, e `cancelamento` vale até o fim. A que não serve é um erro com o motivo, e a próxima
+    /// procura diz que ela foi recusada, se não há outra.
     pub fn baixar_da_origem<R: Rede>(
         &self,
         pacote: &str,
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
         ao_andar: &mut dyn FnMut(Passo),
-    ) -> Result<Option<Baixada>, Falha> {
+    ) -> Result<Procurada<Baixada>, Falha> {
         // Com o app aberto a atualização seria recusada no fim, depois do download inteiro.
         drop(self.fechada(pacote)?);
         ao_andar(Passo::Procurando);
-        let Some(nova) = self.procurar(pacote, github, cancelamento)? else {
-            return Ok(None);
-        };
-        let dados = github.baixar(&nova, cancelamento, ao_andar)?;
-        let exame = self
-            .examinar_a_baixada(pacote, &nova, dados)
-            .map_err(|motivo| match self.recusar(pacote, &nova) {
-                Ok(()) => format!("{motivo}. Ela não é oferecida de novo"),
-                Err(_) => motivo,
-            })?;
-        cancelamento.conferir()?;
-        Ok(Some(Baixada { exame }))
+        let achada = self.procurar(pacote, github, cancelamento)?;
+        achada.seguir(|nova| {
+            let dados = github.baixar(&nova, cancelamento, ao_andar)?;
+            let exame =
+                self.examinar_a_baixada(pacote, &nova, dados)
+                    .map_err(|motivo| match self.recusar(pacote, &nova, &motivo) {
+                        Ok(()) => format!("{motivo}. Ela não é oferecida de novo"),
+                        Err(_) => motivo,
+                    })?;
+            cancelamento.conferir()?;
+            Ok(Baixada { exame })
+        })
     }
 
     /// O exame do que foi baixado, se é mesmo a versão nova do app: a assinatura diz de quem o APK é, e o que
@@ -1338,7 +1373,7 @@ impl Instalador {
         self.examinar_lido(lido)
     }
 
-    fn recusar(&self, pacote: &str, nova: &Novidade) -> Resultado<()> {
+    fn recusar(&self, pacote: &str, nova: &Novidade, motivo: &str) -> Resultado<()> {
         let raiz = self.travar()?;
         let (_, pasta) = self.instalacao(pacote)?;
         let Some(mut ligada) = ler_ligada(&pasta)? else {
@@ -1350,6 +1385,7 @@ impl Instalador {
             Recusada {
                 tag: nova.tag.clone(),
                 arquivo: nova.arquivo.marca(),
+                motivo: limpo(motivo, MAIOR_MENSAGEM),
             },
         );
         ligada.recusadas.truncate(MAIS_RECUSADAS);
