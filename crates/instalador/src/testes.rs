@@ -1318,3 +1318,44 @@ fn link_deixado_na_instalacao_nao_leva_o_instalador_para_fora() {
         "do usuário".as_bytes()
     );
 }
+
+/// O rótulo é de quem fez o APK. Um que comece como a opção de um programa, ou que seja um script, é só um
+/// nome.
+#[test]
+fn rotulo_que_parece_opcao_ou_script_e_so_um_nome() {
+    let (c, lancadores) = com_lancadores();
+    app_do_mac(&c.pasta.join("Aplicativos/Outro.app"), &[]);
+    let marca = c.pasta.join("rodou");
+    let script = format!(
+        "ObjC.import('Foundation');$.NSFileManager.defaultManager.createFileAtPathContentsAttributes('{}',$(),$())",
+        marca.display()
+    );
+    for (versao, rotulo) in [
+        format!("-e{script};function run(a){{return 'false\\nfalse\\nfalse'}}//"),
+        script,
+        "-".into(),
+        "--".into(),
+        "-l".into(),
+        "$(touch rodou)`touch rodou`".into(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let apk = apk_com_rotulo(PACOTE, versao as u32 + 1, &MINHA, rotulo);
+        let apk = c.arquivo("a.apk", &apk);
+        if versao == 0 {
+            c.instalador.instalar(&apk).unwrap();
+        } else {
+            c.instalador.atualizar(PACOTE, &apk).unwrap();
+        }
+        assert!(!marca.exists(), "{rotulo}");
+        let [arquivo] = &nomes(&lancadores)[..] else {
+            panic!("{rotulo}: {:?}", nomes(&lancadores));
+        };
+        let nome = nome_mostrado(&lancadores.join(arquivo));
+        assert!(
+            !nome.is_empty() && rotulo.starts_with(nome.trim_end_matches('…')),
+            "{nome}"
+        );
+    }
+}
