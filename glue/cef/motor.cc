@@ -4,9 +4,6 @@
 
 #include "motor.h"
 
-#include <signal.h>
-#include <sys/wait.h>
-
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -16,7 +13,6 @@
 #include <map>
 #include <mutex>
 #include <optional>
-#include <set>
 
 #include "cookies.h"
 #include "include/cef_app.h"
@@ -26,6 +22,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_library_loader.h"
 #include "pagina.h"
+#include "processos.h"
 #include "requisicoes.h"
 
 namespace webview {
@@ -46,7 +43,6 @@ struct Motor {
   int32_t proxima_pagina = 1;
   int64_t proxima_navegacao = 1;
   std::map<int64_t, CefRefPtr<CefCallback>> navegacoes;
-  std::set<int32_t> processos_das_paginas;
   Configuracao configuracao;
   // Só na thread do CEF.
   std::map<int32_t, CefRefPtr<Pagina>> paginas;
@@ -334,10 +330,7 @@ void AoSair(int32_t prazo_ms) {
     return;
   }
   fprintf(stderr, "WebView: o motor das páginas não desligou em %d ms\n", prazo_ms);
-  for (const int32_t processo : motor.processos_das_paginas) {
-    // O número veio da página: só vale o de um filho deste processo que ainda vive.
-    if (waitpid(processo, nullptr, WNOHANG) == 0) kill(processo, SIGKILL);
-  }
+  EncerrarProcessosDasPaginas();
   motor.novidade.wait_for(guarda, kGravacao, encerrado);
 }
 
@@ -365,12 +358,6 @@ void Publicar(Evento evento) {
   std::lock_guard guarda(motor.trava);
   motor.eventos.push_back(std::move(evento));
   motor.novidade.notify_all();
-}
-
-void GuardarProcessoDaPagina(int32_t processo) {
-  Motor& motor = DoProcesso();
-  std::lock_guard guarda(motor.trava);
-  motor.processos_das_paginas.insert(processo);
 }
 
 int64_t GuardarNavegacao(CefRefPtr<CefCallback> continuar) {

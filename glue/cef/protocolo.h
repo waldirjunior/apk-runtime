@@ -21,8 +21,6 @@ inline constexpr char kResponder[] = "responder";
 
 // Da página para o app.
 
-// o número do processo da página, uma vez em cada um
-inline constexpr char kProcesso[] = "processo";
 // versão da configuração recebida
 inline constexpr char kConfigurado[] = "configurado";
 // pedido, resultado em JSON
