@@ -179,6 +179,60 @@ void PreferirCookiesDeTerceiros(bool aceitar) {
   Preferir("profile.cookie_controls_mode", aceitar ? 0 : 1);
 }
 
+// A última página do motor, vazia e de um ponto, que ninguém vê. Um quadro é uma cópia que a GPU
+// termina depois, e quem pergunta se ela terminou é a página. A que fecha com uma cópia a caminho a
+// deixa sem dono até o CefShutdown, que a termina quando a thread que a receberia já não existe, e
+// o processo cai. As cópias terminam na ordem em que foram pedidas: quando o quadro desta chega, as
+// das outras páginas terminaram, e ela, parada, não pede outra.
+class UltimaPagina : public CefClient,
+                     public CefLifeSpanHandler,
+                     public CefRenderHandler,
+                     public CefRequestHandler {
+ public:
+  static void Abrir() {
+    CefWindowInfo janela;
+    janela.SetAsWindowless(nullptr);
+    janela.shared_texture_enabled = 1;
+    CefBrowserSettings ajustes;
+    ajustes.windowless_frame_rate = 1;
+    CHECK(CefBrowserHost::CreateBrowser(janela, new UltimaPagina, "about:blank", ajustes, nullptr,
+                                        nullptr))
+        << "o CEF não criou a última página";
+  }
+
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+
+  void GetViewRect(CefRefPtr<CefBrowser>, CefRect& retangulo) override {
+    retangulo = CefRect(0, 0, 1, 1);
+  }
+  void OnPaint(CefRefPtr<CefBrowser>, PaintElementType, const RectList&, const void*, int,
+               int) override {
+    LOG(FATAL) << "o CEF desenhou na memória da CPU, e não na textura compartilhada";
+  }
+  void OnAcceleratedPaint(CefRefPtr<CefBrowser> navegador, PaintElementType, const RectList&,
+                          const CefAcceleratedPaintInfo&) override {
+    Fechar(navegador);
+  }
+  // Sem o processo dela, o quadro não vem.
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> navegador, TerminationStatus, int,
+                                 const CefString&) override {
+    Fechar(navegador);
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    CefPostTask(TID_UI, new Tarefa(CefQuitMessageLoop));
+  }
+
+ private:
+  // O navegador ainda está no meio do aviso.
+  static void Fechar(CefRefPtr<CefBrowser> navegador) {
+    CefPostTask(TID_UI, new Tarefa([navegador] { navegador->GetHost()->CloseBrowser(true); }));
+  }
+
+  IMPLEMENT_REFCOUNTING(UltimaPagina);
+};
+
 // Devolve o motivo da falha, ou vazio. O texto não passa por CefString, que é da biblioteca do CEF.
 std::u16string IniciarCef(const Configuracao& configuracao) {
   const std::string framework =
@@ -270,7 +324,7 @@ void Publicar(Evento evento) {
     CefPostTask(TID_UI, new Tarefa([id = evento.pagina] {
                   Motor& do_processo = DoProcesso();
                   do_processo.paginas.erase(id);
-                  if (do_processo.encerrando && do_processo.paginas.empty()) CefQuitMessageLoop();
+                  if (do_processo.encerrando && do_processo.paginas.empty()) UltimaPagina::Abrir();
                 }));
   }
   std::lock_guard guarda(motor.trava);
@@ -325,7 +379,7 @@ void Encerrar() {
     Motor& motor = DoProcesso();
     motor.encerrando = true;
     if (motor.paginas.empty()) {
-      CefQuitMessageLoop();
+      UltimaPagina::Abrir();
       return;
     }
     for (const auto& [id, pagina] : std::map(motor.paginas)) pagina->Fechar();

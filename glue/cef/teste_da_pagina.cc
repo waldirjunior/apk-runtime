@@ -8,11 +8,12 @@
 // scripts/teste_cef.py o roda e confere de fora o que ele não vê: a imagem contra a referência, os
 // processos, os arquivos, a rede e o Keychain.
 //
-//   teste-da-pagina PASTA_DO_CEF PASTA_DE_DADOS IMAGEM PORTA ESCALA [reabrir]
+//   teste-da-pagina PASTA_DO_CEF PASTA_DE_DADOS IMAGEM PORTA ESCALA [reabrir|fechar]
 //
 // IMAGEM é onde ele grava a janela com a página (RGBA, 360 x 640 pontos na escala dada); PORTA é a
 // de um servidor local, que nenhuma página pode alcançar; ESCALA é a da tela, 1 ou 2, seja qual for
-// a do monitor ligado. Com reabrir, só confere o que ficou guardado na PASTA_DE_DADOS.
+// a do monitor ligado. Com reabrir, só confere o que ficou guardado na PASTA_DE_DADOS; com fechar,
+// só abre uma página e fecha tudo assim que ela carrega.
 
 #include <host/paginas.h>
 #include <unistd.h>
@@ -375,6 +376,17 @@ std::string DaAreaDeTransferencia() {
 Textos SoDe(const char16_t* origem) { return {origem}; }
 
 bool Diz(const Evento& e, const std::string& texto) { return Utf8(e.textos[2]) == texto; }
+
+// Fecha a página e desliga o motor.
+void Encerrar(App& app, int pagina) {
+  webview::Fechar(pagina);
+  app.Esperar("a página fechada", Tipo::kFechada);
+  webview::Encerrar();
+  Evento sobra{Tipo::kFalha};
+  while (webview::EsperarEvento(&sobra)) {
+  }
+  Conferir(true, "o motor encerrou");
+}
 
 void Roteiro(const std::string& imagem, const std::string& porta) {
   App app;
@@ -785,13 +797,7 @@ void Roteiro(const std::string& imagem, const std::string& porta) {
   std::getchar();
   Conferir(host_hospedeiro_quadros_entregues() == antes, "parada, a página não entrega quadro");
 
-  webview::Fechar(pagina);
-  app.Esperar("a página fechada", Tipo::kFechada);
-  webview::Encerrar();
-  Evento sobra{Tipo::kFalha};
-  while (webview::EsperarEvento(&sobra)) {
-  }
-  Conferir(true, "o motor encerrou");
+  Encerrar(app, pagina);
 }
 
 // O app aberto de novo com o perfil de antes: o que a página guardou continua lá. Fica aberto até
@@ -809,20 +815,29 @@ void Reabrir() {
   std::printf("pronto\n");
   std::fflush(stdout);
   std::getchar();
-  webview::Fechar(pagina);
-  app.Esperar("a página fechada", Tipo::kFechada);
-  webview::Encerrar();
-  Evento sobra{Tipo::kFalha};
-  while (webview::EsperarEvento(&sobra)) {
-  }
+  Encerrar(app, pagina);
+}
+
+// Fecha logo depois de a página carregar e responder a um script, com o primeiro quadro dela ainda
+// a caminho na GPU.
+void FecharAoCarregar() {
+  App app;
+  app.servido["https://a.invalid/"] = {"text/html", "<!doctype html><title>breve</title>", 200, {}};
+  const int pagina = webview::NovaPagina();
+  webview::Ajustar(pagina, {.javascript = true, .armazenamento = true});
+  webview::Carregar(pagina, u"https://a.invalid/");
+  app.Esperar("a página breve", Tipo::kFim);
+  Igual(app.Avaliar(pagina, "document.title"), R"("breve")", "a página breve");
+  Encerrar(app, pagina);
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc != 6 && argc != 7) {
-    std::fprintf(
-        stderr, "uso: teste-da-pagina PASTA_DO_CEF PASTA_DE_DADOS IMAGEM PORTA ESCALA [reabrir]\n");
+    std::fprintf(stderr,
+                 "uso: teste-da-pagina PASTA_DO_CEF PASTA_DE_DADOS IMAGEM PORTA ESCALA "
+                 "[reabrir|fechar]\n");
     return 2;
   }
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -842,8 +857,11 @@ int main(int argc, char** argv) {
                           .idiomas = "pt-BR,en",
                           .de_teste = true});
     Conferir(falha == 0, "o motor começou");
-    if (argc == 7) {
+    const std::string modo = argc == 7 ? argv[6] : "";
+    if (modo == "reabrir") {
       Reabrir();
+    } else if (modo == "fechar") {
+      FecharAoCarregar();
     } else {
       Roteiro(argv[3], argv[4]);
     }

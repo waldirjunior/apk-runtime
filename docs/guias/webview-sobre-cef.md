@@ -170,6 +170,7 @@ O código do CEF é BSD, mas a biblioteca oficial traz partes sob LGPL e MPL lig
 | Rolagem em dobro em tela Retina | O CEF conta em pontos, mas a posição da rolagem vem em pixels | Converter a posição, e testar nas escalas 1 e 2 ([descobertas](../roadmap/degrau-4-webview.md#descobertas)) |
 | Todos os `WebView` param | Limite de threads para requisições, com respostas presas | Sem limite ([`ProvedorDaPagina.kt`](../../services/src/webview/kotlin/apkruntime/webview/ProvedorDaPagina.kt)) |
 | `onPageFinished` de uma carga antiga, 1 vez em 34 | A página de erro sobe em outro processo e termina tarde | O motor descarta o aviso atrasado ([`pagina.cc`](../../glue/cef/pagina.cc)) |
+| Queda ao desligar o motor, 35 em 40 com a página recém-carregada | Um quadro a caminho na GPU termina depois de o Chromium desfazer quem o receberia | Uma última página, vazia: o motor desliga quando o quadro dela chega ([`motor.cc`](../../glue/cef/motor.cc)) |
 | Voltar não chamava o app | O cache de voltar e avançar do Chromium mantém a página viva | Cache desligado, como no WebView do Android ([`motor.cc`](../../glue/cef/motor.cc)) |
 | Cmd+V chegava como Ctrl+V | O Comando era traduzido para Ctrl também na página | Meta para a página, Ctrl para as Views ([relatório](../../evidencias/degrau-4/relatorio-webview.md#revisão-independente)) |
 | `svg` e `wasm` sem tipo | Mapa MIME completo não instalado | [`ProcessoDoApp.kt`](../../services/src/main/kotlin/apkruntime/servicos/ProcessoDoApp.kt) |
@@ -200,6 +201,7 @@ Medidos no MacBook do projeto (10 núcleos, arm64), com a janela de teste de 360
 - O `WebView` aberto por muito tempo dentro do perfil, com uma página grande, não foi testado.
 - O usuário precisa poder trocar a biblioteca do CEF. Com uma assinatura de desenvolvedor, isso depende de manter a validação de bibliotecas desligada nos processos que a carregam ([relatório](../../evidencias/degrau-4/relatorio-webview.md#o-que-as-próximas-etapas-precisam-saber)).
 - Até a primeira pintura com conteúdo de um documento, o Chromium descarta toques e cliques. Um teste que age no mesmo instante fala com a página antiga.
+- O app sai sem desligar o motor, e o que a página gravou no `localStorage` ou nos cookies logo antes de fechar pode se perder ([descobertas](../roadmap/degrau-4-webview.md#descobertas)).
 
 ## Onde ler mais
 
