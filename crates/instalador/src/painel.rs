@@ -48,7 +48,7 @@ const PARTES_DO_ANDAMENTO: f64 = 200.0;
 /// O que o painel manda fazer. Com o Instalador de verdade é o `ComInstalador`.
 pub trait Motor: Send + Sync + 'static {
     fn instalados(&self) -> Resultado<Vec<Instalado>>;
-    fn examinar(&self, arquivo: &Path) -> Resultado<Exame>;
+    fn examinar(&self, arquivo: &Path, desistir: &Cancelamento) -> Resultado<Exame>;
     fn icone(&self, exame: &Exame, lado: u32, desistir: &Cancelamento) -> Resultado<Vec<u8>>;
     /// Com `desistir`, para sem mudar nada, se a mudança ainda não começou. O mesmo em `atualizar` e `voltar`.
     fn instalar(&self, exame: &Exame, desistir: &Cancelamento) -> Resultado<Feito<Registro>>;
@@ -188,8 +188,8 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         self.instalador.instalados()
     }
 
-    fn examinar(&self, arquivo: &Path) -> Resultado<Exame> {
-        self.instalador.examinar(arquivo)
+    fn examinar(&self, arquivo: &Path, desistir: &Cancelamento) -> Resultado<Exame> {
+        self.instalador.examinar(arquivo, desistir)
     }
 
     fn icone(&self, exame: &Exame, lado: u32, desistir: &Cancelamento) -> Resultado<Vec<u8>> {
@@ -385,7 +385,7 @@ enum Tipo {
     /// Termina logo e não muda nada.
     Leitura,
     /// Pode demorar, e a pessoa pode desistir a qualquer momento.
-    Rede,
+    Cancelavel,
     /// Muda um app: a janela não fecha no meio dele.
     Mudanca,
 }
@@ -533,8 +533,8 @@ impl<M: Motor> Painel<M> {
                 self.comecar(
                     estado,
                     "Conferindo o APK…".into(),
-                    Tipo::Leitura,
-                    move |painel, _| painel.examinar(&arquivo, para),
+                    Tipo::Cancelavel,
+                    move |painel, desistir| painel.examinar(&arquivo, para, desistir),
                 );
             }
             Acao::Abrir(pacote) => {
@@ -805,8 +805,14 @@ impl<M: Motor> Painel<M> {
         }
     }
 
-    fn examinar(&self, arquivo: &Path, para: Option<String>) -> Resultado<Option<Dito>> {
-        let exame = self.0.motor.examinar(arquivo).map_err(|motivo| {
+    fn examinar(
+        &self,
+        arquivo: &Path,
+        para: Option<String>,
+        desistir: &Cancelamento,
+    ) -> Resultado<Option<Dito>> {
+        let exame = self.0.motor.examinar(arquivo, desistir);
+        let exame = exame.map_err(|motivo| {
             // A pessoa acabou de escolher o arquivo: o caminho inteiro só atrapalha a leitura.
             let sem_caminho = motivo.strip_prefix(&format!("{}: ", arquivo.display()));
             format!(
@@ -815,14 +821,23 @@ impl<M: Motor> Painel<M> {
                 sem_caminho.unwrap_or(&motivo)
             )
         })?;
-        self.mostrar_o_apk(exame, para, None);
+        self.mostrar_o_apk(exame, para, None, desistir);
         Ok(None)
     }
 
-    /// Abre a folha de um APK examinado.
-    fn mostrar_o_apk(&self, exame: Exame, para: Option<String>, baixado_de: Option<String>) {
+    /// Abre a folha de um APK examinado, se a pessoa não desistiu dele.
+    fn mostrar_o_apk(
+        &self,
+        exame: Exame,
+        para: Option<String>,
+        baixado_de: Option<String>,
+        desistir: &Cancelamento,
+    ) {
         let exame = Arc::new(exame);
         let mut estado = self.estado();
+        if desistir.cancelado() {
+            return;
+        }
         let numero = estado.abrir(Assunto::Apk {
             exame: Arc::clone(&exame),
             para,
@@ -1054,7 +1069,7 @@ impl Estado {
                 texto: t.texto.clone(),
                 quanto: t.quanto.clone(),
                 fracao: t.fracao,
-                cancelar: (t.tipo == Tipo::Rede && self.folha.is_none()).then(|| Botao {
+                cancelar: (t.tipo == Tipo::Cancelavel && self.folha.is_none()).then(|| Botao {
                     ligado: !t.desistencia.cancelado(),
                     ..botao("Cancelar", Comando::Fazer(Acao::Cancelar))
                 }),

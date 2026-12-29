@@ -223,7 +223,9 @@ fn o_exame_diz_o_que_o_apk_e_para_o_instalado_e_nao_deixa_nada() {
     let c = Cenario::novo();
     let examinar = |versao, chave: &Chave| {
         let arquivo = c.arquivo("a.apk", &apk_de(PACOTE, versao, chave));
-        c.instalador.examinar(&arquivo).unwrap()
+        c.instalador
+            .examinar(&arquivo, &Cancelamento::default())
+            .unwrap()
     };
     let exame = examinar(7, &MINHA);
     assert_eq!(exame.situacao, Situacao::Novo);
@@ -243,9 +245,10 @@ fn o_exame_diz_o_que_o_apk_e_para_o_instalado_e_nao_deixa_nada() {
         assert_eq!(examinar(versao, chave).situacao, situacao);
     }
     // O que impede vem no exame, e o que não é um app é erro.
-    let exame = c
-        .instalador
-        .examinar(&c.arquivo("b.apk", &apk_dividido("a.b")));
+    let exame = c.instalador.examinar(
+        &c.arquivo("b.apk", &apk_dividido("a.b")),
+        &Cancelamento::default(),
+    );
     let exame = exame.unwrap();
     assert_eq!(exame.apk().impedimentos.len(), 1);
     let erro = c
@@ -254,7 +257,11 @@ fn o_exame_diz_o_que_o_apk_e_para_o_instalado_e_nao_deixa_nada() {
         .unwrap_err();
     assert!(erro.contains("publicado em pedaços"), "{erro}");
     let texto = c.arquivo("texto.apk", b"nada");
-    let erro = c.instalador.examinar(&texto).map(|_| ()).unwrap_err();
+    let erro = c
+        .instalador
+        .examinar(&texto, &Cancelamento::default())
+        .map(|_| ())
+        .unwrap_err();
     assert!(
         erro.starts_with(&format!("{}: ", texto.display())),
         "{erro}"
@@ -263,7 +270,11 @@ fn o_exame_diz_o_que_o_apk_e_para_o_instalado_e_nao_deixa_nada() {
 
     fs::remove_file(pasta.join("instalacao.json")).unwrap();
     let apk = c.arquivo("a.apk", &apk(PACOTE));
-    let erro = c.instalador.examinar(&apk).map(|_| ()).unwrap_err();
+    let erro = c
+        .instalador
+        .examinar(&apk, &Cancelamento::default())
+        .map(|_| ())
+        .unwrap_err();
     assert!(erro.contains("não é uma Instalação"), "{erro}");
 }
 
@@ -273,7 +284,10 @@ fn o_que_entra_e_o_que_foi_examinado_e_nao_o_arquivo_de_agora() {
     let arquivo = c.arquivo("a.apk", &apk_de(PACOTE, 7, &MINHA));
     let trocar_depois = |versao| {
         fs::write(&arquivo, apk_de(PACOTE, versao, &MINHA)).unwrap();
-        let exame = c.instalador.examinar(&arquivo).unwrap();
+        let exame = c
+            .instalador
+            .examinar(&arquivo, &Cancelamento::default())
+            .unwrap();
         fs::write(&arquivo, apk_de(PACOTE, 99, &OUTRA)).unwrap();
         exame
     };
@@ -312,7 +326,7 @@ fn o_icone_sai_antes_de_instalar_e_nada_fica() {
     let (c, lancadores) = com_lancadores();
     let exame = c
         .instalador
-        .examinar(&c.arquivo("a.apk", &apk(PACOTE)))
+        .examinar(&c.arquivo("a.apk", &apk(PACOTE)), &Cancelamento::default())
         .unwrap();
     assert_eq!(
         c.instalador
@@ -1447,6 +1461,17 @@ fn sem_o_icone_o_lancador_fica_com_o_que_tinha_e_a_pessoa_sabe() {
 
 /// O ícone é um desenho de quem fez o APK, e pode não terminar.
 #[test]
+fn quem_desiste_do_exame_nao_espera_o_arquivo_inteiro() {
+    let c = Cenario::novo();
+    // Lido até o fim, ele diria outra coisa: não é um APK.
+    let arquivo = c.arquivo("a.apk", b"PK\x03\x04 e mais nada");
+    let desistiu = Cancelamento::default();
+    desistiu.cancelar();
+    let erro = c.instalador.examinar(&arquivo, &desistiu).err().unwrap();
+    assert_eq!(erro, "cancelado");
+}
+
+#[test]
 fn icone_que_nao_termina_nao_prende_os_outros_e_sai_quando_a_pessoa_desiste() {
     let (c, _) = com_lancadores();
     c.instalar("a.b").unwrap();
@@ -1457,7 +1482,10 @@ fn icone_que_nao_termina_nao_prende_os_outros_e_sai_quando_a_pessoa_desiste() {
     );
     fs::write(c.pasta.join("runtime/executar"), sem_fim).unwrap();
     let app = c.arquivo("app.apk", &apk(PACOTE));
-    let exame = c.instalador.examinar(&app).unwrap();
+    let exame = c
+        .instalador
+        .examinar(&app, &Cancelamento::default())
+        .unwrap();
     type Desenho<'a> = &'a (dyn Fn(&Cancelamento) -> Resultado<()> + Sync);
     let desenhos: [Desenho; 2] = [
         &|desistir| c.instalador.icone(&exame, 256, desistir).map(|_| ()),

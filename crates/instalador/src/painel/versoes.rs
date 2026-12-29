@@ -66,7 +66,7 @@ impl<M: Motor> Painel<M> {
             return false;
         };
         let texto = "Conferindo o endereço no GitHub…".to_owned();
-        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+        self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let origem = painel.0.motor.entender(&endereco, desistir);
             let origem = origem.map_err(|e| frase(&e))?;
             painel.estado().abrir(Assunto::Ligacao { app, origem });
@@ -78,7 +78,7 @@ impl<M: Motor> Painel<M> {
     pub(super) fn procurar(&self, estado: MutexGuard<Estado>, pacote: String) {
         let de_quem = format!("de {}", estado.nome_de(&pacote));
         let texto = format!("Procurando uma versão nova {de_quem}…");
-        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+        self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let achada = painel.0.motor.procurar(&pacote, desistir);
             let achada = achada.map_err(|e| nao_procurada(&de_quem, &e))?;
             Ok(Some(match achada {
@@ -104,7 +104,7 @@ impl<M: Motor> Painel<M> {
         let ligacao = instalado.and_then(|i| i.ligacao.as_ref()?.as_ref().ok());
         let de_onde = ligacao.map(|l| repositorio(&l.origem));
         let texto = format!("Procurando a versão nova de {app}…");
-        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+        self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let andar = &mut |passo| match passo {
                 Passo::Procurando => {}
                 Passo::Baixando {
@@ -125,14 +125,14 @@ impl<M: Motor> Painel<M> {
             let Some(exame) = baixado else {
                 return Ok(Some(painel.sem_versao_nova(&pacote)));
             };
-            painel.mostrar_o_apk(exame, Some(pacote), de_onde);
+            painel.mostrar_o_apk(exame, Some(pacote), de_onde, desistir);
             Ok(None)
         });
     }
 
     pub(super) fn procurar_o_runtime(&self, estado: MutexGuard<Estado>) {
         let texto = format!("Procurando uma versão nova {DO_RUNTIME}…");
-        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+        self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let achada = painel.0.motor.procurar_o_runtime(desistir);
             let achada = achada.map_err(|e| nao_procurada(DO_RUNTIME, &e))?;
             Ok(Some(match achada {
@@ -166,7 +166,7 @@ impl<M: Motor> Painel<M> {
     pub(super) fn atualizar_o_runtime(&self, estado: MutexGuard<Estado>) {
         let antes = estado.do_runtime.numero.clone();
         let texto = format!("Procurando a versão nova {DO_RUNTIME}…");
-        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+        self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let andar = &mut |passo| painel.andar_o_runtime(desistir, passo);
             let entrou = painel.0.motor.atualizar_o_runtime(desistir, andar);
             let entrou = entrou.map_err(|e| format!("O APK Runtime não foi atualizado: {e}"))?;
@@ -180,7 +180,7 @@ impl<M: Motor> Painel<M> {
     pub(super) fn consertar_o_runtime(&self, estado: MutexGuard<Estado>) {
         let antes = estado.do_runtime.numero.clone();
         let texto = format!("Conferindo os arquivos {DO_RUNTIME}…");
-        self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
+        self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let andar = &mut |passo| painel.andar_o_runtime(desistir, passo);
             let feito = painel.0.motor.consertar_o_runtime(desistir, andar);
             let feito = feito.map_err(|e| {

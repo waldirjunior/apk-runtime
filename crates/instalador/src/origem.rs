@@ -138,7 +138,7 @@ impl Cancelamento {
         self.0.load(Memoria::Relaxed)
     }
 
-    fn conferir(&self) -> Result<(), Falha> {
+    pub(crate) fn conferir(&self) -> Result<(), Falha> {
         if self.cancelado() {
             Err(Falha::Cancelada)
         } else {

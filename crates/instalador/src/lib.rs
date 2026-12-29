@@ -68,6 +68,8 @@ const ESPERA: Duration = Duration::from_millis(50);
 
 /// Os primeiros bytes de um ZIP com algum arquivo.
 const COMECO_DE_ZIP: [u8; 4] = *b"PK\x03\x04";
+/// Quanto de um APK se lê antes de ver de novo se a pessoa desistiu.
+const PEDACO_LIDO: u64 = 16 << 20;
 
 pub struct Instalador {
     raiz: PathBuf,
@@ -144,6 +146,11 @@ struct Lido {
 
 impl Lido {
     fn ler(arquivo: &Path) -> Resultado<Lido> {
+        Lido::ler_ou_desistir(arquivo, &Cancelamento::default())
+    }
+
+    /// O arquivo pode ser grande e estar num disco lento, e a pessoa não espera até o fim para desistir.
+    fn ler_ou_desistir(arquivo: &Path, cancelamento: &Cancelamento) -> Resultado<Lido> {
         let atributos = fs::metadata(arquivo).map_err(em(arquivo))?;
         if !atributos.is_file() {
             return Err(format!("{}: não é um arquivo", arquivo.display()));
@@ -158,8 +165,16 @@ impl Lido {
             return Err(format!("{}: não é um arquivo ZIP", arquivo.display()));
         }
         let mut dados = comeco.to_vec();
-        aberto.read_to_end(&mut dados).map_err(em(arquivo))?;
-        Lido::dos_dados(arquivo.to_owned(), dados)
+        loop {
+            cancelamento.conferir()?;
+            let mut pedaco = (&mut aberto).take(PEDACO_LIDO);
+            if pedaco.read_to_end(&mut dados).map_err(em(arquivo))? == 0 {
+                break;
+            }
+        }
+        let lido = Lido::dos_dados(arquivo.to_owned(), dados);
+        cancelamento.conferir()?;
+        lido
     }
 
     fn dos_dados(arquivo: PathBuf, dados: Vec<u8>) -> Resultado<Lido> {
@@ -336,9 +351,9 @@ impl Instalador {
     }
 
     /// Lê e confere um APK, sem instalar nem deixar nada no disco. Erro se ele não é um app inteiro e
-    /// assinado; o que só o impede de abrir aqui vem no exame.
-    pub fn examinar(&self, apk: &Path) -> Resultado<Exame> {
-        self.examinar_lido(Lido::ler(apk)?)
+    /// assinado, ou se a pessoa desistiu; o que só o impede de abrir aqui vem no exame.
+    pub fn examinar(&self, apk: &Path, cancelamento: &Cancelamento) -> Resultado<Exame> {
+        self.examinar_lido(Lido::ler_ou_desistir(apk, cancelamento)?)
     }
 
     fn examinar_lido(&self, lido: Lido) -> Resultado<Exame> {

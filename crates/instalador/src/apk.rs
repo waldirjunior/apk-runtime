@@ -10,12 +10,13 @@
 //! biblioteca obrigatória que o aparelho não tem e código só para outro processador.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use instalacao::conferir_pacote;
 
 use crate::assinatura::{self, API, Impressao};
 use crate::bibliotecas;
-use crate::leitura::Resultado;
+use crate::leitura::{Folego, Resultado};
 use crate::recursos::{Atributo, Elemento, Tabela, Valor, ler_xml};
 use crate::zip::Zip;
 use instalacao::de_fora::{MAIOR_NOME, limpo, lista, termo};
@@ -76,6 +77,9 @@ const API_DAS_NATIVAS: u32 = 31;
 /// de um e de quarenta megabytes.
 const MAIOR_MANIFESTO: usize = 8 * 1024 * 1024;
 const MAIOR_TABELA: usize = 128 * 1024 * 1024;
+/// Quanto texto se lê dos atributos ao todo, em bytes. Cada um passa por aqui poucas vezes, e os do maior
+/// manifesto cabem; milhares de elementos que apontam para o mesmo texto enorme, não.
+const MAIOR_LEITURA: usize = 8 * MAIOR_MANIFESTO;
 
 const O_APP_INTEIRO: &str =
     "procure com quem publica o app um APK único, às vezes chamado de universal";
@@ -142,6 +146,7 @@ impl Apk {
         let tabela = zip.conteudo("resources.arsc", MAIOR_TABELA)?;
         let leitor = Leitor {
             tabela: tabela.as_deref().map(Tabela::ler).transpose()?,
+            folego: Folego::novo(MAIOR_LEITURA),
         };
         let versao = |id| leitor.inteiro(raiz, id).map(|n| i64::from(n.unwrap_or(0)));
         Ok(Apk {
@@ -167,6 +172,7 @@ impl Apk {
 /// Os atributos do manifesto, com o valor dos que apontam para um recurso do app.
 struct Leitor<'a> {
     tabela: Option<Tabela<'a>>,
+    folego: Folego,
 }
 
 impl Leitor<'_> {
@@ -179,11 +185,12 @@ impl Leitor<'_> {
         }
     }
 
-    fn texto(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<String>> {
-        Ok(match self.valor(atributos, id)? {
-            Some(Valor::Texto(texto)) => Some(texto.to_string()),
-            _ => None,
-        })
+    fn texto(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<Rc<str>>> {
+        let Some(Valor::Texto(texto)) = self.valor(atributos, id)? else {
+            return Ok(None);
+        };
+        self.folego.gastar(texto.len())?;
+        Ok(Some(texto))
     }
 
     fn inteiro(&self, atributos: &[Atributo], id: u32) -> Resultado<Option<u32>> {
@@ -216,7 +223,7 @@ impl Leitor<'_> {
         if !ausentes.is_empty() {
             impedimentos.push(format!(
                 "precisa de uma biblioteca do aparelho que o APK Runtime não tem: {}",
-                lista(ausentes.iter().map(String::as_str))
+                lista(ausentes.iter().map(|nome| &**nome))
             ));
         }
         Ok(impedimentos)
@@ -228,7 +235,7 @@ impl Leitor<'_> {
         for (caminho, nomes) in DO_GOOGLE {
             for elemento in filhos(elementos, caminho) {
                 if let Some(nome) = self.texto(elemento, NAME)?
-                    && nomes.contains(&nome.as_str())
+                    && nomes.contains(&&*nome)
                 {
                     return Ok(vec![
                         "usa serviços do Google, que o APK Runtime não tem: notificações, login com o \
@@ -284,7 +291,7 @@ impl Leitor<'_> {
     }
 
     /// As bibliotecas do aparelho que o app diz serem obrigatórias. O Runtime não tem nenhuma.
-    fn bibliotecas_ausentes(&self, elementos: &[Elemento]) -> Resultado<Vec<String>> {
+    fn bibliotecas_ausentes(&self, elementos: &[Elemento]) -> Resultado<Vec<Rc<str>>> {
         let mut alvo = 1;
         for sdk in filhos(elementos, &["manifest", "uses-sdk"]) {
             let minima = self.inteiro(sdk, MIN_SDK_VERSION)?;
@@ -305,7 +312,7 @@ impl Leitor<'_> {
                 };
                 if conferida
                     && self.logico(biblioteca, REQUIRED, true)?
-                    && !SEM_EFEITO.contains(&nome.as_str())
+                    && !SEM_EFEITO.contains(&&*nome)
                 {
                     ausentes.insert(nome);
                 }
@@ -668,6 +675,30 @@ pub mod testes {
         let versao = "1\n".repeat(1000);
         let lido = Apk::ler(&apk_da_versao("a.b", (1, &versao), &Chave(1))).unwrap();
         assert!(lido.nome_da_versao.chars().count() <= MAIOR_NOME);
+    }
+
+    #[test]
+    fn milhares_de_elementos_com_o_mesmo_texto_enorme_nao_prendem_o_exame() {
+        let com = |letras: usize, elementos: usize| {
+            let recursos = tabela(&[("", &[Some(Dado::Texto(&"a".repeat(letras)))])]);
+            let nome = [(NAME, "name", Dado::Referencia(0x7f01_0000))];
+            let pedidos = (0..elementos).map(|_| No("uses-library", &nome, &[]));
+            let pedidos: Vec<No> = pedidos.collect();
+            let manifesto = xml(&No(
+                "manifest",
+                &[(0, "package", Dado::Texto("a.b"))],
+                &[No("application", &[], &pedidos)],
+            ));
+            Apk::ler(&assinado(
+                &[
+                    ("AndroidManifest.xml+", &manifesto),
+                    ("resources.arsc+", &recursos),
+                ],
+                &Chave(1),
+            ))
+        };
+        assert_eq!(com(30_000, 100).unwrap().impedimentos.len(), 1);
+        assert!(com(30_000, 5000).unwrap_err().contains("mais trabalho"));
     }
 
     #[test]
