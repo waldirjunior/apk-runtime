@@ -236,6 +236,21 @@ Java_apkruntime_servicos_Hospedeiro_nativeSintetizarFechar(JNIEnv*, jclass, jboo
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_apkruntime_servicos_Hospedeiro_nativeSintetizarFimDaSessao(JNIEnv*, jclass) {
+  host_sintetizar_fim_da_sessao();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_apkruntime_servicos_Hospedeiro_nativeSintetizarReabrir(JNIEnv*, jclass) {
+  host_sintetizar_reabrir();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_apkruntime_servicos_Hospedeiro_nativeSintetizarPrincipalParada(JNIEnv*, jclass) {
+  host_sintetizar_principal_parada();
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_apkruntime_servicos_Hospedeiro_nativeSintetizarCopiado(JNIEnv* env, jclass, jstring texto) {
   ScopedUtfChars utf8(env, texto);
   host_sintetizar_copiado(utf8.c_str());

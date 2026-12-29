@@ -37,6 +37,7 @@ The folder is named after the package (the app's identifier, such as `dev.orca.a
 | `instalacao.json` | Package, uid, name, version, who signed it and where the Launcher is |
 | `origem.json` | Where the new version comes from, if the user linked the app to an address |
 | `em-uso` | A file the app process locks while it runs |
+| `fechando` | A file it also locks, once it starts closing |
 
 The Installation is put together in a temporary folder next to it and appears whole, through a rename. Removal goes the other way: it takes the name away before deleting. One command at a time works on the root of the Installations, thanks to a lock on the folder itself. That lock also guarantees a different **uid** (the user number Android gives each app) per app.
 
@@ -175,6 +176,10 @@ Each open app locks the Installation's `em-uso` file, and the lock lasts as long
 
 On Android, the app is told before it ends and saves what it needs to. The **lifecycle** of an `Activity` (one screen of the app) goes through `onPause`, `onStop` and `onDestroy`. In the Runtime, closing the window, Cmd+Q, ending the macOS session, `SIGTERM` and Ctrl+C in the terminal all become the same request ([`fechamento.rs`](../../../crates/host/src/hospedeiro/fechamento.rs)). If the app doesn't finish within 3 s, the Runtime ends the process and says why: the UI thread never read the request, or the lifecycle didn't complete. The test checks that what the app writes in `onStop` is on disk ([`teste_fechamento.py`](../../../scripts/teste_fechamento.py)).
 
+The window disappears on the request. If the app has a page open, the process carries on without a window until the page's engine has written everything, up to 3.3 s from the request ([ADR 0046](../../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md)).
+
+**Opening it again in that interval works.** The old process holds the Installation until it exits, and locks the `fechando` file. Whoever wants the Installation sees that the app is closing, not open, and waits for it. This also holds for updating and removing ([`uso.rs`](../../../crates/instalacao/src/uso.rs)). From the Finder or the Dock, macOS hands the request to the old process instead of creating another. It passes the request on to `acompanhante`, which opens the app again ([`acompanhante.rs`](../../../crates/host/src/acompanhante.rs)).
+
 ## If the Runtime disappears
 
 **On opening**, the Launcher says that the Runtime isn't there, or what is missing from it. Opened from the Finder or the Dock, it shows an alert, because there is no error output there for the user to see.
@@ -214,6 +219,7 @@ The project hasn't opened an Apple developer account, and the goal of signing an
 | `instalar` stuck drawing the icon | The VM never exited when `SIGQUIT` arrived ignored, as in a program started with `&` in a script | [Patch 0055](../../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
 | The deleted-Runtime message didn't appear | The app crashed before drawing it | A message from another process ([`acompanhante.rs`](../../../crates/host/src/acompanhante.rs)) |
 | VoiceOver would read just "Abrir" (Open) on every row, without the app's name | In AppKit a button's cell speaks for it, and the label had been set on the view | Set the label on the cell ([`pecas.rs`](../../../crates/host/src/painel/macos/pecas.rs)) |
+| Quit from the Dock never reached the application's `terminate:` | AppKit serves the macOS quit event by another path | Handle the event ([`macos.rs`](../../../crates/host/src/hospedeiro/macos.rs)) |
 | ⌘⌫ worked in the menu but not on the button | AppKit only recognises the key as `0x08` in a menu item and as `0x7F` on a button | One code for each ([`folha.rs`](../../../crates/host/src/painel/macos/folha.rs)) |
 
 ## Measured numbers
@@ -225,12 +231,14 @@ The project hasn't opened an Apple developer account, and the goal of signing an
 | Creating the key, once per Installation | about 170 ms | [ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), test keychain |
 | Reading the Mac's trust settings on each launch | 0.12 to 0.14 s | [Step 6](../../medicoes/degrau-6.md), 10-core arm64 MacBook |
 | Time limit for the app to close | 3 s | [`fechamento.rs`](../../../crates/host/src/hospedeiro/fechamento.rs) |
+| Time limit for the process to exit, page engine included | 3.3 s | [`fechamento.rs`](../../../crates/host/src/hospedeiro/fechamento.rs) |
 
 App launch times are in [performance](desempenho.md).
 
 ## Still unanswered
 
-- Opening the Launcher from the Finder, the Dock or `open` has no automated test, because it would take the user's focus.
+- Opening the Launcher from the Finder, the Dock or `open` has no automated test, because it would take the user's focus. Reopening an app that is closing through them is tested up to the companion, which in the test only says what it would open.
+- Ending the session or shutting the Mac down with an app open hasn't been done for real. The test gives the app the same event macOS sends.
 - The macOS file picker and the open More actions menu have no automated test, because they would appear on screen: the test answers the picker and triggers the menu items.
 - The on-screen messages (deleted Runtime, Keychain that refuses) are only read from the log by the tests.
 - What macOS does with a Runtime downloaded from the internet, without notarisation, hasn't been proven.

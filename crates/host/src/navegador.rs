@@ -53,6 +53,9 @@ impl fmt::Display for Recusa {
     }
 }
 
+/// O pedido, no pipe dos endereços, de abrir o app de novo.
+pub const REABRIR: &str = "reabrir";
+
 static NAVEGADOR: OnceLock<Mutex<File>> = OnceLock::new();
 
 /// Os endereços deste app passam a ir pelo pipe dado.
@@ -70,11 +73,18 @@ pub fn existe() -> bool {
 
 /// Manda o endereço, já conferido, a quem abre.
 pub fn mandar(endereco: &str) -> Result<(), Recusa> {
-    let entrada = NAVEGADOR.get().ok_or(Recusa::SemNavegador)?;
+    escrever(endereco).map_err(|_| Recusa::SemNavegador)
+}
+
+/// Pede ao acompanhante que abra outro processo deste app, que está fechando.
+pub fn pedir_para_reabrir() -> io::Result<()> {
+    escrever(REABRIR)
+}
+
+fn escrever(linha: &str) -> io::Result<()> {
+    let entrada = NAVEGADOR.get().ok_or(io::ErrorKind::NotConnected)?;
     let mut entrada = entrada.lock().unwrap_or_else(|e| e.into_inner());
-    entrada
-        .write_all(format!("{endereco}\n").as_bytes())
-        .map_err(|_| Recusa::SemNavegador)
+    entrada.write_all(format!("{linha}\n").as_bytes())
 }
 
 #[cfg(test)]

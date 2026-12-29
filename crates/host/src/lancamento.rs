@@ -16,7 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use instalacao::runtime::{self, BIBLIOTECA};
-use instalacao::uso::{concluir_troca, recusar_links, travar};
+use instalacao::uso::{concluir_troca, recusar_links, trava_do_fechamento, travar};
 use instalacao::{
     APK, CHAVES_DO_COFRE, PASTA_DO_COFRE, REGISTRO, Registro, identificador_do_lancador,
 };
@@ -27,6 +27,7 @@ use crate::biblioteca;
 use crate::certificados;
 use crate::cofre::{self, Chaveiro};
 use crate::fachada::VARIAVEL_DA_CONFIGURACAO;
+use crate::hospedeiro::fechamento;
 use crate::idioma;
 use crate::navegador;
 use crate::pastas;
@@ -134,6 +135,8 @@ pub unsafe fn preparar(
     let app = &registro.app;
     let trava = travar(instalacao, &app.pacote)?;
     recusar_links(instalacao)?;
+    // Aberta antes do perfil, que não deixa o app criar nada fora das pastas de dados dele.
+    fechamento::com_a_trava(trava_do_fechamento(instalacao)?);
     concluir_troca(instalacao)?;
     let temporaria = instalacao.join(TEMPORARIA);
     // O app escreve nela, e uma pasta que ele deixe sem permissão não o impede de abrir de novo.
@@ -165,9 +168,14 @@ pub unsafe fn preparar(
     }
     // Fora do perfil e com o ambiente do usuário (ADRs 0031 e 0047). Sem ele o app abre do mesmo jeito.
     if let Some(programa) = &lancamento.acompanhante
-        && let Err(motivo) =
-            acompanhante::criar(programa, runtime, &registro.rotulo, lancamento.so_no_log)
-                .and_then(navegador::ligar)
+        && let Err(motivo) = acompanhante::criar(
+            programa,
+            runtime,
+            &registro.rotulo,
+            do_sistema::pacote_do_executavel().as_deref(),
+            lancamento.so_no_log,
+        )
+        .and_then(navegador::ligar)
     {
         eprintln!("lançador: {}: {motivo}", programa.display());
     }

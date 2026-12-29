@@ -1,0 +1,73 @@
+O que a página guarda ao fechar, e quanto o processo vive. 2026-12-29, MacBook do projeto.
+"Antes" é o pacote de main em a091a66; "depois", o deste trabalho, com o prazo de 3,8 s
+até a última parte, e de 3,3 s nela. A carga é a do Mac inteiro.
+
+== depois, calmo, um por vez
+14:54  up  6:42, 3 users, load averages: 6.23 9.93 11.47
+gravado 0 s antes de fechar por JANELA, em 10: localStorage ficou em 10, cookie ficou em 10, IndexedDB ficou em 10
+gravado 3 s antes de fechar por JANELA, em 10: localStorage ficou em 10, cookie ficou em 10, IndexedDB ficou em 10
+todos os processos fora, 1 por vez: mediana 0.83 s, pior 1.28 s, em 20 (carga do Mac no começo: 6.2)
+== antes, calmo, um por vez
+gravado 0 s antes de fechar por JANELA, em 10: localStorage ficou em 0, cookie ficou em 0, IndexedDB ficou em 10
+gravado 3 s antes de fechar por JANELA, em 10: localStorage ficou em 1, cookie ficou em 0, IndexedDB ficou em 10
+todos os processos fora, 1 por vez: mediana 0.53 s, pior 0.56 s, em 20 (carga do Mac no começo: 6.3)
+14:58  up  6:46, 3 users, load averages: 5.03 7.50 10.00
+== depois, seis por vez
+gravado 0 s antes de fechar por JANELA, em 10: localStorage ficou em 10, cookie ficou em 10, IndexedDB ficou em 10
+gravado 1 s antes de fechar por JANELA, em 10: localStorage ficou em 10, cookie ficou em 10, IndexedDB ficou em 10
+gravado 3 s antes de fechar por JANELA, em 10: localStorage ficou em 10, cookie ficou em 10, IndexedDB ficou em 10
+gravado 10 s antes de fechar por JANELA, em 10: localStorage ficou em 10, cookie ficou em 10, IndexedDB ficou em 10
+todos os processos fora, 6 por vez: mediana 0.80 s, pior 3.27 s, em 40 (carga do Mac no começo: 5.0)
+15:00  up  6:48, 3 users, load averages: 12.35 9.48 10.54
+== antes, seis por vez, fechando assim que a página carrega
+gravado 0 s antes de fechar por JANELA, em 5: localStorage ficou em 0, cookie ficou em 0, IndexedDB ficou em 5
+gravado 1 s antes de fechar por JANELA, em 5: localStorage ficou em 0, cookie ficou em 0, IndexedDB ficou em 5
+gravado 3 s antes de fechar por JANELA, em 5: localStorage ficou em 0, cookie ficou em 0, IndexedDB ficou em 5
+gravado 10 s antes de fechar por JANELA, em 5: localStorage ficou em 5, cookie ficou em 0, IndexedDB ficou em 5
+todos os processos fora, 6 por vez: mediana 0.41 s, pior 0.81 s, em 20 (carga do Mac no começo: 9.8)
+== abertura, alternando os dois, 9 vezes
+pacote-antes até a página lida: mediana 1.25 s de 1.20 a 1.87
+pacote até a página lida: mediana 1.25 s de 1.22 a 1.34
+== memória, app e auxiliares, 5 vezes cada
+pacote-antes pegada somada, 10 s parado: mediana 190 MB, de 189 a 191
+pacote pegada somada, 10 s parado: mediana 190 MB, de 189 a 192
+== teste_fim_da_pagina, prioridade baixa, 4 por vez
+medida: com o motor parado: tudo fora em 4.68 s
+medida: fechar por JANELA: tudo fora em 1.85 s
+medida: fechar por SAIR: tudo fora em 3.21 s
+medida: fechar por SESSAO: tudo fora em 1.80 s
+medida: fechar por SINAL: tudo fora em 1.51 s
+medida: fechar por ACTIVITY: tudo fora em 2.40 s
+medida: fechar por SYSTEM_EXIT: tudo fora em 1.16 s
+medida: fechar por OCUPADA: tudo fora em 1.91 s
+medida: fechar por MORTA: tudo fora em 1.08 s
+medida: fechar por VARIAS: tudo fora em 0.94 s
+medida: fechar por PARADA: tudo fora em 4.44 s
+medida: janela fora em 110 ms, com o app parado
+
+==== prazo de 3,3 s ====
+== um por vez, e o motor parado três vezes
+16:13  up  8:02, 4 users, load averages: 14.05 22.50 21.81
+gravado 0 s antes de fechar por JANELA, em 20: localStorage ficou em 20, cookie ficou em 20, IndexedDB ficou em 20
+todos os processos fora, 1 por vez: mediana 0.71 s, pior 0.74 s, em 20 (carga do Mac no começo: 14.0)
+medida: com o motor parado: tudo fora em 3.95 s
+medida: com o motor parado: tudo fora em 3.95 s
+medida: com o motor parado: tudo fora em 3.99 s
+16:16  up  8:04, 4 users, load averages: 14.14 19.72 20.80
+== seis por vez
+gravado 0 s antes de fechar por JANELA, em 60: localStorage ficou em 60, cookie ficou em 60, IndexedDB ficou em 60
+todos os processos fora, 6 por vez: mediana 0.83 s, pior 2.48 s, em 60 (carga do Mac no começo: 14.1)
+16:17  up  8:05, 4 users, load averages: 38.18 26.57 23.35
+== teste_fim_da_pagina, prioridade baixa, 4 por vez
+medida: com o motor parado: tudo fora em 4.16 s
+medida: fechar por JANELA: tudo fora em 0.83 s
+medida: fechar por SAIR: tudo fora em 0.96 s
+medida: fechar por SESSAO: tudo fora em 1.19 s
+medida: fechar por SINAL: tudo fora em 0.93 s
+medida: fechar por ACTIVITY: tudo fora em 0.98 s
+medida: fechar por SYSTEM_EXIT: tudo fora em 1.03 s
+medida: fechar por OCUPADA: tudo fora em 1.10 s
+medida: fechar por MORTA: tudo fora em 0.90 s
+medida: fechar por VARIAS: tudo fora em 0.77 s
+medida: fechar por PARADA: tudo fora em 4.14 s
+medida: janela fora em 124 ms, com o app parado

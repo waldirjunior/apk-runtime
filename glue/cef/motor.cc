@@ -4,6 +4,7 @@
 
 #include "motor.h"
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -15,6 +16,7 @@
 
 #include "cookies.h"
 #include "include/cef_app.h"
+#include "include/cef_cookie.h"
 #include "include/cef_request_context.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_helpers.h"
@@ -34,6 +36,8 @@ struct Motor {
   // Os pedidos feitos antes de o CEF iniciar.
   std::vector<Pedido> espera;
   bool pronto = false;
+  // O CEF está desligando: nenhum pedido chega mais a ele.
+  bool desligando = false;
   bool encerrado = false;
   int32_t proxima_pagina = 1;
   int64_t proxima_navegacao = 1;
@@ -60,15 +64,15 @@ class Tarefa : public CefTask {
   IMPLEMENT_REFCOUNTING(Tarefa);
 };
 
+// O pedido é posto com a trava, para o CEF não desligar no meio: as threads do app continuam até o
+// processo sair.
 void NoCef(Pedido pedido) {
   Motor& motor = DoProcesso();
-  {
-    std::lock_guard guarda(motor.trava);
-    if (motor.encerrado) return;
-    if (!motor.pronto) {
-      motor.espera.push_back(std::move(pedido));
-      return;
-    }
+  std::lock_guard guarda(motor.trava);
+  if (motor.desligando || motor.encerrado) return;
+  if (!motor.pronto) {
+    motor.espera.push_back(std::move(pedido));
+    return;
   }
   CefPostTask(TID_UI, new Tarefa(std::move(pedido)));
 }
@@ -194,7 +198,8 @@ class UltimaPagina : public CefClient,
     janela.SetAsWindowless(nullptr);
     janela.shared_texture_enabled = 1;
     CefBrowserSettings ajustes;
-    ajustes.windowless_frame_rate = 1;
+    // O processo espera por este quadro para sair: num ritmo lento, ele demoraria um período.
+    ajustes.windowless_frame_rate = 60;
     CHECK(CefBrowserHost::CreateBrowser(janela, new UltimaPagina, "about:blank", ajustes, nullptr,
                                         nullptr))
         << "o CEF não criou a última página";
@@ -300,10 +305,25 @@ void Laco(void* /*dados*/) {
   motor.paginas.clear();
   {
     std::lock_guard guarda(motor.trava);
+    motor.desligando = true;
     motor.navegacoes.clear();
   }
   CefShutdown();
   Encerrado();
+}
+
+// O app está saindo (ADR 0046). Os cookies vão primeiro ao disco: se o prazo acabar com o motor
+// ainda desligando, eles e o localStorage, que o Chromium grava quando a página fecha, já podem
+// estar lá.
+void AoSair(int32_t prazo_ms) {
+  NoCef([] { CefCookieManager::GetGlobalManager(nullptr)->FlushStore(nullptr); });
+  Encerrar();
+  Motor& motor = DoProcesso();
+  std::unique_lock guarda(motor.trava);
+  if (!motor.novidade.wait_for(guarda, std::chrono::milliseconds(prazo_ms),
+                               [&] { return motor.encerrado; })) {
+    fprintf(stderr, "WebView: o motor das páginas não desligou em %d ms\n", prazo_ms);
+  }
 }
 
 // Na janela toda coberta, as páginas desenham devagar, como o app.
@@ -360,8 +380,10 @@ void DecidirNavegacao(int64_t navegacao, bool cancelar) {
 int32_t Iniciar(const Configuracao& configuracao) {
   DoProcesso().configuracao = configuracao;
   const int32_t erro = host_principal_trocar_laco(Laco, nullptr);
-  if (erro == 0) host_janela_ao_cobrir(AoCobrir);
-  return erro;
+  if (erro != 0) return erro;
+  host_janela_ao_cobrir(AoCobrir);
+  host_processo_ao_sair(AoSair);
+  return 0;
 }
 
 bool EsperarEvento(Evento* evento) {

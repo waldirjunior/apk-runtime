@@ -367,6 +367,12 @@ impl Implementacao for SemJanela {
         Err(sem_laco_do_sistema())
     }
 
+    fn sumir(&self) {
+        self.visivel.store(false, Ordering::Release);
+    }
+
+    fn atender_o_que_chegou(&self) {}
+
     fn sintetizar(&self, entrada: EntradaSintetica) {
         let mut janela = self.janela();
         match entrada {
@@ -440,7 +446,15 @@ impl Implementacao for SemJanela {
             EntradaSintetica::Coberta(coberta) => {
                 RITMO.cobrir(coberta).expect("ritmo dos quadros");
             }
-            EntradaSintetica::FecharJanela | EntradaSintetica::Sair => {
+            EntradaSintetica::Reabrir => {
+                fechamento::reabrir();
+            }
+            EntradaSintetica::PrincipalParada => {
+                unreachable!("sem janela, a thread principal já está parada")
+            }
+            EntradaSintetica::FecharJanela
+            | EntradaSintetica::Sair
+            | EntradaSintetica::FimDaSessao => {
                 fechamento::pedir(&self.eventos);
             }
         }

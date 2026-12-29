@@ -1,0 +1,56 @@
+O Orca Mobile 0.0.82 ao fechar, pareado com o servidor de teste. 2026-12-29, MacBook do projeto.
+
+== antes (main em a091a66)
+volta 1: 0 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://81f15f8a2f4828e7d90d70b468a51e13.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 2: 1 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://9aa3db064de9b1adf77b980c37d7c218.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 3: 3 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://890a6f6fe32103bf697a6e40f2d36675.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 4: 10 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://97eaa81cd1ab6f1507eb1f73152766c0.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 5: 0 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://983a60db95a60be7e8c73e7927992558.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 6: 1 s, fim em 0.05 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://b03d2ccd1d857dea52236cc1eb91765f.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 7: 3 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://4d3ce3b9ad70cef6b174f739a7177e00.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 8: 10 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://894b4481448b4a42aa6e8ef1bbfb9fcd.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 9: 0 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://fc1e730a79a7ad11ed18d4a869ecb122.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 10: 1 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://a53a1d158fbcb5adebceaddf7d7cc257.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 11: 3 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://b2566ce68c9d0b7d213e9bc1466c4e71.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 12: 10 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://8f1c106f44b0d0a08b8304ebfa06ba33.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 13: 0 s, fim em 0.08 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://6b3ad415b5aaaa77d9a6c0e9c34cc25b.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 14: 1 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://1e17c1407b88aa040295839f551dcc95.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 15: 3 s, fim em 0.04 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://3a35dea70423d0448c746b0ff6c9edcf.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 16: 10 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://23b7b67cdd90b115c3e1bf3906a557ed.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 17: 0 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://9cd27d7c13be913a0e0f86ab9e403064.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 18: 1 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://bed24e8d00af37059561a07d49d41b96.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 19: 3 s, fim em 0.04 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://0abf9059bcf40f9750b21f029e83e02b.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 20: 10 s, fim em 0.03 s, no disco: IndexedDB; da página do Orca: {'endereco': 'https://50af590a42ed8dc098e4bf1b9a946242.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+gravado 0 s antes de fechar, em 5: cookies ficou em 0, IndexedDB ficou em 5
+gravado 1 s antes de fechar, em 5: cookies ficou em 0, IndexedDB ficou em 5
+gravado 3 s antes de fechar, em 5: cookies ficou em 0, IndexedDB ficou em 5
+gravado 10 s antes de fechar, em 5: cookies ficou em 0, IndexedDB ficou em 5
+todos os processos fora: mediana 0.03 s, pior 0.08 s, em 20
+
+== Orca Mobile, depois
+volta 1: 0 s, fim em 1.30 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://e37c005472f8f2b45881a582efdbec55.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 2: 1 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://d081a032c63aeb248dcfd7e91ed63442.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 3: 3 s, fim em 0.08 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://7eb57041c518860a088a1aeb084eee51.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 4: 10 s, fim em 0.08 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://e14cb29ddefc83bb4dceeb3d280d3d8c.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 5: 0 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://87184e51fb46e895774f47a5b122eb3e.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 6: 1 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://8085ff0f31632d587ba64ab4a3fe6c5d.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 7: 3 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://5d583ad8216843823d16f96e3df2928c.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 8: 10 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://adbad1f5ca7b71600554d1b81a797e2f.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 9: 0 s, fim em 1.58 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://8f31090201ab9a156073f26532aed91c.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 10: 1 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://8705792d4f9e37ab5eb92e87b43a73fa.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 11: 3 s, fim em 0.13 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://d70fdadc10d8aed9b8ac40828cf58e89.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 12: 10 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://fb5e6413935285f1df37b7f780ed40dc.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 13: 0 s, fim em 0.07 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://9aff9b48fbdc9eddaa7a438bd18869b7.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 14: 1 s, fim em 0.09 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://0271fcecb7947ab24e47b76325542570.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 15: 3 s, fim em 0.09 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://c4850f31c78c47ab5149ed62f41731f9.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 16: 10 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://dc8d1204facd3a5150ffeb349400b6e0.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 17: 0 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://366565b712c6c5bbf146eaa3230d45ec.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 18: 1 s, fim em 0.16 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://f3415a276c07f556556c84bacb04cb0b.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 19: 3 s, fim em 0.09 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://a99b6d59bf74864f9cb01dc7fd21498e.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+volta 20: 10 s, fim em 0.12 s, no disco: IndexedDB, cookies; da página do Orca: {'endereco': 'https://fdac41a460e165bbfa3ac6b23a14ef0c.orca-mobile-web.invalid', 'localStorage': 'a página não tem', 'cookies': []}
+gravado 0 s antes de fechar, em 5: cookies ficou em 5, IndexedDB ficou em 5
+gravado 1 s antes de fechar, em 5: cookies ficou em 5, IndexedDB ficou em 5
+gravado 3 s antes de fechar, em 5: cookies ficou em 5, IndexedDB ficou em 5
+gravado 10 s antes de fechar, em 5: cookies ficou em 5, IndexedDB ficou em 5
+todos os processos fora: mediana 0.12 s, pior 1.58 s, em 20
+15:03  up  6:52, 3 users, load averages: 5.29 7.48 9.41

@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A abertura dos endereços, com o laço de eventos do AppKit: por ele o macOS diz quem passou para a
-//! frente e onde o usuário clicou. A escuta de cliques não pede permissão ao usuário; a de teclas pediria,
-//! e delas só se sabe há quanto tempo foi a última.
+//! A abertura dos endereços e a do próprio app outra vez, com o laço de eventos do AppKit: por ele o macOS
+//! diz quem passou para a frente e onde o usuário clicou. A escuta de cliques não pede permissão ao
+//! usuário; a de teclas pediria, e delas só se sabe há quanto tempo foi a última.
 
 use std::cell::RefCell;
 use std::convert::Infallible;
@@ -29,9 +29,9 @@ use objc2_foundation::{
 
 use super::{Acompanhado, dizer};
 use crate::hospedeiro::macos::na_principal_e_esperar;
-use crate::navegador::Recusa;
 use crate::navegador::endereco::{MAIOR_ENDERECO, conferir, numero};
 use crate::navegador::regra::Regra;
+use crate::navegador::{REABRIR, Recusa};
 use crate::quadros::agora_ns;
 
 /// Quanto um pedido recusado atrasa o próximo: um app que os mande sem parar só enche o próprio pipe.
@@ -110,7 +110,7 @@ fn comecar(acompanhado: Arc<Acompanhado>) -> io::Result<Infallible> {
     conferir_a_frente(app);
 
     std::thread::spawn(move || {
-        let fim = ler_pedidos(app, acompanhado.so_no_log);
+        let fim = ler_pedidos(&acompanhado);
         if let Err(motivo) = &fim {
             dizer(motivo);
         }
@@ -148,7 +148,9 @@ fn dono_da_janela(janela: u32) -> Option<i64> {
     Some(dono.as_i64())
 }
 
-fn ler_pedidos(app: u32, so_no_log: bool) -> Result<(), String> {
+fn ler_pedidos(acompanhado: &Acompanhado) -> Result<(), String> {
+    let (app, so_no_log) = (acompanhado.pid, acompanhado.so_no_log);
+    let mut reabriu = false;
     let mut entrada = BufReader::new(io::stdin());
     loop {
         let mut linha = String::new();
@@ -163,6 +165,13 @@ fn ler_pedidos(app: u32, so_no_log: bool) -> Result<(), String> {
         let endereco = linha
             .strip_suffix('\n')
             .ok_or("um pedido grande demais ou pela metade")?;
+        if endereco == REABRIR {
+            // Uma vez por processo: um app que o peça sem parar não enche a tela de aberturas.
+            if !std::mem::replace(&mut reabriu, true) {
+                reabrir(acompanhado);
+            }
+            continue;
+        }
         let aberto = conferir(endereco)
             .and_then(fora_deste_mac)
             .and_then(|endereco| na_principal_e_esperar(move |_| abrir(app, &endereco, so_no_log)));
@@ -184,6 +193,24 @@ fn fora_deste_mac(endereco: String) -> Result<String, Recusa> {
     } else {
         Ok(endereco)
     }
+}
+
+/// Abre outro processo do app, que espera o antigo soltar a Instalação. O usuário vê o app abrindo desde
+/// já: enquanto o antigo vive, o macOS não criaria outro por conta própria.
+fn reabrir(acompanhado: &Acompanhado) {
+    let Some(lancador) = &acompanhado.lancador else {
+        return dizer("o app não veio de um Lançador e não abre de novo sozinho");
+    };
+    if acompanhado.so_no_log {
+        return dizer(format_args!("reabriria {}", lancador.display()));
+    }
+    let lancador = NSURL::fileURLWithPath(&NSString::from_str(&lancador.to_string_lossy()));
+    na_principal_e_esperar(move |_| {
+        let como = NSWorkspaceOpenConfiguration::configuration();
+        como.setCreatesNewApplicationInstance(true);
+        NSWorkspace::sharedWorkspace()
+            .openApplicationAtURL_configuration_completionHandler(&lancador, &como, None);
+    });
 }
 
 fn abrir(app: u32, endereco: &str, so_no_log: bool) -> Result<(), Recusa> {

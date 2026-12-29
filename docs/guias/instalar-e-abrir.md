@@ -37,6 +37,7 @@ A pasta leva o nome do pacote (o identificador do app, como `dev.orca.app`). Den
 | `instalacao.json` | Pacote, uid, nome, versão, quem assinou e onde está o Lançador |
 | `origem.json` | De onde sai a versão nova, se a pessoa ligou o app a um endereço |
 | `em-uso` | Arquivo que o processo do app trava enquanto roda |
+| `fechando` | Arquivo que ele trava também, quando começa a fechar |
 
 A Instalação é montada numa pasta temporária ao lado e aparece inteira, por uma renomeação. A remoção faz o caminho contrário: tira o nome antes de apagar. Um comando por vez mexe na raiz das Instalações, por uma trava na própria pasta. Essa trava também garante um **uid** (o número de usuário que o Android dá a cada app) diferente por app.
 
@@ -175,6 +176,10 @@ Cada app aberto trava o arquivo `em-uso` da Instalação, e a trava vale enquant
 
 No Android, o app é avisado antes de terminar e grava o que precisa. O **ciclo de vida** da `Activity` (uma tela do app) passa por `onPause`, `onStop` e `onDestroy`. No Runtime, fechar a janela, Cmd+Q, encerrar a sessão do macOS, `SIGTERM` e Ctrl+C no terminal viram o mesmo pedido ([`fechamento.rs`](../../crates/host/src/hospedeiro/fechamento.rs)). Se o app não termina em 3 s, o Runtime encerra o processo e diz por quê: a thread de interface não leu o pedido, ou o ciclo de vida não acabou. O teste confere que o que o app grava no `onStop` está no disco ([`teste_fechamento.py`](../../scripts/teste_fechamento.py)).
 
+A janela some no pedido. Se o app tem uma página aberta, o processo continua sem janela até o motor dela gravar tudo, em até 3,3 s desde o pedido ([ADR 0046](../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md)).
+
+**Abrir de novo nesse intervalo funciona.** O processo antigo segura a Instalação até sair e trava o arquivo `fechando`. Quem quer a Instalação vê que o app está fechando, e não aberto, e espera por ele. Vale também para atualizar e remover ([`uso.rs`](../../crates/instalacao/src/uso.rs)). Pelo Finder ou pelo Dock, o macOS entrega o pedido ao processo antigo em vez de criar outro. Ele o repassa ao `acompanhante`, que abre o app outra vez ([`acompanhante.rs`](../../crates/host/src/acompanhante.rs)).
+
 ## Se o Runtime some
 
 **Ao abrir**, o Lançador diz que o Runtime não está lá, ou o que falta nele. Aberto pelo Finder ou pelo Dock, ele mostra um aviso, porque ali não há saída de erro que o usuário veja.
@@ -214,6 +219,7 @@ O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e no
 | `instalar` preso no desenho do ícone | A VM não terminava quando o `SIGQUIT` chegava ignorado, como em programa iniciado com `&` num script | [Patch 0055](../../patches/art/0055-sinal-ignorado-no-fim-da-vm.patch) |
 | O aviso de Runtime apagado não aparecia | O app quebrava antes de desenhá-lo | Aviso por outro processo ([`acompanhante.rs`](../../crates/host/src/acompanhante.rs)) |
 | O VoiceOver leria só "Abrir" em cada linha, sem o nome do app | Quem fala por um botão do AppKit é a célula dele, e o rótulo tinha sido posto na vista | Pôr o rótulo na célula ([`pecas.rs`](../../crates/host/src/painel/macos/pecas.rs)) |
+| O Encerrar do Dock não chegava ao `terminate:` da aplicação | O AppKit atende o evento de sair do macOS por outro caminho | Tratar o evento ([`macos.rs`](../../crates/host/src/hospedeiro/macos.rs)) |
 | ⌘⌫ funcionava no menu e não no botão | O AppKit só reconhece a tecla como `0x08` num item de menu e como `0x7F` num botão | Um código para cada ([`folha.rs`](../../crates/host/src/painel/macos/folha.rs)) |
 
 ## Números medidos
@@ -225,12 +231,14 @@ O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e no
 | Criar a chave, uma vez por Instalação | cerca de 170 ms | [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md), chaveiro de teste |
 | Ler a confiança do Mac a cada abertura | 0,12 a 0,14 s | [Degrau 6](../medicoes/degrau-6.md), MacBook de 10 núcleos, arm64 |
 | Prazo para o app fechar | 3 s | [`fechamento.rs`](../../crates/host/src/hospedeiro/fechamento.rs) |
+| Prazo para o processo sair, com o motor das páginas | 3,3 s | [`fechamento.rs`](../../crates/host/src/hospedeiro/fechamento.rs) |
 
 Tempos de abertura de um app estão em [desempenho](desempenho.md).
 
 ## Sem resposta ainda
 
-- Abrir o Lançador pelo Finder, pelo Dock ou por `open` não tem teste automático, porque tomaria o foco do usuário.
+- Abrir o Lançador pelo Finder, pelo Dock ou por `open` não tem teste automático, porque tomaria o foco do usuário. Reabrir por eles um app que está fechando é testado até o acompanhante, que no teste só diz o que abriria.
+- Encerrar a sessão ou desligar o Mac com um app aberto não foi feito de verdade. O teste entrega ao app o mesmo evento que o macOS manda.
 - A escolha de arquivo do macOS e o menu Mais ações aberto não têm teste automático, porque apareceriam na tela: o teste responde à escolha e aciona os itens do menu.
 - Os avisos na tela (Runtime apagado, Keychain que recusa) só são lidos no log pelos testes.
 - O que o macOS faz com um Runtime baixado da internet, sem notarização, não foi provado.

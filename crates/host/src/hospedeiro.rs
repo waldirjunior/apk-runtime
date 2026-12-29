@@ -240,8 +240,14 @@ pub enum EntradaSintetica {
     Coberta(bool),
     /// O botão de fechar da janela.
     FecharJanela,
-    /// Sair do app (Cmd+Q), que é também o que o fim da sessão do usuário pede.
+    /// Sair do app (Cmd+Q).
     Sair,
+    /// O sistema manda sair: o fim da sessão do usuário, o desligamento ou o Encerrar do Dock.
+    FimDaSessao,
+    /// O usuário abriu o app de novo, pelo Finder ou pelo Dock, com este processo ainda vivo.
+    Reabrir,
+    /// A thread principal para de vez, e com ela o motor das páginas.
+    PrincipalParada,
 }
 
 /// O que roda uma vez na thread principal do processo.
@@ -286,6 +292,11 @@ pub trait Implementacao: Send + Sync {
     /// Passa o laço da thread principal a quem precisa dele: o laço em curso para, `laco` roda no
     /// lugar, na thread principal, e quando volta o do hospedeiro continua.
     fn trocar_laco(&self, laco: Tarefa) -> io::Result<()>;
+    /// Tira da vista a janela e o app, sem esperar. Nada mais aparece.
+    fn sumir(&self);
+    /// Atende o que o sistema já mandou ao processo, por pouco tempo: a thread principal pode não
+    /// responder.
+    fn atender_o_que_chegou(&self);
     /// Entrega à janela uma entrada feita pelo processo, sem esperar o efeito.
     fn sintetizar(&self, entrada: EntradaSintetica);
     /// O laço da thread principal do processo; não volta.
@@ -455,6 +466,14 @@ impl Hospedeiro {
 
     pub fn trocar_laco(&self, laco: Tarefa) -> io::Result<()> {
         self.implementacao.trocar_laco(laco)
+    }
+
+    pub fn sumir(&self) {
+        self.implementacao.sumir();
+    }
+
+    pub fn atender_o_que_chegou(&self) {
+        self.implementacao.atender_o_que_chegou();
     }
 
     pub fn sintetizar(&self, entrada: EntradaSintetica) {

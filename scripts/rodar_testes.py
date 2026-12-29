@@ -44,6 +44,7 @@ POR_TESTE = (
     "teste_tamanho",
     "teste_texto",
     "teste_fechamento",
+    "teste_fim_da_pagina",
     "teste_janelas_filhas",
     "teste_cef",
     "teste_webview",
@@ -56,7 +57,12 @@ POR_TESTE = (
     "teste_idioma",
     "teste_runtime",
 )
-NUCLEOS = {"teste_jit": 4, "teste_subconjunto_art": 4, "teste_janela": 0}
+NUCLEOS = {
+    "teste_jit": 4,
+    "teste_subconjunto_art": 4,
+    "teste_fim_da_pagina": 4,
+    "teste_janela": 0,
+}
 # Tempo de parede aproximado, em segundos, das unidades demoradas: começam antes das outras.
 DURACAO = {
     "teste_jit": 285,
@@ -75,6 +81,7 @@ DURACAO = {
     "teste_janelas_filhas": 22,
     "teste_lancador": 30,
     "teste_painel": 25,
+    "teste_fim_da_pagina": 60,
     "teste_cofre": 15,
     "teste_runtime": 25,
     "teste_rede": 15,

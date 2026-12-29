@@ -109,6 +109,8 @@ The solution is a small process outside the sandbox, `acompanhante` ("companion"
 - The app is in the foreground, and the user clicked or typed in it less than 2 seconds ago.
 - One action opens a single address, and the browser is the Mac's default.
 
+Over the same pipe, an app that is closing asks to be opened again, when the user reopens it before the process exits ([ADR 0046](../../adr/0046-motor-das-paginas-desliga-depois-de-a-janela-sumir.md)). The outside process only opens the Launcher the app came from, once, and its path doesn't come from the app.
+
 What is left for a hostile app: opening a page by riding on a click, with the user's cookies in the browser. The rule checks the address requested, not where the server redirects to. The tests use a fake browser or only read the log ([`teste_navegador.py`](../../../scripts/teste_navegador.py)).
 
 ## What the reviews found

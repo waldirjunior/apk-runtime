@@ -47,7 +47,7 @@ struct Argumentos {
   fflush(stdout);
   fflush(stderr);
   // Sem destrutores estáticos: threads da VM ainda podem acordar, como no dalvikvm.
-  _exit(codigo);
+  host_processo_sair(codigo);
 }
 
 int ChamarMain(JNIEnv* env, char** classe_e_argumentos) {
@@ -78,6 +78,9 @@ void* RodarVm(void* contexto) {
   std::unique_ptr<Argumentos> argumentos(static_cast<Argumentos*>(contexto));
   std::vector<JavaVMOption> opcoes(argumentos->opcoes.size());
   for (size_t i = 0; i < opcoes.size(); i++) opcoes[i].optionString = argumentos->opcoes[i];
+  // O que System.exit chama no lugar do _exit do ART.
+  char fim[] = "exit";
+  opcoes.push_back({fim, reinterpret_cast<void*>(host_processo_sair)});
   JniInvocation invocacao;
   if (!invocacao.Init(nullptr)) {
     fprintf(stderr, "processo-do-app: a API de invocação de JNI do libart não carregou\n");

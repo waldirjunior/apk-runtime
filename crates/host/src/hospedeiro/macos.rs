@@ -16,7 +16,8 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use objc2::encode::{Encoding, RefEncode};
 use objc2::ffi::class_addProtocol;
@@ -30,14 +31,15 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply,
-    NSBackingStoreType, NSColor, NSEvent, NSEventModifierFlags, NSEventType, NSImage, NSMenu,
-    NSMenuItem, NSPasteboard, NSPasteboardTypeString, NSScreen, NSTextInputClient, NSView,
-    NSWindow, NSWindowCollectionBehavior, NSWindowDelegate, NSWindowDidBecomeKeyNotification,
+    NSApplicationActivationPolicy, NSApplicationDelegate, NSBackingStoreType, NSColor, NSEvent,
+    NSEventMask, NSEventModifierFlags, NSEventType, NSImage, NSMenu, NSMenuItem, NSPasteboard,
+    NSPasteboardTypeString, NSScreen, NSTextInputClient, NSView, NSWindow,
+    NSWindowCollectionBehavior, NSWindowDelegate, NSWindowDidBecomeKeyNotification,
     NSWindowDidResignKeyNotification, NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_foundation::{
-    NSActivityOptions, NSArray, NSAttributedString, NSAttributedStringKey, NSBundle, NSData,
+    NSActivityOptions, NSAppleEventDescriptor, NSAppleEventManager, NSAppleEventSendOptions,
+    NSArray, NSAttributedString, NSAttributedStringKey, NSBundle, NSData, NSDefaultRunLoopMode,
     NSDictionary, NSNotFound, NSNotification, NSNotificationCenter, NSNull, NSNumber, NSObject,
     NSObjectProtocol, NSPoint, NSProcessInfo, NSRange, NSRangePointer, NSRect, NSSize, NSString,
     NSUserDefaults, ns_string,
@@ -61,6 +63,12 @@ const FORMATO_RGBA: i64 = 0x5247_4241;
 const FORMATO_BGRA: i64 = 0x4247_5241;
 const TRAVA_SO_LEITURA: u32 = 1;
 const CF_NUMBER_SINT64: isize = 4;
+/// Quanto a thread principal tem para atender o que o sistema mandou antes de o processo sair.
+const PRAZO_DO_QUE_CHEGOU: Duration = Duration::from_millis(100);
+/// O evento de sair (`kCoreEventClass` e `kAEQuitApplication`), e `kAutoGenerateReturnID`.
+const CLASSE_DOS_EVENTOS: u32 = u32::from_be_bytes(*b"aevt");
+const EVENTO_DE_SAIR: u32 = u32::from_be_bytes(*b"quit");
+const RESPOSTA_QUALQUER: i16 = -1;
 /// O código virtual da tecla Comando (`kVK_Command`).
 const CODIGO_DO_COMANDO: u16 = 0x37;
 
@@ -438,6 +446,17 @@ define_class!(
             let () = unsafe { msg_send![super(self), sendEvent: evento] };
             self.ivars().set(antes);
         }
+
+        // O Cmd+Q. O da NSApplication sairia do processo sem voltar ao laço, e o motor da página só
+        // desliga com o laço livre.
+        #[unsafe(method(terminate:))]
+        fn sair(&self, _quem: Option<&AnyObject>) {
+            DELEGADO.with(|d| {
+                if let Some(delegado) = d.borrow().as_ref() {
+                    fechamento::pedir(&delegado.ivars().eventos);
+                }
+            });
+        }
     }
 );
 
@@ -486,12 +505,41 @@ define_class!(
     unsafe impl NSObjectProtocol for Delegado {}
 
     unsafe impl NSApplicationDelegate for Delegado {
-        // Sair do app e o fim da sessão esperam o app terminar: quem encerra o processo é ele, ou o
-        // prazo.
-        #[unsafe(method(applicationShouldTerminate:))]
-        fn sair(&self, _aplicacao: &NSApplication) -> NSApplicationTerminateReply {
+        // O Encerrar do Dock e o fim da sessão do Mac chegam por um evento, que o AppKit não leva a
+        // terminate:. O tratador dele prenderia o laço até o app responder, e responder que não sai
+        // interromperia o desligamento do Mac. Respondido o evento, o macOS espera o processo sair.
+        // Antes deste aviso, o AppKit poria o dele por cima.
+        #[unsafe(method(applicationWillFinishLaunching:))]
+        fn vai_abrir(&self, _aviso: &NSNotification) {
+            let eventos = NSAppleEventManager::sharedAppleEventManager();
+            // SAFETY: o delegado vive até o fim do processo, e o método recebe os dois eventos.
+            let () = unsafe {
+                msg_send![
+                    &eventos,
+                    setEventHandler: self,
+                    andSelector: sel!(sairPorEvento:resposta:),
+                    forEventClass: CLASSE_DOS_EVENTOS,
+                    andEventID: EVENTO_DE_SAIR,
+                ]
+            };
+        }
+
+        // O usuário abriu o app, e o macOS achou este processo. Verdadeiro deixa com o AppKit o que
+        // ele faz com um app aberto.
+        #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
+        fn reabrir(&self, _aplicacao: &NSApplication, _ha_janelas: bool) -> bool {
+            !fechamento::reabrir()
+        }
+    }
+
+    impl Delegado {
+        #[unsafe(method(sairPorEvento:resposta:))]
+        fn sair_por_evento(
+            &self,
+            _evento: &NSAppleEventDescriptor,
+            _resposta: &NSAppleEventDescriptor,
+        ) {
             fechamento::pedir(&self.ivars().eventos);
-            NSApplicationTerminateReply::TerminateLater
         }
     }
 
@@ -506,7 +554,7 @@ define_class!(
             self.ivars().eventos.foco(false, agora_ns());
         }
 
-        // A janela fica até o app terminar.
+        // Quem tira a janela da vista é o fechamento, que vale para todo pedido.
         #[unsafe(method(windowShouldClose:))]
         fn fechar_janela(&self, _janela: &NSWindow) -> bool {
             fechamento::pedir(&self.ivars().eventos);
@@ -1159,6 +1207,8 @@ thread_local! {
     static ESCALA: Cell<Option<f64>> = const { Cell::new(None) };
     /// A aparência que o app sabe, depois de a janela abrir.
     static ESCURA: Cell<Option<bool>> = const { Cell::new(None) };
+    /// O app sumiu da vista e não volta.
+    static SUMIU: Cell<bool> = const { Cell::new(false) };
     /// O laço que toma o lugar do da aplicação quando ele parar.
     static PROXIMO_LACO: RefCell<Option<Tarefa>> = const { RefCell::new(None) };
 }
@@ -1613,6 +1663,24 @@ fn evento_das_modificadoras(janela: &NSWindow, modificadoras: Modificadoras) -> 
 
 /// Avisa a janela de que ela ganhou ou perdeu o foco do teclado, sem mexer no foco do sistema: o
 /// mesmo aviso que o AppKit publica quando o foco muda.
+/// O evento com que o macOS manda sair no fim da sessão, deste processo para ele mesmo.
+fn sair_por_evento() {
+    // SAFETY: o método cria um evento e só recebe números e um descritor vivo.
+    let evento: Retained<NSAppleEventDescriptor> = unsafe {
+        msg_send![
+            NSAppleEventDescriptor::class(),
+            appleEventWithEventClass: CLASSE_DOS_EVENTOS,
+            eventID: EVENTO_DE_SAIR,
+            targetDescriptor: &*NSAppleEventDescriptor::currentProcessDescriptor(),
+            returnID: RESPOSTA_QUALQUER,
+            transactionID: 0_i32,
+        ]
+    };
+    evento
+        .sendEventWithOptions_timeout_error(NSAppleEventSendOptions::NoReply, 0.0)
+        .expect("o evento de sair");
+}
+
 fn avisar_foco(janela: &NSWindow, foco: bool) {
     // SAFETY: nomes constantes do AppKit; o objeto do aviso é a janela, como no aviso do sistema.
     unsafe {
@@ -1795,7 +1863,7 @@ impl Implementacao for Macos {
                 return;
             }
             let primeiro = principal(|p| {
-                let mostrou = p.mostrar(camada, superficie, densidade_dpi);
+                let mostrou = p.mostrar(camada, superficie, densidade_dpi) && !SUMIU.get();
                 (mostrou && !p.mostrada.replace(true)).then(|| p.janela.clone())
             });
             if let Some(janela) = primeiro {
@@ -1828,6 +1896,47 @@ impl Implementacao for Macos {
             parar_laco(mtm);
         });
         Ok(())
+    }
+
+    fn sumir(&self) {
+        let de_teste = self.de_teste;
+        na_principal(move |mtm| {
+            SUMIU.set(true);
+            let janela = PRINCIPAL.with(|p| p.borrow().as_ref().map(|p| p.janela.clone()));
+            if let Some(janela) = janela {
+                // Só tirada da frente, a janela em tela cheia deixaria o espaço dela preto.
+                janela.close();
+            }
+            if !de_teste {
+                // Escondido, o app passa o teclado ao que estava atrás dele. Sem lugar no Dock, só o
+                // processo continua.
+                let aplicacao = NSApplication::sharedApplication(mtm);
+                aplicacao.hide(None);
+                aplicacao.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+            }
+        });
+    }
+
+    fn atender_o_que_chegou(&self) {
+        let (avisar, aviso) = mpsc::channel();
+        na_principal(move |mtm| {
+            // Um pedido de abrir o app de novo que chegou com a thread ocupada espera nesta fila.
+            while let Some(evento) = NSApplication::sharedApplication(mtm)
+                .nextEventMatchingMask_untilDate_inMode_dequeue(
+                    NSEventMask::Any,
+                    None,
+                    // SAFETY: a constante existe em todo macOS.
+                    unsafe { NSDefaultRunLoopMode },
+                    true,
+                )
+            {
+                NSApplication::sharedApplication(mtm).sendEvent(&evento);
+            }
+            // Quem espera pode ter desistido.
+            let _ = avisar.send(());
+        });
+        // Sem resposta, o processo sai do mesmo jeito.
+        let _ = aviso.recv_timeout(PRAZO_DO_QUE_CHEGOU);
     }
 
     fn sintetizar(&self, entrada: EntradaSintetica) {
@@ -1955,6 +2064,15 @@ impl Implementacao for Macos {
                 }
                 EntradaSintetica::FecharJanela => janela.performClose(None),
                 EntradaSintetica::Sair => NSApplication::sharedApplication(mtm).terminate(None),
+                EntradaSintetica::FimDaSessao => sair_por_evento(),
+                EntradaSintetica::PrincipalParada => loop {
+                    std::thread::park();
+                },
+                EntradaSintetica::Reabrir => {
+                    let aplicacao = NSApplication::sharedApplication(mtm);
+                    let delegado = aplicacao.delegate().expect("a aplicação tem delegado");
+                    delegado.applicationShouldHandleReopen_hasVisibleWindows(&aplicacao, false);
+                }
             }
         });
     }
