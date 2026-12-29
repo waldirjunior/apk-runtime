@@ -9,9 +9,6 @@
 # detecção de fuso horário pela rede móvel.
 classe com/android/i18n/timezone/TelephonyNetwork
 método com/android/i18n/timezone/TelephonyNetworkFinder.findNetworkByMccMnc(Ljava/lang/String;Ljava/lang/String;)Lcom/android/i18n/timezone/TelephonyNetwork;
-# Concatenação de strings por invokedynamic no Kotlin do serviço de permissões
-# (com.android.server.permission.access): o d8 a reescreve, e nada do DEX cita a classe.
-classe java/lang/invoke/StringConcatFactory
 # Métodos da Unsafe da JVM de desktop, usados pelo protobuf só quando roda nela
 # (UnsafeUtil$JvmMemoryAccessor), que o libcore do Android não traz.
 método sun/misc/Unsafe.copyMemory([BJ[BJJ)V

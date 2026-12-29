@@ -27,7 +27,8 @@ O `framework-res` que o `android-all` traz já compilado (`resources.arsc`, `And
 `res/` e `assets/` em formato binário) sai também, como o APK de recursos do sistema que o
 `AssetManager` abre (`framework-res.apk`, B.4).
 
-As chamadas de rastreamento da fila de mensagens saem (`rastreamento.py`).
+As chamadas de rastreamento da fila de mensagens saem (`rastreamento.py`), e também as peças cuja
+licença está fora do G1 (`FORA_DO_G1`; docs/pesquisa/licencas-do-pacote.md).
 
 O jar de DEX e o APK de recursos saem com as entradas sem compressão e alinhadas a 4 bytes, para o
 ART mapear cada DEX do próprio arquivo em vez de extraí-lo para a memória (`DexFileLoader` no
@@ -69,6 +70,17 @@ PASTAS_DO_FRAMEWORK_RES = ("res/", "assets/")
 # Os dados do mapa de tipos de arquivo, que o módulo mimemap do AOSP põe no framework.jar, ao lado
 # da classe que os lê (android.content.type.DefaultMimeMapFactory).
 DADOS_DO_MIMEMAP = tuple(f"res/{nome}.mime.types" for nome in ("debian", "android", "vendor"))
+# O que o android-all traz sob licença fora da lista do G1 (docs/guardrails.md), pelo começo do
+# nome. Só o system_server as cita, que o Runtime não roda, ou ninguém.
+FORA_DO_G1 = {
+    "javax/annotation/concurrent/": "CC-BY-2.5 (anotações do JCIP, no jsr305)",
+    "android/net/connectivity/javax/annotation/concurrent/": "CC-BY-2.5 (outra cópia delas)",
+    "com/android/server/permission/": "BSL-1.0 (kotlin.math, na cópia do Kotlin deste serviço)",
+    "org/apache/commons/math/": "Minpack (o ajuste de curvas, com cláusula de propaganda)",
+    "android/media/internal/guava_thirdparty/": "MPL-2.0 na origem dos dados (Public Suffix List)",
+    "android/media/internal/guava_common/net/InternetDomainName": "só serve à lista acima",
+    "android/media/internal/guava_common/net/HostSpecifier": "só serve à lista acima",
+}
 # Campo extra de alinhamento do Android (o que o zipalign e o apksigner gravam): identificador,
 # tamanho dos dados, alinhamento pedido, e o enchimento.
 CAMPO_DE_ALINHAMENTO = 0xD935
@@ -142,6 +154,17 @@ def separar(
         or _pacote_do_recurso(entrada, com_classes) in pacotes_do_framework
     ]
     return classes, recursos, fora
+
+
+def sem_as_pecas_fora_do_g1(entradas: list[str]) -> list[str]:
+    return [entrada for entrada in entradas if not entrada.startswith(tuple(FORA_DO_G1))]
+
+
+def conferir_pecas_fora_do_g1(entradas: list[str]) -> None:
+    """Uma peça que sumiu do android-all pode ter mudado de nome e voltado ao framework."""
+    ausentes = [p for p in FORA_DO_G1 if not any(e.startswith(p) for e in entradas)]
+    if ausentes:
+        raise ErroDeFramework(f"peças fora do G1 que o android-all não traz: {ausentes}")
 
 
 def do_framework_res(entrada: str) -> bool:
@@ -296,7 +319,11 @@ def compilar(opcoes: argparse.Namespace) -> None:
     framework: dict[str, ac.Classe] = {}
     with zipfile.ZipFile(opcoes.android_all) as android_all:
         jar_de_cada_classe = {n: jar for jar, nomes in classes_por_jar.items() for n in nomes}
-        classes, recursos, fora = separar(android_all.namelist(), pacotes, jar_de_cada_classe)
+        entradas = android_all.namelist()
+        conferir_pecas_fora_do_g1(entradas)
+        classes, recursos, fora = separar(
+            sem_as_pecas_fora_do_g1(entradas), pacotes, jar_de_cada_classe
+        )
         rastreamento.conferir_opcao(android_all.read(f"{rastreamento.OPCOES}.class"))
         rastreadas = {f"{nome}.class" for nome in rastreamento.COMANDOS}
         if not rastreadas <= set(classes):
