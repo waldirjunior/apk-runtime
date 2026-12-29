@@ -170,6 +170,7 @@ CEF's code is BSD, but the official library has parts under LGPL and MPL linked 
 | Double scrolling on a Retina display | CEF counts in points, but the scroll position comes in pixels | Convert the position, and test at scales 1 and 2 ([findings](../../roadmap/degrau-4-webview.md#descobertas)) |
 | Every `WebView` stops | A thread limit for requests, with stuck responses | No limit ([`ProvedorDaPagina.kt`](../../../services/src/webview/kotlin/apkruntime/webview/ProvedorDaPagina.kt)) |
 | An `onPageFinished` from an old load, 1 time in 34 | The error page comes up in another process and finishes late | The engine discards the late notice ([`pagina.cc`](../../../glue/cef/pagina.cc)) |
+| Crash when the engine shuts down, 35 in 40 with a page that has just loaded | A frame still on its way in the GPU finishes after Chromium has taken down whoever would receive it | One last, empty page: the engine shuts down when its frame arrives ([`motor.cc`](../../../glue/cef/motor.cc)) |
 | Going back didn't call the app | Chromium's back/forward cache keeps the page alive | Cache turned off, as in Android's WebView ([`motor.cc`](../../../glue/cef/motor.cc)) |
 | Cmd+V arrived as Ctrl+V | Command was translated to Ctrl in the page as well | Meta for the page, Ctrl for the Views ([report](../../../evidencias/degrau-4/relatorio-webview.md#revisão-independente)) |
 | `svg` and `wasm` have no type | The full MIME map wasn't installed | [`ProcessoDoApp.kt`](../../../services/src/main/kotlin/apkruntime/servicos/ProcessoDoApp.kt) |
@@ -200,6 +201,7 @@ Measured on the project's MacBook (10 cores, arm64), with the 360 x 640 test win
 - A `WebView` open for a long time inside the profile, with a large page, hasn't been tested.
 - The user has to be able to replace the CEF library. With a developer signature, that depends on keeping library validation turned off in the processes that load it ([report](../../../evidencias/degrau-4/relatorio-webview.md#o-que-as-próximas-etapas-precisam-saber)).
 - Until a document's first paint with content, Chromium discards touches and clicks. A test that acts at that very instant is talking to the old page.
+- The app exits without shutting the engine down, and what the page wrote to `localStorage` or cookies just before closing can be lost ([findings, in Portuguese](../../roadmap/degrau-4-webview.md#descobertas)).
 
 ## Read more
 

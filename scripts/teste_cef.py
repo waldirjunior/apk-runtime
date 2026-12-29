@@ -19,6 +19,8 @@ usa a escala 1 e o outro a 2, a Retina, seja qual for o monitor ligado.
 Fora do perfil, cada tentativa de rede do processo é contada (rede/contador.c, na pasta de testes
 do Degrau 4), porque o servidor local não veria uma consulta de nome nem um envio a outro lugar. No
 fim, o app é aberto de novo com os mesmos dados, morto com SIGKILL e aberto mais uma vez.
+
+Um terceiro caso abre e fecha o motor várias vezes, com a GPU ainda no primeiro quadro da página.
 """
 
 from __future__ import annotations
@@ -53,6 +55,8 @@ MONTADO = RAIZ / "saida" / "cef" / "bin"
 REFERENCIAS = RAIZ / "tests" / "degrau-4-webview" / "referencias"
 PRAZO_S = 120
 PRAZO_DOS_ORFAOS_S = 5
+FECHAMENTOS = 12
+FECHAMENTOS_JUNTOS = 3
 # Parada, a página não tem trabalho periódico. Os segundos medidos começam 2 s depois da última
 # carga e ainda pegam a limpeza de memória do Chromium.
 CPU_EM_REPOUSO_MAXIMA = 0.01
@@ -429,6 +433,37 @@ class Motor(unittest.TestCase):
                 time.sleep(0.05)
             processo.stdout.close()
             self.assertEqual(restam, set(), "auxiliares vivos depois do app")
+
+    def test_fechar_com_um_quadro_a_caminho(self) -> None:
+        """O motor encerra com a GPU ainda no primeiro quadro da página. Sem esperar por ela, caía
+        em 99 de 108 execuções."""
+        temporaria = self.pasta / "tmp"
+        temporaria.mkdir()
+        ambiente = self.ambiente(RAIZ / "compilacao" / "sistema", temporaria)
+
+        def abrir_e_fechar(vez: int) -> tuple[int, str]:
+            dados = self.pasta / f"dados-{vez}"
+            dados.mkdir()
+            fim = subprocess.run(
+                [
+                    *(str(MONTADO / "teste-da-pagina"), str(MONTADO / "cef")),
+                    *(str(dados), "", "0", "1", "fechar"),
+                ],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                env=ambiente,
+                check=False,
+                timeout=PRAZO_S,
+                start_new_session=True,
+            )
+            return fim.returncode, fim.stdout + fim.stderr[-2000:]
+
+        with ThreadPoolExecutor(FECHAMENTOS_JUNTOS) as juntos:
+            fins = list(juntos.map(abrir_e_fechar, range(FECHAMENTOS)))
+        self.assertEqual([codigo for codigo, _ in fins], [0] * FECHAMENTOS, fins)
+        for _, saida in fins:
+            self.assertIn("ok    o motor encerrou", saida)
 
     def test_no_sandbox_de_um_app(self) -> None:
         # O perfil só deixa ler o Runtime e a Instalação: o que o teste usa vai para dentro deles.
