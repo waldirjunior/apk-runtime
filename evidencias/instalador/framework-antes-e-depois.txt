@@ -1,0 +1,39 @@
+A troca do framework.jar da DI.11: a abertura e a memória antes e depois. 2026-12-29.
+Mac com Apple Silicon, macOS 26.7.5, sem outro trabalho pesado do projeto rodando.
+
+   tests/degrau-b-framework-sem-janela/medir_framework.py ANTES DEPOIS 11 3 3
+
+Os dois pacotes só diferem no framework.jar: o de antes tem as quatro peças que saíram por causa da
+licença. As aberturas são alternadas. A janela é a de teste, que não aparece.
+
+   antes: framework.jar de 98199494 bytes
+   depois: framework.jar de 94815702 bytes
+   carga antes: 4.9
+   hello-kotlin, abertura quente até a Activity retomada
+     antes  mediana 0.46 s (0.44 a 0.50, 11 vezes)
+     depois mediana 0.45 s (0.45 a 0.47, 11 vezes)
+     diferença das medianas: -1.5%
+   Orca Mobile 0.0.78, abertura quente até a tela inicial completa
+     antes  mediana 0.85 s (0.83 a 0.92, 11 vezes)
+     depois mediana 0.85 s (0.83 a 0.91, 11 vezes)
+     diferença das medianas: +0.7%
+   hello-kotlin, primeira abertura de uma cópia nova
+     antes  mediana 4.41 s (4.38 a 4.64, 3 vezes)
+     depois mediana 4.46 s (4.35 a 4.48, 3 vezes)
+     diferença das medianas: +1.2%
+   Orca Mobile 0.0.78, primeira abertura de uma cópia nova
+     antes  mediana 5.21 s (5.02 a 5.24, 3 vezes)
+     depois mediana 5.12 s (5.08 a 5.20, 3 vezes)
+     diferença das medianas: -1.8%
+   hello-kotlin, pegada física 30 s depois
+     antes  mediana 69.9 MB (69.4 a 70.1, 3 vezes)
+     depois mediana 69.9 MB (69.7 a 71.5, 3 vezes)
+     diferença das medianas: -0.1%
+   Orca Mobile 0.0.78, pegada física 30 s depois
+     antes  mediana 183.1 MB (180.2 a 183.2, 3 vezes)
+     depois mediana 180.8 MB (180.2 a 181.2, 3 vezes)
+     diferença das medianas: -1.2%
+   carga depois: 5.7
+
+O que não foi medido: a primeira abertura depois de reiniciar o Mac, que é a abertura a frio de
+docs/qualidade.md, e a CPU com o app parado.

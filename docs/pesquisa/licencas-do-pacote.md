@@ -73,6 +73,8 @@ Quatro peças tinham licença fora do G1. A regra dá três caminhos, e o mais b
 
 **O custo:** 1.705 classes a menos e 3,4 MB a menos no jar [M]. O Runtime não roda o `system_server`. Uma classe a mais deixou de carregar, o `IntervalRandomNoiseGenerator` do `system_server`, que usa o `commons-math`. Ela entrou na lista das que não carregam, que tinha outras do mesmo tipo. As demais carregam como antes [M, `teste_framework_art.py`].
 
+**O que o app sente:** nada fora do ruído [M]. Antes e depois, o `hello-kotlin` abre em 0,46 e 0,45 s e usa 69,9 MB nos dois. O Orca Mobile 0.0.78 abre em 0,85 s nos dois e usa 183,1 e 180,8 MB ([medida](../../evidencias/instalador/framework-antes-e-depois.txt)). A abertura depois de reiniciar o Mac não foi medida.
+
 **Sugestão, fora desta meta:** o resto do `system_server`, umas 9 mil classes em `com.android.server`, também não roda aqui. Tirá-lo encolheria o download, e pede medir o que ainda é citado.
 
 ### O que o Robolectric diz
