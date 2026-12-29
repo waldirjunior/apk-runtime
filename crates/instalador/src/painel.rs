@@ -27,7 +27,9 @@ use instalacao::de_fora::{MAIOR_MENSAGEM, MAIOR_NOME, citado, limpo, termo};
 use instalacao::runtime::usar;
 
 use crate::lugares::Lugares;
-use crate::origem::{Cancelamento, GitHub, Origem, Passo as PassoDaOrigem, RedeDoSistema, runtime};
+use crate::origem::{
+    Cancelamento, GitHub, Origem, Passo as PassoDaOrigem, Procurada, RedeDoSistema, runtime,
+};
 use crate::runtimes::{Falta, Passo, Runtimes, numero_do};
 use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
 
@@ -83,15 +85,14 @@ pub trait Motor: Send + Sync + 'static {
     /// As procuras que a janela aberta faz sozinha, uma por dia. Verdadeiro se fez alguma.
     fn procurar_as_do_dia(&self) -> bool;
     fn do_runtime(&self) -> DoRuntime;
-    /// Procura uma versão mais nova do próprio APK Runtime, sem a baixar.
-    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Option<String>>;
-    /// Baixa e põe em vigor a versão mais nova do APK Runtime, e diz qual entrou e o que ficou por fazer; nada
-    /// se não há nenhuma.
+    /// Procura uma versão mais nova do próprio APK Runtime, sem a baixar, e diz o número dela.
+    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Procurada<String>>;
+    /// Baixa e põe em vigor a versão mais nova do APK Runtime, e diz qual entrou e o que ficou por fazer.
     fn atualizar_o_runtime(
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<Feito<String>>>;
+    ) -> Resultado<Procurada<Feito<String>>>;
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
@@ -242,7 +243,8 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         let (github, sem_cancelar) = (&self.github, Cancelamento::default());
         let apps = self.instalador.procurar_as_do_dia(github, &sem_cancelar);
         let do_runtime = self.runtimes.procurar_a_do_dia(github, &sem_cancelar);
-        apps.is_ok_and(|procurados| !procurados.is_empty()) || matches!(do_runtime, Ok(Some(_)))
+        apps.is_ok_and(|procurados| !procurados.is_empty())
+            || matches!(do_runtime, Ok(Procurada::Nova(_)))
     }
 
     fn do_runtime(&self) -> DoRuntime {
@@ -253,16 +255,16 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         }
     }
 
-    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Option<String>> {
+    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Procurada<String>> {
         let achada = self.runtimes.procurar(&self.github, desistir)?;
-        Ok(achada.map(|nova| nova.numero))
+        achada.seguir(|nova| Ok(nova.lista.numero))
     }
 
     fn atualizar_o_runtime(
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<Feito<String>>> {
+    ) -> Resultado<Procurada<Feito<String>>> {
         Ok(self.runtimes.atualizar(&self.github, desistir, dizer)?)
     }
 }

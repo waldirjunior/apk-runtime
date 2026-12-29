@@ -94,7 +94,7 @@ fn a_lista_so_vale_como_foi_assinada_e_por_quem_o_runtime_conhece() {
     assert!(Lista::conferir(&assinada, &chaves).is_ok());
     for outras in [&[publica(&RESERVA)][..], &[]] {
         let erro = Lista::conferir(&assinada, outras).unwrap_err();
-        assert!(erro.contains("não foi assinada por quem"), "{erro}");
+        assert!(erro.contains("não foi assinada por uma chave"), "{erro}");
     }
     for posicao in 0..assinada.len() {
         let mut mudada = assinada.clone();

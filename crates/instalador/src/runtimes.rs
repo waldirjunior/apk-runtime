@@ -10,6 +10,7 @@
 
 pub mod lista;
 
+use std::cmp::Reverse;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -151,6 +152,14 @@ impl Runtimes {
             .anterior()
             .is_some_and(|nome| numero(&self.pasta.join(nome)) >= deste);
         (numero(&em_vigor) < deste && !voltou).then_some(Falta::MaisVelho)
+    }
+
+    /// As pastas do Runtime em vigor e do guardado, a de maior número antes.
+    pub(crate) fn do_mais_novo(&self) -> Vec<PathBuf> {
+        let nomes = [self.atual(), self.anterior()].into_iter().flatten();
+        let mut pastas: Vec<PathBuf> = nomes.map(|nome| self.pasta.join(nome)).collect();
+        pastas.sort_by_key(|pasta| Reverse(numero_do(pasta).as_deref().and_then(Numero::ler)));
+        pastas
     }
 
     pub fn versao_em_vigor(&self) -> Option<String> {

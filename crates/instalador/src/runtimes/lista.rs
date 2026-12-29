@@ -189,7 +189,10 @@ impl Lista {
             .iter()
             .any(|c| c.0.verify(texto, &assinatura).is_ok())
         {
-            return Err("não foi assinada por quem faz o APK Runtime, ou mudou depois".into());
+            return Err(
+                "não foi assinada por uma chave que o APK Runtime reconhece, ou mudou depois"
+                    .into(),
+            );
         }
         let texto = std::str::from_utf8(texto).map_err(|_| "não é texto")?;
         Lista::ler(texto)

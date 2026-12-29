@@ -211,7 +211,7 @@ class Publicar(ComVersoes):
         chaves.write_text(publicar(reserva, "chave-nova").stdout, encoding="utf-8")
         anterior = ("--anterior", self.lista)
         for opcoes, motivo in (
-            (anterior, "não foi assinada por quem"),
+            (anterior, "não foi assinada por uma chave"),
             ((*anterior, "--chaves-de-antes", de_antes), "não passa do da última versão"),
         ):
             r = publicar(reserva, "versao", self.nova, self.comum, *opcoes, arvore=self.arvore)
@@ -375,7 +375,7 @@ class Atualizar(ComVersoes):
         chave = publicar(outro, "chave-nova").stdout.strip()
         (self.runtimes / "atual/chaves-das-versoes").write_text(chave, encoding="utf-8")
         self.publicar()
-        self.assertIn("não foi assinada por quem faz o APK Runtime", self.recusa())
+        self.assertIn("não foi assinada por uma chave", self.recusa())
 
     def test_a_rede_que_cai_e_a_parada_no_meio(self) -> None:
         self.preparar()

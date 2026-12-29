@@ -961,6 +961,43 @@ pub struct Novidade {
     pub arquivo: Arquivo,
 }
 
+/// Como uma procura terminou.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Procurada<N> {
+    Nova(N),
+    /// Não há nenhuma mais nova.
+    #[default]
+    Nenhuma,
+    /// Há uma mais nova, que não serve aqui.
+    Recusada {
+        versao: String,
+        motivo: String,
+    },
+    /// Há uma mais nova publicada, ainda sem o arquivo para este computador.
+    SemArquivo {
+        versao: String,
+    },
+}
+
+impl<N> Procurada<N> {
+    /// O que se faz com a nova, se há uma.
+    pub fn seguir<T, E>(self, fazer: impl FnOnce(N) -> Result<T, E>) -> Result<Procurada<T>, E> {
+        Ok(match self {
+            Procurada::Nova(nova) => Procurada::Nova(fazer(nova)?),
+            Procurada::Nenhuma => Procurada::Nenhuma,
+            Procurada::Recusada { versao, motivo } => Procurada::Recusada { versao, motivo },
+            Procurada::SemArquivo { versao } => Procurada::SemArquivo { versao },
+        })
+    }
+
+    pub fn nova(self) -> Option<N> {
+        match self {
+            Procurada::Nova(nova) => Some(nova),
+            _ => None,
+        }
+    }
+}
+
 /// O que uma procura achou; nada se não há versão nova.
 pub type Achada = Result<Option<Novidade>, Falha>;
 

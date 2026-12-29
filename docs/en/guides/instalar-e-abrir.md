@@ -230,10 +230,12 @@ People who downloaded the APK Runtime once shouldn't have to download the DMG ag
 
 The risk is greater than with an app: a tampered Runtime reaches all of them. So GitHub only says where the file is. Two things it doesn't control make the decision ([`runtime.rs`](../../../crates/instalador/src/origem/runtime.rs)):
 
-- **The signature.** Each version brings a list of its files, with each one's SHA-256, signed with the project's key. The Runtime in use has the public key. Nothing in the list is read before the signature checks out, and nothing in the download is opened before its digest matches the list.
+- **The signature.** Each version brings a list of its files, with each one's SHA-256, signed with one of the project's keys. The Runtime carries the public keys, and the ones that count are those of the newest one on the computer: `voltar` (go back) doesn't bring back a removed key. Nothing in the list is read before the signature checks out, and nothing in the download is opened before its digest matches the list.
 - **The number.** It has to be higher than that of every version already on the computer. An old version stays correctly signed forever, and without this rule someone could bring back one with a known flaw.
 
 The Runtime comes in four parts, grouped by what changes together. Chromium alone is more than half and almost never changes. Only a part with some file that differs from those on disk is downloaded; the others are copied from there, and checked the same way. A version that changes only our code costs 13.3 MB, not 224.
+
+Changing a key means publishing a version that carries the new one. People who skipped that version don't recognise the latest, signed with the new key. So the search goes down from the newest until it finds one signed by a key it has here, and announces only that one. From there, a second request reaches the latest. It checks at most 20 versions. If none will do, the window says which version came out, and that the way forward is to download the APK Runtime again.
 
 `voltar` (go back) doesn't change: it only goes to the version already on disk. For a lost or leaked key there is a [proposal for two keys](../../adr/0045-duas-chaves-para-assinar-as-versoes.md), not yet decided. Until then the Runtime carries no key, and the search stays off.
 

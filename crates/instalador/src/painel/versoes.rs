@@ -17,7 +17,7 @@ use super::{
     Assunto, Dito, Estado, Motor, Painel, Tipo, TipoDeAviso, a_salvo, botao, com_ponto, frase,
     nome, versao,
 };
-use crate::origem::{Cancelamento, Origem, Passo, runtime};
+use crate::origem::{Cancelamento, Origem, Passo, Procurada, runtime};
 use crate::{Feito, Instalado, Resultado};
 
 /// O que se sabe do próprio APK Runtime.
@@ -135,15 +135,29 @@ impl<M: Motor> Painel<M> {
         self.comecar(estado, texto, Tipo::Rede, move |painel, desistir| {
             let achada = painel.0.motor.procurar_o_runtime(desistir);
             let achada = achada.map_err(|e| nao_procurada(DO_RUNTIME, &e))?;
-            let numero = painel.0.motor.do_runtime().numero.unwrap_or_default();
             Ok(Some(match achada {
-                Some(nova) => (saiu(&nova, DO_RUNTIME), TipoDeAviso::Recado),
-                None => (
-                    format!("O APK Runtime já está na versão mais nova, {numero}."),
-                    TipoDeAviso::Feito,
-                ),
+                Procurada::Nova(nova) => (saiu(&nova, DO_RUNTIME), TipoDeAviso::Recado),
+                outra => painel.sem_runtime_novo(outra),
             }))
         });
+    }
+
+    /// Por que não há uma versão nova do APK Runtime para baixar.
+    fn sem_runtime_novo<N>(&self, achada: Procurada<N>) -> Dito {
+        match achada {
+            Procurada::Recusada { versao, motivo } => (
+                frase(&runtime::recusada(&versao, &motivo)),
+                TipoDeAviso::Falha,
+            ),
+            Procurada::SemArquivo { versao } => {
+                (frase(&runtime::sem_arquivo(&versao)), TipoDeAviso::Recado)
+            }
+            Procurada::Nova(_) | Procurada::Nenhuma => {
+                let numero = self.0.motor.do_runtime().numero.unwrap_or_default();
+                let texto = format!("O APK Runtime já está na versão mais nova, {numero}.");
+                (texto, TipoDeAviso::Feito)
+            }
+        }
     }
 
     pub(super) fn atualizar_o_runtime(&self, estado: MutexGuard<Estado>) {
@@ -167,9 +181,9 @@ impl<M: Motor> Painel<M> {
             };
             let entrou = painel.0.motor.atualizar_o_runtime(desistir, andar);
             let entrou = entrou.map_err(|e| format!("O APK Runtime não foi atualizado: {e}"))?;
-            let Some(Feito { feito, ressalva }) = entrou else {
-                let texto = format!("Não há versão mais nova {DO_RUNTIME}.");
-                return Ok(Some((texto, TipoDeAviso::Feito)));
+            let Feito { feito, ressalva } = match entrou {
+                Procurada::Nova(entrou) => entrou,
+                outra => return Ok(Some(painel.sem_runtime_novo(outra))),
             };
             let texto = format!(
                 "APK Runtime atualizado para a versão {feito}. Os apps abertos e esta janela seguem com a de \

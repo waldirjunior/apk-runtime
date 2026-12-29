@@ -106,32 +106,34 @@ impl Mundo {
         GitHub::novo(&self.rede)
     }
 
-    fn procurar(&self) -> Result<Option<String>, Falha> {
+    fn procurar(&self) -> Result<Procurada<String>, Falha> {
         let achada = self
             .c
             .runtimes
             .procurar(&self.github(), &Cancelamento::default())?;
-        Ok(achada.map(|a| a.numero))
+        achada.seguir(|a| Ok(a.lista.numero))
     }
 
-    fn atualizar(&self) -> Result<Option<String>, Falha> {
+    fn atualizar(&self) -> Result<Procurada<String>, Falha> {
         let cancelamento = Cancelamento::default();
         let entrou = self
             .c
             .runtimes
             .atualizar(&self.github(), &cancelamento, &mut |_| ())?;
-        Ok(entrou.map(sem_ressalva))
+        entrou.seguir(|entrou| Ok(sem_ressalva(entrou)))
     }
 
     fn numero(&self) -> String {
         numero_do(&self.c.runtimes.em_vigor().unwrap()).unwrap()
     }
 
-    /// O motivo de a atualização falhar, com o Runtime como estava e nada pela metade.
+    /// O motivo de a atualização falhar ou de a versão nova ser recusada, com o Runtime como estava e nada
+    /// pela metade.
     fn recusa(&self) -> String {
         let antes = self.c.papeis();
         let motivo = match self.atualizar() {
             Err(falha) => falha.to_string(),
+            Ok(Procurada::Recusada { motivo, .. }) => motivo,
             outro => panic!("{outro:?}"),
         };
         assert_eq!((self.numero(), self.c.papeis()), ("0.1.0".into(), antes));
@@ -157,12 +159,13 @@ fn a_versao_nova_e_achada_sem_baixar_e_entra_no_clique() {
         "outra",
     ]);
     assert_eq!(m.c.runtimes.versao_achada(), None);
-    assert_eq!(m.procurar(), Ok(Some("0.10.0".into())));
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.10.0".into())));
     let pedidos = [
         api("git/matching-refs/tags/v"),
         api("releases/tags/v0.10.0"),
+        format!("{SITE}v0.10.0/{}", arquivo_da_lista("0.10.0")),
     ];
-    assert_eq!(m.rede.pedidos(), pedidos, "procurar não baixa nada");
+    assert_eq!(m.rede.pedidos(), pedidos, "procurar só baixa a lista");
     assert_eq!(m.c.runtimes.versao_achada(), Some("0.10.0".into()));
 
     // Com um app aberto, ele segue no Runtime dele.
@@ -174,7 +177,10 @@ fn a_versao_nova_e_achada_sem_baixar_e_entra_no_clique() {
             .atualizar(&m.github(), &Cancelamento::default(), &mut |passo| {
                 passos.borrow_mut().push(passo)
             });
-    assert_eq!(entrou.unwrap().map(sem_ressalva), Some("0.10.0".into()));
+    assert_eq!(
+        entrou.unwrap().nova().map(sem_ressalva),
+        Some("0.10.0".into())
+    );
     assert_eq!(m.numero(), "0.10.0");
     assert_eq!(numero_do(&do_app).unwrap(), "0.1.0");
     assert_eq!(m.c.papeis()[1].1, Papel::Anterior);
@@ -186,7 +192,7 @@ fn a_versao_nova_e_achada_sem_baixar_e_entra_no_clique() {
     assert!(passos.iter().any(instalando));
 
     assert_eq!(m.c.runtimes.versao_achada(), None);
-    assert_eq!(m.atualizar(), Ok(None));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nenhuma));
 }
 
 #[test]
@@ -196,13 +202,10 @@ fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
     let velha = m.assinar(&m.pacote("0.0.9"), &PRIVADA, "0.2.0");
     m.anexar("0.2.0", false, &velha);
     m.tags(&["v0.2.0"]);
-    assert!(
-        m.recusa()
-            .contains("a lista de arquivos da versão 0.2.0 é a da 0.0.9")
-    );
+    assert!(m.recusa().contains("a lista de arquivos dela é a da 0.0.9"));
     for numero in ["0.0.9", "0.1.0"] {
         m.publicar(numero);
-        assert_eq!(m.atualizar(), Ok(None), "{numero}");
+        assert_eq!(m.atualizar(), Ok(Procurada::Nenhuma), "{numero}");
         let pasta = m.c.pasta.join("partes");
         let lista = empacotar(&m.pacote(numero), &pasta).unwrap();
         let fontes = baixadas(&lista, &pasta);
@@ -219,15 +222,15 @@ fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
 
     // Quem voltou continua a salvo de tudo o que é mais velho que a versão de que voltou.
     m.publicar("0.5.0");
-    assert_eq!(m.atualizar(), Ok(Some("0.5.0".into())));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.5.0".into())));
     m.c.runtimes.voltar().unwrap();
     assert_eq!(m.numero(), "0.1.0");
     for numero in ["0.3.0", "0.5.0"] {
         m.publicar(numero);
-        assert_eq!(m.procurar(), Ok(None), "{numero}");
+        assert_eq!(m.procurar(), Ok(Procurada::Nenhuma), "{numero}");
     }
     m.publicar("0.6.0");
-    assert_eq!(m.atualizar(), Ok(Some("0.6.0".into())));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.6.0".into())));
 }
 
 #[test]
@@ -247,7 +250,7 @@ fn o_que_nao_confere_nao_entra() {
     adulterada[numero] = b'9';
     assert!(trocar(0, &adulterada).contains("ou mudou depois"));
     let de_outra = m.assinar(&m.pacote("0.2.0"), &OUTRA, "0.2.0");
-    assert!(trocar(0, &de_outra[0].1).contains("não foi assinada por quem"));
+    assert!(trocar(0, &de_outra[0].1).contains("não foi assinada por uma chave"));
     assert!(trocar(0, b"<html>").contains("não é uma lista assinada"));
 
     let ultima = certa.len() - 1;
@@ -266,7 +269,7 @@ fn o_que_nao_confere_nao_entra() {
     let duas = [PRIVADA, OUTRA].map(|p| ChavePublica::da_privada(&p).unwrap().escrever());
     fs::write(em_vigor.join(CHAVES), duas.join("\n")).unwrap();
     m.anexar("0.2.0", false, &de_outra);
-    assert_eq!(m.atualizar(), Ok(Some("0.2.0".into())));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
 }
 
 #[test]
@@ -301,7 +304,10 @@ fn so_se_baixa_a_parte_que_nao_esta_no_disco() {
                     total.set(t);
                 }
             });
-    assert_eq!(entrou.unwrap().map(sem_ressalva), Some("0.2.0".into()));
+    assert_eq!(
+        entrou.unwrap().nova().map(sem_ressalva),
+        Some("0.2.0".into())
+    );
     assert_eq!(baixadas(), ["apk-runtime"]);
     let parte = m.c.pasta.join("partes/apk-runtime");
     assert_eq!(total.get(), fs::metadata(parte).unwrap().len());
@@ -314,17 +320,17 @@ fn so_se_baixa_a_parte_que_nao_esta_no_disco() {
         fs::write(pasta.join(jar), "mexido").unwrap();
     }
     nova("0.3.0", "0.1.0");
-    assert_eq!(m.atualizar(), Ok(Some("0.3.0".into())));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
     assert_eq!(baixadas(), ["android", "apk-runtime"]);
     let entregue = m.c.runtimes.em_vigor().unwrap().join(jar);
     assert_eq!(fs::read_to_string(entregue).unwrap(), "0.1.0");
 
     // A que está só na guardada para voltar também serve.
     nova("0.4.0", "outro");
-    assert_eq!(m.atualizar(), Ok(Some("0.4.0".into())));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.4.0".into())));
     assert_eq!(baixadas(), ["android", "apk-runtime"]);
     nova("0.5.0", "0.1.0");
-    assert_eq!(m.atualizar(), Ok(Some("0.5.0".into())));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.5.0".into())));
     assert_eq!(baixadas(), ["apk-runtime"]);
 }
 
@@ -377,7 +383,7 @@ fn a_rede_que_cai_e_quem_desiste_deixam_tudo_como_estava() {
         assert_eq!(resposta, Err(Falha::Cancelada), "{quando}");
         assert_eq!(m.numero(), "0.1.0");
     }
-    assert_eq!(m.atualizar(), Ok(Some("0.2.0".into())));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
 }
 
 #[test]
@@ -389,13 +395,16 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
         let achada =
             m.c.runtimes
                 .procurar_a_do_dia(&github, &Cancelamento::default());
-        achada.map(|a| a.map(|a| a.numero))
+        achada.and_then(|a| a.seguir(|a| Ok(a.lista.numero)))
     };
-    assert_eq!(do_dia(), Ok(Some("0.2.0".into())));
+    assert_eq!(do_dia(), Ok(Procurada::Nova("0.2.0".into())));
     m.rede.pedidos();
-    assert_eq!((do_dia(), m.rede.pedidos()), (Ok(None), Vec::new()));
+    assert_eq!(
+        (do_dia(), m.rede.pedidos()),
+        (Ok(Procurada::Nenhuma), Vec::new())
+    );
     // A pessoa pode pedir quando quiser.
-    assert_eq!(m.procurar(), Ok(Some("0.2.0".into())));
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
 
     let mudar = |procura: Procura| {
         let texto = procura.escrever();
@@ -406,7 +415,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
         em: ontem,
         ..Procura::default()
     });
-    assert!(do_dia().unwrap().is_some());
+    assert!(do_dia().unwrap().nova().is_some());
     // O limite do GitHub vale até para o pedido da pessoa.
     let limite = [("X-RateLimit-Remaining", "0"), ("Retry-After", "600")];
     let tags = api("git/matching-refs/tags/v");
@@ -418,7 +427,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
     // O arquivo estragado conta como nenhum.
     m.c.runtimes.guardar(PROCURA, "{").unwrap();
     m.publicar("0.2.0");
-    assert!(do_dia().unwrap().is_some());
+    assert!(do_dia().unwrap().nova().is_some());
 }
 
 #[test]
@@ -430,7 +439,7 @@ fn a_previa_e_a_que_ainda_esta_sendo_enviada_nao_sao_oferecidas() {
     let sem_nada = br#"{"prerelease": false, "assets": []}"#;
     m.rede.responder(&endereco, 200, &[], sem_nada);
     m.tags(&["v0.2.0", "v0.3.0", "v0.4.0", "v0.5.0"]);
-    assert_eq!(m.procurar(), Ok(Some("0.2.0".into())));
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
 }
 
 #[test]
@@ -444,7 +453,103 @@ fn sem_chave_no_runtime_ninguem_procura() {
     let do_dia =
         m.c.runtimes
             .procurar_a_do_dia(&github, &Cancelamento::default());
-    assert_eq!(do_dia, Ok(None));
+    assert_eq!(do_dia, Ok(Procurada::Nenhuma));
     assert!(m.recusa().contains("ainda não tem a chave"));
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
+}
+
+const TERCEIRA: [u8; 32] = [9; 32];
+
+impl Mundo {
+    fn chaves(privadas: &[&[u8; 32]]) -> String {
+        let publicas = privadas
+            .iter()
+            .map(|p| ChavePublica::da_privada(p).unwrap().escrever());
+        publicas.collect::<Vec<_>>().join("\n")
+    }
+
+    /// Publica uma versão com estas chaves dentro, assinada por esta. As tags ficam para o teste.
+    fn com_chaves(&self, numero: &str, dentro: &[&[u8; 32]], por: &[u8; 32]) {
+        let pacote = self.pacote(numero);
+        fs::write(pacote.join(CHAVES), Mundo::chaves(dentro)).unwrap();
+        self.anexar(numero, false, &self.assinar(&pacote, por, numero));
+    }
+}
+
+/// A chave do dia a dia se perdeu: a 0.2.0 saiu com a de reserva e trouxe uma nova, que assina as seguintes.
+#[test]
+fn quem_pulou_a_troca_de_chave_chega_a_mais_nova_em_dois_passos() {
+    let m = Mundo::novo();
+    let em_vigor = m.c.runtimes.em_vigor().unwrap();
+    fs::write(em_vigor.join(CHAVES), Mundo::chaves(&[&PRIVADA, &OUTRA])).unwrap();
+    m.com_chaves("0.2.0", &[&OUTRA, &TERCEIRA], &OUTRA);
+    let depois: Vec<String> = (3..=VERSOES_DO_RUNTIME + 1)
+        .map(|n| format!("0.{n}.0"))
+        .collect();
+    let ultima = depois.last().unwrap();
+    for numero in &depois {
+        m.com_chaves(numero, &[&OUTRA, &TERCEIRA], &TERCEIRA);
+    }
+    let mut tags = vec!["v0.2.0".to_owned()];
+    tags.extend(depois.iter().map(|n| format!("v{n}")));
+    m.tags(&tags.iter().map(String::as_str).collect::<Vec<_>>());
+
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
+    assert_eq!(m.c.runtimes.versao_achada(), Some("0.2.0".into()));
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    // A janela não espera um dia para saber da que ela passou a reconhecer.
+    let github = m.github();
+    let do_dia =
+        m.c.runtimes
+            .procurar_a_do_dia(&github, &Cancelamento::default());
+    assert_eq!(do_dia.unwrap().nova().unwrap().lista.numero, *ultima);
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova(ultima.clone())));
+}
+
+/// Além do limite, a pessoa fica sabendo que há uma nova e o que fazer.
+#[test]
+fn sem_nenhuma_que_a_chave_reconheca_a_mais_nova_e_dita_como_recusada() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&OUTRA], &PRIVADA);
+    let depois: Vec<String> = (3..=VERSOES_DO_RUNTIME + 2)
+        .map(|n| format!("0.{n}.0"))
+        .collect();
+    for numero in &depois {
+        m.com_chaves(numero, &[&OUTRA], &OUTRA);
+    }
+    let mut tags = vec!["v0.2.0".to_owned()];
+    tags.extend(depois.iter().map(|n| format!("v{n}")));
+    m.tags(&tags.iter().map(String::as_str).collect::<Vec<_>>());
+    let Ok(Procurada::Recusada { versao, motivo }) = m.procurar() else {
+        panic!("{:?}", m.procurar());
+    };
+    assert_eq!(Some(&versao), depois.last());
+    let texto = recusada(&versao, &motivo);
+    assert!(
+        texto.contains("uma chave que o APK Runtime reconhece")
+            && texto.contains(PROJETO.trim_start_matches("https://")),
+        "{texto}"
+    );
+    assert_eq!(m.c.runtimes.versao_achada(), None, "não vira sinal");
+    assert_eq!(m.recusa(), motivo);
+}
+
+/// A 0.2.0 tirou a chave que vazou. Voltar para a 0.1.0 não a traz de novo.
+#[test]
+fn a_chave_retirada_nao_volta_com_a_versao_anterior() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&OUTRA], &PRIVADA);
+    m.tags(&["v0.2.0"]);
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    m.com_chaves("0.9.0", &[&PRIVADA], &PRIVADA);
+    m.tags(&["v0.9.0"]);
+    for _ in 0..2 {
+        assert!(matches!(m.atualizar(), Ok(Procurada::Recusada { .. })));
+        m.c.runtimes.voltar().unwrap();
+    }
+    m.c.runtimes.voltar().unwrap();
+    assert_eq!(m.numero(), "0.1.0");
+    m.com_chaves("0.10.0", &[&OUTRA], &OUTRA);
+    m.tags(&["v0.9.0", "v0.10.0"]);
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.10.0".into())));
 }

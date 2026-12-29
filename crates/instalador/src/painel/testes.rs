@@ -84,8 +84,8 @@ struct Mundo {
     novas: HashMap<String, i64>,
     do_dia: Vec<(String, i64)>,
     do_runtime: DoRuntime,
-    /// O APK Runtime mais novo que há para baixar.
-    runtime_novo: Option<String>,
+    /// O que há de mais novo do APK Runtime.
+    runtime_novo: Procurada<String>,
 }
 
 impl Mundo {
@@ -352,10 +352,10 @@ impl Motor for Falso {
         self.mundo().do_runtime.clone()
     }
 
-    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Option<String>> {
+    fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Procurada<String>> {
         self.passar_ou_desistir("procurar o Runtime", desistir)?;
         let mut mundo = self.mundo();
-        mundo.do_runtime.versao_nova = mundo.runtime_novo.clone();
+        mundo.do_runtime.versao_nova = mundo.runtime_novo.clone().nova();
         Ok(mundo.runtime_novo.clone())
     }
 
@@ -363,10 +363,11 @@ impl Motor for Falso {
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<Feito<String>>> {
+    ) -> Resultado<Procurada<Feito<String>>> {
         dizer(runtime::Passo::Procurando);
-        let Some(nova) = self.mundo().runtime_novo.clone() else {
-            return Ok(None);
+        let nova = match self.mundo().runtime_novo.clone() {
+            Procurada::Nova(nova) => nova,
+            outra => return outra.seguir(|_| unreachable!()),
         };
         dizer(runtime::Passo::Baixando {
             versao: nova.clone(),
@@ -380,7 +381,7 @@ impl Motor for Falso {
             m.feitos.push("atualizar o Runtime".into());
             m.do_runtime.versao_nova = None;
         });
-        Ok(Some(Feito {
+        Ok(Procurada::Nova(Feito {
             feito: nova,
             ressalva: self.mundo().ressalva.clone(),
         }))
