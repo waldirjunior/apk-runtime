@@ -25,7 +25,7 @@ use crate::runtimes::lista::{
     self, ChavePublica, Fonte, Lista, MAIOR_LISTA, Parte, eh_numero, sistema,
 };
 use crate::runtimes::{self, Runtimes};
-use crate::{Resultado, em};
+use crate::{Feito, Resultado, em};
 
 /// O repositório do projeto, e o começo das tags das versões dele.
 const PROJETO: &str = "https://github.com/waldirjunior/apk-runtime";
@@ -389,13 +389,13 @@ impl Runtimes {
     /// Procura a versão mais nova do Runtime e, se há uma, a baixa, confere e põe em vigor. Só vêm da rede as
     /// partes que não estão no disco. É para um pedido
     /// da pessoa. Em qualquer falha, o que está em vigor não muda. `ao_andar` recebe o andamento na thread de
-    /// quem chamou. Devolve o número da que entrou; nada se não há versão nova.
+    /// quem chamou. Devolve o número da que entrou, com a ressalva de `instalar`; nada se não há versão nova.
     pub fn atualizar<R: Rede>(
         &self,
         github: &GitHub<R>,
         cancelamento: &Cancelamento,
         ao_andar: &mut dyn FnMut(Passo),
-    ) -> Result<Option<String>, Falha> {
+    ) -> Result<Option<Feito<String>>, Falha> {
         let chaves = self.chaves()?;
         ao_andar(Passo::Procurando);
         let Some(publicada) = self.procurar(github, cancelamento)? else {
@@ -413,8 +413,10 @@ impl Runtimes {
         if instalada.is_err() {
             cancelamento.conferir()?;
         }
-        instalada?;
-        Ok(Some(lista.numero))
+        Ok(Some(Feito {
+            feito: lista.numero,
+            ressalva: instalada?.ressalva,
+        }))
     }
 }
 

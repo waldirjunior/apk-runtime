@@ -85,12 +85,13 @@ pub trait Motor: Send + Sync + 'static {
     fn do_runtime(&self) -> DoRuntime;
     /// Procura uma versão mais nova do próprio APK Runtime, sem a baixar.
     fn procurar_o_runtime(&self, desistir: &Cancelamento) -> Resultado<Option<String>>;
-    /// Baixa e põe em vigor a versão mais nova do APK Runtime, e diz qual entrou; nada se não há nenhuma.
+    /// Baixa e põe em vigor a versão mais nova do APK Runtime, e diz qual entrou e o que ficou por fazer; nada
+    /// se não há nenhuma.
     fn atualizar_o_runtime(
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<String>>;
+    ) -> Resultado<Option<Feito<String>>>;
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
@@ -187,10 +188,11 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
     fn preparar(&self, dizer: &dyn Fn(Passo, f64)) -> Resultado<Option<String>> {
         let do_programa = self.do_programa.as_deref();
         let do_programa = do_programa.ok_or("o programa não traz um Runtime")?;
-        self.runtimes.instalar_dizendo(do_programa, dizer)?;
+        let instalado = self.runtimes.instalar_dizendo(do_programa, dizer)?;
         let em_vigor = self.runtimes.caminho_do_em_vigor();
         *self.uso.lock().unwrap_or_else(PoisonError::into_inner) = Some(usar(&em_vigor)?);
-        Ok(self.instalador.apontar_lancadores(&em_vigor).err())
+        let apontados = self.instalador.apontar_lancadores(&em_vigor);
+        Ok(apontados.err().or(instalado.ressalva))
     }
 
     fn licencas(&self) -> PathBuf {
@@ -260,7 +262,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<String>> {
+    ) -> Resultado<Option<Feito<String>>> {
         Ok(self.runtimes.atualizar(&self.github, desistir, dizer)?)
     }
 }
@@ -587,8 +589,10 @@ impl<M: Motor> Painel<M> {
                     .motor
                     .preparar(&|passo, fracao| painel.andou(passo, fracao))
             });
-            // Sem a versão nova, a que já estava em vigor serve.
-            let segue = feito.is_ok() || painel.0.motor.a_preparar() == Some(Falta::MaisVelho);
+            // O que vale é o Runtime que ficou em vigor: o do programa, se só o que vem depois falhou, ou o de
+            // antes, que também serve.
+            let falta = painel.0.motor.a_preparar();
+            let segue = feito.is_ok() || !matches!(falta, Some(Falta::Nenhum | Falta::Incompleto));
             if segue {
                 painel.ler_a_lista();
             }
@@ -596,6 +600,9 @@ impl<M: Motor> Painel<M> {
             let dito = match feito {
                 Ok(None) => None,
                 Ok(Some(ressalva)) => Some(format!("O APK Runtime está pronto, mas {ressalva}")),
+                Err(motivo) if falta.is_none() => {
+                    Some(format!("O APK Runtime está pronto, mas {motivo}"))
+                }
                 Err(motivo) if segue => Some(format!("O APK Runtime não foi atualizado: {motivo}")),
                 Err(motivo) => Some(motivo),
             };

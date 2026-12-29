@@ -118,8 +118,9 @@ fn runtime_dos_apps(runtimes: Option<&Runtimes>) -> Resultado<PathBuf> {
         }
         return Ok(em_vigor);
     }
-    let (versao, _) = runtimes.instalar(&deste_comando)?;
-    println!("Runtime {versao} instalado");
+    let instalado = runtimes.instalar(&deste_comando)?;
+    println!("Runtime {} instalado", instalado.feito.0);
+    avisar(instalado.ressalva);
     runtimes
         .em_vigor()
         .ok_or_else(|| "o Runtime instalado não ficou em vigor".into())
@@ -134,10 +135,14 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
         return Err(Uso("com --raiz, runtime pede --runtimes PASTA".into()).into());
     };
     match comando.as_str() {
-        "instalar" => match runtimes.instalar(&runtime()?)? {
-            (versao, None) => println!("Runtime {versao} em vigor"),
-            (versao, Some(saiu)) => println!("Runtime {versao} em vigor, no lugar do {saiu}"),
-        },
+        "instalar" => {
+            let instalado = runtimes.instalar(&runtime()?)?;
+            match instalado.feito {
+                (versao, None) => println!("Runtime {versao} em vigor"),
+                (versao, Some(saiu)) => println!("Runtime {versao} em vigor, no lugar do {saiu}"),
+            }
+            avisar(instalado.ressalva);
+        }
         "voltar" => {
             let (saiu, versao) = runtimes.voltar()?;
             println!("Runtime {versao} de volta, no lugar do {saiu}");
@@ -173,10 +178,13 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
                 &mut mostrar_passo_do_runtime,
             )?;
             match entrou {
-                Some(numero) => println!(
-                    "APK Runtime atualizado para a versão {numero}; os apps abertos seguem com o deles até \
-                     fechar"
-                ),
+                Some(Feito { feito, ressalva }) => {
+                    println!(
+                        "APK Runtime atualizado para a versão {feito}; os apps abertos seguem com o deles \
+                         até fechar"
+                    );
+                    avisar(ressalva);
+                }
                 None => println!("nenhuma versão mais nova do APK Runtime"),
             }
             return Ok(());
@@ -193,6 +201,13 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
         }
     }
     Ok(())
+}
+
+/// Diz o que ficou por fazer depois de um comando que deu certo.
+fn avisar(ressalva: Option<String>) {
+    if let Some(ressalva) = ressalva {
+        eprintln!("apk-runtime: {ressalva}");
+    }
 }
 
 fn um_argumento(argumentos: &[String], nome: &str) -> Result<String, Uso> {

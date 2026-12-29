@@ -15,12 +15,13 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
+use host::pastas;
 use instalacao::runtime::{JANELA, conferir, tomar};
 use sha2::{Digest, Sha256};
 
 use self::lista::{Fonte, Lista, Parte};
 use crate::origem::Numero;
-use crate::{Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
+use crate::{Feito, Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
 
 /// O link para a versão em vigor.
 const ATUAL: &str = "atual";
@@ -57,6 +58,9 @@ pub enum Papel {
     /// Só está aqui porque um app aberto a usa.
     DeSaida,
 }
+
+/// O nome da versão que entrou em vigor e o da que saiu, se saiu uma.
+pub type Entrada = (String, Option<String>);
 
 /// O que uma instalação está fazendo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,8 +157,9 @@ impl Runtimes {
         self.atual()
     }
 
-    /// Instala o Runtime do pacote e o põe em vigor. Devolve a versão dele e a que saiu, se saiu uma.
-    pub fn instalar(&self, pacote: &Path) -> Resultado<(String, Option<String>)> {
+    /// Instala o Runtime do pacote e o põe em vigor. Devolve a versão dele e a que saiu, se saiu uma; a
+    /// ressalva diz o que da que saiu ficou no disco.
+    pub fn instalar(&self, pacote: &Path) -> Resultado<Feito<Entrada>> {
         self.instalar_dizendo(pacote, &|_, _| ())
     }
 
@@ -164,7 +169,7 @@ impl Runtimes {
         &self,
         pacote: &Path,
         dizer: &dyn Fn(Passo, f64),
-    ) -> Resultado<(String, Option<String>)> {
+    ) -> Resultado<Feito<Entrada>> {
         let _trava = self.travar()?;
         conferir(pacote)?;
         let andamento = Andamento {
@@ -191,8 +196,10 @@ impl Runtimes {
             })?;
         }
         let saiu = self.trocar(&versao)?;
-        self.limpar()?;
-        Ok((versao, saiu))
+        Ok(Feito {
+            feito: (versao, saiu),
+            ressalva: self.limpar(),
+        })
     }
 
     /// A pasta de um Runtime deste computador que tem a parte inteira, igual à da lista.
@@ -211,7 +218,7 @@ impl Runtimes {
         fontes: Vec<Fonte>,
         cancelado: &dyn Fn() -> bool,
         dizer: &dyn Fn(Passo, f64),
-    ) -> Resultado<(String, Option<String>)> {
+    ) -> Resultado<Feito<Entrada>> {
         let _trava = self.travar()?;
         // De novo, agora que ninguém mais instala nada.
         self.conferir_que_e_nova(&lista.numero)?;
@@ -240,15 +247,17 @@ impl Runtimes {
             let destino = self.pasta.join(&versao);
             // Uma que saiu de vigor e ainda espera um app fechar.
             if destino.is_dir() && versao_do(&destino).is_ok_and(|v| v == versao) {
-                fs::remove_dir_all(nova).map_err(em(nova))?;
+                pastas::apagar(nova)?;
             } else {
                 por_no_lugar(nova, &destino)?;
             }
             Ok(versao)
         })?;
         let saiu = self.trocar(&versao)?;
-        self.limpar()?;
-        Ok((versao, saiu))
+        Ok(Feito {
+            feito: (versao, saiu),
+            ressalva: self.limpar(),
+        })
     }
 
     /// Erro se o número não passa de todos os que se pode pôr em vigor sem baixar nada. Uma versão velha, bem
@@ -270,13 +279,20 @@ impl Runtimes {
 
     /// Dá a `fazer` o caminho de uma pasta temporária, e apaga o que ele deixar nela se falhar.
     fn montar<T>(&self, fazer: impl FnOnce(&Path) -> Resultado<T>) -> Resultado<T> {
-        let nova = self
-            .pasta
-            .join(format!("{TEMPORARIA}{}", std::process::id()));
+        let nova = self.temporaria();
         fazer(&nova).inspect_err(|_| {
             // O que importa é por que não montou. O resto sai no próximo comando.
-            let _ = fs::remove_dir_all(&nova);
+            let _ = pastas::apagar(&nova);
         })
+    }
+
+    /// Um caminho novo para um arquivo ou uma pasta que ainda não vale nada.
+    fn temporaria(&self) -> PathBuf {
+        (0..)
+            .map(|n| format!("{TEMPORARIA}{}-{n}", std::process::id()))
+            .map(|nome| self.pasta.join(nome))
+            .find(|caminho| fs::symlink_metadata(caminho).is_err())
+            .expect("os números não acabam")
     }
 
     /// Põe em vigor a versão anterior, e a que estava em vigor passa a ser a anterior.
@@ -312,25 +328,27 @@ impl Runtimes {
         Ok(versoes)
     }
 
-    /// Um comando por vez mexe nos Runtimes. Quem chega conclui a troca e apaga a cópia que outro deixou
-    /// no meio.
+    /// Um comando por vez mexe nos Runtimes. Quem chega conclui a troca e apaga o que outro deixou no meio. O
+    /// que não sai não o segura: fica para o próximo.
     fn travar(&self) -> Resultado<File> {
         fs::create_dir_all(&self.pasta).map_err(em(&self.pasta))?;
         let trava = File::open(&self.pasta).map_err(em(&self.pasta))?;
         trava.lock().map_err(em(&self.pasta))?;
+        let _ = self.varrer();
+        self.concluir_troca()?;
+        Ok(trava)
+    }
+
+    /// Apaga tudo o que ficou pela metade ou já saiu do lugar. O erro é o do primeiro que não saiu.
+    fn varrer(&self) -> Resultado<()> {
+        let mut primeiro = Ok(());
         for item in fs::read_dir(&self.pasta).map_err(em(&self.pasta))? {
             let item = item.map_err(em(&self.pasta))?.path();
             if nome_de(&item).starts_with(TEMPORARIA) {
-                let apagado = if item.is_dir() && !item.is_symlink() {
-                    fs::remove_dir_all(&item)
-                } else {
-                    fs::remove_file(&item)
-                };
-                apagado.map_err(em(&item))?;
+                primeiro = primeiro.and(pastas::apagar(&item));
             }
         }
-        self.concluir_troca()?;
-        Ok(trava)
+        primeiro
     }
 
     /// A troca vale quando o link novo toma o lugar do velho. O que falta depois, dizer qual é a anterior,
@@ -342,7 +360,7 @@ impl Runtimes {
         }
         let anotacao = format!("{}\n{entra}\n", sai.as_deref().unwrap_or_default());
         self.gravar_inteiro(TROCA, &anotacao)?;
-        let novo = self.pasta.join(format!("{TEMPORARIA}{ATUAL}"));
+        let novo = self.temporaria();
         rodar(Command::new("/bin/ln").args(["-s", entra]).arg(&novo))?;
         let atual = self.pasta.join(ATUAL);
         fs::rename(&novo, &atual).map_err(em(&atual))?;
@@ -364,24 +382,34 @@ impl Runtimes {
         fs::remove_file(&troca).map_err(em(&troca))
     }
 
-    /// Apaga as versões que não são a em vigor nem a anterior e que nenhum processo usa.
-    fn limpar(&self) -> Resultado<()> {
-        let ficam = [self.atual(), self.anterior()];
-        for nome in self.nomes()? {
-            if !ficam.contains(&Some(nome.clone())) && tomar(&self.pasta.join(&nome)).is_some() {
-                self.apagar(&nome)?;
-            }
-        }
-        Ok(())
+    /// Apaga as versões que não são a em vigor nem a anterior e que nenhum processo usa. A que entrou já
+    /// vale: o que não sai é dito, e não desfaz nada.
+    fn limpar(&self) -> Option<String> {
+        let apagadas = self.nomes().and_then(|nomes| {
+            let ficam = [self.atual(), self.anterior()];
+            let saem = nomes
+                .iter()
+                .filter(|nome| !ficam.contains(&Some((*nome).clone())));
+            let retiradas = saem.map(|nome| self.retirar(nome)).collect::<Vec<_>>();
+            retiradas
+                .into_iter()
+                .collect::<Resultado<()>>()
+                .and(self.varrer())
+        });
+        let motivo = apagadas.err()?;
+        Some(format!(
+            "uma versão antiga ainda ocupa espaço no disco, e sai na próxima atualização que conseguir \
+             apagá-la: {motivo}"
+        ))
     }
 
-    /// Tira a versão do lugar, inteira, e depois a apaga; erro se um app a usa.
-    fn apagar(&self, versao: &str) -> Resultado<()> {
+    /// Tira a versão do lugar, inteira, para ser apagada, se nenhum processo a usa.
+    fn retirar(&self, versao: &str) -> Resultado<()> {
         let pasta = self.pasta.join(versao);
-        let _posse = tomar_versao(&pasta)?;
-        let retirada = self.pasta.join(format!("{TEMPORARIA}{versao}"));
-        fs::rename(&pasta, &retirada).map_err(em(&pasta))?;
-        fs::remove_dir_all(&retirada).map_err(em(&retirada))
+        let Some(_posse) = tomar(&pasta) else {
+            return Ok(());
+        };
+        fs::rename(&pasta, self.temporaria()).map_err(em(&pasta))
     }
 
     fn atual(&self) -> Option<String> {
@@ -410,7 +438,7 @@ impl Runtimes {
 
     /// Põe o arquivo no lugar já com o conteúdo todo.
     fn gravar_inteiro(&self, nome: &str, conteudo: &str) -> Resultado<()> {
-        let novo = self.pasta.join(format!("{TEMPORARIA}{nome}"));
+        let novo = self.temporaria();
         gravar(&novo, conteudo.as_bytes())?;
         let arquivo = self.pasta.join(nome);
         fs::rename(&novo, &arquivo).map_err(em(&arquivo))?;
@@ -425,14 +453,13 @@ impl Runtimes {
 }
 
 /// Dá à pasta nova o nome dela. Se já há uma com ele, que foi mexida, as duas trocam de uma vez, e a outra
-/// sai; erro se um app a usa.
+/// fica com o nome temporário, para ser apagada; erro se um app a usa.
 fn por_no_lugar(nova: &Path, destino: &Path) -> Resultado<()> {
     if !destino.is_dir() {
         return fs::rename(nova, destino).map_err(em(destino));
     }
     let _posse = tomar_versao(destino)?;
-    host::pastas::trocar(nova, destino).map_err(em(destino))?;
-    fs::remove_dir_all(nova).map_err(em(nova))
+    pastas::trocar(nova, destino).map_err(em(destino))
 }
 
 /// A posse da pasta de uma versão; erro se um app a usa.

@@ -357,6 +357,19 @@ fn a_versao_nova_do_apk_runtime_aparece_acima_da_lista_e_entra_a_pedido() {
 }
 
 #[test]
+fn a_versao_nova_do_apk_runtime_que_entrou_com_ressalva_diz_as_duas_coisas() {
+    let j = com_o_runtime(que_sabe(Some("0.2.0")), Some("0.2.0"));
+    j.falso
+        .mudar(|m| m.ressalva = Some("uma versão antiga ainda ocupa espaço no disco".into()));
+    j.clicar("Atualizar");
+    let (texto, tipo) = fim(&j);
+    assert_eq!(tipo, TipoDeAviso::Falha);
+    assert!(texto.starts_with("APK Runtime atualizado para a versão 0.2.0."));
+    assert!(texto.ends_with("até fechar. Mas uma versão antiga ainda ocupa espaço no disco."));
+    assert_eq!(j.painel.tela().novidade, None);
+}
+
+#[test]
 fn a_atualizacao_do_apk_runtime_para_a_pedido_e_diz_por_que_falhou() {
     let j = com_o_runtime(que_sabe(Some("0.2.0")), Some("0.2.0"));
     for presa in ["baixar o Runtime", "instalar o Runtime"] {
