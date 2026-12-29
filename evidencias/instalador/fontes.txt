@@ -1,0 +1,23 @@
+Os fontes que vão ao lado do binário, DI.11 (ADR 0049): o que foi junto e conferido em 2026-12-29.
+Tudo ficou em saida/, e nada foi enviado.
+
+1. O que scripts/juntar_fontes.py --baixar-cef juntou
+
+      8.157.776 bytes   o repositório no commit do pacote, o libcore e o art/openjdkjvm
+    991.071.312 bytes   chromium-158.0.8127.108-lite.tar.xz, com o SHA-256 que o Chromium publica:
+                        cf436ce96b24bbe60bd76c6812bd3e274459382aca82a17833d93c8632e2cf82
+      2.602.576 bytes   o CEF no commit 89004482e700
+
+   Os 2.002 arquivos sob a GPLv2 que o build compilou estão no primeiro.
+
+2. Se o fonte do CEF e do Chromium basta          patches_do_cef.py
+
+   biblioteca do pacote: diz +g8900448+chromium-158.0.8127.108
+   fonte do CEF: pede o Chromium 158.0.8127.108
+   patches do CEF: 118 de 118 aplicam
+
+3. As peças sob LGPL e MPL no fonte do Chromium, que tem 548.715 arquivos e 7,3 GB aberto
+
+   Blink 20.866 arquivos, FFmpeg 11.350, Symphonia 291, hunspell 97 e libusb 48.
+
+O que não foi conferido: compilar o CEF a partir destes fontes.

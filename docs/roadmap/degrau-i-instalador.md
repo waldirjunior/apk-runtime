@@ -46,7 +46,7 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Os onze estão corrigidos, cada um com um teste que falha sem o conserto. O que mudou está no [guia](../guias/instalar-e-abrir.md).
 - **DI.8, com a lógica, os comandos e a assinatura prontos em 2026-12-29.** Faltam a janela usá-la e a [decisão das chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), sem a qual ela fica desligada.
 - **DI.9, com o DMG e os testes prontos em 2026-12-29.** Falta [o que só uma pessoa vê](#o-pacote-para-baixar), numa conta nova do macOS.
-- **DI.11, com a conferência pronta em 2026-12-29.** Faltam as respostas do dono do projeto e o fonte do CEF.
+- **DI.11, com a conferência pronta e as perguntas de licença respondidas em 2026-12-29.** O fonte está junto e conferido, e nada foi enviado. Falta a revisão do dono do projeto.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
 
@@ -89,7 +89,7 @@ Atualizar e Voltar estão no menu App, que é do app escolhido. O VoiceOver diz 
 
 
 
-**Como ficaram as licenças (DI.11).** A conferência está em [`licencas-do-pacote.md`](../pesquisa/licencas-do-pacote.md), e as perguntas ao dono do projeto, numa página, em [`licencas-do-pacote-resumo.md`](../pesquisa/licencas-do-pacote-resumo.md). O pacote leva o `AVISOS.txt`, e a verificação completa falha com o nome do arquivo sem licença ou sem aviso. Enquanto uma pergunta estiver aberta, `scripts/licencas_do_pacote.py --para-publicar` falha. `scripts/juntar_fontes.py` junta os fontes. A janela mostra o `AVISOS.txt` em Licenças e avisos, no menu do programa. Faltam a revisão do dono do projeto e baixar o fonte do CEF.
+**Como ficaram as licenças (DI.11).** A conferência está em [`licencas-do-pacote.md`](../pesquisa/licencas-do-pacote.md), e as perguntas ao dono do projeto, numa página, em [`licencas-do-pacote-resumo.md`](../pesquisa/licencas-do-pacote-resumo.md). O pacote leva o `AVISOS.txt`, e a verificação completa falha com o nome do arquivo sem licença ou sem aviso. O `scripts/licencas_do_pacote.py --para-publicar` falha se alguma peça voltar a esperar decisão. `scripts/juntar_fontes.py` junta os fontes. A janela mostra o `AVISOS.txt` em Licenças e avisos, no menu do programa. Falta a revisão do dono do projeto.
 
 ### O pacote para baixar
 

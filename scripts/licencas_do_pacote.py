@@ -57,6 +57,9 @@ SO_NESTAS_PECAS = {
     "libcore": {CLASSPATH, "W3C-20021231"},
     "external/apache-xml": {"W3C-20021231"},
     "cef": {"LGPL-2.1-or-later", "MPL-2.0"},
+    # O kotlin.math e o dicionário de japonês, por decisão de 2026-12-29.
+    "kotlin-stdlib": {"BSL-1.0"},
+    "external/icu": {"NAIST-2003"},
     **guardrails.LICENCAS_POR_PROJETO,
 }
 # Os nomes de licencas_do_build e do inventário, na forma do registro.

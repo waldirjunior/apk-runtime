@@ -91,8 +91,7 @@
       "nome": "kotlin-stdlib",
       "origem": "https://github.com/JetBrains/kotlin",
       "licenca": "Apache-2.0 AND BSD-3-Clause AND BSL-1.0",
-      "avisos": ["compilacao/licencas/textos/kotlin.txt", "third_party/apksim/LICENSE"],
-      "pendente": "o kotlin.math tem três funções derivadas da Boost, sob a BSL-1.0, fora da lista do G1"
+      "avisos": ["compilacao/licencas/textos/kotlin.txt", "third_party/apksim/LICENSE"]
     },
     "jetbrains-annotations": {
       "nome": "JetBrains annotations",
@@ -113,8 +112,7 @@
       "origem": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/",
       "licenca": "Apache-2.0 AND BSD-3-Clause AND MIT AND Unicode-3.0 AND domínio-público",
       "avisos": ["compilacao/licencas/framework/frameworks_base.txt", "compilacao/licencas/framework/cabecalhos.txt"],
-      "citacao": "Compiled by the Robolectric project from the Android Open Source Project and converted to DEX by the APK Runtime project, which removed the parts listed in compilacao/ferramentas/framework.py and the tracing calls of the message queue. It includes software developed by the University of California, Berkeley.",
-      "pendente": "a redistribuição do que o Robolectric compilou espera a decisão do dono do projeto (ADR 0006 e ADR 0049)"
+      "citacao": "Compiled by the Robolectric project from the Android Open Source Project and converted to DEX by the APK Runtime project, which removed the parts listed in compilacao/ferramentas/framework.py and the tracing calls of the message queue. It includes software developed by the University of California, Berkeley."
     },
     "tzdata": {
       "nome": "Time Zone Database da IANA",
@@ -180,7 +178,7 @@
       "avisos": ["aosp:external/harfbuzz_ng/COPYING"]
     },
     "external/icu": {
-      "nome": "ICU, com os dados do CLDR", "licenca": "Unicode-3.0 AND Apache-2.0 AND BSD-3-Clause AND domínio-público",
+      "nome": "ICU, com os dados do CLDR", "licenca": "Unicode-3.0 AND Apache-2.0 AND BSD-3-Clause AND NAIST-2003 AND domínio-público",
       "avisos": ["aosp:external/icu/LICENSE"]
     },
     "external/libjpeg-turbo": {

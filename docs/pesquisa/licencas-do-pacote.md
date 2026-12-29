@@ -95,13 +95,13 @@ O programa pergunta ao ninja que fontes e cabeçalhos entram em **cada** binári
 | zlib, LZ4, LZMA, Expat, SQLite, fdlibm, fmt, TinyXML-2, VIXL, dlmalloc | zlib, BSD, MIT, ISC e domínio público | |
 | 69 crates Rust | MIT ou Apache-2.0 em quase todos; BSD, zlib e Unlicense nos outros | Oito, da família do `objc2`, não trazem o texto, que peguei do repositório deles |
 | Biblioteca padrão do Rust | MIT ou Apache-2.0, com dados Unicode-3.0 | O aviso vem com o compilador |
-| `kotlin-stdlib` 2.5.0, no `servicos.jar` | Apache-2.0, com **BSL-1.0** no `kotlin.math` e BSD no `kotlin.time` | **Pergunta ao dono do projeto** |
+| `kotlin-stdlib` 2.5.0, no `servicos.jar` | Apache-2.0, com **BSL-1.0** no `kotlin.math` e BSD no `kotlin.time` | Aceita só para ele em 2026-12-29 |
 
 **A BSL-1.0 passava na verificação** porque o POM do Kotlin só declara a Apache-2.0. O que a contradiz é a lista de licenças do próprio projeto. Três funções, `asinh`, `acosh` e `atanh`, vêm da Boost.
 
 ### Os dados
 
-- **ICU:** o arquivo de licença dele cobre os dados, e inclui os dicionários que separam palavras em chinês, japonês, laosiano e birmanês. O japonês vem do IPADIC, com termos próprios: usar, copiar e distribuir é livre, com o aviso [F]. Não é o texto da Unicode-3.0, e o G1 aceita "os dados do ICU" sob ela.
+- **ICU:** o arquivo de licença dele cobre os dados, e inclui os dicionários que separam palavras em chinês, japonês, laosiano e birmanês. O japonês vem do IPADIC, com termos próprios: usar, copiar e distribuir é livre, com o aviso [F]. Não é o texto da Unicode-3.0. O dono do projeto o aceitou em 2026-12-29, só para os dados do ICU (`NAIST-2003`).
 - **Fuso horário:** a base da IANA é domínio público, e os arquivos do Android em volta dela, Apache-2.0.
 - **Roboto:** Apache-2.0. É a única fonte de letra do pacote.
 - **Certificados:** nenhum. São os do macOS.
@@ -109,7 +109,7 @@ O programa pergunta ao ninja que fontes e cabeçalhos entram em **cada** binári
 ## O CEF
 
 - O dono do projeto já aceitou redistribuí-lo ([G1](../guardrails.md#g1-licenças)). O `CREDITS.html`, com 488 projetos, vai no pacote, e o `AVISOS.txt` aponta para ele, diz que a biblioteca pode ser trocada e modificada, e onde está o fonte.
-- **O nosso pacote não leva o CEF tal como veio:** tiramos os idiomas e o Vulkan por software, e a notarização pediria assinar de novo. O código da biblioteca é o mesmo, byte a byte. O G1 diz "sem alteração". A LGPL e a MPL deixam distribuir até uma versão modificada [I]. Falta o dono do projeto dizer que isto cabe na decisão dele.
+- **O nosso pacote não leva o CEF tal como veio:** tiramos os idiomas e o Vulkan por software, e a notarização pediria assinar de novo. O código da biblioteca é o mesmo, byte a byte. O G1 diz "sem alteração". A LGPL e a MPL deixam distribuir até uma versão modificada [I]. O dono do projeto confirmou em 2026-12-29 que isto cabe em "sem alteração".
 
 ### O fonte
 
@@ -119,9 +119,9 @@ O programa pergunta ao ninja que fontes e cabeçalhos entram em **cada** binári
 | O mesmo, completo | 4.247 MB | |
 | CEF no commit `8900448` | 2,6 MB em `tar.xz` [M] | O código e os patches do CEF |
 
-**A variante menor tem o que a LGPL e a MPL pedem** [I, da lista do [programa que a gera](https://chromium.googlesource.com/chromium/tools/build/+/refs/heads/main/recipes/recipe_modules/chromium/resources/export_tarball.py)]: ela só tira dados de teste, ferramentas de teste do Blink e um JDK. Blink, FFmpeg, libusb, Symphonia e hunspell ficam, com os arquivos que os compilam. Li a versão atual do programa, e não a do dia em que o arquivo foi gerado, e não abri o arquivo.
+**A variante menor tem o que a LGPL e a MPL pedem** [I, da lista do [programa que a gera](https://chromium.googlesource.com/chromium/tools/build/+/refs/heads/main/recipes/recipe_modules/chromium/resources/export_tarball.py)]: ela só tira dados de teste, ferramentas de teste do Blink e um JDK. Blink, FFmpeg, libusb, Symphonia e hunspell ficam, com os arquivos que os compilam. Li a versão atual do programa, e não a do dia em que o arquivo foi gerado. Depois abri o arquivo: as cinco estão nele [M].
 
-**O do Chromium não foi baixado**, porque os três arquivos juntos passam de 1 GB (1.001 MB). As saídas, para o fonte na mesma página:
+**O do Chromium foi baixado em 2026-12-29**, com a autorização do dono do projeto, e confere com o SHA-256 publicado. Os 118 patches do CEF aplicam nele, e a versão é a da biblioteca do pacote ([o que foi conferido](../../evidencias/instalador/fontes.txt)) [M]. O CEF não foi compilado a partir dele. As saídas que foram comparadas, para o fonte na mesma página:
 
 | Saída | Custo | Fica bem? |
 |---|---|---|

@@ -2,7 +2,7 @@
 
 Este guia responde que código de terceiros o Runtime usa, que projetos parecidos foram deixados de lado por causa da licença, e como a regra é conferida a cada mudança.
 
-Estado: a lista de licenças aceitas está fechada e é conferida por um programa; o que falta é a revisão de um advogado e a decisão sobre redistribuir o `framework.jar`.
+Estado: a lista de licenças aceitas está fechada e é conferida por um programa; o que falta é a revisão de um advogado.
 
 Nada aqui é parecer jurídico. É a leitura técnica que o projeto fez e registrou.
 
@@ -33,6 +33,8 @@ Entra código sob Apache-2.0, BSD, MIT, ISC, zlib, Unicode-3.0 ou em domínio p�
 | FreeType, que lê e desenha fontes | FreeType License, e nunca a alternativa GPLv2 | O texto do Android depende dele |
 | libpng e libjpeg-turbo, que leem imagens | As licenças próprias de cada um | O mesmo |
 | `org.w3c.dom`, no `libcore`, e o `apache-xml` | Licença de software da W3C, de 2002 | São parte da biblioteca Java. O texto acompanha o produto ([`third_party/w3c`](../../third_party/w3c/LICENSE)) |
+| `kotlin-stdlib`, no `servicos.jar` | Apache-2.0, com três funções sob a licença da Boost | A Boost nem pede aviso em programa compilado |
+| O dicionário de japonês dos dados do ICU | Termos próprios, livres, com aviso | Separa palavras em japonês |
 | CEF, o Chromium embutível, sem alteração e como biblioteca separada | BSD, com partes sob LGPL e MPL dentro do pacote | Não há WebView sem um motor de páginas ([guardrails, G1](../guardrails.md#g1-licenças)) |
 
 Os avisos que essas licenças pedem estão em [`THIRD_PARTY.md`](../../THIRD_PARTY.md), com a origem e o commit de cada projeto.
@@ -41,7 +43,7 @@ Os avisos que essas licenças pedem estão em [`THIRD_PARTY.md`](../../THIRD_PAR
 
 O pacote oficial do CEF é uma biblioteca só, de 234 MB, com o Chromium inteiro. O inventário achou partes sob LGPL (o Blink, que é o motor da página, o FFmpeg e a libusb) e sob MPL (Symphonia e hunspell) ([inventário](../pesquisa/webview-cef.md#o-que-está-fora-do-g1)).
 
-Compilar o CEF sem o FFmpeg não resolveria. O Blink tem arquivos sob LGPL, e não existe CEF sem o Blink. A decisão foi redistribuir o pacote oficial, sem mudar nada nele, e cumprir o que as licenças pedem:
+Compilar o CEF sem o FFmpeg não resolveria. O Blink tem arquivos sob LGPL, e não existe CEF sem o Blink. A decisão foi redistribuir o pacote oficial, sem mudar a biblioteca, e cumprir o que as licenças pedem:
 
 1. Mostrar os avisos do CEF e do Chromium.
 2. Oferecer o fonte de cada versão distribuída, com cópia própria.
@@ -126,8 +128,6 @@ O que o programa não vê é a origem de uma ideia. Quem lê um projeto GPL e de
 
 - **Os termos do SDK do Android.** O build usa ferramentas do SDK, como o `d8`, para montar o próprio Runtime. O que os termos do SDK permitem nesse caso não foi confirmado.
 - **Um advogado não revisou nada disto.** Os documentos pedem essa revisão antes de qualquer distribuição.
-- **O `framework.jar` pode ser redistribuído?** Hoje ele vem do pacote do Robolectric, que declara Apache-2.0. Nada dele é redistribuído até haver decisão. O caminho seguro é compilar o framework do fonte uma vez, num Linux ([ADR 0006](../adr/0006-origem-do-framework.md)).
-- **Tirar arquivos do pacote do CEF é modificá-lo?** O Runtime deixa de fora os idiomas que não usa. A leitura do projeto é que não, e ela espera confirmação ([relatório](../../evidencias/degrau-4/relatorio-webview.md#o-que-as-próximas-etapas-precisam-saber)).
 - **A `d3dcompiler_47.dll` do CEF para Windows** é da Microsoft e não aparece na lista de créditos do pacote ([windows e linux](windows-e-linux.md)).
 
 ## Onde ler mais
