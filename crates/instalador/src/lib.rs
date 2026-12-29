@@ -179,6 +179,28 @@ impl Lido {
         ))
     }
 
+    /// Erro se ele não é do app instalado, da mesma chave e de versão igual ou maior.
+    fn conferir_que_atualiza(&self, atual: &Registro) -> Resultado<()> {
+        self.conferir_o_pacote(&atual.app.pacote)?;
+        let (arquivo, lido) = (self.arquivo.display(), &self.apk);
+        if lido.assinatura != atual.assinatura {
+            return Err(format!(
+                "{arquivo}: assinado por outra chave, e não pela do {} instalado",
+                atual.app.pacote
+            ));
+        }
+        if lido.codigo_da_versao < atual.codigo_da_versao {
+            return Err(format!(
+                "{arquivo}: versão {} ({}), mais antiga que a instalada, {} ({})",
+                lido.nome_da_versao,
+                lido.codigo_da_versao,
+                atual.nome_da_versao,
+                atual.codigo_da_versao
+            ));
+        }
+        Ok(())
+    }
+
     /// Erro se algo impede o app de abrir. `voltar` não passa por aqui: o APK que ele repõe já foi o
     /// instalado, e recusá-lo deixaria a pessoa sem a saída da atualização que não deu certo.
     fn conferir_que_abre(&self) -> Resultado<()> {
@@ -472,24 +494,9 @@ impl Instalador {
 
     /// A Instalação do pacote, fechada, se o APK serve para atualizá-la.
     fn que_aceita(&self, pacote: &str, novo: &Lido) -> Resultado<(Registro, PathBuf, File)> {
-        let (arquivo, lido) = (novo.arquivo.display(), &novo.apk);
         let (atual, pasta, trava) = self.fechada(pacote)?;
         recusar_links(&pasta)?;
-        novo.conferir_o_pacote(pacote)?;
-        if lido.assinatura != atual.assinatura {
-            return Err(format!(
-                "{arquivo}: assinado por outra chave, e não pela do {pacote} instalado"
-            ));
-        }
-        if lido.codigo_da_versao < atual.codigo_da_versao {
-            return Err(format!(
-                "{arquivo}: versão {} ({}), mais antiga que a instalada, {} ({})",
-                lido.nome_da_versao,
-                lido.codigo_da_versao,
-                atual.nome_da_versao,
-                atual.codigo_da_versao
-            ));
-        }
+        novo.conferir_que_atualiza(&atual)?;
         Ok((atual, pasta, trava))
     }
 

@@ -8,10 +8,11 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use instalacao::Registro;
 use instalacao::uso::travar;
 
 use super::*;
-use crate::apk::testes::apk_de;
+use crate::apk::testes::apk_da_versao;
 use crate::assinatura::testes::Chave;
 
 const PACOTE: &str = "br.com.exemplo";
@@ -19,6 +20,11 @@ const MINHA: Chave = Chave(1);
 const API: &str = "https://api.github.com/repos/dono/repo/";
 const SITE: &str = "https://github.com/dono/repo/releases/download/";
 const COLADO: &str = "https://github.com/dono/repo/releases/tag/app-v0.0.7";
+
+/// O APK da versão 0.0.`versao`.
+fn apk_de(pacote: &str, versao: u32, chave: &Chave) -> Vec<u8> {
+    apk_da_versao(pacote, (versao, &format!("0.0.{versao}")), chave)
+}
 
 #[derive(Clone, Default)]
 struct Dada {
@@ -172,16 +178,13 @@ impl Cenario {
         Origem::entender(&self.github(), colado, arquivo, &self.cancelamento)
     }
 
-    /// O app ligado, com a versão 7 publicada e a instalada sabida como a dela.
+    /// O app ligado, na versão 0.0.7, que é a publicada.
     fn ligado() -> Cenario {
         let c = Cenario::novo();
         c.rede
             .publicar("app-v0.0.7", &[("app-0.0.7.apk", b"o da 7")]);
         let origem = c.entender(COLADO, None).unwrap();
         c.instalador.ligar(PACOTE, origem).unwrap();
-        c.mudar(PACOTE, |ligada| {
-            ligada.instaladas = vec![("app-v0.0.7".into(), c.registro().codigo_da_versao)];
-        });
         c.rede.pedidos();
         c
     }
@@ -579,10 +582,10 @@ fn acha_a_mais_nova_pelo_numero_entre_as_tags_do_app() {
         c.instalador.versao_achada(PACOTE),
         Ok(Some("0.0.100".into()))
     );
-    // Com ela instalada, o sinal some sem procurar de novo.
-    c.mudar(PACOTE, |ligada| {
-        ligada.instaladas = vec![("app-v0.0.100".into(), c.registro().codigo_da_versao)]
-    });
+    // Com ela instalada, também de um arquivo, o sinal some sem procurar de novo.
+    let cem = c.pasta.join("100.apk");
+    fs::write(&cem, apk_de(PACOTE, 100, &MINHA)).unwrap();
+    c.instalador.atualizar(PACOTE, &cem).unwrap();
     assert_eq!(c.instalador.versao_achada(PACOTE), Ok(None));
     assert_eq!(c.procurar(), Ok(None));
 }
@@ -609,7 +612,7 @@ fn a_tag_sem_apk_da_lugar_a_anterior() {
 }
 
 #[test]
-fn baixa_confere_atualiza_e_lembra_de_que_tag_veio() {
+fn baixa_confere_e_atualiza() {
     let c = Cenario::ligado();
     let oito = apk_de(PACOTE, 8, &MINHA);
     c.rede.tags(&["app-v0.0.7", "app-v0.0.8"]);
@@ -658,14 +661,6 @@ fn baixa_confere_atualiza_e_lembra_de_que_tag_veio() {
         fs::read(c.instalador.raiz.join(PACOTE).join("base.apk")).unwrap(),
         oito
     );
-    assert_eq!(
-        c.ligada().instaladas,
-        [
-            ("app-v0.0.8".to_owned(), depois.codigo_da_versao),
-            ("app-v0.0.7".to_owned(), antes.codigo_da_versao)
-        ]
-    );
-    // O APK diz ter outro número, e a tag é que conta.
     c.rede.pedidos();
     assert_eq!(c.atualizar(), Ok(None));
     assert_eq!(c.rede.pedidos().len(), 1);
@@ -683,7 +678,8 @@ fn quem_manda_e_a_assinatura() {
     assert!(erro.contains("assinado por outra chave"), "{erro}");
     let erro = c.recusa(&apk_de("br.com.outro", 8, &MINHA));
     assert!(erro.contains("é o APK de br.com.outro"), "{erro}");
-    assert!(c.baixar().is_err(), "o exame o daria como um app novo");
+    assert!(erro.ends_with("não é oferecida de novo"), "{erro}");
+    assert!(c.baixar().unwrap().is_none());
     let erro = c.recusa(&apk_de(PACOTE, 6, &MINHA));
     assert!(erro.contains("mais antiga que a instalada"), "{erro}");
     let erro = c.recusa(b"nada");
@@ -1005,14 +1001,17 @@ fn a_origem_guardada_e_lida_de_volta() {
             comeco: String::new(),
             arquivo: "\"{versao}\".apk".into(),
         },
-        instaladas: vec![("1.0".into(), 1 << 40), ("0.9".into(), 3)],
+        recusadas: vec![Recusada {
+            tag: "\"1.0\"".into(),
+            arquivo: "ab12".into(),
+        }],
         procurada_em: Some(7),
         achada: Some("1.1".into()),
         espera_ate: Some(9),
     };
     assert_eq!(Ligada::ler(&cheia.escrever()), Ok(cheia.clone()));
     let vazia = Ligada {
-        instaladas: Vec::new(),
+        recusadas: Vec::new(),
         procurada_em: None,
         achada: None,
         espera_ate: None,
@@ -1044,20 +1043,83 @@ fn o_arquivo_temporario_nao_tem_nome() {
 }
 
 #[test]
-fn a_instalada_que_veio_de_um_arquivo_se_compara_pelo_nome_da_versao() {
-    // O APK de teste diz ser o 1.7.
+fn a_instalada_se_compara_pelo_nome_da_versao() {
     let c = Cenario::ligado();
-    c.mudar(PACOTE, |ligada| ligada.instaladas.clear());
-    c.rede.tags(&["app-v1.6", "app-v1.7.0"]);
+    c.rede.tags(&["app-v0.0.6", "app-v0.0.7.0"]);
     assert_eq!(c.procurar(), Ok(None));
-    c.rede.tags(&["app-v1.7", "app-v1.10"]);
-    c.rede.publicar("app-v1.10", &[("app-1.10.apk", b"a 10")]);
-    assert_eq!(c.procurar().unwrap().unwrap().versao, "1.10");
+    c.rede.tags(&["app-v0.0.7", "app-v0.0.10"]);
+    c.rede
+        .publicar("app-v0.0.10", &[("app-0.0.10.apk", b"a 10")]);
+    assert_eq!(c.procurar().unwrap().unwrap().versao, "0.0.10");
     // Acima de todas, não se diz que não há nada novo: o app pode se numerar de outro jeito.
-    c.rede.tags(&["app-v0.0.100", "app-v0.0.75"]);
+    c.rede.tags(&["app-v0.0.5", "app-v0.0.3"]);
     let erro = motivo(c.procurar());
     assert!(
-        erro.contains("1.7, está acima de todas") && erro.contains("app-v0.0.100"),
+        erro.contains("0.0.7, está acima de todas") && erro.contains("app-v0.0.5"),
         "{erro}"
     );
+}
+
+/// Quem toma o repositório não tem a chave do app, mas tem os APKs que o autor já publicou. Com um número
+/// inventado, o instalado seria trocado por ele mesmo ou por um que não se quis, no lugar da volta guardada, e
+/// a próxima versão de verdade nunca passaria do número inventado.
+#[test]
+fn o_apk_do_autor_com_o_numero_de_outra_versao_nao_e_oferecido_nem_esconde_a_proxima() {
+    let c = Cenario::ligado();
+    let oito = c.pasta.join("8.apk");
+    fs::write(&oito, apk_de(PACOTE, 8, &MINHA)).unwrap();
+    c.instalador.atualizar(PACOTE, &oito).unwrap();
+    let pasta = c.instalador.raiz.join(PACOTE);
+    let como_esta = || ["base.apk", "anterior.apk"].map(|nome| fs::read(pasta.join(nome)).unwrap());
+    let antes = como_esta();
+    let versoes: Vec<String> = (900..907).map(|n| format!("app-v{n}.0")).collect();
+    let mut tags: Vec<&str> = versoes.iter().map(String::as_str).collect();
+    tags.push("app-v0.0.9");
+    c.rede.tags(&tags);
+    // O instalado, com cada número inventado.
+    for tag in &versoes {
+        let nome = format!("app-{}.apk", &tag["app-v".len()..]);
+        c.rede.publicar(tag, &[(&nome, &antes[0])]);
+    }
+    c.rede.publicar(
+        "app-v0.0.9",
+        &[("app-0.0.9.apk", &apk_de(PACOTE, 9, &MINHA))],
+    );
+    for tag in versoes.iter().rev() {
+        assert_eq!(&c.procurar().unwrap().unwrap().tag, tag);
+        let erro = motivo(c.baixar().map(|_| ()));
+        assert!(
+            erro.contains("diz ser a 0.0.8") && erro.contains("se numera de outro jeito"),
+            "{erro}"
+        );
+        assert_eq!(como_esta(), antes);
+        assert_eq!(c.instalador.versao_achada(PACOTE), Ok(None));
+    }
+    // A de verdade passa, e quem publica outro arquivo na recusada é ouvido de novo.
+    assert_eq!(c.procurar().unwrap().unwrap().tag, "app-v0.0.9");
+    let certo = apk_da_versao(PACOTE, (10, "906.0"), &MINHA);
+    c.rede.publicar("app-v906.0", &[("app-906.0.apk", &certo)]);
+    let (_, depois) = c.atualizar().unwrap().unwrap();
+    assert_eq!(depois.nome_da_versao, "906.0");
+}
+
+#[test]
+fn a_tag_com_a_mesma_versao_escrita_de_outro_jeito_nao_volta_para_sempre() {
+    let c = Cenario::novo();
+    let previa = c.pasta.join("previa.apk");
+    fs::write(&previa, apk_da_versao(PACOTE, (8, "0.0.8-rc1"), &MINHA)).unwrap();
+    c.instalador.atualizar(PACOTE, &previa).unwrap();
+    c.rede
+        .publicar("app-v0.0.7", &[("app-0.0.7.apk", b"o da 7")]);
+    let origem = c.entender(COLADO, None).unwrap();
+    c.instalador.ligar(PACOTE, origem).unwrap();
+    c.rede.tags(&["app-v0.0.8"]);
+    c.rede.publicar(
+        "app-v0.0.8",
+        &[("app-0.0.8.apk", &fs::read(&previa).unwrap())],
+    );
+    assert!(c.procurar().unwrap().is_some());
+    let erro = motivo(c.baixar().map(|_| ()));
+    assert!(erro.contains("não é mais nova que a instalada"), "{erro}");
+    assert_eq!(c.procurar(), Ok(None));
 }
