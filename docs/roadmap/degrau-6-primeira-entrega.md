@@ -139,9 +139,11 @@ Além da lista comum em [`qualidade.md`](../qualidade.md):
 
 Conferido em 2026-12-24, no `main` de `2e619ff`, e em 2026-12-28 no de `b3485a1`, já com o JIT no pacote. As metas D6.1 a D6.9 e D6.11 estão prontas, e a D6.10, adiada.
 
+Em 2026-12-29, o dono do projeto disse que o que testou no app dele está certo, aceitou os desvios de 59,3 e 59,4 quadros por segundo e aceitou que valha [uma medida só da abertura a frio, 2,26 s](../medicoes/primeira-entrega.md#a-abertura-a-frio). **O aceite da Primeira entrega ficou em aberto**, enquanto ele usa o app.
+
 | O que falta | De quem depende |
 |---|---|
-| D6.12: a abertura a frio e os dez minutos de uso no Mac do dono. As outras medições finais estão em [`primeira-entrega.md`](../medicoes/primeira-entrega.md) | Medida, com alguém no Mac |
+| D6.12: os dez minutos de uso medidos no Mac do dono. As outras medições finais estão em [`primeira-entrega.md`](../medicoes/primeira-entrega.md) | Medida, com alguém no Mac |
 | O [roteiro de aceite](aceite-da-primeira-entrega.md), sem repetir o que um programa já confere: a queda do Wi-Fi, o sono do Mac, a VPN e o app aberto pelo Finder | Conferência do coordenador |
 | O [Degrau 5](degrau-5-orca-tela-inicial.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só o roda com o Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 7 minutos e meio |
@@ -164,6 +166,6 @@ Conferido em 2026-12-24, no `main` de `2e619ff`, e em 2026-12-28 no de `b3485a1`
 | Data | |
 | Commit | |
 | Saída da verificação local | |
-| Medições finais | [`docs/medicoes/primeira-entrega.md`](../medicoes/primeira-entrega.md), sem a abertura a frio |
+| Medições finais | [`docs/medicoes/primeira-entrega.md`](../medicoes/primeira-entrega.md) |
 | Versão mais recente do Orca Mobile testada | 0.0.82, de 2026-12-22 ([relatório](../../evidencias/degrau-6/relatorio-orca-mobile-0.0.82.md)) |
 | Aceite do dono do projeto | |

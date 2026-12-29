@@ -8,12 +8,23 @@ O que a meta D6.12 do [Degrau 6](../roadmap/degrau-6-primeira-entrega.md) pede: 
 |---|---|---|---|---|
 | Memória com um terminal aberto, somando o app e os auxiliares | até 700 MB | 524 e 509 MB, 30 s depois de dez minutos de uso intenso, em duas rodadas | Sim | [abaixo](#o-app-em-uso) |
 | CPU parado na tela inicial, janela à vista | até 25 milhões de instruções por segundo | 8,7 milhões | Sim | [Degrau 5](degrau-5.md#2026-12-28-com-o-jit) |
-| Abertura a frio, depois de reiniciar o Mac | até 3 s | **não medida**: pede três reinicializações | | [roteiro](../roadmap/aceite-da-primeira-entrega.md#3-o-que-precisa-reiniciar) |
+| Abertura a frio, depois de reiniciar o Mac | até 3 s | 2,26 s, numa medida só, em 2026-12-29 | Sim | [abaixo](#a-abertura-a-frio) |
 | Rolagem | 60 quadros por segundo | 60,0 | Sim | [Degrau 5](degrau-5.md#2026-12-28-com-o-jit) |
-| Trocas de página | 60 quadros por segundo | 59,3 | **Não** | [Degrau 5](degrau-5.md#2026-12-28-com-o-jit) |
+| Trocas de página | 60 quadros por segundo | 59,3 | **Não**, e o desvio foi aceito em 2026-12-29 | [Degrau 5](degrau-5.md#2026-12-28-com-o-jit) |
 | Processos com o app fechado | zero | 0 | Sim | [abaixo](#os-passos-do-aceite) |
 
-**O que falta:** a abertura a frio e os dez minutos de uso de verdade, no Mac do dono do projeto. O desvio nas trocas de página espera a decisão dele: o JIT não o resolveu.
+**O que falta:** os dez minutos de uso de verdade, medidos no Mac do dono do projeto, e o aceite, que ele deixou em aberto enquanto usa o app. Em 2026-12-29 ele aceitou que valha uma medida só da abertura a frio, e os 59,3 quadros por segundo nas trocas de página e 59,4 na rolagem do `rn-template`.
+
+## A abertura a frio
+
+Por [`medir-abertura-a-frio.sh`](../../tests/degrau-3-react-native/medir-abertura-a-frio.sh), em 2026-12-29, no mesmo pacote `b3485a1` ([saída](../../evidencias/degrau-6/abertura-a-frio.txt)). **O Orca Mobile levou 2,26 s até a tela inicial completa.** Mais da metade, 1,39 s, passa antes de a máquina virtual ficar pronta.
+
+O que a medida não tem:
+
+- **É uma só.** O roteiro pede três, e a variação entre elas não se conhece.
+- **O Mac não estava quieto.** O Orca de computador já estava aberto, e a carga vinha caindo, de 11 para 3. O script começou 14 minutos depois de iniciar a máquina. Isso pode ter pesado para os dois lados: a carga atrasa, e parte do que o app lê do sistema já podia estar na memória.
+
+O `rn-template`, aberto em seguida com o Runtime já carregado, levou 0,64 s até o primeiro quadro. Esse tempo não é a frio.
 
 ## O app em uso
 

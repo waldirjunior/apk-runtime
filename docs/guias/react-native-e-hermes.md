@@ -141,8 +141,8 @@ Os números são de um MacBook com Apple M4 e macOS 26.7.5, com o JIT, no pacote
 
 ## Sem resposta ainda
 
-- A abertura a frio, depois de reiniciar o Mac, não foi medida.
-- Os Degraus 3 e 5 seguem "Em andamento": faltam a abertura a frio e a conferência, no [roteiro de aceite](../roadmap/aceite-da-primeira-entrega.md).
+- A abertura a frio, depois de reiniciar o Mac, foi medida uma vez só, no Orca Mobile: 2,26 s, para até 3 ([Primeira entrega](../medicoes/primeira-entrega.md#a-abertura-a-frio)).
+- Os Degraus 3 e 5 seguem "Em andamento": falta a conferência, no [roteiro de aceite](../roadmap/aceite-da-primeira-entrega.md).
 - A tela do App âncora não foi comparada com um Android de verdade. O dono do projeto aceitou o visual como está.
 - Câmera, leitura de QR, áudio e notificações push estão fora da primeira entrega. A permissão de câmera volta negada.
 - Publicar uma notificação falha, e `CursorWindow` entre processos não existe.

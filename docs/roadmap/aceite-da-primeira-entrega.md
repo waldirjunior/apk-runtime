@@ -61,7 +61,7 @@ O 2.12 lista também os apps do Runtime que estiverem abertos por outro motivo: 
 
 ## 3. O que precisa reiniciar
 
-A abertura a frio: três reinicializações, cerca de dois minutos cada, sem ninguém tocar no app.
+A abertura a frio: três reinicializações, cerca de dois minutos cada, sem ninguém tocar no app. **Feita uma vez em 2026-12-29, e o dono do projeto aceitou que valha essa medida só.** O passo a passo fica para quem quiser repetir.
 
 ```sh
 tests/degrau-3-react-native/medir-abertura-a-frio.sh
@@ -81,11 +81,11 @@ O Orca Mobile abre primeiro, com nada na memória. O `rn-template` abre em segui
 |---|---|
 | Data e pacote | 2026-12-28, `b3485a1`, versão `b3485a1321c6-f23a2a1fe792` |
 | Parte 1, última linha de `aceite.txt` | "algum passo do aceite falhou", pelo `atualizar`. Rodados um de cada vez, os quatro passos passam, duas vezes cada, e é assim que esta parte vale. Juntos, falharam em 18 de 68 execuções: 16 porque o macOS confere a cópia nova do Runtime de cada passo, e 2 porque a lista do Orca se move entre a leitura da posição e o toque. As duas causas são do teste. Consertado ele, os quatro juntos passaram em 40 execuções seguidas ([detalhe](../medicoes/primeira-entrega.md#os-passos-do-aceite)). O uso de 10 minutos passou, com mediana de 681 MB, pico de 754 e 524 MB trinta segundos depois |
-| Parte 2, passos fora do esperado | |
+| Parte 2, passos fora do esperado | Nenhum no que o dono do projeto testou no app dele, até 2026-12-29. Não foi anotado passo por passo |
 | 2.5, segundos até o terminal responder | |
 | 2.6, as duas últimas linhas | |
-| Parte 3, mediana a frio | |
-| Aceite do dono do projeto (P6) | |
+| Parte 3, mediana a frio | 2,26 s, de uma medida só, em 2026-12-29, no pacote `b3485a1` ([detalhe](../medicoes/primeira-entrega.md#a-abertura-a-frio)) |
+| Aceite do dono do projeto (P6) | Em aberto, enquanto ele usa o app. Em 2026-12-29 ele aceitou a medida única a frio e os 59,3 e 59,4 quadros por segundo |
 
 ## O que este roteiro não prova
 

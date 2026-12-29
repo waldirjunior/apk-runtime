@@ -10,7 +10,7 @@ A medida que vale. No pacote de `b3485a1`, o primeiro com o JIT ligado por padr�
 |---|---|---|---|
 | Memória (pegada física, 30 s depois de abrir) | 137 MB | até 700 MB | Sim |
 | CPU parado, janela à vista, 60 s | 6,6 milhões de instruções por segundo (1,45% de um núcleo) | até 25 milhões | Sim |
-| Abertura a frio, depois de reiniciar o Mac | **não medida** | até 3 s | |
+| Abertura a frio, depois de reiniciar o Mac | não medida nesta rodada; no Orca Mobile, [2,26 s em 2026-12-29](primeira-entrega.md#a-abertura-a-frio) | até 3 s | Sim |
 | Fluidez, rolagem de 10 s | 59,4 quadros por segundo | 60 | **Não**, por meio quadro |
 | Fluidez, animação de 10 s | 59,5 quadros por segundo | 60 | Sim: o teto dela é 59,5 ([abaixo](#fluidez)) |
 | Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |

@@ -30,7 +30,7 @@ All of them are from a MacBook with an Apple M4 and macOS 26.7.5. All are with t
 | Memory on the home screen, unpaired | 181 MB | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
 | Idle on the home screen | 8.7 million instructions per second; with nterp, 16.9 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
 | Launch, with the files already in memory | 0.85 s; with nterp, 0.97 | Not what the goal measures | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
-| Cold launch | not measured | | |
+| Cold launch | 2.26 s, in a single measurement | Yes | [First delivery](../../medicoes/primeira-entrega.md#a-abertura-a-frio), 2026-12-29 |
 | Scrolling | 60.0 frames per second | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
 | Page transitions | 59.3 frames per second; with nterp, 59.2 | **No** | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
 | Processes 5 s after closing | 0 | Yes | [Step 5](../../medicoes/degrau-5.md), 2026-12-28 |
@@ -141,7 +141,7 @@ Two rules helped. The first is to record the machine's load along with the numbe
 
 ## Still unanswered
 
-- **The cold launch.** It means restarting the Mac three times, and that hasn't been done yet in any mode.
+- **How much the cold launch varies.** It was measured only once, with the JIT and with another app already open. How much it changes from one run to the next is unknown.
 - **Continuous use.** With the terminal open and in use, a one-off reading gave 15% to 17% of a core for the app alone ([Step 6](../../medicoes/degrau-6.md)). No scripted test covers that case.
 - **A truly idle machine.** Several measurements were made with other work in progress, and the documents say which.
 - **Why the drawing thread gets slower** in page transitions, with nterp and again with the JIT.

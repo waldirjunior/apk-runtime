@@ -10,7 +10,7 @@ A medida que vale. No pacote de `b3485a1`, o primeiro com o JIT ligado por padr�
 |---|---|---|---|
 | Memória (pegada física, 30 s depois de abrir) | 181 MB | até 700 MB | Sim |
 | CPU parado, janela à vista, 60 s | 8,7 milhões de instruções por segundo (2,06% de um núcleo) | até 25 milhões | Sim |
-| Abertura a frio, depois de reiniciar o Mac | **não medida** | até 3 s | |
+| Abertura a frio, depois de reiniciar o Mac | não medida nesta rodada; no Orca Mobile, [2,26 s em 2026-12-29](primeira-entrega.md#a-abertura-a-frio) | até 3 s | Sim |
 | Fluidez, rolagem de Settings | 60,0 quadros por segundo | 60 | Sim |
 | Fluidez, 20 trocas de página | 59,3 quadros por segundo | 60 | **Não** |
 | Processos residuais, 5 s depois de fechar | 0 | 0 | Sim |
@@ -87,7 +87,7 @@ O fim da abertura é a tela inicial completa. Medianas:
 | **Tela inicial completa** | **1,48 s** (1,45 a 2,06) | **5,38 s** (5,35 a 5,60) |
 
 - **A cópia nova não é a abertura a frio.** Ela é a primeira execução de arquivos que o macOS nunca viu, uma vez por instalação do Runtime ([Degrau 3](degrau-3.md#abertura)). Dos 3,9 s a mais, 3,7 s passam antes de o app começar.
-- **A abertura a frio** pede três reinicializações do Mac e fica combinada com o dono do projeto, junto com a do Degrau 3.
+- **A abertura a frio** foi medida depois, [uma vez só](primeira-entrega.md#a-abertura-a-frio), e o dono do projeto aceitou que valha essa medida.
 - Na evidência, a fase "módulos do Expo e Hermes" aparece com um tempo negativo. A linha dela é do `glog` do app, que desde a [ADR 0041](../adr/0041-fuso-idioma-e-hora-pelo-hospedeiro.md) escreve a hora no fuso do app, GMT nos testes. A tabela já soma as três horas, e o medidor foi corrigido depois.
 
 ### CPU parado

@@ -141,8 +141,8 @@ The numbers are from a MacBook with an Apple M4 and macOS 26.7.5, with the JIT, 
 
 ## Still unanswered
 
-- A cold launch, after restarting the Mac, hasn't been measured.
-- Steps 3 and 5 are still "In progress": the cold launch and the manual check are missing, in the [acceptance script](../../roadmap/aceite-da-primeira-entrega.md).
+- A cold launch, after restarting the Mac, was measured only once, in Orca Mobile: 2.26 s, for a limit of 3 ([First delivery](../../medicoes/primeira-entrega.md#a-abertura-a-frio)).
+- Steps 3 and 5 are still "In progress": the manual check is missing, in the [acceptance script](../../roadmap/aceite-da-primeira-entrega.md).
 - The anchor app's screen hasn't been compared with a real Android. The project owner accepted the look as it is.
 - Camera, QR reading, audio and push notifications are outside the first release. The camera permission comes back denied.
 - Posting a notification fails, and `CursorWindow` across processes doesn't exist.

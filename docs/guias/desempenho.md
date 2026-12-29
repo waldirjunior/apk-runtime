@@ -30,7 +30,7 @@ Todos são de um MacBook com Apple M4 e macOS 26.7.5. Todos são com o JIT, no p
 | Memória na tela inicial, sem parear | 181 MB | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
 | Parado na tela inicial | 8,7 milhões de instruções por segundo; com o nterp, 16,9 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
 | Abertura, com os arquivos já na memória | 0,85 s; com o nterp, 0,97 | Não é a medida da meta | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
-| Abertura a frio | não medida | | |
+| Abertura a frio | 2,26 s, numa medida só | Sim | [Primeira entrega](../medicoes/primeira-entrega.md#a-abertura-a-frio), 2026-12-29 |
 | Rolagem | 60,0 quadros por segundo | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
 | Trocas de página | 59,3 quadros por segundo; com o nterp, 59,2 | **Não** | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
 | Processos 5 s depois de fechar | 0 | Sim | [Degrau 5](../medicoes/degrau-5.md), 2026-12-28 |
@@ -141,7 +141,7 @@ Duas regras ajudaram. A primeira é registrar a carga da máquina junto do núme
 
 ## Sem resposta ainda
 
-- **A abertura a frio.** Ela pede reiniciar o Mac três vezes, e isso ainda não foi feito em nenhum modo.
+- **A variação da abertura a frio.** Ela foi medida uma vez só, com o JIT e com outro app já aberto. Quanto ela varia de uma vez para outra não se sabe.
 - **O uso contínuo.** Com o terminal aberto e em uso, uma leitura avulsa deu de 15% a 17% de um núcleo só no app ([Degrau 6](../medicoes/degrau-6.md)). Nenhum teste cobre esse caso com roteiro.
 - **A máquina livre de verdade.** Várias medidas foram feitas com outros trabalhos em andamento, e os documentos dizem quais.
 - **Por que a thread de desenho fica mais lenta** nas trocas de página, com o nterp e de novo com o JIT.
