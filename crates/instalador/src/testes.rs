@@ -1569,6 +1569,40 @@ fn remover_apaga_as_credenciais_do_app_e_so_as_dele() {
     assert!(security(&["delete-keychain"]));
 }
 
+/// O app que não saiu continua instalado, e sem o Lançador não haveria como abri-lo.
+#[test]
+fn com_as_credenciais_presas_a_remocao_nao_leva_o_lancador() {
+    let (mut c, lancadores) = com_lancadores();
+    let pasta = c.pasta.join("chaveiro");
+    fs::create_dir(&pasta).unwrap();
+    let chaveiro = pasta.join("teste.keychain-db");
+    let security = |argumentos: &[&str]| {
+        let mut comando = Command::new("/usr/bin/security");
+        let saida = comando.args(argumentos).arg(&chaveiro).output().unwrap();
+        assert!(saida.status.success());
+    };
+    security(&["create-keychain", "-p", "teste"]);
+    security(&["set-keychain-settings"]);
+    let item = "add-generic-password -s apkruntime.app.br.com.exemplo -a 1 -w valor";
+    security(&item.split(' ').collect::<Vec<_>>());
+    c.instalador.chaveiro = Some(Chaveiro::Arquivo(chaveiro.clone()));
+    c.instalar(PACOTE).unwrap();
+    // O chaveiro que não se escreve.
+    somente_leitura(&chaveiro, true);
+    somente_leitura(&pasta, true);
+    let erro = c.instalador.remover(PACOTE).unwrap_err();
+    somente_leitura(&pasta, false);
+    somente_leitura(&chaveiro, false);
+    assert!(erro.contains("no Keychain não foram apagadas"), "{erro}");
+    assert_eq!(
+        (c.na_raiz(), nomes(&lancadores)),
+        (vec![PACOTE.into()], vec!["Olá.app".into()])
+    );
+    sem_ressalva(c.instalador.remover(PACOTE)).unwrap();
+    assert_eq!(nomes(&lancadores), Vec::<String>::new());
+    security(&["delete-keychain"]);
+}
+
 #[test]
 fn link_deixado_na_instalacao_nao_leva_o_instalador_para_fora() {
     let c = Cenario::novo();
