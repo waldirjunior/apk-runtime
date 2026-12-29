@@ -607,12 +607,18 @@ impl Instalador {
         self.instalacao(pacote)?;
         let raiz = self.travar()?;
         let (registro, pasta, _trava) = self.fechada(pacote)?;
-        // O que pode falhar vem antes: sem o Lançador, o app ainda instalado não teria como ser aberto.
+        // O que pode falhar vem antes: sem o Lançador, o app ainda instalado não teria como ser aberto, e sem
+        // as senhas ele já não seria o mesmo.
+        let lancadores = self.lancadores_de(&registro, &pasta)?;
+        for lancador in &lancadores {
+            lancador::conferir_que_sai(&lancador.app)?;
+        }
+        pastas::conferir_que_sai(&pasta).map_err(em(&pasta))?;
         if let Some(chaveiro) = &self.chaveiro {
             credenciais::apagar(chaveiro, pacote)?;
         }
-        for lancador in self.lancadores_de(&registro, &pasta)? {
-            lancador::remover(&lancador)?;
+        for lancador in &lancadores {
+            lancador::remover(lancador)?;
         }
         let retirada = raiz.temporaria();
         fs::rename(&pasta, &retirada).map_err(em(&pasta))?;
@@ -724,6 +730,10 @@ impl Instalador {
             let app = (registro.rotulo.as_str(), registro.app.pacote.as_str());
             let atuais = self.lancadores_de(registro, pasta)?;
             let lugar = lancador::escolher_lugar(lancadores, app, &instalacao, atuais.first())?;
+            // O que ele não vai poder fazer não fica anotado: o registro continua a dizer onde ele está.
+            if let Some(atual) = atuais.first().filter(|a| a.app != lugar.app) {
+                lancador::conferir_que_sai(&atual.app)?;
+            }
             let anotado = Registro {
                 lancador: Some(lugar.app.to_string_lossy().into_owned()),
                 ..registro.clone()

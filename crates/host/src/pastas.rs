@@ -20,6 +20,12 @@ pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()> {
     do_sistema::trocar(uma, outra)
 }
 
+/// Se o sistema deixa tirar o item do lugar, sem tirar: ele pode estar travado, ou a pasta em que está pode não
+/// aceitar mudança. Não segue link.
+pub fn conferir_que_sai(caminho: &Path) -> io::Result<()> {
+    do_sistema::conferir_que_sai(caminho)
+}
+
 /// Apaga a pasta, sem seguir link nenhum. O que não sai não impede o resto de sair: o erro é o do primeiro
 /// que ficou.
 ///
@@ -209,6 +215,38 @@ mod testes {
         limpeza.anotar(Path::new("/c"), Ok(()));
         let erro = limpeza.erro.unwrap();
         assert!(erro.starts_with("/a: permission denied"), "{erro}");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn o_travado_e_o_da_pasta_que_nao_muda_nao_saem() {
+        use std::process::Command;
+        let raiz = nova("sai");
+        let item = raiz.join("a");
+        fs::create_dir_all(item.join("b")).unwrap();
+        let rodar = |programa: &str, opcoes: &[&str], onde: &Path| {
+            let feito = Command::new(programa).args(opcoes).arg(onde).status();
+            assert!(feito.unwrap().success(), "{programa} {opcoes:?}");
+        };
+        conferir_que_sai(&item).unwrap();
+        for (programa, prende, solta, onde) in [
+            ("/usr/bin/chflags", "uchg", "nouchg", &item),
+            ("/usr/bin/chflags", "uchg", "nouchg", &raiz),
+            ("/bin/chmod", "a-w", "u+w", &raiz),
+        ] {
+            rodar(programa, &[prende], onde);
+            let erro = conferir_que_sai(&item).unwrap_err();
+            assert_eq!(erro.kind(), ErrorKind::PermissionDenied);
+            assert!(fs::rename(&item, raiz.join("c")).is_err());
+            rodar(programa, &[solta], onde);
+            conferir_que_sai(&item).unwrap();
+        }
+        // O que está travado dentro dele sai com ele.
+        rodar("/usr/bin/chflags", &["uchg"], &item.join("b"));
+        conferir_que_sai(&item).unwrap();
+        apagar(&raiz).unwrap();
+        let erro = conferir_que_sai(&item).unwrap_err();
+        assert_eq!(erro.kind(), ErrorKind::NotFound);
     }
 
     #[cfg(unix)]

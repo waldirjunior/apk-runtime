@@ -245,7 +245,7 @@ Changing a key means publishing a version that carries the new one. People who s
 
 ## Removing
 
-`remover` deletes the app's Keychain items, the Launcher and the Installation, in that order. The Keychain can refuse, so it comes first: an app that wasn't removed still has its Launcher. If it stops halfway, the Installation is still there to be removed again. The Runtime stays.
+`remover` deletes the app's Keychain items, the Launcher and the Installation, in that order. Before anything else, it checks that macOS lets the Launcher leave its place: the Finder's Locked box prevents it, and then nothing changes and the message says what to untick. The Keychain can refuse too, so it comes first: an app that wasn't removed still has its Launcher. If it stops halfway, the Installation is still there to be removed again. The Runtime stays.
 
 ## What is missing for distribution
 

@@ -1620,6 +1620,85 @@ fn com_as_credenciais_presas_a_remocao_nao_leva_o_lancador() {
     security(&["delete-keychain"]);
 }
 
+/// A caixa Bloqueado do Finder põe esta marca na pasta do app.
+fn bloquear(app: &Path, sim: bool) {
+    let marca = if sim { "uchg" } else { "nouchg" };
+    let feito = Command::new("/usr/bin/chflags")
+        .arg(marca)
+        .arg(app)
+        .status();
+    assert!(feito.unwrap().success());
+}
+
+#[test]
+fn com_o_lancador_bloqueado_a_remocao_nao_muda_nada_e_diz_o_que_fazer() {
+    let (mut c, lancadores) = com_lancadores();
+    let chaveiro = c.pasta.join("teste.keychain-db");
+    let security = |argumentos: &[&str]| {
+        let mut comando = Command::new("/usr/bin/security");
+        let saida = comando.args(argumentos).arg(&chaveiro).output().unwrap();
+        saida.status.success()
+    };
+    assert!(security(&["create-keychain", "-p", "teste"]));
+    assert!(security(&["set-keychain-settings"]));
+    let item = "add-generic-password -s apkruntime.app.br.com.exemplo -a 1 -w valor";
+    assert!(security(&item.split(' ').collect::<Vec<_>>()));
+    let tem_senha = || {
+        security(&[
+            "find-generic-password",
+            "-s",
+            "apkruntime.app.br.com.exemplo",
+        ])
+    };
+    c.instalador.chaveiro = Some(Chaveiro::Arquivo(chaveiro.clone()));
+    let (_, pasta) = c.instalar(PACOTE).unwrap();
+    let app = lancadores.join("Olá.app");
+    let antes = retrato(&app);
+    for bloqueada in [&app, &pasta] {
+        bloquear(bloqueada, true);
+        let recusa = c.instalador.remover(PACOTE);
+        bloquear(bloqueada, false);
+        let erro = recusa.unwrap_err();
+        assert!(erro.contains("Operation not permitted"), "{erro}");
+        assert_eq!(
+            erro.contains("desmarque Bloqueado"),
+            bloqueada == &app,
+            "{erro}"
+        );
+        assert!(tem_senha());
+        assert_eq!(retrato(&app), antes);
+        assert_eq!(c.na_raiz(), [PACOTE]);
+    }
+    // O que está bloqueado dentro dele sai com ele.
+    bloquear(&app.join("Contents/Info.plist"), true);
+    sem_ressalva(c.instalador.remover(PACOTE)).unwrap();
+    assert_eq!((tem_senha(), nomes(&lancadores)), (false, vec![]));
+    assert!(security(&["delete-keychain"]));
+}
+
+#[test]
+fn com_o_lancador_bloqueado_o_nome_novo_fica_para_depois_e_ele_continua_inteiro() {
+    let (c, lancadores) = com_lancadores();
+    c.instalar(PACOTE).unwrap();
+    let app = lancadores.join("Olá.app");
+    let antes = retrato(&app);
+    bloquear(&app, true);
+    let novo = c.arquivo("novo.apk", &apk_com_rotulo(PACOTE, 8, &MINHA, "Outro"));
+    let ressalva = c.instalador.atualizar(PACOTE, &novo).unwrap().ressalva;
+    let ressalva = ressalva.unwrap();
+    assert!(ressalva.contains("desmarque Bloqueado"), "{ressalva}");
+    assert_eq!(
+        (retrato(&app), nomes(&lancadores)),
+        (antes, vec!["Olá.app".into()])
+    );
+    assert_eq!(c.instalador.lancador(PACOTE), Ok(app.clone()));
+    let registrado = c.instalador.listar().unwrap().remove(0).lancador;
+    assert_eq!(registrado.as_deref(), app.to_str());
+    bloquear(&app, false);
+    sem_ressalva(c.instalador.atualizar(PACOTE, &novo)).unwrap();
+    assert_eq!(nomes(&lancadores), ["Outro.app"]);
+}
+
 #[test]
 fn link_deixado_na_instalacao_nao_leva_o_instalador_para_fora() {
     let c = Cenario::novo();
