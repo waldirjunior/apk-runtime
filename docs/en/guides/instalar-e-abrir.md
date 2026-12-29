@@ -98,7 +98,7 @@ People who publish an app on GitHub put out versions that the user would have to
 
 **The signature decides, and never the address.** The downloaded APK goes through the same examination and the same update as a chosen file: same package, same key, equal or higher version. That is why the first installation, which fixes the key, is always from a file.
 
-Whoever takes over the repository doesn't have the key, but does have the APKs the author already published, and can give one of them any number. So the tag's number doesn't count on its own: the downloaded APK has to say it is that version, and that version has to be newer than the installed one. What doesn't pass is refused with the reason and isn't offered again, unless the file changes. A made-up number therefore can't hide the next version. An app that numbers itself one way in the APK and another in the tags can't use this, and the message says so.
+Whoever takes over the repository doesn't have the key, but does have the APKs the author already published, and can give one of them any number. So the tag's number doesn't count on its own: the downloaded APK has to say it is that version, and that version has to be newer than the installed one. What doesn't pass is refused with the reason and isn't offered again, unless the file changes. A made-up number therefore can't hide the next version. A later search says that this version exists and why it won't do, not that there is none: that is how the user learns that the author changed keys. An app that numbers itself one way in the APK and another in the tags can't use this, and the message says so.
 
 What the address says, and why the search isn't for the repository's "latest release":
 

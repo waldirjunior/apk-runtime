@@ -249,6 +249,46 @@ fn procurar_a_pedido_diz_o_que_achou() {
     );
 }
 
+/// Dizer só que não há versão nova deixaria a pessoa sem saber que há uma que não chega por ali.
+#[test]
+fn a_recusada_e_a_sem_apk_nao_viram_nenhuma() {
+    let j = Janela::com(vec![ligado("a.a", 1, None)]);
+    let recusada = Procurada::Recusada {
+        versao: "1.2".into(),
+        motivo: "é de outra chave".into(),
+    };
+    let versao = "1.3".into();
+    for (sem_ela, texto, tipo) in [
+        (
+            recusada,
+            "Saiu a versão 1.2 de “App a.a”, e ela não serve aqui: é de outra chave.",
+            TipoDeAviso::Falha,
+        ),
+        (
+            Procurada::SemArquivo { versao },
+            "A versão 1.3 de “App a.a” foi publicada, e ainda não tem o arquivo para este computador.",
+            TipoDeAviso::Recado,
+        ),
+    ] {
+        j.falso.mudar(|m| m.sem_ela = sem_ela);
+        j.clicar("Procurar versão nova");
+        assert_eq!(fim(&j), (texto.into(), tipo));
+        // O botão de uma que saiu do ar, ou que mudou, diz o mesmo.
+        j.falso.mudar(|m| {
+            m.achar("a.a", Some(2));
+        });
+        assert!(j.painel.fazer(Acao::Recarregar));
+        j.esperar(|t| t.apps[0].novidade.is_some());
+        j.clicar("Baixar a versão 1.2");
+        assert_eq!(fim(&j), (texto.into(), tipo));
+        j.falso.mudar(|m| {
+            m.achar("a.a", None);
+        });
+        assert!(j.painel.fazer(Acao::Recarregar));
+        j.esperar(|t| t.apps[0].novidade.is_none());
+    }
+}
+
 #[test]
 fn baixar_mostra_o_andamento_e_so_atualiza_depois_da_confirmacao() {
     let j = Janela::com(vec![ligado("a.a", 1, Some("1.2"))]);

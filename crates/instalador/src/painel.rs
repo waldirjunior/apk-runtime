@@ -74,15 +74,15 @@ pub trait Motor: Send + Sync + 'static {
     /// Com `desistir`, não guarda, se ainda não guardou. O mesmo em `desligar`.
     fn ligar(&self, pacote: &str, origem: Origem, desistir: &Cancelamento) -> Resultado<()>;
     fn desligar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<()>;
-    /// Procura uma versão mais nova do app, sem a baixar.
-    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Option<String>>;
-    /// Baixa e examina a versão mais nova do app, sem mexer nele; nada se não há nenhuma.
+    /// Procura uma versão mais nova do app, sem a baixar, e diz qual é.
+    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Procurada<String>>;
+    /// Baixa e examina a versão mais nova do app, sem mexer nele.
     fn baixar(
         &self,
         pacote: &str,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(PassoDaOrigem),
-    ) -> Resultado<Option<Exame>>;
+    ) -> Resultado<Procurada<Exame>>;
     /// As procuras que a janela aberta faz sozinha, uma por dia. Verdadeiro se fez alguma.
     fn procurar_as_do_dia(&self) -> bool;
     fn do_runtime(&self) -> DoRuntime;
@@ -272,9 +272,9 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         desligado.map(drop)
     }
 
-    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Option<String>> {
+    fn procurar(&self, pacote: &str, desistir: &Cancelamento) -> Resultado<Procurada<String>> {
         let achada = self.instalador.procurar(pacote, &self.github, desistir)?;
-        Ok(achada.map(|nova| nova.versao))
+        achada.seguir(|nova| Ok(nova.versao))
     }
 
     fn baixar(
@@ -282,12 +282,12 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         pacote: &str,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(PassoDaOrigem),
-    ) -> Resultado<Option<Exame>> {
+    ) -> Resultado<Procurada<Exame>> {
         let github = &self.github;
         let baixada = self
             .instalador
             .baixar_da_origem(pacote, github, desistir, dizer)?;
-        Ok(baixada.map(Exame::from))
+        baixada.seguir(|baixada| Ok(baixada.into()))
     }
 
     fn procurar_as_do_dia(&self) -> bool {

@@ -12,9 +12,10 @@ use std::process::ExitCode;
 use instalacao::de_fora::{citado, limpo, termo};
 use instalacao::runtime::usar;
 use instalador::lugares::{Lugares, Opcoes};
-use instalador::origem::runtime::{Passo as PassoDoRuntime, recusada, sem_arquivo};
+use instalador::origem::runtime::{self, Passo as PassoDoRuntime};
 use instalador::origem::{
     Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, Procurada, RedeDoSistema,
+    recusada, sem_arquivo,
 };
 use instalador::runtimes::{Papel, Runtimes, numero_do, versao_do};
 use instalador::{Feito, Instalador, Resultado, Troca};
@@ -216,8 +217,10 @@ fn do_runtime<N>(achada: Procurada<N>) -> Resultado<Option<N>> {
     match achada {
         Procurada::Nova(nova) => return Ok(Some(nova)),
         Procurada::Nenhuma => println!("nenhuma versão mais nova do APK Runtime"),
-        Procurada::SemArquivo { versao } => println!("{}", sem_arquivo(&versao)),
-        Procurada::Recusada { versao, motivo } => return Err(recusada(&versao, &motivo)),
+        Procurada::SemArquivo { versao } => println!("{}", sem_arquivo(&versao, "do APK Runtime")),
+        Procurada::Recusada { versao, motivo } => {
+            return Err(runtime::recusada(&versao, &motivo));
+        }
     }
     Ok(None)
 }
@@ -298,29 +301,26 @@ fn mexer_na_origem(
         }
         "procurar" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
-            match instalador.procurar(&pacote, github, &sem_cancelar)? {
-                Some(nova) => println!(
+            let achada = instalador.procurar(&pacote, github, &sem_cancelar)?;
+            if let Some(nova) = do_app(instalador, &pacote, achada)? {
+                println!(
                     "{pacote}: saiu a versão {}{}, em {}, com {:.1} MB; para baixar, use origem atualizar",
                     nova.versao,
                     if nova.previa { " (prévia)" } else { "" },
                     nova.arquivo.nome,
                     nova.arquivo.tamanho as f64 / 1e6
-                ),
-                None => sem_versao_nova(instalador, &pacote)?,
+                );
             }
         }
         "atualizar" => {
             let pacote = um_argumento(argumentos, "PACOTE")?;
             let baixada =
                 instalador.baixar_da_origem(&pacote, github, &sem_cancelar, &mut mostrar_passo)?;
-            match baixada {
-                Some(baixada) => {
-                    mostrar_troca(
-                        "atualizado",
-                        instalador.atualizar_baixada(&baixada, &sem_cancelar)?,
-                    )?;
-                }
-                None => sem_versao_nova(instalador, &pacote)?,
+            if let Some(baixada) = do_app(instalador, &pacote, baixada)? {
+                mostrar_troca(
+                    "atualizado",
+                    instalador.atualizar_baixada(&baixada, &sem_cancelar)?,
+                )?;
             }
         }
         "desligar" => {
@@ -336,12 +336,21 @@ fn mexer_na_origem(
     Ok(())
 }
 
-fn sem_versao_nova(instalador: &Instalador, pacote: &str) -> Resultado<()> {
-    let registros = instalador.listar()?;
-    let instalado = registros.iter().find(|r| r.app.pacote == pacote);
-    let versao = termo(instalado.map_or("", |r| &r.nome_da_versao));
-    println!("{pacote}: nenhuma versão mais nova que a instalada, {versao}");
-    Ok(())
+/// A versão nova do app ou, se não há uma para baixar, nada, com o motivo já dito. A recusada é um erro.
+fn do_app<N>(instalador: &Instalador, pacote: &str, achada: Procurada<N>) -> Resultado<Option<N>> {
+    let de_quem = format!("de {pacote}");
+    match achada {
+        Procurada::Nova(nova) => return Ok(Some(nova)),
+        Procurada::Nenhuma => {
+            let registros = instalador.listar()?;
+            let instalado = registros.iter().find(|r| r.app.pacote == pacote);
+            let versao = termo(instalado.map_or("", |r| &r.nome_da_versao));
+            println!("{pacote}: nenhuma versão mais nova que a instalada, {versao}");
+        }
+        Procurada::SemArquivo { versao } => println!("{}", sem_arquivo(&versao, &de_quem)),
+        Procurada::Recusada { versao, motivo } => return Err(recusada(&versao, &de_quem, &motivo)),
+    }
+    Ok(None)
 }
 
 /// O andamento vai para a saída de erro, uma linha a cada décimo.
