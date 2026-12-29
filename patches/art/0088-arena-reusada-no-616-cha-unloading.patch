@@ -1,0 +1,88 @@
+Assunto: o 616-cha-unloading trava com o FinalizerDaemon
+
+Motivo: depois de descarregar uma classe, o teste pede arenas em laço até receber de volta a memória do
+método dela, com o mutator lock preso o tempo todo. O verificador tira arenas do mesmo lugar. Se o
+FinalizerDaemon está verificando uma classe com essa memória na mão e precisa coletar, ele espera que
+todas as threads parem, e a do teste não solta o lock enquanto não recebe a memória: uma espera a outra, e
+o ART aborta em 40 s com "Thread suspend timeout". Com o coletor sob pressão, falhou em 8 de 34 execuções
+neste projeto. O laço passa a esperar sem lock, um milissegundo por vez. A condição para seguir é a mesma:
+a memória do método foi usada de novo. Só o código do teste muda.
+
+Origem: própria.
+
+diff --git a/test/616-cha-unloading/cha_unload.cc b/test/616-cha-unloading/cha_unload.cc
+--- a/test/616-cha-unloading/cha_unload.cc
++++ b/test/616-cha-unloading/cha_unload.cc
+@@ -14,11 +14,14 @@
+  * limitations under the License.
+  */
+ 
++#include <unistd.h>
++
+ #include "jni.h"
+ 
+ #include <iostream>
+ 
+ #include "art_method.h"
++#include "base/arena_allocator-inl.h"
+ #include "base/casts.h"
+ #include "class_linker.h"
+ #include "jit/jit.h"
+@@ -55,33 +58,37 @@
+   return reinterpret_cast64<jlong>(method);
+ }
+ 
++// Whether the linear alloc of the boot class loader or of another one covers the pointer.
++static bool IsArenaReused(Thread* self, void* ptr) {
++  ReaderMutexLock mu(self, *Locks::mutator_lock_);
++  ReaderMutexLock mu2(self, *Locks::classlinker_classes_lock_);
++  if (Runtime::Current()->GetLinearAlloc()->Contains(ptr)) {
++    return true;
++  }
++  FindPointerAllocatorVisitor visitor(ptr);
++  Runtime::Current()->GetClassLinker()->VisitAllocators(&visitor);
++  return visitor.is_found;
++}
++
+ extern "C" JNIEXPORT void JNICALL Java_Main_reuseArenaOfMethod(JNIEnv*,
+                                                                jclass,
+                                                                jlong art_method) {
+   void* ptr = reinterpret_cast64<void*>(art_method);
+ 
+-  ReaderMutexLock mu(Thread::Current(), *Locks::mutator_lock_);
+-  ReaderMutexLock mu2(Thread::Current(), *Locks::classlinker_classes_lock_);
+-  // Check if the arena was already implicitly reused by boot classloader.
+-  if (Runtime::Current()->GetLinearAlloc()->Contains(ptr)) {
+-    return;
+-  }
++  Thread* self = Thread::Current();
+ 
+-  // Check if the arena was already implicitly reused by some other classloader.
+-  FindPointerAllocatorVisitor visitor(ptr);
+-  Runtime::Current()->GetClassLinker()->VisitAllocators(&visitor);
+-  if (visitor.is_found) {
+-    return;
+-  }
+-
+-  // The arena was not reused yet. Do it explicitly.
+-  // Create a new allocation and use it to request new arenas until one of them is
+-  // a reused one that covers the art_method pointer.
++  // Unless the arena was already implicitly reused by a class loader, do it explicitly: request
++  // new arenas until one of them is a reused one that covers the art_method pointer.
++  // The verifier takes arenas from the same pool. While it holds this one on another thread, wait
++  // for it without any lock: that thread may need to suspend all the others to finish.
+   std::unique_ptr<LinearAlloc> alloc(Runtime::Current()->CreateLinearAlloc());
+-  do {
+-    // Ask for a word - it's sufficient to get an arena.
+-    alloc->Alloc(Thread::Current(), sizeof(void*), LinearAllocKind::kNoGCRoots);
+-  } while (!alloc->Contains(ptr));
++  while (!IsArenaReused(self, ptr)) {
++    alloc->Alloc(self, arena_allocator::kArenaDefaultSize, LinearAllocKind::kNoGCRoots);
++    if (alloc->Contains(ptr)) {
++      break;
++    }
++    usleep(1000);
++  }
+ }
+ 
+ }  // namespace
