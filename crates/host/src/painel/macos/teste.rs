@@ -25,8 +25,7 @@ use std::path::PathBuf;
 use std::thread;
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::runtime::Sel;
+use objc2::runtime::{AnyClass, AnyObject, NSObjectProtocol, Sel};
 use objc2::{
     AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class,
     msg_send, sel,
@@ -521,10 +520,30 @@ fn foto(janela: &NSWindow) -> Result<Vec<u8>, String> {
     }
     .ok_or("sem memória para a foto")?;
     imagem.setSize(area.size);
+    // O vidro do macOS 26 em volta dos itens da barra é feito na tela, e não aqui: na foto viraria uma
+    // mancha branca por cima do botão.
+    let vidros = vidros_de(&moldura);
+    vidros.iter().for_each(|v| v.setHidden(true));
     moldura.cacheDisplayInRect_toBitmapImageRep(area, &imagem);
+    vidros.iter().for_each(|v| v.setHidden(false));
     // SAFETY: nenhuma propriedade.
     let png = unsafe {
         imagem.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
     };
     Ok(png.ok_or("a foto não virou PNG")?.to_vec())
+}
+
+fn vidros_de(vista: &NSView) -> Vec<Retained<NSView>> {
+    let Some(vidro) = AnyClass::get(c"NSGlassEffectView") else {
+        return Vec::new();
+    };
+    let mut achados = Vec::new();
+    for filha in vista.subviews().iter() {
+        if filha.isKindOfClass(vidro) {
+            achados.push(filha);
+        } else {
+            achados.extend(vidros_de(&filha));
+        }
+    }
+    achados
 }
