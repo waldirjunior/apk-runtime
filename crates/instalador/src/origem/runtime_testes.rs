@@ -1750,3 +1750,22 @@ fn instalar_a_mesma_versao_acaba_com_a_escolha() {
     m.c.runtimes.instalar(&m.do_programa("0.3.0")).unwrap();
     assert_eq!((m.pode_voltar("0.2.0"), m.numero()), (None, "0.3.0".into()));
 }
+
+/// O que se sabia da escolhida vale até uma procura ver que ela saiu do ar.
+#[test]
+fn um_erro_que_passa_na_lista_da_escolhida_nao_apaga_que_ela_pode_voltar() {
+    let m = Mundo::consertado_com_a_de_que_voltou();
+    m.tags(&["v0.2.0", "v0.3.0"]);
+    let pode_voltar = || m.pode_voltar("0.1.1");
+    let sabida = Some("0.2.0".to_owned());
+    assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+    assert_eq!(pode_voltar(), sabida);
+    m.rede.responder(&Mundo::da_lista("0.2.0"), 503, &[], b"");
+    assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+    assert_eq!(pode_voltar(), sabida);
+    assert!(m.repor(None).is_err());
+    assert_eq!(pode_voltar(), sabida);
+    m.tags(&["v0.3.0"]);
+    assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+    assert_eq!(pode_voltar(), None);
+}

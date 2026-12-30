@@ -559,18 +559,21 @@ impl Runtimes {
             github.a_que_serve(&publicadas, serve, &chaves, cancelamento)
         };
         if quem != Quem::Conserto {
-            let escolhida = match que_serve(&|numero| Ok(leitura.e_a_escolhida(numero))) {
-                Err(Falha::Outra(_)) if quem != Quem::Reposicao => Procurada::Nenhuma,
-                achada => achada?,
-            };
-            procura.escolhida = match &escolhida {
-                Procurada::Nova(escolhida) => Some(escolhida.lista.numero.clone()),
-                _ => None,
-            };
-            // Antes das outras: um erro na lista de uma delas não esconde que esta pode voltar.
-            self.guardar(PROCURA, || Some(procura.escrever()))?;
-            if quem == Quem::Reposicao {
-                return escolhida.seguir(|p| Ok(Melhor::Publicada(p)));
+            match que_serve(&|numero| Ok(leitura.e_a_escolhida(numero))) {
+                // Um erro que passa não diz que ela saiu do ar: vale o que já se sabia.
+                Err(Falha::Outra(_)) if quem != Quem::Reposicao => {}
+                achada => {
+                    let escolhida = achada?;
+                    procura.escolhida = match &escolhida {
+                        Procurada::Nova(escolhida) => Some(escolhida.lista.numero.clone()),
+                        _ => None,
+                    };
+                    // Antes das outras: um erro na lista de uma delas não esconde que esta pode voltar.
+                    self.guardar(PROCURA, || Some(procura.escrever()))?;
+                    if quem == Quem::Reposicao {
+                        return escolhida.seguir(|p| Ok(Melhor::Publicada(p)));
+                    }
+                }
             }
         }
         let mut publicada = Procurada::Nenhuma;
