@@ -2,7 +2,7 @@
 
 Este guia é de quem mantém o projeto. Ele responde o que uma versão do APK Runtime tem, como ela é montada e conferida, e como se publica sem deixar ninguém com metade dela.
 
-Estado: `scripts/montar-versao` monta e confere tudo no Mac e não envia nada. Nenhuma versão foi publicada, e a chave que assina as versões ainda não existe: ela é criada [na hora da primeira](../adr/0045-uma-chave-sem-copia-assina-as-versoes.md).
+Estado: `scripts/montar-versao` monta e confere tudo no Mac e não envia nada. A chave que assina as versões existe desde 2026-12-30. Nenhuma versão foi publicada.
 
 **Montar e publicar são duas coisas.** Montar pode ser feito quantas vezes for preciso. Publicar só o dono do projeto autoriza, uma versão de cada vez.
 
@@ -20,16 +20,13 @@ Estado: `scripts/montar-versao` monta e confere tudo no Mac e não envia nada. N
 
 ## A chave, uma vez só
 
-Quem assina as versões é uma chave do projeto, [uma só, sem cópia](../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). Ela nasce antes de a primeira versão ser montada, porque a parte pública dela vai dentro do pacote. **Só o dono do projeto a cria, na conta do Mac em que as versões vão ser montadas.**
+Quem assina as versões é uma chave do projeto, [uma só, sem cópia](../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). **Ela já existe:** foi criada em 2026-12-30, no chaveiro da conta do Mac em que as versões são montadas, e não se cria outra. A parte pública, uma linha de 66 letras e números, está em [`compilacao/pacote/chaves-das-versoes`](../../compilacao/pacote/chaves-das-versoes) e vai em todo pacote.
 
-1. Com o código já em `main` e `./verificar` verde nele, crie a chave:
+Para ver se o chaveiro ainda tem a mesma, sem mudar nada:
 
 ```sh
-saida/cargo/target/release/publicar chave-nova
+saida/cargo/target/release/publicar chave
 ```
-
-2. Ela fica no chaveiro da conta, e a tela mostra só a parte pública, uma linha de 66 letras e números. Rodado de novo, o comando recusa. Para ver a linha outra vez, troque `chave-nova` por `chave`.
-3. Ponha a linha no fim de [`compilacao/pacote/chaves-das-versoes`](../../compilacao/pacote/chaves-das-versoes) e leve a mudança a `main`, por um pull request.
 
 **O macOS só entrega a chave sem perguntar ao programa que a criou,** e o reconhece pelo conteúdo. O `publicar` que o `./verificar` deixa é igual enquanto o código não muda. Um feito à mão, com `cargo build`, já é outro. Quando o código muda, o macOS pede a senha do chaveiro na hora de assinar, e alguém tem de estar no Mac para responder. Esse pedido ainda não foi visto na tela.
 
@@ -69,10 +66,11 @@ O macOS pode pedir a senha do chaveiro, onde fica a chave que assina. Tudo apare
 
 1. **Confira as notas e crie um rascunho.** Escreva as notas em `saida/notas.md`. Elas são públicas, e o primeiro comando recusa um dado pessoal nelas. Só quem mantém o repositório o vê, e a tag só nasce quando ele é publicado. O commit é o que o `INDICE.txt` diz na primeira linha.
 2. **Envie os arquivos, e a lista por último, num comando só dela.** Dentro de um comando, o `gh` envia vários ao mesmo tempo, sem ordem certa. Se um envio parar no meio, repita o comando com `--clobber` no fim: ele troca o que já tinha chegado.
-3. **Confira o que chegou.** Baixe tudo do rascunho para outra pasta, que ainda não existe, e compare com o `INDICE.txt` da que foi montada. Todas as linhas têm de dizer `OK`. A pasta também fica em `saida/`: um arquivo novo fora dela é uma mudança na árvore, e o `montar-versao` passaria a recusar.
-4. **Publique,** como a mais recente e nunca como prévia.
-5. **Rode a linha num Mac que nunca teve o projeto,** antes de anunciar.
-6. **Na primeira versão,** ponha no README [o texto que já está pronto](#o-texto-do-readme-para-o-dia).
+3. **Prove o rascunho num Mac limpo.** O [`mac-limpo.yml`](../../.github/workflows/mac-limpo.yml) instala dele em duas máquinas do GitHub que nunca tiveram o projeto, uma com o macOS 15 e outra com o 26, e vai da linha do Terminal até um app aberto. As duas têm de passar. O resumo de cada uma diz também o que ela não prova.
+4. **Confira o que está no rascunho,** só agora, porque a prova roda com um token que poderia mudá-lo. Baixe tudo para outra pasta, que ainda não existe, e compare com o `INDICE.txt` da que foi montada. Todas as linhas têm de dizer `OK`. A pasta também fica em `saida/`: um arquivo novo fora dela é uma mudança na árvore, e o `montar-versao` passaria a recusar.
+5. **Publique,** como a mais recente e nunca como prévia. Daqui em diante, nenhum arquivo muda.
+6. **Prove a publicada,** antes de anunciar: o mesmo, agora com a linha que a pessoa copia, indo ao GitHub.
+7. **Na primeira versão,** ponha no README [o texto que já está pronto](#o-texto-do-readme-para-o-dia).
 
 ```sh
 pasta=saida/versoes/0.1.0
@@ -82,15 +80,30 @@ python3 scripts/conferir_envio.py --texto saida/notas.md && scripts/gh-do-projet
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/INDICE.txt "$pasta"/AVISOS.txt "$pasta"/instalar.sh "$pasta"/*.dmg "$pasta"/*.parte "$pasta"/*.tar.xz
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
+scripts/gh-do-projeto workflow run mac-limpo.yml -f versao=0.1.0 -f modo=rascunho
+scripts/gh-do-projeto run list --workflow mac-limpo.yml
+```
+
+A prova leva alguns minutos, e o segundo comando diz quando acabou. Só então:
+
+```sh
+# 4
 scripts/gh-do-projeto release download v0.1.0 --dir saida/conferencia
 awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd saida/conferencia && shasum -a 256 --check)
 ```
 
-**Só passe ao 4 se todas as linhas disserem `OK`.** Se uma disser `FAILED`, não publique: envie aquele arquivo de novo, com `--clobber`, e repita o 3 noutra pasta. O passo 4 está separado porque, colado junto, ele publicaria também com um arquivo estragado.
+**Só passe ao 5 se as duas máquinas passaram e todas as linhas dizem `OK`.** Se uma disser `FAILED`, não publique: envie aquele arquivo de novo, com `--clobber`, e repita o 3 e o 4, este noutra pasta. O passo 5 está separado porque, colado junto, ele publicaria também com um arquivo estragado.
 
 ```sh
-# 4
+# 5
 scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --latest
+```
+
+Depois de publicada:
+
+```sh
+# 6
+scripts/gh-do-projeto workflow run mac-limpo.yml -f versao=0.1.0 -f modo=publicada
 ```
 
 **Por que um rascunho.** Publicada, a versão passa a ser a que `releases/latest/download/instalar.sh` entrega. Se os arquivos fossem enviados depois, a linha falharia enquanto o DMG não chegasse. No rascunho, tudo aparece de uma vez.
@@ -101,11 +114,11 @@ scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --lat
 
 **Por que nunca como prévia.** Para o GitHub, a mais recente é a última que não é prévia nem rascunho, pela data do commit ([documentação](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)). Marcada como prévia, a linha continuaria a instalar a versão de antes. A procura do Runtime também ignora as prévias ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)).
 
-**As versões imutáveis** são uma configuração do repositório, e o dono do projeto decide se a liga ([documentação](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)).
+**As versões imutáveis estão ligadas** neste repositório ([documentação](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)). O rascunho ainda muda. Publicada a versão, os arquivos e a tag dela travam para sempre.
 
-- **O que elas dão:** depois de publicada, ninguém troca um arquivo de uma versão nem a tag dela.
+- **Um arquivo esquecido ou errado pede uma versão nova,** com outro número. Nem apagar a versão libera o número: a tag não pode ser usada de novo.
+- **O que ainda muda:** o título, as notas, e se ela é uma prévia ou a mais recente.
 - **O que elas não dão:** quem tomasse a conta ainda publicaria outra versão, ou mudaria qual é a mais recente. A linha segue a mais recente, e por isso elas não a protegem.
-- **O que custam:** um arquivo esquecido passa a pedir uma versão nova.
 
 **Se uma versão sair com defeito,** a linha continua a instalá-la enquanto ela for a mais recente. São dois passos:
 
@@ -141,7 +154,8 @@ o caminho é o Terminal, e não um DMG baixado pelo navegador, que o macOS recus
 ## Sem resposta ainda
 
 - Nenhuma versão passou por estes passos. Os comandos do `gh` saem da ajuda dele e da documentação do GitHub, e nunca foram usados aqui.
-- Ninguém rodou a linha num Mac limpo.
+- O `mac-limpo.yml` ainda não rodou no GitHub: ele precisa de um rascunho. O roteiro dele passa neste Mac, em pastas temporárias ([`mac_limpo.py`](../../scripts/mac_limpo.py)).
+- Um Mac de uma pessoa, com o Terminal aberto e as proteções de fábrica, ainda não foi testado.
 
 ## Onde ler mais
 

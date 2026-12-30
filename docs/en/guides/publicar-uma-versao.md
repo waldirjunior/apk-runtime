@@ -2,7 +2,7 @@
 
 This guide is for whoever maintains the project. It answers what a version of the APK Runtime contains, how it is put together and checked, and how to publish it without leaving anyone with half of it.
 
-Status: `scripts/montar-versao` (build a version) puts everything together on the Mac, checks it and sends nothing. No version has been published, and the key that signs the versions doesn't exist yet: it is created [when the first one is made](../../adr/0045-uma-chave-sem-copia-assina-as-versoes.md).
+Status: `scripts/montar-versao` (build a version) puts everything together on the Mac, checks it and sends nothing. The key that signs the versions has existed since 2026-12-30. No version has been published.
 
 **Building and publishing are two things.** Building can be done as often as needed. Only the project owner authorises publishing, one version at a time.
 
@@ -20,16 +20,13 @@ Status: `scripts/montar-versao` (build a version) puts everything together on th
 
 ## The key, just once
 
-The versions are signed with a key of the project's, [a single one, with no copy](../../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). It is created before the first version is built, because its public part goes inside the package. **Only the project owner creates it, in the Mac account where the versions will be built.**
+The versions are signed with a key of the project's, [a single one, with no copy](../../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). **It already exists:** it was created on 2026-12-30, in the keychain of the Mac account where the versions are built, and no other is to be created. Its public part, a line of 66 letters and digits, is in [`compilacao/pacote/chaves-das-versoes`](../../../compilacao/pacote/chaves-das-versoes) and goes in every package.
 
-1. With the code already in `main` and `./verificar` green on it, create the key:
+To see whether the keychain still has the same one, without changing anything:
 
 ```sh
-saida/cargo/target/release/publicar chave-nova
+saida/cargo/target/release/publicar chave
 ```
-
-2. It stays in the account's keychain, and the screen shows only the public part, a line of 66 letters and digits. Run again, the command refuses. To see the line once more, replace `chave-nova` (new key) with `chave` (key).
-3. Put the line at the end of [`compilacao/pacote/chaves-das-versoes`](../../../compilacao/pacote/chaves-das-versoes) and take the change to `main`, through a pull request.
 
 **macOS only hands over the key without asking to the program that created it,** and recognises it by its content. The `publicar` (publish) that `./verificar` leaves is identical as long as the code doesn't change. One built by hand, with `cargo build`, is already another. When the code changes, macOS asks for the keychain's password at signing time, and someone has to be at the Mac to answer. That request hasn't been seen on screen yet.
 
@@ -69,10 +66,11 @@ macOS may ask for the password of the keychain that holds the signing key. Every
 
 1. **Check the notes and create a draft.** Write the notes in `saida/notas.md`. They are public, and the first command refuses personal data in them. Only the repository's maintainers see it, and the tag is only born when it is published. The commit is the one on the first line of `INDICE.txt`.
 2. **Upload the files, and the list last, in a command of its own.** Within one command, `gh` uploads several at once, in no fixed order. If an upload stops halfway, repeat the command with `--clobber` at the end: it replaces what had already arrived.
-3. **Check what arrived.** Download everything from the draft to another folder, one that doesn't exist yet, and compare it with the `INDICE.txt` of the one that was built. Every line has to say `OK`. The folder is in `saida/` too: a new file outside it is a change in the tree, and `montar-versao` would then refuse.
-4. **Publish it,** as the latest and never as a pre-release.
-5. **Run the line on a Mac that never had the project,** before announcing it.
-6. **For the first version,** put in the README [the text that is already written](#the-readme-text-for-the-day).
+3. **Prove the draft on a clean Mac.** [`mac-limpo.yml`](../../../.github/workflows/mac-limpo.yml) (clean Mac) installs from it on two GitHub machines that never had the project, one with macOS 15 and one with 26, and goes from the Terminal line to an open app. Both have to pass. Each one's summary also says what it doesn't prove.
+4. **Check what is in the draft,** only now, because the proof runs with a token that could change it. Download everything to another folder, one that doesn't exist yet, and compare it with the `INDICE.txt` of the one that was built. Every line has to say `OK`. The folder is in `saida/` too: a new file outside it is a change in the tree, and `montar-versao` would then refuse.
+5. **Publish it,** as the latest and never as a pre-release. From here on, no file changes.
+6. **Prove the published one,** before announcing it: the same, now with the line people copy, going to GitHub.
+7. **For the first version,** put in the README [the text that is already written](#the-readme-text-for-the-day).
 
 ```sh
 pasta=saida/versoes/0.1.0
@@ -82,15 +80,30 @@ python3 scripts/conferir_envio.py --texto saida/notas.md && scripts/gh-do-projet
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/INDICE.txt "$pasta"/AVISOS.txt "$pasta"/instalar.sh "$pasta"/*.dmg "$pasta"/*.parte "$pasta"/*.tar.xz
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
+scripts/gh-do-projeto workflow run mac-limpo.yml -f versao=0.1.0 -f modo=rascunho
+scripts/gh-do-projeto run list --workflow mac-limpo.yml
+```
+
+The proof takes a few minutes, and the second command says when it is over. Only then:
+
+```sh
+# 4
 scripts/gh-do-projeto release download v0.1.0 --dir saida/conferencia
 awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd saida/conferencia && shasum -a 256 --check)
 ```
 
-**Only go on to 4 if every line says `OK`.** If one says `FAILED`, don't publish: upload that file again, with `--clobber`, and repeat step 3 in another folder. Step 4 is separate because, pasted along with the others, it would publish even with a damaged file.
+**Only go on to 5 if both machines passed and every line says `OK`.** If one says `FAILED`, don't publish: upload that file again, with `--clobber`, and repeat steps 3 and 4, the latter in another folder. Step 5 is separate because, pasted along with the others, it would publish even with a damaged file.
 
 ```sh
-# 4
+# 5
 scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --latest
+```
+
+Once it is published:
+
+```sh
+# 6
+scripts/gh-do-projeto workflow run mac-limpo.yml -f versao=0.1.0 -f modo=publicada
 ```
 
 **Why a draft.** Once published, the version becomes the one that `releases/latest/download/instalar.sh` delivers. If the files were uploaded afterwards, the line would fail until the DMG arrived. With a draft, everything appears at once.
@@ -101,11 +114,11 @@ scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --lat
 
 **Why never as a pre-release.** To GitHub, the latest is the last one that is neither a pre-release nor a draft, by the date of the commit ([documentation](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)). Marked as a pre-release, the line would keep installing the previous version. The Runtime's own search ignores pre-releases too ([`runtime.rs`](../../../crates/instalador/src/origem/runtime.rs)).
 
-**Immutable releases** are a setting of the repository, and the project owner decides whether to turn it on ([documentation](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)).
+**Immutable releases are turned on** in this repository ([documentation](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)). The draft can still change. Once the version is published, its files and its tag are locked for good.
 
-- **What they give:** once a version is published, nobody swaps one of its files or its tag.
+- **A forgotten or wrong file takes a new version,** with another number. Not even deleting the version frees the number: the tag can't be used again.
+- **What can still change:** the title, the notes, and whether it is a pre-release or the latest.
 - **What they don't give:** someone who took over the account could still publish another version, or change which one is the latest. The line follows the latest, so they don't protect it.
-- **What they cost:** a forgotten file takes a new version.
 
 **If a version comes out with a defect,** the line keeps installing it for as long as it is the latest. There are two steps:
 
@@ -143,7 +156,8 @@ open.
 ## Still unanswered
 
 - No version has gone through these steps. The `gh` commands come from its own help and from GitHub's documentation, and were never used here.
-- Nobody has run the line on a clean Mac.
+- `mac-limpo.yml` hasn't run on GitHub yet: it needs a draft. Its script passes on this Mac, in temporary folders ([`mac_limpo.py`](../../../scripts/mac_limpo.py)).
+- A person's own Mac, with the Terminal open and the factory protections on, hasn't been tested yet.
 
 ## Read more
 
