@@ -885,7 +885,19 @@ fn a_pasta_que_nao_se_grava_diz_o_que_fazer() {
     let c = Cenario::novo();
     let falta = c.pasta.join("falta");
     let (nova, uma) = (falta.join("nova"), c.pacote(COMMIT_A, "1"));
+    let sem_pasta = Runtimes::novo(uma.join("commit/Runtime"));
+    c.instalar(COMMIT_A, "1");
+    let runtimes = &c.runtimes.pasta;
+    fs::write(runtimes.join(TROCA), "\noutra\n").unwrap();
+    let de_antes = fs::metadata(runtimes).unwrap().permissions();
+    let mut so_leitura = de_antes.clone();
+    so_leitura.set_readonly(true);
+    fs::set_permissions(runtimes, so_leitura).unwrap();
+    let anotacao = c.runtimes.concluir_troca();
+    fs::set_permissions(runtimes, de_antes).unwrap();
     let ditos = [
+        ("a pasta dos Runtimes", sem_pasta.travar().map(drop)),
+        ("a anotação da troca", anotacao),
         ("o nome da nova", por_no_lugar(&uma, &nova, Outros::Apps)),
         ("a troca das duas", por_no_lugar(&falta, &uma, Outros::Apps)),
         ("a pasta no disco", Runtimes::novo(falta).sincronizar()),
