@@ -92,7 +92,7 @@ struct Mundo {
     sem_ela: Procurada<String>,
     do_runtime: DoRuntime,
     /// O que o conserto do APK Runtime pôs no lugar, se ele não está inteiro.
-    consertado: Option<String>,
+    consertado: Option<Consertado>,
     /// O que há de mais novo do APK Runtime.
     runtime_novo: Procurada<String>,
 }
@@ -403,15 +403,12 @@ impl Motor for Falso {
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<Feito<String>>> {
+    ) -> Resultado<Option<Consertado>> {
         dizer(runtime::Passo::Instalando(Passo::Copiando, 0.5));
         self.passar_ou_desistir("consertar o Runtime", desistir)?;
         let feito = self.mundo().consertado.clone();
         self.mudar(|m| m.do_runtime.versao_nova = None);
-        Ok(feito.map(|feito| Feito {
-            feito,
-            ressalva: None,
-        }))
+        Ok(feito)
     }
 }
 
