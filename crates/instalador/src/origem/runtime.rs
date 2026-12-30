@@ -27,7 +27,7 @@ use crate::runtimes::leitura::Leitura;
 use crate::runtimes::lista::{
     self, ChavePublica, Fonte, Lista, MAIOR_LISTA, Parte, eh_numero, sistema,
 };
-use crate::runtimes::{self, Runtimes};
+use crate::runtimes::{self, Para, Runtimes, numero_do};
 use crate::{Feito, Resultado};
 
 /// O repositório do projeto, e o começo das tags das versões dele.
@@ -518,6 +518,73 @@ impl Runtimes {
         cancelamento: &Cancelamento,
         ao_andar: &mut dyn FnMut(Passo),
     ) -> Result<Procurada<Feito<String>>, Falha> {
+        self.atualizar_para(Para::Atualizar, github, cancelamento, ao_andar)
+    }
+
+    /// Confere o Runtime em vigor, arquivo por arquivo, e o refaz se algum mudou. Nada se ele está inteiro, ou se
+    /// outro comando o consertou antes. Devolve o número da que ficou.
+    ///
+    /// O que veio com o programa serve se não é mais velho que o em vigor. Se é, vem do GitHub a mesma versão ou uma
+    /// mais nova, e o do programa só entra se não há como chegar ao GitHub ou se nada de lá serve. Um erro que passa,
+    /// a desistência e um app aberto não são motivo para pôr uma versão velha: nada muda, e o erro diz o que houve.
+    pub fn consertar<R: Rede>(
+        &self,
+        github: &GitHub<R>,
+        do_programa: Option<&Path>,
+        cancelamento: &Cancelamento,
+        ao_andar: &mut dyn FnMut(Passo),
+    ) -> Result<Option<Feito<String>>, Falha> {
+        if self.conferir_o_em_vigor(cancelamento)? {
+            return Ok(None);
+        }
+        self.conferir_que_da_para_consertar()?;
+        let em_vigor = self.numero_em_vigor();
+        let velho = |runtime: &Path| match (&em_vigor, numero_do(runtime)) {
+            (Some(em_vigor), Some(numero)) => e_mais_nova(em_vigor, &numero),
+            (em_vigor, _) => em_vigor.is_some(),
+        };
+        let mut motivo = "não há de onde o baixar".to_owned();
+        if do_programa.is_none_or(velho) && self.sabe_atualizar() {
+            match self.atualizar_para(Para::Consertar, github, cancelamento, ao_andar) {
+                Ok(Procurada::Nova(entrou)) => return Ok(Some(entrou)),
+                Ok(Procurada::Recusada { versao, motivo: m }) => motivo = recusada(&versao, &m),
+                Ok(Procurada::Nenhuma | Procurada::SemArquivo { .. }) => {}
+                Err(Falha::SemGitHub(m)) => motivo = m,
+                Err(Falha::Cancelada) => return Err(Falha::Cancelada),
+                Err(falha) => {
+                    let consertado = self.conferir_o_em_vigor(cancelamento)?;
+                    return if consertado { Ok(None) } else { Err(falha) };
+                }
+            }
+        }
+        let Some(do_programa) = do_programa else {
+            let consertado = self.conferir_o_em_vigor(cancelamento)?;
+            return if consertado {
+                Ok(None)
+            } else {
+                Err(motivo.into())
+            };
+        };
+        let andar = std::cell::RefCell::new(ao_andar);
+        let instalado = self.instalar_no_conserto(
+            do_programa,
+            &|| cancelamento.cancelado(),
+            &|passo, fracao| (andar.borrow_mut())(Passo::Instalando(passo, fracao)),
+        );
+        let instalado = cancelamento.ou_parou(instalado)?;
+        Ok(instalado.map(|instalado| Feito {
+            feito: numero_do(do_programa).unwrap_or(instalado.feito.0),
+            ressalva: instalado.ressalva,
+        }))
+    }
+
+    fn atualizar_para<R: Rede>(
+        &self,
+        para: Para,
+        github: &GitHub<R>,
+        cancelamento: &Cancelamento,
+        ao_andar: &mut dyn FnMut(Passo),
+    ) -> Result<Procurada<Feito<String>>, Falha> {
         ao_andar(Passo::Procurando);
         let achada = self.procurar(github, cancelamento)?;
         let entrou = achada.seguir(|melhor| {
@@ -525,7 +592,7 @@ impl Runtimes {
             let publicada = match melhor {
                 Melhor::Publicada(publicada) => publicada,
                 Melhor::Guardada { nome, numero } => {
-                    let voltou = self.voltar(&nome)?;
+                    let voltou = self.voltar_para(&nome, para)?;
                     return Ok::<_, Falha>(voltou.map(|saiu| Feito {
                         feito: numero,
                         ressalva: saiu.ressalva,
@@ -539,16 +606,16 @@ impl Runtimes {
             let instalada = self.instalar_publicada(
                 &publicada.lista,
                 fontes,
+                para,
                 &|| cancelamento.cancelado(),
                 &|passo, fracao| (andar.borrow_mut())(Passo::Instalando(passo, fracao)),
             );
             if instalada.is_err() {
                 cancelamento.conferir()?;
             }
-            let ressalva = instalada?.ressalva;
-            Ok(Some(Feito {
+            Ok(instalada?.map(|entrou| Feito {
                 feito: publicada.lista.numero,
-                ressalva,
+                ressalva: entrou.ressalva,
             }))
         })?;
         Ok(entrou.se_houve())

@@ -70,6 +70,14 @@ pub enum Papel {
     DeSaida,
 }
 
+/// Para que uma versão entra em vigor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Para {
+    Atualizar,
+    /// Só porque a em vigor tem arquivos mudados.
+    Consertar,
+}
+
 /// O nome da versão que entrou em vigor e o da que saiu, se saiu uma.
 pub type Entrada = (String, Option<String>);
 
@@ -281,18 +289,8 @@ impl Runtimes {
         pacote: &Path,
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<Feito<Entrada>> {
-        self.instalar_ou_desistir(pacote, &|| false, dizer)
-    }
-
-    /// O mesmo, com `cancelado` valendo até a versão nova ficar pronta.
-    pub fn instalar_ou_desistir(
-        &self,
-        pacote: &Path,
-        cancelado: &dyn Fn() -> bool,
-        dizer: &dyn Fn(Passo, f64),
-    ) -> Resultado<Feito<Entrada>> {
         let trava = self.travar()?;
-        self.instalar_na_vez(&trava, pacote, cancelado, dizer)
+        self.instalar_na_vez(&trava, pacote, &|| false, dizer)
     }
 
     /// Instala o Runtime do pacote só se ele ainda falta, como `falta` diz. Isso é visto na vez deste comando:
@@ -308,6 +306,38 @@ impl Runtimes {
             Some(_) => self
                 .instalar_na_vez(&trava, pacote, &|| false, dizer)
                 .map(Some),
+        }
+    }
+
+    /// Põe o Runtime do pacote no lugar do que está em vigor e tem arquivos mudados. Isso é visto de novo na vez
+    /// deste comando: nada se outro já o consertou, e erro se um app o usa.
+    pub fn instalar_no_conserto(
+        &self,
+        pacote: &Path,
+        cancelado: &dyn Fn() -> bool,
+        dizer: &dyn Fn(Passo, f64),
+    ) -> Resultado<Option<Feito<Entrada>>> {
+        let trava = self.travar()?;
+        if !self.falta_consertar(&trava, cancelado)? {
+            return Ok(None);
+        }
+        self.instalar_na_vez(&trava, pacote, cancelado, dizer)
+            .map(Some)
+    }
+
+    /// Se o Runtime em vigor ainda tem arquivos mudados. Erro se um app o usa.
+    fn falta_consertar(&self, trava: &File, cancelado: &dyn Fn() -> bool) -> Resultado<bool> {
+        if self.em_vigor_confere(cancelado)? {
+            return Ok(false);
+        }
+        self.sem_nenhum_app(trava).map(|()| true)
+    }
+
+    /// Erro se um app usa o Runtime em vigor.
+    fn sem_nenhum_app(&self, _trava: &File) -> Resultado<()> {
+        match self.atual() {
+            Some(atual) => self.soltando(|| tomar_versao(&self.pasta.join(atual)).map(drop)),
+            None => Ok(()),
         }
     }
 
@@ -357,18 +387,26 @@ impl Runtimes {
 
     /// Instala a versão da lista, já conferida, com uma fonte para cada parte, e a põe em vigor. É o mesmo
     /// caminho de `instalar`: até o fim, o que está em vigor não muda. `cancelado` vale até a versão nova
-    /// ficar pronta. Devolve a versão dela e a que saiu.
+    /// ficar pronta. Devolve a versão dela e a que saiu; nada se outro comando já a tinha posto ou, no conserto, se
+    /// já tinha consertado a em vigor.
     pub fn instalar_publicada(
         &self,
         lista: &Lista,
         fontes: Vec<Fonte>,
+        para: Para,
         cancelado: &dyn Fn() -> bool,
         dizer: &dyn Fn(Passo, f64),
-    ) -> Resultado<Feito<Entrada>> {
-        let _trava = self.travar()?;
+    ) -> Resultado<Option<Feito<Entrada>>> {
+        let trava = self.travar()?;
         // De novo, agora que ninguém mais instala nada.
-        if let Some(motivo) = Leitura::nova(self, cancelado).por_que_nao(&lista.numero)? {
-            return Err(motivo);
+        if para == Para::Consertar && !self.falta_consertar(&trava, cancelado)? {
+            return Ok(None);
+        }
+        let leitura = Leitura::nova(self, cancelado);
+        if let Some(motivo) = leitura.por_que_nao(&lista.numero)? {
+            let ja_entrou =
+                leitura.e_a_em_vigor(&lista.numero) && self.em_vigor_confere(cancelado)?;
+            return if ja_entrou { Ok(None) } else { Err(motivo) };
         }
         let andamento = Andamento {
             dizer,
@@ -394,7 +432,7 @@ impl Runtimes {
             }
             Ok(versao)
         })?;
-        self.por_em_vigor(versao)
+        self.por_em_vigor(versao).map(Some)
     }
 
     fn por_em_vigor(&self, versao: String) -> Resultado<Feito<Entrada>> {
@@ -414,13 +452,16 @@ impl Runtimes {
 
     /// Erro se a versão com este número tem de tomar o lugar da em vigor, e um app a usa.
     pub fn conferir_que_da_para_por(&self, numero: &str) -> Resultado<()> {
-        let _trava = self.travar()?;
-        match self.atual() {
-            Some(atual) if self.numero_em_vigor().as_deref() == Some(numero) => {
-                self.soltando(|| tomar_versao(&self.pasta.join(atual)).map(drop))
-            }
-            _ => Ok(()),
+        let trava = self.travar()?;
+        match self.numero_em_vigor().as_deref() == Some(numero) {
+            true => self.sem_nenhum_app(&trava),
+            false => Ok(()),
         }
+    }
+
+    /// Erro se um app usa o Runtime em vigor. Refazê-lo pede os apps fechados, e isso é dito antes do download.
+    pub fn conferir_que_da_para_consertar(&self) -> Resultado<()> {
+        self.sem_nenhum_app(&self.travar()?)
     }
 
     /// Se todos os arquivos do Runtime em vigor são os que foram instalados. Lê o Runtime inteiro; erro se
@@ -475,8 +516,15 @@ impl Runtimes {
     /// Põe em vigor a versão guardada, se ela ainda é esta e está inteira, e a que estava em vigor passa a ser a
     /// guardada. Devolve a que saiu; nada se outro comando já tinha posto esta em vigor.
     pub fn voltar(&self, versao: &str) -> Resultado<Option<Feito<String>>> {
-        let _trava = self.travar()?;
-        if self.atual().as_deref() == Some(versao) {
+        self.voltar_para(versao, Para::Atualizar)
+    }
+
+    /// O mesmo. No conserto, nada também se outro comando já consertou a em vigor, e erro se um app a usa.
+    pub(crate) fn voltar_para(&self, versao: &str, para: Para) -> Resultado<Option<Feito<String>>> {
+        let trava = self.travar()?;
+        if self.atual().as_deref() == Some(versao)
+            || para == Para::Consertar && !self.falta_consertar(&trava, &|| false)?
+        {
             return Ok(None);
         }
         if self.anterior().as_deref() != Some(versao) {

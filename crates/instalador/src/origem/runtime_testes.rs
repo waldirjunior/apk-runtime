@@ -12,9 +12,9 @@ use instalacao::runtime::usar;
 
 use super::*;
 use crate::origem::testes::{DeMentira, asset};
+use crate::runtimes::Papel;
 use crate::runtimes::lista::testes::{baixadas, empacotar};
 use crate::runtimes::testes::{COMMIT_A, COMMIT_B, Cenario, com_numero};
-use crate::runtimes::{Papel, numero_do};
 
 const SITE: &str = "https://github.com/waldirjunior/apk-runtime/releases/download/";
 const PRIVADA: [u8; 32] = [7; 32];
@@ -243,12 +243,15 @@ fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
         let fontes = baixadas(&lista, &pasta);
         let instalar =
             m.c.runtimes
-                .instalar_publicada(&lista, fontes, &|| false, &|_, _| ());
-        assert!(
-            instalar
-                .unwrap_err()
-                .contains("não é mais nova que a 0.1.0")
-        );
+                .instalar_publicada(&lista, fontes, Para::Atualizar, &|| false, &|_, _| ());
+        match numero {
+            "0.1.0" => assert_eq!(instalar, Ok(None), "já está em vigor"),
+            _ => assert!(
+                instalar
+                    .unwrap_err()
+                    .contains("não é mais nova que a 0.1.0")
+            ),
+        }
         assert_eq!(m.numero(), "0.1.0");
     }
 
@@ -1085,4 +1088,201 @@ fn com_outras_abaixo_das_vinte_o_caminho_e_baixar_de_novo() {
         matches!(&achada, Ok(Procurada::Recusada { versao, .. }) if versao == "0.5.0"),
         "{achada:?}"
     );
+}
+
+/// A 0.3.0 em vigor, com um arquivo vazio e nada igual no disco, e o que veio com o programa.
+impl Mundo {
+    fn estragado(&self) {
+        self.publicar("0.3.0");
+        assert_eq!(self.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
+        self.estragar();
+    }
+
+    fn estragar(&self) {
+        let framework = self.c.runtimes.em_vigor().unwrap().join(FRAMEWORK);
+        fs::write(framework, "").unwrap();
+    }
+
+    fn do_programa(&self, numero: &str) -> std::path::PathBuf {
+        let destino = self.c.pasta.join(format!("do-programa-{numero}"));
+        if !destino.exists() {
+            fs::rename(self.pacote(numero), &destino).unwrap();
+        }
+        destino
+    }
+
+    fn consertar(&self, com: Option<&str>) -> Result<Option<String>, Falha> {
+        let do_programa = com.map(|numero| self.do_programa(numero));
+        let desistir = Cancelamento::default();
+        let github = self.github();
+        let feito =
+            self.c
+                .runtimes
+                .consertar(&github, do_programa.as_deref(), &desistir, &mut |_| ())?;
+        Ok(feito.map(sem_ressalva))
+    }
+
+    fn inteiro(&self) -> bool {
+        self.c.runtimes.em_vigor_confere(&|| false).unwrap()
+    }
+}
+
+/// Nenhuma destas falhas diz que não há de onde baixar a versão certa.
+#[test]
+fn uma_falha_que_passa_nao_poe_o_runtime_velho_do_programa() {
+    let m = Mundo::novo();
+    m.estragado();
+    let velho = Some("0.1.0");
+    let parte = format!("{SITE}v0.3.0/{}", arquivo_da_parte("0.3.0", "android"));
+    let certa = m.rede.respostas.lock().unwrap()[&parte].corpo.clone();
+    let tentar = |dito: &str| {
+        let antes = m.c.papeis();
+        let motivo = m.consertar(velho).unwrap_err().to_string();
+        assert!(motivo.contains(dito), "{motivo}");
+        assert_eq!((m.numero(), m.c.papeis()), ("0.3.0".into(), antes));
+    };
+    let app = usar(&m.c.runtimes.em_vigor().unwrap().canonicalize().unwrap()).unwrap();
+    m.rede.pedidos();
+    tentar("feche os apps e tente de novo");
+    assert_eq!(m.rede.pedidos(), Vec::<String>::new(), "antes de baixar");
+    drop(app);
+    m.rede.responder(&parte, 503, &[], b"");
+    tentar("erro 503: tente de novo em alguns minutos");
+    m.rede.responder(&parte, 200, &[], &certa[1..]);
+    tentar("o download veio errado, e foi apagado: tente de novo");
+    m.rede
+        .responder(&parte, 429, &[("Retry-After", "600")], b"");
+    tentar("tente de novo em 10 minutos");
+    tentar("tente de novo em 10 minutos");
+    fs::remove_file(m.espera()).unwrap();
+    m.rede.responder(&parte, 200, &[], &certa);
+
+    let desistir = Cancelamento::default();
+    let (github, do_programa) = (m.github(), m.do_programa("0.1.0"));
+    let desistiu =
+        m.c.runtimes
+            .consertar(&github, Some(&do_programa), &desistir, &mut |passo| {
+                if matches!(passo, Passo::Baixando { .. }) {
+                    desistir.cancelar();
+                }
+            });
+    assert_eq!(desistiu, Err(Falha::Cancelada));
+    assert_eq!(m.numero(), "0.3.0");
+
+    assert_eq!(m.consertar(velho), Ok(Some("0.3.0".into())));
+    assert!(m.inteiro());
+    assert_eq!(m.consertar(velho), Ok(None));
+}
+
+/// Sem rede, ou sem nada lá que sirva, o velho é melhor que nenhum. Ninguém voltou de versão: a nova é anunciada.
+#[test]
+fn sem_github_o_velho_do_programa_entra_e_a_versao_nova_e_anunciada() {
+    let m = Mundo::novo();
+    m.estragado();
+    let guardada = m.c.papeis()[1].clone();
+    for sem_ela in ["rede", "repositório", "versão"] {
+        match sem_ela {
+            "rede" => m.rede.responder(&api(VERSOES), 0, &[], b""),
+            "repositório" => m.rede.responder(&api(VERSOES), 404, &[], b""),
+            _ => m.publicar("0.2.0").clear(),
+        }
+        assert!(m.consertar(None).is_err(), "{sem_ela}");
+        assert_eq!(m.consertar(Some("0.1.1")), Ok(Some("0.1.1".into())));
+        assert_eq!(m.numero(), "0.1.1", "{sem_ela}");
+        assert!(m.inteiro());
+        assert_eq!(m.c.papeis().get(1), Some(&guardada), "a boa continua");
+        m.publicar("0.3.0");
+        let nova = Procurada::Nova("0.3.0".to_owned());
+        assert_eq!(m.procurar_a_do_dia(), Ok(Some(nova.clone())));
+        assert_eq!(m.c.runtimes.versao_achada(), Some("0.3.0".into()));
+        // De volta à 0.1.0 como guardada, para a volta seguinte.
+        m.c.voltar().unwrap();
+        assert_eq!(m.atualizar(), Ok(nova));
+        m.estragar();
+    }
+}
+
+/// O que veio com o programa, se não é mais velho, não espera a rede.
+#[test]
+fn o_do_programa_que_nao_e_mais_velho_serve_sempre() {
+    let m = Mundo::novo();
+    m.estragado();
+    m.rede.pedidos();
+    for numero in ["0.3.0", "0.4.0"] {
+        assert_eq!(m.consertar(Some(numero)), Ok(Some(numero.into())));
+        assert_eq!((m.numero(), m.inteiro()), (numero.into(), true));
+        m.estragar();
+    }
+    // Com o mesmo número e outro conteúdo, também.
+    let outro = m.do_programa("0.4.0").join("system/build.prop");
+    fs::write(outro, "outra montagem").unwrap();
+    assert_eq!(m.consertar(Some("0.4.0")), Ok(Some("0.4.0".into())));
+    assert!(m.inteiro());
+    assert_eq!(m.rede.pedidos(), Vec::<String>::new());
+    // E um app aberto também o segura.
+    m.estragar();
+    let app = usar(&m.c.runtimes.em_vigor().unwrap().canonicalize().unwrap()).unwrap();
+    let motivo = m.consertar(Some("0.4.0")).unwrap_err().to_string();
+    assert!(motivo.contains("feche os apps"), "{motivo}");
+    drop(app);
+}
+
+/// Outro comando resolve enquanto a janela baixa a versão certa: ela diz que está inteiro, e não põe a velha.
+#[test]
+fn quem_foi_consertado_por_outro_comando_esta_inteiro() {
+    for (no_ar, outra, cai) in [
+        ("0.3.0", "0.3.0", false),
+        ("0.3.0", "0.4.0", false),
+        ("0.3.0", "0.4.0", true),
+        ("0.4.0", "0.3.0", false),
+    ] {
+        let m = Mundo::novo();
+        m.estragado();
+        m.publicar(no_ar);
+        let pacote = m.do_programa(outra);
+        if cai {
+            let parte = arquivo_da_parte("0.3.0", "apk-runtime");
+            let endereco = format!("{SITE}v0.3.0/{parte}");
+            m.rede.responder(&endereco, 503, &[], b"");
+        }
+        let (github, velho) = (m.github(), m.do_programa("0.1.0"));
+        let mut outro = Some(Runtimes::novo(m.c.runtimes.caminho("")));
+        let desistir = Cancelamento::default();
+        let consertado =
+            m.c.runtimes
+                .consertar(&github, Some(&velho), &desistir, &mut |passo| {
+                    if matches!(passo, Passo::Baixando { .. })
+                        && let Some(outro) = outro.take()
+                    {
+                        outro.instalar(&pacote).unwrap();
+                    }
+                });
+        assert_eq!(consertado, Ok(None), "{no_ar} {outra} {cai}");
+        assert!(outro.is_none());
+        assert_eq!((m.numero(), m.inteiro()), (outra.into(), true));
+    }
+}
+
+/// Um app abre durante o download: ele segue no Runtime dele, e nada muda.
+#[test]
+fn o_app_que_abre_durante_o_conserto_tambem_o_segura() {
+    let m = Mundo::novo();
+    m.estragado();
+    m.publicar("0.4.0");
+    let antes = m.c.papeis();
+    let em_vigor = m.c.runtimes.em_vigor().unwrap().canonicalize().unwrap();
+    let mut app = None;
+    let (github, velho) = (m.github(), m.do_programa("0.1.0"));
+    let desistir = Cancelamento::default();
+    let consertado =
+        m.c.runtimes
+            .consertar(&github, Some(&velho), &desistir, &mut |passo| {
+                if matches!(passo, Passo::Baixando { .. }) && app.is_none() {
+                    app = Some(usar(&em_vigor).unwrap());
+                }
+            });
+    let motivo = consertado.unwrap_err().to_string();
+    assert!(motivo.contains("feche os apps"), "{motivo}");
+    assert_eq!(m.c.papeis(), antes);
+    assert!(app.is_some());
 }

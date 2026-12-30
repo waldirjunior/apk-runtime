@@ -29,7 +29,7 @@ use crate::origem::{
     Cancelamento, DESISTIU, GitHub, Origem, Passo as PassoDaOrigem, Procurada, RedeDoSistema,
     runtime,
 };
-use crate::runtimes::{Falta, Passo, Runtimes, numero_do, versao_do};
+use crate::runtimes::{Falta, Passo, Runtimes};
 use crate::{Apk, Exame, Feito, Instalado, Instalador, Resultado, Situacao, Troca};
 
 mod versoes;
@@ -93,8 +93,8 @@ pub trait Motor: Send + Sync + 'static {
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
     ) -> Resultado<Procurada<Feito<String>>>;
-    /// Confere o APK Runtime em vigor, arquivo por arquivo, e o refaz se algum mudou: com a mesma versão ou uma mais
-    /// nova ou, sem conseguir baixar, com a que vem com o programa. Diz a que ficou; nada se ele está inteiro.
+    /// Confere o APK Runtime em vigor, arquivo por arquivo, e o refaz se algum mudou (`Runtimes::consertar`). Diz a
+    /// que ficou; nada se ele está inteiro.
     fn consertar_o_runtime(
         &self,
         desistir: &Cancelamento,
@@ -128,39 +128,6 @@ impl<F> ComInstalador<F> {
             abrir,
             runtimes,
             do_programa,
-        })
-    }
-}
-
-impl<F> ComInstalador<F> {
-    fn refazer_o_runtime(
-        &self,
-        desistir: &Cancelamento,
-        dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Feito<String>> {
-        let do_programa = self.do_programa.as_deref();
-        // A mesma versão, que veio com o programa, não precisa ser baixada.
-        let a_mesma = do_programa.filter(|p| versao_do(p).ok() == self.runtimes.versao_em_vigor());
-        let mut motivo = String::new();
-        if a_mesma.is_none() {
-            match self.runtimes.atualizar(&self.github, desistir, dizer) {
-                Ok(Procurada::Nova(entrou)) => return Ok(entrou),
-                Ok(_) => motivo = "não há de onde o baixar".into(),
-                Err(falha) => motivo = falha.into(),
-            }
-        }
-        let do_programa = do_programa
-            .filter(|_| !desistir.cancelado())
-            .ok_or(motivo)?;
-        let dizer = std::cell::RefCell::new(dizer);
-        let instalado = self.runtimes.instalar_ou_desistir(
-            do_programa,
-            &|| desistir.cancelado(),
-            &|passo, fracao| (dizer.borrow_mut())(runtime::Passo::Instalando(passo, fracao)),
-        )?;
-        Ok(Feito {
-            feito: numero_do(do_programa).unwrap_or(instalado.feito.0),
-            ressalva: instalado.ressalva,
         })
     }
 }
@@ -304,10 +271,11 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
     ) -> Resultado<Option<Feito<String>>> {
-        if self.runtimes.conferir_o_em_vigor(desistir)? {
-            return Ok(None);
-        }
-        self.refazer_o_runtime(desistir, dizer).map(Some)
+        let do_programa = self.do_programa.as_deref();
+        let feito = self
+            .runtimes
+            .consertar(&self.github, do_programa, desistir, dizer);
+        Ok(feito?)
     }
 }
 
