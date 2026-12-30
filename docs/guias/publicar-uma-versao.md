@@ -18,6 +18,21 @@ Estado: `scripts/montar-versao` monta e confere tudo no Mac e não envia nada. N
 | `AVISOS.txt` | As licenças e os avisos de tudo o que o Runtime leva |
 | `INDICE.txt` | O nome, o tamanho e o SHA-256 de cada um dos outros |
 
+## A chave, uma vez só
+
+Quem assina as versões é uma chave do projeto, [uma só, sem cópia](../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). Ela nasce antes de a primeira versão ser montada, porque a parte pública dela vai dentro do pacote. **Só o dono do projeto a cria, na conta do Mac em que as versões vão ser montadas.**
+
+1. Com o código já em `main` e `./verificar` verde nele, crie a chave:
+
+```sh
+saida/cargo/target/release/publicar chave-nova
+```
+
+2. Ela fica no chaveiro da conta, e a tela mostra só a parte pública, uma linha de 66 letras e números. Rodado de novo, o comando recusa. Para ver a linha outra vez, troque `chave-nova` por `chave`.
+3. Ponha a linha no fim de [`compilacao/pacote/chaves-das-versoes`](../../compilacao/pacote/chaves-das-versoes) e leve a mudança a `main`, por um pull request.
+
+**O macOS só entrega a chave sem perguntar ao programa que a criou,** e o reconhece pelo conteúdo. O `publicar` que o `./verificar` deixa é igual enquanto o código não muda. Um feito à mão, com `cargo build`, já é outro. Quando o código muda, o macOS pede a senha do chaveiro na hora de assinar, e alguém tem de estar no Mac para responder. Esse pedido ainda não foi visto na tela.
+
 ## Montar
 
 1. Mude o número em [`compilacao/pacote/versao`](../../compilacao/pacote/versao) e leve a mudança a `main`, por um pull request.

@@ -18,6 +18,21 @@ Status: `scripts/montar-versao` (build a version) puts everything together on th
 | `AVISOS.txt` | The licences and notices of everything the Runtime carries |
 | `INDICE.txt` | The name, size and SHA-256 of each of the others |
 
+## The key, just once
+
+The versions are signed with a key of the project's, [a single one, with no copy](../../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). It is created before the first version is built, because its public part goes inside the package. **Only the project owner creates it, in the Mac account where the versions will be built.**
+
+1. With the code already in `main` and `./verificar` green on it, create the key:
+
+```sh
+saida/cargo/target/release/publicar chave-nova
+```
+
+2. It stays in the account's keychain, and the screen shows only the public part, a line of 66 letters and digits. Run again, the command refuses. To see the line once more, replace `chave-nova` (new key) with `chave` (key).
+3. Put the line at the end of [`compilacao/pacote/chaves-das-versoes`](../../../compilacao/pacote/chaves-das-versoes) and take the change to `main`, through a pull request.
+
+**macOS only hands over the key without asking to the program that created it,** and recognises it by its content. The `publicar` (publish) that `./verificar` leaves is identical as long as the code doesn't change. One built by hand, with `cargo build`, is already another. When the code changes, macOS asks for the keychain's password at signing time, and someone has to be at the Mac to answer. That request hasn't been seen on screen yet.
+
 ## Building
 
 1. Change the number in [`compilacao/pacote/versao`](../../../compilacao/pacote/versao) and take the change to `main`, through a pull request.
