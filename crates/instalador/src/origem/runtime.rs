@@ -10,6 +10,7 @@
 //! mais nova que uma dessas chaves assinou, e só ela é anunciada: quem tomar o repositório não consegue pôr
 //! uma dele no lugar, e quem pulou uma troca de chave passa primeiro pela versão que a trouxe (ADR 0045).
 
+use std::cmp::Ordering;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Seek, Write};
 use std::path::Path;
@@ -128,6 +129,8 @@ struct Procura {
     /// Em segundos desde 1970, com ou sem resposta.
     em: Option<i64>,
     achada: Option<String>,
+    /// A achada é a mesma que está em vigor, e a procura viu que arquivos dela mudaram.
+    mudou: bool,
 }
 
 impl Procura {
@@ -141,6 +144,7 @@ impl Procura {
         Procura {
             em: lida.campo("em").and_then(Valor::como_inteiro),
             achada: achada.filter(|n| eh_numero(n)).map(str::to_owned),
+            mudou: lida.campo("mudou") == Some(&Valor::Logico(true)),
         }
     }
 
@@ -149,6 +153,7 @@ impl Procura {
             Some(format!("\"formato\": \"{FORMATO}\"")),
             self.em.map(|em| format!("\"em\": {em}")),
             self.achada.as_ref().map(|n| format!("\"achada\": \"{n}\"")),
+            self.mudou.then(|| "\"mudou\": true".to_owned()),
         ];
         let campos: Vec<String> = campos.into_iter().flatten().collect();
         format!("{{{}}}\n", campos.join(", "))
@@ -332,13 +337,36 @@ impl Runtimes {
         Ok(chaves)
     }
 
-    /// O número da versão que a última procura achou. O mesmo que o da em vigor quer dizer que ela não está mais
-    /// como foi instalada. É o sinal da janela, e não usa a rede nem lê os Runtimes.
+    /// O número da versão que a última procura achou. O mesmo que o da em vigor quer dizer que a procura viu que
+    /// ela não está mais como foi instalada. É o sinal da janela, e não usa a rede nem lê os Runtimes.
     pub fn versao_achada(&self) -> Option<String> {
-        let achada = Procura::ler(&self.caminho(PROCURA)).achada?;
-        let em_vigor = self.numero_em_vigor();
-        let velha = em_vigor.is_some_and(|numero| e_mais_nova(&numero, &achada));
-        (!velha && self.sabe_atualizar()).then_some(achada)
+        let Procura { achada, mudou, .. } = Procura::ler(&self.caminho(PROCURA));
+        let achada = achada?;
+        let em_vigor = self.numero_em_vigor().as_deref().and_then(Numero::ler);
+        let vale = match Numero::ler(&achada).cmp(&em_vigor) {
+            Ordering::Greater => true,
+            Ordering::Equal => mudou,
+            Ordering::Less => false,
+        };
+        (vale && self.sabe_atualizar()).then_some(achada)
+    }
+
+    /// Se todos os arquivos do Runtime em vigor são os que foram instalados, a pedido da pessoa. Se são, uma
+    /// procura que os viu mudados não vale mais.
+    pub fn conferir_o_em_vigor(&self, cancelamento: &Cancelamento) -> Result<bool, Falha> {
+        let cancelado = || cancelamento.cancelado();
+        let inteiro = cancelamento.ou_parou(self.em_vigor_confere(&cancelado))?;
+        if inteiro {
+            self.guardar(PROCURA, || {
+                let procura = Procura::ler(&self.caminho(PROCURA));
+                let sem_ela = Procura {
+                    em: procura.em,
+                    ..Procura::default()
+                };
+                procura.mudou.then(|| sem_ela.escrever())
+            })?;
+        }
+        Ok(inteiro)
     }
 
     /// Procura agora, a pedido da pessoa, algo melhor que o Runtime em vigor: uma versão mais nova, a mesma, se a
@@ -363,7 +391,7 @@ impl Runtimes {
         let mut procura = Procura::ler(&self.caminho(PROCURA));
         // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
         procura.em = Some(agora());
-        self.guardar(PROCURA, &procura.escrever())?;
+        self.guardar(PROCURA, || Some(procura.escrever()))?;
         let cancelado = || cancelamento.cancelado();
         let leitura = Leitura::nova(self, &cancelado);
         let serve = |numero: &str| match a_pedido {
@@ -380,11 +408,20 @@ impl Runtimes {
         {
             achada = Procurada::Nova(Melhor::Guardada { nome, numero });
         }
-        procura.achada = match &achada {
-            Procurada::Nova(nova) => Some(nova.numero().to_owned()),
-            _ => None,
-        };
-        self.guardar(PROCURA, &procura.escrever())?;
+        self.guardar(PROCURA, || {
+            if let Procurada::Nova(nova) = &achada
+                && !leitura.ainda_vale(nova.numero())
+            {
+                achada = Procurada::Nenhuma;
+            }
+            let numero = match &achada {
+                Procurada::Nova(nova) => Some(nova.numero()),
+                _ => None,
+            };
+            procura.mudou = numero.is_some_and(|n| leitura.e_a_em_vigor(n));
+            procura.achada = numero.map(str::to_owned);
+            Some(procura.escrever())
+        })?;
         Ok(achada)
     }
 

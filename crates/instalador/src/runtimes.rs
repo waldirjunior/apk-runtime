@@ -145,10 +145,18 @@ impl Runtimes {
         self.pasta.join(nome)
     }
 
-    /// Grava esse arquivo inteiro, na vez deste comando.
-    pub(crate) fn guardar(&self, nome: &str, conteudo: &str) -> Resultado<()> {
+    /// Grava esse arquivo inteiro, na vez deste comando, com o que `conteudo` diz quando ela chega. Nada se ele
+    /// não diz nada.
+    pub(crate) fn guardar(
+        &self,
+        nome: &str,
+        conteudo: impl FnOnce() -> Option<String>,
+    ) -> Resultado<()> {
         let _trava = self.travar()?;
-        self.gravar_inteiro(nome, conteudo)
+        match conteudo() {
+            Some(conteudo) => self.gravar_inteiro(nome, &conteudo),
+            None => Ok(()),
+        }
     }
 
     /// O mesmo caminho, também enquanto não há nenhum.
@@ -509,9 +517,7 @@ impl Runtimes {
         let inteira = sai.clone().filter(|nome| self.confere(nome));
         let estado = self.com_ela(entra, &antes, de_volta || inteira.is_some());
         if sai.as_deref() == Some(entra) {
-            if estado != antes || self.estado_escrito().is_none() {
-                self.gravar_inteiro(ESTADO, &estado.escrever())?;
-            }
+            self.gravar_inteiro(ESTADO, &estado.escrever())?;
             return Ok(None);
         }
         self.gravar_inteiro(ESTADO_DA_TROCA, &estado.escrever())?;
@@ -532,6 +538,7 @@ impl Runtimes {
         let pasta = self.pasta.join(entra);
         let mut estado = antes.clone();
         estado.contar(&pasta);
+        estado.entradas += 1;
         if antes.em_vigor.as_deref() == Some(entra) {
             return estado;
         }
