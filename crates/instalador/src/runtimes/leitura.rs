@@ -42,6 +42,20 @@ impl Leitura<'_> {
         Ok(inteira)
     }
 
+    /// Se o que esta leitura achou ainda é novidade agora: outro comando pode ter posto algo em vigor enquanto a
+    /// procura esperava a rede.
+    pub fn ainda_vale(&self, numero: &str) -> bool {
+        let agora = Leitura::nova(self.runtimes, self.cancelado);
+        let (antes, depois) = (&self.estado, &agora.estado);
+        (antes.entradas, &antes.em_vigor) == (depois.entradas, &depois.em_vigor)
+            || Numero::ler(numero) > ordem(&depois.numero) && agora.e_novidade(numero)
+    }
+
+    /// Se a versão com este número é a em vigor. Quem a acha numa procura viu que ela não está inteira.
+    pub fn e_a_em_vigor(&self, numero: &str) -> bool {
+        Numero::ler(numero) == ordem(&self.estado.numero)
+    }
+
     /// Por que não baixar a versão com este número, se há um motivo. Uma mais velha que a maior que já entrou
     /// aqui, bem assinada quando saiu, traria de volta os defeitos dela. A própria maior serve, se nenhum dos
     /// Runtimes a tem inteira: só para saber isso eles são lidos.

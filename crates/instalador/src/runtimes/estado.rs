@@ -33,6 +33,8 @@ pub(crate) struct Estado {
     pub chaves: Vec<String>,
     /// O número da versão de que a pessoa voltou para a em vigor.
     pub voltou_de: Option<String>,
+    /// Quantas vezes algo entrou aqui, também a mesma versão refeita. Diz se o que se leu antes ainda vale.
+    pub entradas: i64,
 }
 
 impl Estado {
@@ -57,6 +59,7 @@ impl Estado {
                 .filter_map(|c| c.como_texto().map(str::to_owned))
                 .collect(),
             voltou_de: campo("voltou_de"),
+            entradas: lido.campo("entradas")?.como_inteiro()?,
         })
     }
 
@@ -73,6 +76,7 @@ impl Estado {
             campo("maior", &self.maior),
             Some(format!("\"chaves\": [{}]", chaves.join(", "))),
             campo("voltou_de", &self.voltou_de),
+            Some(format!("\"entradas\": {}", self.entradas)),
         ];
         let campos: Vec<String> = campos.into_iter().flatten().collect();
         let texto = format!("{{{}}}\n", campos.join(", "));

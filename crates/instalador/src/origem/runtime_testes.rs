@@ -422,8 +422,8 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
     assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
 
     let mudar = |procura: Procura| {
-        let texto = procura.escrever();
-        m.c.runtimes.guardar(PROCURA, &texto).unwrap();
+        let texto = || Some(procura.escrever());
+        m.c.runtimes.guardar(PROCURA, texto).unwrap();
     };
     let ontem = Some(agora() - UM_DIA);
     mudar(Procura {
@@ -441,7 +441,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
     // O arquivo estragado conta como nenhum.
     fs::write(m.espera(), "x").unwrap();
-    m.c.runtimes.guardar(PROCURA, "{").unwrap();
+    fs::write(m.c.runtimes.caminho(PROCURA), "{").unwrap();
     m.publicar("0.2.0");
     assert!(do_dia().unwrap().is_some());
 }
@@ -772,7 +772,10 @@ fn sem_o_estado_vale_o_que_os_runtimes_inteiros_dizem() {
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
     m.c.voltar().unwrap();
     let arquivo = m.c.runtimes.caminho("estado");
+    fs::remove_file(&arquivo).unwrap();
+    assert!(m.c.runtimes.sabe_atualizar());
     let certo = fs::read_to_string(&arquivo).unwrap();
+    assert!(certo.contains(&Mundo::chaves(&[&OUTRA])), "{certo}");
     let mexido = certo.replace("0.2.0", "0.0.2");
     assert_ne!(mexido, certo);
     for conteudo in [
@@ -836,7 +839,7 @@ fn o_estado_sobrevive_a_uma_morte_no_meio_da_troca() {
     };
     // Antes de o link mudar, vale o de antes.
     anotar(&nomes[1], &nomes[0], &depois);
-    r.guardar("outro", "x").unwrap();
+    r.guardar("outro", || None).unwrap();
     assert_eq!(fs::read(r.caminho("estado")).unwrap(), voltou);
     // Depois, o anotado: nada ainda está escrito, e quem só lê o conclui.
     fs::write(r.caminho("estado"), &depois).unwrap();
@@ -891,4 +894,54 @@ fn dois_pedidos_da_guardada_a_deixam_em_vigor() {
             );
         }
     }
+}
+
+/// Outro comando põe a mesma versão em vigor enquanto a janela lê a lista dela.
+#[test]
+fn a_procura_que_cruza_com_uma_instalacao_nao_diz_que_arquivos_mudaram() {
+    let m = Mundo::novo();
+    m.publicar("0.2.0");
+    let nova = m.c.pasta.join("a-nova");
+    fs::rename(m.pacote("0.2.0"), &nova).unwrap();
+    let pasta = m.c.runtimes.caminho("");
+    let pedacos = std::sync::atomic::AtomicU32::new(0);
+    let na_lista = move || {
+        // O primeiro pedaço é o da API.
+        if pedacos.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+            let outro = Runtimes::novo(pasta.clone());
+            outro.instalar(&nova).unwrap();
+        }
+    };
+    *m.rede.a_cada_pedaco.lock().unwrap() = Some(Box::new(na_lista));
+    assert_eq!(m.procurar_a_do_dia(), Ok(Some(Procurada::Nenhuma)));
+    assert_eq!(m.numero(), "0.2.0");
+    assert_eq!(m.c.runtimes.versao_achada(), None);
+}
+
+/// A faixa dos arquivos que mudaram só vem de uma procura que os viu assim, e sai com a conferência que os vê
+/// certos. A da versão nova fica.
+#[test]
+fn a_conferencia_que_acha_tudo_inteiro_apaga_o_sinal_do_que_mudou() {
+    let m = Mundo::novo();
+    let framework = m.c.runtimes.em_vigor().unwrap().join(FRAMEWORK);
+    let certo = fs::read(&framework).unwrap();
+    m.publicar("0.1.0");
+    fs::write(&framework, "").unwrap();
+    let conferir = || m.c.runtimes.conferir_o_em_vigor(&Cancelamento::default());
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.1.0".into())));
+    assert_eq!(conferir(), Ok(false));
+    assert_eq!(m.c.runtimes.versao_achada(), Some("0.1.0".into()));
+    fs::write(&framework, certo).unwrap();
+    assert_eq!(conferir(), Ok(true));
+    assert_eq!(m.c.runtimes.versao_achada(), None);
+
+    m.publicar("0.2.0");
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
+    assert_eq!(conferir(), Ok(true));
+    assert_eq!(m.c.runtimes.versao_achada(), Some("0.2.0".into()));
+
+    // O que uma versão de antes guardou não diz que viu nada.
+    let sem_dizer = r#"{"formato": "apk-runtime procura 1", "em": 1000, "achada": "0.1.0"}"#;
+    fs::write(m.c.runtimes.caminho(PROCURA), sem_dizer).unwrap();
+    assert_eq!(m.c.runtimes.versao_achada(), None);
 }
