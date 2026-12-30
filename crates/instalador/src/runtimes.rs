@@ -71,6 +71,14 @@ pub enum Papel {
     DeSaida,
 }
 
+/// Quem mais, além deste processo, pode estar usando uma versão.
+#[derive(Clone, Copy)]
+enum Outros {
+    /// Este processo é a janela.
+    Apps,
+    AppsOuJanela,
+}
+
 /// Para que uma versão entra em vigor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Para {
@@ -166,11 +174,15 @@ impl Runtimes {
     }
 
     /// Faz isto com a versão que este processo segura solta: presa por ele, ela não poderia ser refeita no lugar. É
-    /// só para a troca, com a trava na mão, e assim nenhum outro comando a apaga enquanto isso.
-    fn soltando(&self, fazer: impl FnOnce() -> Resultado<()>) -> Resultado<()> {
+    /// só para a troca, com a trava na mão, e assim nenhum outro comando a apaga enquanto isso. `fazer` recebe quem
+    /// mais pode estar usando uma versão.
+    fn soltando(&self, fazer: impl FnOnce(Outros) -> Resultado<()>) -> Resultado<()> {
         let mut uso = self.uso.lock().unwrap_or_else(PoisonError::into_inner);
         let pasta = uso.take().map(|(pasta, _)| pasta);
-        let feito = fazer();
+        let feito = fazer(match pasta {
+            Some(_) => Outros::Apps,
+            None => Outros::AppsOuJanela,
+        });
         *uso = pasta.and_then(|pasta| {
             let posse = usar(&pasta).ok()?;
             Some((pasta, posse))
@@ -345,7 +357,9 @@ impl Runtimes {
     /// Erro se um app usa o Runtime em vigor.
     fn sem_nenhum_app(&self, _trava: &File) -> Resultado<()> {
         match self.atual() {
-            Some(atual) => self.soltando(|| tomar_versao(&self.pasta.join(atual)).map(drop)),
+            Some(atual) => {
+                self.soltando(|outros| tomar_versao(&self.pasta.join(atual), outros).map(drop))
+            }
             None => Ok(()),
         }
     }
@@ -370,7 +384,7 @@ impl Runtimes {
         // mexida depois de instalada. Ela serve aos apps até a nova ficar pronta.
         let mexida = destino.is_dir() && !mesmo_runtime(&destino, &versao, pacote);
         if mexida {
-            self.soltando(|| tomar_versao(&destino).map(drop))?;
+            self.soltando(|outros| tomar_versao(&destino, outros).map(drop))?;
         }
         if mexida || !destino.is_dir() {
             self.montar(|nova| {
@@ -381,7 +395,7 @@ impl Runtimes {
                 quarentena::tirar(nova)?;
                 preparar(nova, &andamento);
                 andamento.seguir()?;
-                self.soltando(|| por_no_lugar(nova, &destino))
+                self.soltando(|outros| por_no_lugar(nova, &destino, outros))
             })?;
         }
         self.por_em_vigor(versao, para)
@@ -440,7 +454,7 @@ impl Runtimes {
             if destino.is_dir() && mesmo_runtime(&destino, &versao, nova) {
                 pastas::apagar(nova)?;
             } else {
-                self.soltando(|| por_no_lugar(nova, &destino))?;
+                self.soltando(|outros| por_no_lugar(nova, &destino, outros))?;
             }
             Ok(versao)
         })?;
@@ -821,19 +835,26 @@ pub fn conferir_com_a_janela(runtime: &Path) -> Resultado<()> {
 
 /// Dá à pasta nova o nome dela. Se já há uma com ele, que foi mexida, as duas trocam de uma vez, e a outra
 /// fica com o nome temporário, para ser apagada; erro se um app a usa.
-fn por_no_lugar(nova: &Path, destino: &Path) -> Resultado<()> {
+fn por_no_lugar(nova: &Path, destino: &Path, outros: Outros) -> Resultado<()> {
     if !destino.is_dir() {
         return fs::rename(nova, destino).map_err(em(destino));
     }
-    let _posse = tomar_versao(destino)?;
+    let _posse = tomar_versao(destino, outros)?;
     pastas::trocar(nova, destino).map_err(em(destino))
 }
 
 /// A posse da pasta de uma versão; erro se um app a usa.
-fn tomar_versao(pasta: &Path) -> Resultado<File> {
+fn tomar_versao(pasta: &Path, outros: Outros) -> Resultado<File> {
+    let (quem, o_que_fechar) = match outros {
+        Outros::Apps => ("um app aberto", "os apps"),
+        Outros::AppsOuJanela => (
+            "um app aberto ou pela janela do APK Runtime",
+            "os apps e a janela",
+        ),
+    };
     tomar(pasta).ok_or_else(|| {
         let versao = nome_de(pasta);
-        format!("o Runtime {versao} está em uso por um app aberto; feche os apps e tente de novo")
+        format!("o Runtime {versao} está em uso por {quem}; feche {o_que_fechar} e tente de novo")
     })
 }
 

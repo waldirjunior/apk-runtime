@@ -1143,7 +1143,7 @@ fn uma_falha_que_passa_nao_poe_o_runtime_velho_do_programa() {
     };
     let app = usar(&m.c.runtimes.em_vigor().unwrap().canonicalize().unwrap()).unwrap();
     m.rede.pedidos();
-    tentar("feche os apps e tente de novo");
+    tentar("em uso por um app aberto");
     assert_eq!(m.rede.pedidos(), Vec::<String>::new(), "antes de baixar");
     drop(app);
     m.rede.responder(&parte, 503, &[], b"");

@@ -191,6 +191,30 @@ fn uma_versao_estragada_nunca_fica_guardada() {
     assert!(c.voltar().is_err());
 }
 
+/// Quem usa a versão pode ser a janela. Ela mesma sabe que não é, porque solta a versão para olhar.
+#[test]
+fn a_versao_em_uso_diz_quem_pode_a_estar_usando() {
+    let c = Cenario::novo();
+    let a = c.instalar(COMMIT_A, "1");
+    let em_vigor = c.runtimes.pasta.join(&a);
+    let janela = Runtimes::novo(c.runtimes.pasta.clone());
+    janela.prender().unwrap();
+    let do_terminal = c.runtimes.conferir_que_da_para_consertar().unwrap_err();
+    assert!(
+        do_terminal.contains("pela janela do APK Runtime")
+            && do_terminal.contains("feche os apps e a janela"),
+        "{do_terminal}"
+    );
+    janela.conferir_que_da_para_consertar().unwrap();
+    let app = usar(&em_vigor).unwrap();
+    let da_janela = janela.conferir_que_da_para_consertar().unwrap_err();
+    assert!(
+        da_janela.contains("por um app aberto; feche os apps e tente"),
+        "{da_janela}"
+    );
+    drop(app);
+}
+
 /// Dois comandos leem qual é a guardada, e o segundo só anda depois de o primeiro trocar.
 #[test]
 fn quem_volta_diz_a_que_versao_e_nao_desfaz_a_volta_do_outro() {
