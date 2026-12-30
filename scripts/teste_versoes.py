@@ -211,6 +211,26 @@ class Publicar(ComVersoes):
         self.assertIn("versão 0.3.0", dito)
         self.assertEqual(len(list(seguinte.iterdir())), 1 + len(self.partes))
 
+    def test_a_lista_confere_so_com_as_chaves_do_pacote_e_como_foi_assinada(self) -> None:
+        def conferir(lista: Path) -> tuple[int, str, str]:
+            comando = [str(PUBLICAR), "conferir", str(self.nova), str(lista)]
+            r = subprocess.run(comando, capture_output=True, text=True, check=False)
+            return r.returncode, r.stdout, r.stderr
+
+        self.assertEqual(conferir(self.lista), (0, "", ""))
+        assinatura, texto = self.lista.read_bytes().split(b"\n", 1)
+        trocada = self.comum / "trocada.lista"
+        for conteudo, motivo in (
+            (assinatura + b"\n" + texto.replace(b"true", b"false", 1), "ou mudou depois"),
+            (b"00ff\n" + texto, "não é uma lista assinada"),
+        ):
+            trocada.write_bytes(conteudo)
+            codigo, _, erro = conferir(trocada)
+            self.assertEqual(codigo, 1)
+            self.assertIn(motivo, erro)
+        self.mudar("chaves-das-versoes", b"# nenhuma\n")
+        self.assertIn("não foi assinada por uma chave", conferir(self.lista)[2])
+
     def mudar(self, nome: str, conteudo: bytes | None) -> None:
         """Até o fim do teste; nulo tira o arquivo. O registro também volta ao que era."""
         for arquivo in (self.nova / nome, self.nova.with_name(f"{self.nova.name}.sha256")):
