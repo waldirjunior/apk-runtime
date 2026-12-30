@@ -101,7 +101,12 @@ class Tela:
 
 
 class JanelaDeTeste:
+    """Sem um servidor do teste em `opcoes`, o GitHub é um endereço deste computador que ninguém
+    atende: com uma chave no pacote, a janela procura sozinha uma versão nova do APK Runtime."""
+
     def __init__(self, caso: ComJanela, programa: Path, *opcoes: str) -> None:
+        if "--github" not in opcoes:
+            opcoes += ("--github", "http://127.0.0.1:1")
         self.caso = caso
         lugares = ("--raiz", caso.raiz, "--lancadores", caso.lancadores)
         lugares += ("--chaveiro", caso.chaveiro, "--runtimes", caso.runtimes)
@@ -410,6 +415,12 @@ class Painel(ComJanela):
             biblioteca.write(bytes([byte ^ 1]))
         janela = self.abrir()
         janela.esperar(lambda t: t.diz("Nenhum app instalado"), "a janela do programa")
+
+    def test_a_janela_de_teste_nunca_procura_no_github_de_verdade(self) -> None:
+        argumentos = self.abrir().processo.args
+        self.assertIn("--github", argumentos)
+        endereco = argumentos[argumentos.index("--github") + 1]
+        self.assertTrue(endereco.startswith("http://127.0.0.1:"), endereco)
 
     def test_so_com_o_teclado(self) -> None:
         janela = self.abrir()
