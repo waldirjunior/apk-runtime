@@ -1336,3 +1336,29 @@ fn so_e_sem_github_quando_nada_respondeu() {
     m.rede.responder(&api(VERSOES), 0, &[], b"");
     assert!(matches!(m.atualizar(), Err(Falha::SemGitHub(_))));
 }
+
+/// Trezentas prévias acima da boa: ela não foi lida, e a resposta não é que não há nenhuma.
+#[test]
+fn so_com_previas_nas_partes_lidas_o_caminho_e_baixar_de_novo() {
+    let m = Mundo::novo();
+    m.anexar("0.9.0", true, &[]);
+    m.tags(&["v0.9.0"]);
+    let previa = m.rede.respostas.lock().unwrap()[&api(VERSOES)]
+        .corpo
+        .clone();
+    let segue = [("Link", r#"<https://api.github.com/x?page=2>; rel="next""#)];
+    for n in 1..=PARTES_DA_LISTA {
+        let parte = api(&VERSOES.replace("&page=1", &format!("&page={n}")));
+        m.rede.responder(&parte, 200, &segue, &previa);
+    }
+    let motivo = m.procurar().unwrap_err().to_string();
+    assert!(motivo.contains("baixe o APK Runtime de novo"), "{motivo}");
+    // Com uma publicada entre elas, e nada mais novo que a em uso, não há o que dizer.
+    m.anexar("0.1.0", false, &[]);
+    m.tags(&["v0.1.0"]);
+    let publicada = m.rede.respostas.lock().unwrap()[&api(VERSOES)]
+        .corpo
+        .clone();
+    m.rede.responder(&api(VERSOES), 200, &segue, &publicada);
+    assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+}

@@ -263,6 +263,13 @@ impl<R: Rede> GitHub<R> {
                 break;
             }
         }
+        if ha_outras && versoes.is_empty() {
+            let pagina = pagina();
+            return Err(Falha::Outra(format!(
+                "as versões mais novas do APK Runtime no GitHub são todas prévias, e as outras não foram \
+                 lidas: para ter a mais nova, baixe o APK Runtime de novo em {pagina}"
+            )));
+        }
         versoes.sort_by(|(a, _), (b, _)| Numero::ler(b).cmp(&Numero::ler(a)));
         Ok(Publicadas { versoes, ha_outras })
     }
