@@ -37,11 +37,18 @@ struct Mundo {
 
 impl Mundo {
     fn novo() -> Mundo {
+        Mundo::que_aceita(&Mundo::chaves(&[&PRIVADA]))
+    }
+
+    /// O mesmo, com este arquivo de chaves no Runtime em vigor.
+    fn que_aceita(chaves: &str) -> Mundo {
         let m = Mundo {
             c: Cenario::novo(),
             rede: DeMentira::default(),
         };
-        m.c.runtimes.instalar(&m.pacote("0.1.0")).unwrap();
+        let pacote = m.pacote("0.1.0");
+        fs::write(pacote.join(CHAVES), chaves).unwrap();
+        m.c.runtimes.instalar(&pacote).unwrap();
         m
     }
 
@@ -282,9 +289,9 @@ fn o_que_nao_confere_nao_entra() {
     assert!(m.recusa().contains("não tem o arquivo APK-Runtime-0.2.0-"));
 
     // Uma segunda chave serve, se o Runtime em vigor a traz.
-    let em_vigor = m.c.runtimes.em_vigor().unwrap();
-    let duas = [PRIVADA, OUTRA].map(|p| ChavePublica::da_privada(&p).unwrap().escrever());
-    fs::write(em_vigor.join(CHAVES), duas.join("\n")).unwrap();
+    drop(m);
+    let m = Mundo::que_aceita(&Mundo::chaves(&[&PRIVADA, &OUTRA]));
+    m.publicar("0.2.0");
     m.anexar("0.2.0", false, &de_outra);
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
 }
@@ -453,10 +460,8 @@ fn a_previa_e_a_que_ainda_esta_sendo_enviada_nao_sao_oferecidas() {
 
 #[test]
 fn sem_chave_no_runtime_ninguem_procura() {
-    let m = Mundo::novo();
+    let m = Mundo::que_aceita("# nenhuma ainda\n");
     m.publicar("0.2.0");
-    let em_vigor = m.c.runtimes.em_vigor().unwrap();
-    fs::write(em_vigor.join(CHAVES), "# nenhuma ainda\n").unwrap();
     assert!(!m.c.runtimes.sabe_atualizar());
     assert_eq!(m.procurar_a_do_dia(), Ok(None));
     assert!(m.recusa().contains("ainda não tem a chave"));
@@ -485,9 +490,7 @@ impl Mundo {
 /// seguintes.
 #[test]
 fn quem_pulou_a_troca_de_chave_chega_a_mais_nova_em_dois_passos() {
-    let m = Mundo::novo();
-    let em_vigor = m.c.runtimes.em_vigor().unwrap();
-    fs::write(em_vigor.join(CHAVES), Mundo::chaves(&[&PRIVADA, &OUTRA])).unwrap();
+    let m = Mundo::que_aceita(&Mundo::chaves(&[&PRIVADA, &OUTRA]));
     m.com_chaves("0.2.0", &[&OUTRA, &TERCEIRA], &OUTRA);
     let depois: Vec<String> = (3..=VERSOES_DO_RUNTIME + 1)
         .map(|n| format!("0.{n}.0"))
@@ -698,15 +701,164 @@ fn quem_voltou_acha_a_versao_guardada_so_quando_pede_e_nao_a_baixa() {
         ("0.3.0".into(), None)
     );
 
-    // A guardada que mudou não serve: a mesma é baixada, e a do ar, se é mais velha que ela, também vale.
+    // A guardada que mudou não serve: a mesma é baixada, e uma mais velha que ela continua a não entrar.
     m.c.runtimes.voltar().unwrap();
     let guardada = m.c.runtimes.caminho(&m.c.papeis()[1].0);
     fs::write(guardada.join(FRAMEWORK), "").unwrap();
     // Sozinha, a janela não lê os Runtimes, e para ela a pessoa só voltou.
     assert_eq!(m.procurar_a_do_dia(), Ok(Some(Procurada::Nenhuma)));
     m.publicar("0.2.0");
-    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
+    assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
     m.publicar("0.3.0");
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
     assert!(m.c.runtimes.em_vigor_confere());
+}
+
+/// Um arquivo do Runtime mais novo que se estragou não diz que ele não tem chave nem que não tem número.
+#[test]
+fn as_chaves_e_o_numero_nao_dependem_do_runtime_que_se_estragou() {
+    let m = Mundo::novo();
+    m.publicar("0.3.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
+    let estragos = [None, Some(""), Some("lixo")];
+    for (arquivo, conteudo) in [CHAVES, "versao"]
+        .into_iter()
+        .flat_map(|a| estragos.map(|c| (a, c)))
+    {
+        let arquivo = m.c.runtimes.em_vigor().unwrap().join(arquivo);
+        match conteudo {
+            None => fs::remove_file(&arquivo).unwrap(),
+            Some(conteudo) => fs::write(&arquivo, conteudo).unwrap(),
+        }
+        let caso = format!("{} com {conteudo:?}", arquivo.display());
+        assert_eq!(m.c.runtimes.numero_em_vigor(), Some("0.3.0".into()));
+        assert_eq!(m.c.runtimes.falta(&m.pacote("0.1.5")), None, "{caso}");
+        m.publicar("0.1.5");
+        assert_eq!(m.atualizar(), Ok(Procurada::Nenhuma), "{caso}");
+        m.publicar("0.3.0");
+        assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())), "{caso}");
+        assert!(m.c.runtimes.em_vigor_confere(), "{caso}");
+    }
+}
+
+/// A 0.2.0 tirou a chave que vazou. O estrago dela, com a 0.1.0 inteira ao lado, não a traz de novo.
+#[test]
+fn a_chave_retirada_nao_volta_com_um_estrago() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&OUTRA], &PRIVADA);
+    m.tags(&["v0.2.0"]);
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    m.com_chaves("0.9.0", &[&PRIVADA], &PRIVADA);
+    m.tags(&["v0.9.0"]);
+    let da_nova = m.c.runtimes.em_vigor().unwrap().join(CHAVES);
+    fs::remove_file(&da_nova).unwrap();
+    assert!(matches!(m.atualizar(), Ok(Procurada::Recusada { .. })));
+    // Nem com a 0.1.0 posta no lugar dela, nem com a 0.2.0 fora do disco.
+    m.c.runtimes.instalar(&m.pacote("0.1.0")).unwrap();
+    m.c.runtimes.instalar(&m.pacote("0.1.1")).unwrap();
+    m.c.runtimes.instalar(&m.pacote("0.1.2")).unwrap();
+    assert_eq!(m.c.papeis().len(), 2);
+    assert!(matches!(m.atualizar(), Ok(Procurada::Recusada { .. })));
+    m.publicar("0.1.9");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nenhuma));
+}
+
+/// Quem já tem o APK Runtime não tem o arquivo do estado, e ele também pode se estragar.
+#[test]
+fn sem_o_estado_vale_o_que_os_runtimes_inteiros_dizem() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&OUTRA], &PRIVADA);
+    m.tags(&["v0.2.0"]);
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    m.c.runtimes.voltar().unwrap();
+    let arquivo = m.c.runtimes.caminho("estado");
+    let certo = fs::read_to_string(&arquivo).unwrap();
+    let mexido = certo.replace("0.2.0", "0.0.2");
+    assert_ne!(mexido, certo);
+    for conteudo in [
+        None,
+        Some(""),
+        Some("{}"),
+        Some(&certo[..40]),
+        Some(&mexido),
+    ] {
+        match conteudo {
+            None => fs::remove_file(&arquivo).unwrap(),
+            Some(conteudo) => fs::write(&arquivo, conteudo).unwrap(),
+        }
+        assert_eq!(m.c.runtimes.falta(&m.pacote("0.2.0")), None, "ela voltou");
+        assert_eq!(fs::read_to_string(&arquivo).unwrap(), certo, "é refeito");
+    }
+
+    // A guardada estragada não diz nada: valem a em vigor e as chaves dela.
+    let guardada = m.c.runtimes.caminho(&m.c.papeis()[1].0);
+    fs::write(guardada.join(FRAMEWORK), "").unwrap();
+    fs::remove_file(&arquivo).unwrap();
+    let falta = m.c.runtimes.falta(&m.pacote("0.2.0"));
+    assert_eq!(falta, Some(crate::runtimes::Falta::MaisVelho));
+    m.publicar("0.1.5");
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.1.5".into())));
+}
+
+/// Um Runtime de antes do estado troca as versões sem o escrever: o que ele diz do que está em vigor não vale
+/// mais, e o que já tinha entrado, sim.
+#[test]
+fn a_troca_de_quem_nao_conhece_o_estado_e_percebida() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&OUTRA], &PRIVADA);
+    m.tags(&["v0.2.0"]);
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    let arquivo = m.c.runtimes.caminho("estado");
+    let de_antes = fs::read(&arquivo).unwrap();
+    m.c.runtimes.voltar().unwrap();
+    fs::write(&arquivo, de_antes).unwrap();
+    assert_eq!(m.c.runtimes.numero_em_vigor(), Some("0.1.0".into()));
+    assert_eq!(m.c.runtimes.falta(&m.pacote("0.2.0")), None);
+    m.com_chaves("0.9.0", &[&PRIVADA], &PRIVADA);
+    m.tags(&["v0.9.0"]);
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
+}
+
+/// O estado vale quando a troca vale, também se quem a fazia morreu no meio.
+#[test]
+fn o_estado_sobrevive_a_uma_morte_no_meio_da_troca() {
+    let m = Mundo::novo();
+    m.publicar("0.2.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+    let r = &m.c.runtimes;
+    let nomes: Vec<String> = m.c.papeis().into_iter().map(|p| p.0).collect();
+    let depois = fs::read(r.caminho("estado")).unwrap();
+    r.voltar().unwrap();
+    let voltou = fs::read(r.caminho("estado")).unwrap();
+    let anotar = |sai: &str, entra: &str, estado: &[u8]| {
+        fs::write(r.caminho("estado-da-troca"), estado).unwrap();
+        fs::write(r.caminho("troca"), format!("{sai}\n{entra}\n")).unwrap();
+    };
+    // Antes de o link mudar, vale o de antes.
+    anotar(&nomes[1], &nomes[0], &depois);
+    r.guardar("outro", "x").unwrap();
+    assert_eq!(fs::read(r.caminho("estado")).unwrap(), voltou);
+    // Depois, o anotado: nada ainda está escrito, e quem só lê o conclui.
+    fs::write(r.caminho("estado"), &depois).unwrap();
+    anotar(&nomes[0], &nomes[1], &voltou);
+    assert_eq!(r.falta(&m.pacote("0.2.0")), None, "ela voltou");
+    assert_eq!(fs::read(r.caminho("estado")).unwrap(), voltou);
+    assert!(!r.caminho("troca").exists());
+}
+
+/// A 0.2.0 se estragou, e a do programa, mais velha, a consertou. O DMG da 0.2.0 a traz de volta.
+#[test]
+fn a_guardada_estragada_nao_segura_o_runtime_que_um_dmg_traz() {
+    let m = Mundo::novo();
+    m.publicar("0.2.0");
+    for arquivo in [CHAVES, FRAMEWORK] {
+        assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
+        fs::write(m.c.runtimes.em_vigor().unwrap().join(arquivo), "").unwrap();
+        m.c.runtimes.instalar(&m.pacote("0.1.0")).unwrap();
+        let falta = m.c.runtimes.falta(&m.pacote("0.2.0"));
+        assert_eq!(falta, Some(crate::runtimes::Falta::MaisVelho), "{arquivo}");
+        m.publicar("0.2.0");
+        let sozinha = Ok(Some(Procurada::Nova("0.2.0".into())));
+        assert_eq!(m.procurar_a_do_dia(), sozinha, "{arquivo}");
+    }
 }
