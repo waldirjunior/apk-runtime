@@ -19,12 +19,13 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Mutex, PoisonError};
 
 use host::pastas;
+use host::permissoes::executavel;
 use instalacao::runtime::{JANELA, conferir, tomar, usar};
 use sha2::{Digest, Sha256};
 
 use self::estado::Estado;
 use self::leitura::Leitura;
-use self::lista::{Fonte, Lista, Parte};
+use self::lista::{Fonte, Lista, Parte, hexadecimal};
 use crate::origem::runtime::PROCURA;
 use crate::origem::{DESISTIU, Numero};
 use crate::{Feito, Resultado, TEMPORARIA, em, escrever, quarentena, rodar};
@@ -262,6 +263,12 @@ impl Runtimes {
         for nome in [&guardado, &inteiro].into_iter().flatten() {
             estado.contar(&self.pasta.join(nome));
         }
+        // De uma que já estava aqui, valem as marcas de agora.
+        for nome in [self.atual(), self.anterior()].into_iter().flatten() {
+            if let Ok(marcas) = marcas(&self.pasta.join(&nome)) {
+                estado.marcas.entry(nome).or_insert(marcas);
+            }
+        }
         let do_guardado = guardado.as_ref().and_then(numero);
         estado.voltou_de = do_guardado.filter(|n| Numero::ler(n) > ordem(&estado.numero));
         estado
@@ -356,9 +363,9 @@ impl Runtimes {
         };
         let versao = versao_dizendo(pacote, &mut andamento.parte(0))?;
         let destino = self.pasta.join(&versao);
-        // O nome sai do conteúdo: se ele não confere, a pasta foi mexida depois de instalada. Ela serve aos
-        // apps até a nova ficar pronta.
-        let mexida = destino.is_dir() && !versao_do(&destino).is_ok_and(|v| v == versao);
+        // O nome sai do conteúdo: se ele não confere, ou se a marca de executável de um arquivo mudou, a pasta foi
+        // mexida depois de instalada. Ela serve aos apps até a nova ficar pronta.
+        let mexida = destino.is_dir() && !mesmo_runtime(&destino, &versao, pacote);
         if mexida {
             self.soltando(|| tomar_versao(&destino).map(drop))?;
         }
@@ -425,7 +432,7 @@ impl Runtimes {
             andamento.seguir()?;
             let destino = self.pasta.join(&versao);
             // Uma que saiu de vigor e ainda espera um app fechar.
-            if destino.is_dir() && versao_do(&destino).is_ok_and(|v| v == versao) {
+            if destino.is_dir() && mesmo_runtime(&destino, &versao, nova) {
                 pastas::apagar(nova)?;
             } else {
                 self.soltando(|| por_no_lugar(nova, &destino))?;
@@ -473,7 +480,8 @@ impl Runtimes {
         }
     }
 
-    /// Se a versão está como foi instalada: o nome dela sai do conteúdo.
+    /// Se a versão está como foi instalada: o nome dela sai do conteúdo, e as marcas de executável são as de quando
+    /// ela entrou.
     fn confere(&self, nome: &str) -> bool {
         self.confere_ou_para(nome, &|| false) == Ok(true)
     }
@@ -485,7 +493,13 @@ impl Runtimes {
         };
         let versao = versao_dizendo(&self.pasta.join(nome), &mut |_| desistiu());
         desistiu()?;
-        Ok(versao.is_ok_and(|versao| versao == nome))
+        Ok(versao.is_ok_and(|versao| versao == nome) && self.tem_as_marcas(nome))
+    }
+
+    fn tem_as_marcas(&self, nome: &str) -> bool {
+        let estado = Estado::ler(&self.pasta.join(ESTADO)).unwrap_or_default();
+        let de_quando_entrou = estado.marcas.get(nome);
+        de_quando_entrou.is_none_or(|m| marcas(&self.pasta.join(nome)).as_ref() == Ok(m))
     }
 
     /// Dá a `fazer` o caminho de uma pasta temporária, e apaga o que ele deixar nela se falhar.
@@ -621,6 +635,12 @@ impl Runtimes {
         let mut estado = antes.clone();
         estado.contar(&pasta);
         estado.entradas += 1;
+        estado
+            .marcas
+            .retain(|nome, _| self.pasta.join(nome).is_dir());
+        if let Ok(marcas) = marcas(&pasta) {
+            estado.marcas.insert(entra.to_owned(), marcas);
+        }
         if antes.em_vigor.as_deref() == Some(entra) {
             return estado;
         }
@@ -874,16 +894,31 @@ fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64) -> Resultado<()>) ->
         tudo.update([0]);
         tudo.update(resumo);
     }
-    let conteudo: String = tudo
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let conteudo = hexadecimal(&tudo.finalize());
     let versao = format!("{commit}{modificado}-{}", &conteudo[..LETRAS]);
     if commit.is_empty() || !eh_versao(&versao) {
         return Err(format!("{}: não diz um commit", arquivo.display()));
     }
     Ok(versao)
+}
+
+/// Se a pasta de um Runtime tem o conteúdo da versão e as marcas de executável do pacote.
+fn mesmo_runtime(pasta: &Path, versao: &str, pacote: &Path) -> bool {
+    let as_mesmas = || marcas(pasta).is_ok_and(|m| marcas(pacote) == Ok(m));
+    versao_do(pasta).is_ok_and(|v| v == versao) && as_mesmas()
+}
+
+/// O resumo dos nomes dos arquivos que têm a marca de executável.
+fn marcas(pacote: &Path) -> Resultado<String> {
+    let mut nomes = Sha256::new();
+    for relativo in arquivos(pacote)? {
+        let arquivo = pacote.join(&relativo);
+        if executavel(&arquivo).map_err(em(&arquivo))? {
+            nomes.update(relativo.to_string_lossy().as_bytes());
+            nomes.update([0]);
+        }
+    }
+    Ok(hexadecimal(&nomes.finalize()))
 }
 
 /// O SHA-256 de um arquivo. `lidos` recebe quantos bytes foram lidos a cada pedaço, e um erro dele para tudo.

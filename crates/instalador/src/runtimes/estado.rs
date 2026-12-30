@@ -8,6 +8,7 @@
 //! O arquivo é escrito na mesma troca que põe uma versão em vigor. Sem ele, ou com ele estragado, vale o que se
 //! lê dos Runtimes que estão inteiros, e ele é refeito.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -35,6 +36,9 @@ pub(crate) struct Estado {
     pub voltou_de: Option<String>,
     /// Quantas vezes algo entrou aqui, também a mesma versão refeita. Diz se o que se leu antes ainda vale.
     pub entradas: i64,
+    /// Por versão, quais arquivos dela tinham a marca de executável quando ela entrou, como `marcas` diz. O nome da
+    /// versão sai do conteúdo, e não cobre isso.
+    pub marcas: BTreeMap<String, String>,
 }
 
 impl Estado {
@@ -51,6 +55,8 @@ impl Estado {
             return None;
         }
         let chaves = lido.campo("chaves")?.como_lista()?.iter();
+        let marcas = lido.campo("marcas")?.como_lista()?.iter();
+        let marcas = marcas.filter_map(|m| m.como_texto()?.split_once(' '));
         Some(Estado {
             em_vigor: campo("em_vigor"),
             numero: campo("numero"),
@@ -60,6 +66,9 @@ impl Estado {
                 .collect(),
             voltou_de: campo("voltou_de"),
             entradas: lido.campo("entradas")?.como_inteiro()?,
+            marcas: marcas
+                .map(|(versao, marcas)| (versao.to_owned(), marcas.to_owned()))
+                .collect(),
         })
     }
 
@@ -69,6 +78,10 @@ impl Estado {
             Some(format!("\"{nome}\": {}", json::texto(valor)))
         };
         let chaves: Vec<String> = self.chaves.iter().map(|c| json::texto(c)).collect();
+        let marcas = self.marcas.iter();
+        let marcas: Vec<String> = marcas
+            .map(|(versao, marcas)| json::texto(&format!("{versao} {marcas}")))
+            .collect();
         let campos = [
             Some(format!("\"formato\": \"{FORMATO}\"")),
             campo("em_vigor", &self.em_vigor),
@@ -77,6 +90,7 @@ impl Estado {
             Some(format!("\"chaves\": [{}]", chaves.join(", "))),
             campo("voltou_de", &self.voltou_de),
             Some(format!("\"entradas\": {}", self.entradas)),
+            Some(format!("\"marcas\": [{}]", marcas.join(", "))),
         ];
         let campos: Vec<String> = campos.into_iter().flatten().collect();
         let texto = format!("{{{}}}\n", campos.join(", "));

@@ -236,6 +236,12 @@ class Publicar(ComVersoes):
                 self.mudar(nome, conteudo)
                 self.recusado(motivo, "--primeira")
                 self.doCleanups()
+        programa = "system/bin/lancador"
+        modo = (self.nova / programa).stat().st_mode
+        self.addCleanup((self.nova / programa).chmod, modo)
+        (self.nova / programa).chmod(modo & ~0o111)
+        self.recusado(f"{programa} mudou depois de scripts/empacotar", "--primeira")
+        self.doCleanups()
         registro = self.nova.with_name(f"{self.nova.name}.sha256")
         self.mudar("versao", b"0.2.0\n")
         registro.unlink()
