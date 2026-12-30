@@ -163,7 +163,7 @@ On a MacBook with an Apple M4. Details and conditions are in [performance](desem
 - **How many apps would run.** The project has tested the apps it wrote itself, the React Native template and one public app. Each new app asks for new things.
 - **How much a cold launch varies**, right after the Mac is turned on. There is a single measurement, of [2.26 s](../../medicoes/primeira-entrega.md#a-abertura-a-frio).
 - **Another macOS version.** Everything was tested on macOS 26.
-- **Distribution.** Signing with an Apple certificate is still to be done, and some licences are still to be confirmed ([licences](licencas.md)).
+- **Distribution.** Nothing has been published. The Mac download will be one line in the Terminal, without an Apple account ([what is missing](instalar-e-abrir.md#what-is-missing-for-distribution)), and some licences are still to be confirmed ([licences](licencas.md)).
 
 ## Read more
 

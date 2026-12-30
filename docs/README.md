@@ -6,7 +6,7 @@ O que é o APK Runtime, o que ele roda e como experimentar está no [`README.md`
 
 ## Estado
 
-Em 2026-12-24. O estado de cada Degrau vale o que está no [roadmap](roadmap/README.md), que é onde ele muda.
+Em 2026-12-29. O estado de cada Degrau vale o que está no [roadmap](roadmap/README.md), que é onde ele muda.
 
 | Data | Marco |
 |---|---|
@@ -15,6 +15,7 @@ Em 2026-12-24. O estado de cada Degrau vale o que está no [roadmap](roadmap/REA
 | 2026-12-22 | [Degrau 1](roadmap/degrau-1-app-kotlin-em-janela.md) concluído: o app Kotlin em janela nativa. As frentes passam a andar em paralelo |
 | 2026-12-23 | [Degrau 2](roadmap/degrau-2-biblioteca-nativa.md) concluído: as bibliotecas nativas do APK. Sandbox próprio, Lançador, atualização e cofre de chaves aceitos |
 | 2026-12-24 | [React Native](roadmap/degrau-3-react-native.md), [WebView](roadmap/degrau-4-webview.md), [tela inicial do Orca Mobile](roadmap/degrau-5-orca-tela-inicial.md) e [Primeira entrega](roadmap/degrau-6-primeira-entrega.md) em andamento. Decidido seguir com o interpretador rápido do ART ([portão P4](roadmap/degrau-3-react-native.md#portão-p4)). A assinatura com Developer ID fica adiada. O projeto passa a ser aberto, sob a MPL-2.0 ([ADR 0048](adr/0048-projeto-aberto-sob-a-mpl.md)) |
+| 2026-12-29 | A conta de desenvolvedor da Apple não será aberta, pelo custo. O download público para Mac será sem ela, por uma linha colada no Terminal ([nota do ADR 0049](adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md#nota-de-2026-12-29-sobre-a-conta-da-apple-e-o-download)); o script está sendo feito, e nada foi publicado. Uma chave só, sem cópia, assina as versões ([ADR 0045](adr/0045-uma-chave-sem-copia-assina-as-versoes.md)) |
 
 ## Onde está cada coisa
 

@@ -249,12 +249,19 @@ Changing a key means publishing a version that carries the new one. People who s
 
 ## What is missing for distribution
 
-The project hasn't opened an Apple developer account, and the goal of signing and notarising is postponed ([Step 6](../../roadmap/degrau-6-primeira-entrega.md#metas)). Still to do:
+The project won't open an Apple developer account, because of the cost. So nothing is signed with an Apple certificate or notarised ([Step 6](../../roadmap/degrau-6-primeira-entrega.md#metas)).
+
+There will be a public download for Mac all the same, free of charge, decided on 2026-12-29: one line that the user copies from the GitHub page and pastes into the Terminal. What `curl` downloads doesn't get the quarantine mark, which is what makes macOS refuse an app that isn't notarised. The script is still being written, and nothing has been published.
+
+What the account would change, for anyone who wants to distribute with their own:
 
 1. **Developer ID**, the certificate Apple gives to developers, and **notarisation** of the Runtime. The Launcher created on the user's machine would still be ad hoc, because the key isn't there. A notarised Launcher would have to be built beforehand, per app, by whoever distributes it.
 2. **Closing off the loading of `libhost`.** Today another program running as the user, outside the sandbox, can replace the Runtime's files or point a Launcher at another folder, and get to the app's passwords. With Developer ID, the Launcher would check who signed `libhost` before loading it ([ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md#o-que-protege-e-o-que-não)).
-3. **Launcher stability.** Recompiling the program with other tools changes the ad hoc identity. Until there is a Developer ID, a distribution has to ship the same binary every time, or a migration for the keys.
-4. **The page engine's licence**, which requires that the user be able to replace the library ([licences](licencas.md)).
+
+What any distribution has to take care of:
+
+1. **Launcher stability.** Recompiling the program with other tools changes the ad hoc identity. A distribution has to ship the same binary every time, or a migration for the keys.
+2. **The page engine's licence**, which requires that the user be able to replace the library ([licences](licencas.md)).
 
 ## Pitfalls
 

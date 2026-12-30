@@ -8,10 +8,12 @@ As escolhas e os motivos estão no [ADR 0049](../adr/0049-instalador-para-baixar
 
 Uma pessoa que nunca abriu um terminal baixa o APK Runtime do GitHub num Mac, instala um APK, usa o app e o mantém atualizado.
 
+**O download passa pelo Terminal.** O dono do projeto decidiu em 2026-12-29 não abrir a conta de desenvolvedor da Apple, pelo custo, e oferecer o download público para Mac sem ela, de graça: a pessoa copia uma linha da página do GitHub e a cola no Terminal. O que o `curl` baixa não leva a marca de quarentena, que é o que faz o macOS recusar um app não notarizado ([nota do ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md#nota-de-2026-12-29-sobre-a-conta-da-apple-e-o-download)). O script ainda está sendo feito, e nada foi publicado.
+
 ## Depende de
 
 - **Para a janela, a origem de versões e a atualização do Runtime (DI.2 a DI.8):** o aceite do ADR 0049, dado pelo dono do projeto em 2026-12-28.
-- **Para publicar (DI.9 a DI.12):** o [Degrau 6](degrau-6-primeira-entrega.md) concluído, com o portão P6, e o inventário de licenças da DI.11. A conta da Apple (decisão 4 do ADR) ficou para depois; a D6.10, adiada, é retomada aqui pela DI.10 quando houver uma.
+- **Para publicar (DI.9 a DI.12):** o [Degrau 6](degrau-6-primeira-entrega.md) concluído, com o portão P6, e o inventário de licenças da DI.11. A conta da Apple (decisão 4 do ADR) não será aberta, e por isso a DI.10 fica de fora, como a D6.10.
 
 ## App do Degrau
 
@@ -21,7 +23,7 @@ O `hello-kotlin`, compilado aqui, em todos os testes. O Orca Mobile oficial na c
 
 | Meta | Resultado | Verificação |
 |---|---|---|
-| DI.1 | Sabe-se o que a pessoa vê ao abrir um app nosso baixado, sem conta da Apple, no macOS 26 e no 27 | Os [passos abaixo](#a-prova-da-quarentena), com alguém no Mac: o texto de cada aviso, e o que a sonda gravou. Entrada da decisão 4 |
+| DI.1 | Sabe-se o que a pessoa vê ao abrir um app nosso baixado, sem conta da Apple, no macOS 26 e no 27 | Os [passos abaixo](#a-prova-da-quarentena), com alguém no Mac: o texto de cada aviso, e o que a sonda gravou. A decisão 4 já foi tomada; a prova ainda diz o que vê quem baixa pelo navegador |
 | DI.2 | O Instalador recusa o APK que não abriria: parte de app dividido, conjunto, outra arquitetura, biblioteca obrigatória ausente e Android mais novo | Teste por caso, visto falhar antes nos quatro que hoje instalam. Cada mensagem diz o que a pessoa pode fazer |
 | DI.3 | O exame de um APK, sem instalar: pacote, nome, ícone, versão, chave, impedimentos, avisos e o que ele é em relação ao instalado (novo, atualização, a mesma, mais antigo, de outra chave) | Teste por situação. Depois do exame não sobra arquivo. O arquivo trocado entre o exame e a instalação não é instalado |
 | DI.4 | A lógica da janela, sem janela: a lista, as telas, os textos e o que cada botão pode em cada estado, com o trabalho demorado fora da thread da janela | Testes de unidade que rodam nos três sistemas. App aberto, falha no meio e pedido repetido entre os casos |
@@ -30,11 +32,11 @@ O `hello-kotlin`, compilado aqui, em todos os testes. O Orca Mobile oficial na c
 | DI.7 | A origem de versões: ligar um endereço do GitHub, avisar, baixar a pedido e atualizar | Contra um servidor local: prévia, tags de outros produtos, `0.0.100` contra `0.0.75`, resumo errado, outra chave, outro pacote, mais antiga, rede que cai no meio e limite de pedidos. Sem clique, nada é baixado. Com a janela fechada, nenhuma conexão |
 | DI.8 | O Runtime se atualiza pela janela, com a lista de arquivos assinada pelo projeto e um número de versão | Lista adulterada, chave errada, arquivo trocado, disco cheio e parada no meio: o Runtime em vigor não muda. Com um app aberto, ele segue na versão dele |
 | DI.9 | O pacote do macOS: o `APK Runtime.app` num DMG, com o Runtime dentro, sem quarentena depois de instalado | Um Runtime instalado a partir de um pacote marcado não tem a marca em nenhum arquivo. Instala num Mac limpo, ou numa conta nova, sem ferramentas de desenvolvedor. O SHA-256 do Lançador é o registrado |
-| DI.10 | Assinado com Developer ID e notarizado, se houver conta. O Lançador confere quem assinou a `libhost` | `spctl` aceita o pacote baixado. Uma `libhost` de outra assinatura é recusada. Um app instalado antes mantém as senhas |
+| DI.10 | **Fica de fora:** a conta não será aberta. Assinado com Developer ID e notarizado. O Lançador confere quem assinou a `libhost` | `spctl` aceita o pacote baixado. Uma `libhost` de outra assinatura é recusada. Um app instalado antes mantém as senhas |
 | DI.11 | Os avisos e os fontes: a licença de cada peça do framework, o arquivo de avisos do produto, o fonte da biblioteca Java e o do CEF | Um programa confere que todo arquivo do pacote tem licença e aviso, e que os fontes vão na mesma página. Revisão do dono do projeto |
 | DI.12 | A primeira versão publicada, com um roteiro de instalação no README | Uma pessoa de fora instala e abre um app só com o README, e o que a travou é anotado |
 
-DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em ordem. DI.6, DI.7, DI.8 e DI.9 andam em paralelo depois da DI.5. DI.10 e DI.11 antes da DI.12.
+DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em ordem. DI.6, DI.7, DI.8 e DI.9 andam em paralelo depois da DI.5. DI.11 antes da DI.12.
 
 ### Andamento
 
@@ -144,7 +146,7 @@ Colar com ⌘V no campo não é testado de ponta a ponta. O teste confere que o 
 
 **O Lançador congelado.** O SHA-256 está em [`lancador.sha256`](../../compilacao/pacote/lancador.sha256). Os testes e o `scripts/gerar-dmg` falham se o build der outro, também por causa de um compilador novo. Mudar o número é decisão do dono do projeto.
 
-**A assinatura** é ad hoc em tudo. Os nove programas têm hardened runtime, cada um só com as permissões de que precisa, e o framework do CEF passa em `codesign --verify --strict`. A conta da Apple entra no lugar do `-` dos comandos de assinar. Com ela, sai a permissão que dispensa a validação de bibliotecas.
+**A assinatura** é ad hoc em tudo. Os nove programas têm hardened runtime, cada um só com as permissões de que precisa, e o framework do CEF passa em `codesign --verify --strict`. Quem distribuir com a sua conta da Apple põe a identidade dela no lugar do `-` dos comandos de assinar. Com ela, sai a permissão que dispensa a validação de bibliotecas.
 
 O teste ([`teste_dmg.py`](../../scripts/teste_dmg.py)) monta o DMG fora da vista, copia o app, faz a primeira abertura, instala o `hello-kotlin` e o abre. O que só uma pessoa vê, numa conta nova do macOS, que o teste não cria porque pediria senha de administrador:
 
@@ -245,7 +247,7 @@ Os da coluna "Verificação", e:
 
 Além da comum, em [`qualidade.md`](../qualidade.md):
 
-- [ ] DI.1 a DI.12 concluídas, ou a DI.10 adiada por decisão registrada.
+- [ ] DI.1 a DI.12 concluídas, ou a DI.10 de fora por decisão registrada (a de 2026-12-29).
 - [x] O ADR 0049 aceito, e o G4 e o G5 mudados com o texto que o dono do projeto aceitou (2026-12-28).
 - [ ] O guia [instalar e abrir](../guias/instalar-e-abrir.md) e o README, nas duas línguas, contam o caminho pela janela.
 
@@ -253,7 +255,7 @@ Além da comum, em [`qualidade.md`](../qualidade.md):
 
 | Risco | Saída |
 |---|---|
-| Sem conta, o macOS não oferece o botão para um app ad hoc | A DI.1 responde antes de qualquer pacote. Se não oferecer, a conta passa a ser condição para publicar, e até lá vale o caminho pelo terminal |
+| Sem conta, o macOS não oferece o botão para um app ad hoc | O download público não depende dele: vai pelo Terminal, sem a marca de quarentena. A DI.1 diz se o DMG baixado pelo navegador também serve |
 | O inventário acha no framework uma licença fora do G1 | A peça sai do jar, ou a primeira versão espera o framework compilado do fonte |
 | O programa do Lançador precisa mudar depois da primeira versão | A migração das chaves entra antes da mudança, com teste |
 | O GitHub muda ou limita a API | A janela diz que não conseguiu procurar, e o arquivo escolhido à mão continua a valer |

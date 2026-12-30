@@ -2,7 +2,7 @@
 
 This guide explains how the Runtime separates an app from the rest of the computer, where it keeps the passwords the app protects, how the app opens a link in the browser, and what this separation doesn't promise.
 
-Status: in `main`, every installed app opens under a sandbox profile of its own and keeps keys in a vault tied to the Keychain; signing with an Apple certificate is postponed, and a malicious APK is out of scope.
+Status: in `main`, every installed app opens under a sandbox profile of its own and keeps keys in a vault tied to the Keychain; nothing is signed with an Apple certificate, and a malicious APK is out of scope.
 
 ## The problem
 
@@ -97,7 +97,7 @@ The vault supports AES in GCM mode, which is what the anchor app uses. The rest 
 
 **What the vault protects:** one app's credentials against the Runtime's other apps, and against anyone who only reads files, such as a copy of the Installation, a backup or another Mac.
 
-**What it doesn't protect:** a program already running as the user, outside the sandbox, can replace files the Launcher loads and receive the key under its identity. The local signature doesn't close that. Signing with Developer ID, the certificate Apple gives to developers, would close the Runtime's part, and is postponed ([Step 6](../../roadmap/degrau-6-primeira-entrega.md#metas)). The app's code also runs in the same process as the keys: the vault doesn't hide the app's keys from the app.
+**What it doesn't protect:** a program already running as the user, outside the sandbox, can replace files the Launcher loads and receive the key under its identity. The local signature doesn't close that. Signing with Developer ID, the certificate Apple gives to developers, would close the Runtime's part, and won't be done: the project won't open the account, because of the cost ([Step 6](../../roadmap/degrau-6-primeira-entrega.md#metas)). The app's code also runs in the same process as the keys: the vault doesn't hide the app's keys from the app.
 
 ## Opening a link without giving the app the power to open anything
 
@@ -147,7 +147,7 @@ The numbers are from the project's MacBook, with macOS 26.
 - The profile and the vault have only been proven on macOS 26.
 - Accessibility: VoiceOver can't read the window of an app under the profile, and Android's Views aren't exposed to it yet.
 - The vault with the user's real keychain isn't exercised by an automated test, which uses a keychain of its own.
-- Developer ID and notarisation (the check Apple performs before distribution) are postponed. The `disable-library-validation` entitlement is still in the signature.
+- Developer ID and notarisation (the check Apple performs before distribution) are left out, because they need the Apple account. The `disable-library-validation` entitlement is still in the signature.
 - Taking the Installation folder to another Mac doesn't take the credentials.
 - If the Launcher's program changes in a Runtime version, the ad hoc identity (a signature without a certificate) changes, and the key no longer opens. There is no migration ([ADR 0030](../../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md#consequences)).
 - An entry deleted from the key file can be put back by whoever kept a copy. Android prevents that with hardware.
