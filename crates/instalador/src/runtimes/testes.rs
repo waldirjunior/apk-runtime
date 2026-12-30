@@ -372,6 +372,31 @@ fn cada_versao_nova_e_preparada_uma_vez_antes_de_entrar_em_vigor() {
     assert_eq!(c.em_vigor(), "3");
 }
 
+/// O que falta não é chamado: abrir um programa que não existe cria por um instante um processo, com as travas
+/// deste.
+#[test]
+fn sem_o_preparador_ou_com_ele_barrado_a_instalacao_segue_e_diz_por_que() {
+    let c = Cenario::novo();
+    let andamento = Andamento {
+        dizer: &|_, _| (),
+        cancelado: &|| false,
+        total: 1,
+    };
+    let falha = |pacote: &Path| tentar_o_preparo(pacote, &andamento).unwrap_err();
+    let sem_ele = c.pacote(COMMIT_A, "1");
+    assert_eq!(falha(&sem_ele), format!("falta {PREPARADOR}"));
+    c.runtimes.instalar(&sem_ele).unwrap();
+    assert_eq!(c.em_vigor(), "1");
+
+    let barrado = c.pacote_que_prepara(COMMIT_B, "2", "exit 1");
+    assert!(falha(&barrado).contains("exit status: 1"));
+    let preparador = File::open(barrado.join(PREPARADOR)).unwrap();
+    host::permissoes::permitir(&preparador, false).unwrap();
+    assert!(falha(&barrado).contains("Permission denied"));
+    c.runtimes.instalar(&barrado).unwrap();
+    assert_eq!(c.em_vigor(), "2");
+}
+
 /// Um pacote baixado pelo navegador traz a marca, e a cópia dele a herda. Ela sai antes de o macOS conferir
 /// o código. O preparador do teste não a tem: rodar um programa marcado abriria um aviso na tela.
 #[cfg(target_os = "macos")]
