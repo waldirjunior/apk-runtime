@@ -17,7 +17,7 @@ use host::cofre::{self, Chaveiro, TAMANHO};
 use instalador::Resultado;
 use instalador::origem::runtime::{CHAVES, arquivo_da_lista, arquivo_da_parte, e_mais_nova};
 use instalador::runtimes::conferir_com_a_janela;
-use instalador::runtimes::lista::{ChavePublica, Lista, chaves, hexadecimal, resumos_do_pacote};
+use instalador::runtimes::lista::{ChavePublica, Lista, Retrato, chaves, retratos_do_pacote};
 
 const AJUDA: &str = "\
 uso: publicar [--chaveiro ARQUIVO] [--sem-perguntar] COMANDO
@@ -101,9 +101,9 @@ fn executar(argumentos: &mut Vec<String>) -> Result<(), Falha> {
         }
         ["registrar", pacote] => {
             let registro = registro_de(Path::new(pacote));
-            let linhas = resumos_do_pacote(Path::new(pacote))?
+            let linhas = retratos_do_pacote(Path::new(pacote))?
                 .into_iter()
-                .map(|(nome, resumo)| format!("{}  {nome}\n", hexadecimal(&resumo)));
+                .map(|(nome, retrato)| format!("{}  {nome}\n", retrato.escrever()));
             fs::write(&registro, linhas.collect::<String>()).map_err(em(&registro))?;
         }
         ["versao", pacote, pasta, ref resto @ ..] => {
@@ -154,7 +154,7 @@ impl DoChaveiro {
 fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
     conferir_a_arvore(versao.pacote)?;
     conferir_com_a_janela(versao.pacote)?;
-    conferir_o_registro(versao.pacote, &resumos_do_pacote(versao.pacote)?)?;
+    conferir_o_registro(versao.pacote, &retratos_do_pacote(versao.pacote)?)?;
     let aceitas = ler_chaves(&versao.pacote.join(CHAVES))?;
     let publica = privada.usar(ChavePublica::da_privada)?;
     if !aceitas.contains(&publica) {
@@ -190,7 +190,7 @@ fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
             Ok(Box::new(BufWriter::new(saida)))
         })?;
         // De novo, agora com o que foi lido para as partes, que é o que vai ser assinado.
-        conferir_o_registro(versao.pacote, &montada.resumos())?;
+        conferir_o_registro(versao.pacote, &montada.retratos())?;
         let assinada = privada.usar(|c| montada.assinar(c))?;
         // Como o Runtime de quem recebe a lê.
         Lista::conferir(&assinada, &aceitas)?;
@@ -225,7 +225,7 @@ fn registro_de(pacote: &Path) -> PathBuf {
 /// Isto pega o pacote mudado depois, por engano ou por um programa que só mexa nele. Não pega um programa que
 /// rode com a conta de quem publica e saiba disto: ele alcança também o registro, os fontes e as ferramentas do
 /// build. Nem um binário compilado antes, de outra árvore: `scripts/empacotar` leva o que o build deixou.
-fn conferir_o_registro(pacote: &Path, lidos: &BTreeMap<String, [u8; 32]>) -> Resultado<()> {
+fn conferir_o_registro(pacote: &Path, lidos: &BTreeMap<String, Retrato>) -> Resultado<()> {
     let registro = registro_de(pacote);
     let texto = fs::read_to_string(&registro)
         .map_err(|e| format!("{}: {e}: rode scripts/empacotar", registro.display()))?;
@@ -243,10 +243,10 @@ fn conferir_o_registro(pacote: &Path, lidos: &BTreeMap<String, [u8; 32]>) -> Res
     if let Some(nome) = gerados.keys().find(|n| !lidos.contains_key(**n)) {
         return mudou(nome, "saiu");
     }
-    for (nome, resumo) in lidos {
+    for (nome, retrato) in lidos {
         match gerados.get(nome.as_str()) {
             None => return mudou(nome, "entrou"),
-            Some(gerado) if *gerado != hexadecimal(resumo) => return mudou(nome, "mudou"),
+            Some(gerado) if *gerado != retrato.escrever() => return mudou(nome, "mudou"),
             Some(_) => {}
         }
     }

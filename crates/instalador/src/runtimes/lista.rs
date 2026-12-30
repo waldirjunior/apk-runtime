@@ -50,13 +50,32 @@ fn nomes(pacote: &Path) -> Resultado<Vec<String>> {
     Ok(nomes.map(|nome| nome.replace('\\', "/")).collect())
 }
 
-/// O nome e o SHA-256 de cada arquivo do pacote, lido agora.
-pub fn resumos_do_pacote(pacote: &Path) -> Resultado<BTreeMap<String, [u8; 32]>> {
+/// O que não pode mudar num arquivo depois de gerado.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Retrato {
+    resumo: [u8; 32],
+    executavel: bool,
+}
+
+impl Retrato {
+    /// O SHA-256, com `+x` depois dele se o arquivo tem a marca de executável.
+    pub fn escrever(&self) -> String {
+        let marca = if self.executavel { "+x" } else { "" };
+        format!("{}{marca}", hexadecimal(&self.resumo))
+    }
+}
+
+/// O nome e o retrato de cada arquivo do pacote, lido agora.
+pub fn retratos_do_pacote(pacote: &Path) -> Resultado<BTreeMap<String, Retrato>> {
     let nomes = nomes(pacote)?.into_iter();
     nomes
         .map(|nome| {
-            let resumo = resumo_do(&pacote.join(&nome), &mut |_| Ok(()))?;
-            Ok((nome, resumo))
+            let arquivo = pacote.join(&nome);
+            let retrato = Retrato {
+                resumo: resumo_do(&arquivo, &mut |_| Ok(()))?,
+                executavel: executavel(&arquivo).map_err(em(&arquivo))?,
+            };
+            Ok((nome, retrato))
         })
         .collect()
 }
@@ -301,10 +320,16 @@ impl Lista {
         Lista::ler(&Lista { numero, partes }.escrever())
     }
 
-    /// O nome e o SHA-256 de cada arquivo.
-    pub fn resumos(&self) -> BTreeMap<String, [u8; 32]> {
+    /// O nome e o retrato de cada arquivo.
+    pub fn retratos(&self) -> BTreeMap<String, Retrato> {
+        let retrato = |item: &Item| Retrato {
+            resumo: item.resumo,
+            executavel: item.executavel,
+        };
         let itens = self.arquivos();
-        itens.map(|item| (item.nome.clone(), item.resumo)).collect()
+        itens
+            .map(|item| (item.nome.clone(), retrato(item)))
+            .collect()
     }
 
     pub fn tamanho_instalado(&self) -> u64 {

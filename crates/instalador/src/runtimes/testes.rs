@@ -720,3 +720,32 @@ fn o_arquivo_que_nao_se_grava_diz_por_que_e_nao_deixa_resto() {
         "{cheio}"
     );
 }
+
+/// Sem a marca, o sistema não executa o arquivo, e o conteúdo dele é o mesmo. A versão não muda de nome por isso.
+#[test]
+fn a_marca_de_executavel_que_mudou_e_um_arquivo_que_mudou() {
+    let c = Cenario::novo();
+    let a = c.instalar(COMMIT_A, "1");
+    let inteiro = || c.runtimes.em_vigor_confere(&|| false).unwrap();
+    let em_vigor = c.runtimes.em_vigor().unwrap();
+    let (programa, jar) = (
+        em_vigor.join(PREPARADOR),
+        em_vigor.join("system/framework/framework.jar"),
+    );
+    for (modo, arquivo) in [("-x", &programa), ("+x", &jar)] {
+        assert!(inteiro());
+        chmod(modo, arquivo);
+        assert!(!inteiro(), "{modo} {}", arquivo.display());
+        assert_eq!(c.instalar(COMMIT_A, "1"), a);
+    }
+    assert!(inteiro());
+    assert!(executavel(&programa).unwrap() && !executavel(&jar).unwrap());
+
+    // A guardada também é conferida, e a que já estava aqui antes de as marcas serem escritas vale como está.
+    c.instalar(COMMIT_B, "2");
+    chmod("-x", &c.runtimes.pasta.join(&a).join(PREPARADOR));
+    assert!(c.voltar().is_err());
+    fs::remove_file(c.runtimes.pasta.join(ESTADO)).unwrap();
+    c.voltar().unwrap();
+    assert!(inteiro());
+}
