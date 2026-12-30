@@ -702,3 +702,21 @@ fn uma_procura_le_cada_runtime_uma_vez_e_para_quando_a_pessoa_desiste() {
         }
     }
 }
+
+#[test]
+fn o_arquivo_que_nao_se_grava_diz_por_que_e_nao_deixa_resto() {
+    let c = Cenario::novo();
+    c.instalar(COMMIT_A, "1");
+    // Uma pasta no lugar dele não sai para ele entrar.
+    fs::create_dir_all(c.runtimes.pasta.join("outro/dentro")).unwrap();
+    let gravar = || c.runtimes.guardar("outro", || Some("x".into()));
+    assert!(gravar().unwrap_err().contains("outro: "));
+    let restos = fs::read_dir(&c.runtimes.pasta).unwrap();
+    let restos = restos.filter(|i| nome_de(&i.as_ref().unwrap().path()).starts_with(TEMPORARIA));
+    assert_eq!(restos.count(), 0);
+    let cheio = nao_gravado(Path::new("x"), io::ErrorKind::StorageFull.into());
+    assert!(
+        cheio.starts_with("falta espaço no disco: libere"),
+        "{cheio}"
+    );
+}

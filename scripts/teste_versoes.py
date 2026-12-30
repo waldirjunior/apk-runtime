@@ -451,12 +451,12 @@ class Atualizar(ComVersoes):
         subprocess.run([*criar, "-volname", "Teste do APK Runtime", str(imagem)], check=True)
         montar(self, imagem, self.runtimes)
         self.preparar()
-        # As partes iguais são clones e cabem; a que muda não cabe em 10 MB.
+        # As partes iguais são clones e cabem; a que muda não cabe em 20 MB.
         ocupa = self.runtimes / "ocupa"
         mega = bytes(1_000_000)
         with ocupa.open("wb", buffering=0) as enchendo:
             try:
-                while shutil.disk_usage(self.runtimes).free > 10 * len(mega):
+                while shutil.disk_usage(self.runtimes).free > 20 * len(mega):
                     enchendo.write(mega)
             except OSError as e:
                 # O APFS às vezes conta como livre o que a instalação apagou e ele não devolveu.

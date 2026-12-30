@@ -920,11 +920,13 @@ fn gravar_app(pasta: &Path, apk: &[u8], registro: &Registro) -> Resultado<()> {
 
 /// Grava o arquivo e espera ele chegar ao disco.
 fn gravar(caminho: &Path, conteudo: &[u8]) -> Resultado<()> {
-    let gravado = File::create(caminho).and_then(|mut arquivo| {
-        arquivo.write_all(conteudo)?;
-        arquivo.sync_all()
-    });
-    gravado.map_err(em(caminho))
+    escrever(caminho, conteudo).map_err(em(caminho))
+}
+
+fn escrever(caminho: &Path, conteudo: &[u8]) -> io::Result<()> {
+    let mut arquivo = File::create(caminho)?;
+    arquivo.write_all(conteudo)?;
+    arquivo.sync_all()
 }
 
 #[cfg(test)]
