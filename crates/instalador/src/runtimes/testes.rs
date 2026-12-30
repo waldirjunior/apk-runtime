@@ -60,23 +60,20 @@ impl Cenario {
             fs::write(arquivo, conteudo).unwrap();
         }
         fs::write(pacote.join("commit"), format!("{commit}\n")).unwrap();
-        let preparador = pacote.join(PREPARADOR);
-        let roteiro = format!(
-            "#!/bin/sh\necho \"$1\" >> '{}'\n",
-            self.preparos().display()
-        );
-        fs::write(&preparador, roteiro).unwrap();
-        let executavel = Command::new("/bin/chmod")
-            .arg("+x")
-            .arg(&preparador)
-            .status();
-        assert!(executavel.unwrap().success());
+        let programa = File::open(pacote.join(PROGRAMA)).unwrap();
+        host::permissoes::permitir(&programa, true).unwrap();
         pacote
     }
 
-    /// Onde o preparador de mentira anota cada pasta que recebeu.
-    fn preparos(&self) -> PathBuf {
-        self.pasta.join("preparos")
+    /// O mesmo, com este roteiro no lugar do programa que prepara o código. Só quem trata do preparo o usa: o
+    /// macOS confere cada programa novo que roda, e isso leva mais que o resto da instalação.
+    fn pacote_que_prepara(&self, commit: &str, conteudo: &str, roteiro: &str) -> PathBuf {
+        let pacote = self.pacote(commit, conteudo);
+        let preparador = pacote.join(PREPARADOR);
+        fs::write(&preparador, format!("#!/bin/sh\n{roteiro}\n")).unwrap();
+        let preparador = File::open(preparador).unwrap();
+        host::permissoes::permitir(&preparador, true).unwrap();
+        pacote
     }
 
     /// Volta à guardada. Diz a que saiu e a que entrou.
@@ -102,6 +99,8 @@ impl Cenario {
     }
 }
 
+/// O arquivo do pacote de mentira com a marca de executável.
+const PROGRAMA: &str = "system/bin/lancador";
 pub(crate) const COMMIT_A: &str = "aaaaaaaaaaaa1111111111111111111111111111";
 pub(crate) const COMMIT_B: &str = "bbbbbbbbbbbb2222222222222222222222222222";
 
@@ -326,22 +325,26 @@ fn pacote_incompleto_ou_com_link_nao_entra() {
 #[test]
 fn cada_versao_nova_e_preparada_uma_vez_antes_de_entrar_em_vigor() {
     let c = Cenario::novo();
-    let preparados = || fs::read_to_string(c.preparos()).unwrap_or_default();
-    c.instalar(COMMIT_A, "1");
-    c.instalar(COMMIT_A, "1");
+    let preparos = c.pasta.join("preparos");
+    let anotar = format!("echo \"$1\" >> '{}'", preparos.display());
+    let instalar = |commit: &str, conteudo: &str, roteiro: &str| {
+        let pacote = c.pacote_que_prepara(commit, conteudo, roteiro);
+        c.runtimes.instalar(&pacote).unwrap();
+    };
+    let preparados = || fs::read_to_string(&preparos).unwrap_or_default();
+    instalar(COMMIT_A, "1", &anotar);
+    instalar(COMMIT_A, "1", &anotar);
     let nova = c.runtimes.pasta.join(TEMPORARIA);
     let vistos = preparados();
     assert_eq!(vistos.lines().count(), 1, "{vistos}");
     assert!(vistos.starts_with(&nova.display().to_string()), "{vistos}");
     c.voltar().unwrap_err();
-    c.instalar(COMMIT_B, "2");
+    instalar(COMMIT_B, "2", &anotar);
     c.voltar().unwrap();
     assert_eq!(preparados().lines().count(), 2);
 
     // Um preparador que falha não impede a instalação.
-    let pacote = c.pacote(COMMIT_B, "3");
-    fs::write(pacote.join(PREPARADOR), "#!/bin/sh\nexit 1\n").unwrap();
-    c.runtimes.instalar(&pacote).unwrap();
+    instalar(COMMIT_B, "3", "exit 1");
     assert_eq!(c.em_vigor(), "3");
 }
 
@@ -351,13 +354,9 @@ fn cada_versao_nova_e_preparada_uma_vez_antes_de_entrar_em_vigor() {
 #[test]
 fn o_runtime_de_um_pacote_baixado_fica_sem_a_quarentena() {
     let c = Cenario::novo();
-    let pacote = c.pacote(COMMIT_A, "1");
     let no_preparo = c.pasta.join("marcas");
-    let roteiro = format!(
-        "#!/bin/sh\n/usr/bin/xattr -r \"$1\" >'{}'\n",
-        no_preparo.display()
-    );
-    fs::write(pacote.join(PREPARADOR), roteiro).unwrap();
+    let roteiro = format!("/usr/bin/xattr -r \"$1\" >'{}'", no_preparo.display());
+    let pacote = c.pacote_que_prepara(COMMIT_A, "1", &roteiro);
     let marcados = [
         "system/lib64/libhost.dylib",
         "system/framework/framework.jar",
@@ -462,9 +461,8 @@ fn quem_esperou_a_vez_nao_poe_o_runtime_velho_por_cima_do_novo() {
 #[test]
 fn a_instalacao_diz_o_andamento_do_comeco_ao_fim() {
     let c = Cenario::novo();
-    let pacote = c.pacote(COMMIT_A, "1");
-    let roteiro = "#!/bin/sh\necho '1 4'; echo 'outra coisa'; echo '4 4'\n";
-    fs::write(pacote.join(PREPARADOR), roteiro).unwrap();
+    let roteiro = "echo '1 4'; echo 'outra coisa'; echo '4 4'";
+    let pacote = c.pacote_que_prepara(COMMIT_A, "1", roteiro);
     let ditos = Mutex::new(Vec::new());
     let dizer = |passo, fracao| ditos.lock().unwrap().push((passo, fracao));
     c.runtimes.instalar_dizendo(&pacote, &dizer).unwrap();
@@ -729,7 +727,7 @@ fn a_marca_de_executavel_que_mudou_e_um_arquivo_que_mudou() {
     let inteiro = || c.runtimes.em_vigor_confere(&|| false).unwrap();
     let em_vigor = c.runtimes.em_vigor().unwrap();
     let (programa, jar) = (
-        em_vigor.join(PREPARADOR),
+        em_vigor.join(PROGRAMA),
         em_vigor.join("system/framework/framework.jar"),
     );
     for (modo, arquivo) in [("-x", &programa), ("+x", &jar)] {
@@ -743,7 +741,7 @@ fn a_marca_de_executavel_que_mudou_e_um_arquivo_que_mudou() {
 
     // A guardada também é conferida, e a que já estava aqui antes de as marcas serem escritas vale como está.
     c.instalar(COMMIT_B, "2");
-    chmod("-x", &c.runtimes.pasta.join(&a).join(PREPARADOR));
+    chmod("-x", &c.runtimes.pasta.join(&a).join(PROGRAMA));
     assert!(c.voltar().is_err());
     fs::remove_file(c.runtimes.pasta.join(ESTADO)).unwrap();
     c.voltar().unwrap();
