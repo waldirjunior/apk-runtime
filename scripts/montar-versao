@@ -45,7 +45,7 @@ versao="$(cat "$PACOTE/versao")"
 destino="$SAIDA/versoes/$versao"
 montando="$SAIDA/versoes/.montando"
 trap 'rm -rf "$montando"' EXIT
-rm -rf "$montando" "$destino"
+rm -rf "$montando"
 mkdir -p "$montando"
 
 # Primeiro o que recusa a árvore mudada, o pacote de outro commit, o número velho e a chave que não serve.
@@ -65,5 +65,7 @@ etapa "Versão $versao: conferência"
 cp -c "$SAIDA/dmg/APK-Runtime-$versao.dmg" "$SAIDA/dmg/instalar.sh" "$PACOTE/AVISOS.txt" \
   "$FONTES_DO_BINARIO"/*.tar.xz "$montando/"
 (cd "$RAIZ" && leve /usr/bin/python3 "$RAIZ/scripts/conferir_versao.py" "$montando")
+# Só agora: até aqui, a que já estava montada continua inteira.
+rm -rf "$destino"
 mv "$montando" "$destino"
 printf '\nEm %s. Nada foi enviado.\n' "${destino/#$RAIZ/<raiz>}"

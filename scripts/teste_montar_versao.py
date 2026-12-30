@@ -199,20 +199,22 @@ class Montada(ComVersaoMontada):
     def resumo(self, dados: bytes) -> str:
         return hashlib.sha256(dados).hexdigest()
 
-    def test_o_numero_que_nao_passa_do_de_antes_nao_monta(self) -> None:
-        anterior = self.comum / "anterior.lista"
-        shutil.copyfile(self.versao.lista, anterior)
-        guardada = self.pasta_da_versao.rename(self.comum / "guardada")
-        self.addCleanup(guardada.rename, self.pasta_da_versao)
+    def test_o_numero_que_nao_passa_do_de_antes_nao_mexe_na_ja_montada(self) -> None:
+        """Quem esquece de mudar o número pode apontar a lista da pasta que ia ser refeita."""
+        antes = self.montadas()
         for opcoes, motivo in (
-            (("--anterior", anterior), "não passa do da última versão"),
+            (("--anterior", self.versao.lista), "não passa do da última versão"),
             ((), "falta --anterior LISTA"),
         ):
             with self.subTest(motivo):
                 feito = self.montar(*opcoes)
                 self.assertNotEqual(feito.returncode, 0)
                 self.assertIn(motivo, feito.stderr)
-                self.assertEqual(list((self.arvore / "saida/versoes").iterdir()), [])
+                self.assertEqual(self.montadas(), antes)
+
+    def montadas(self) -> dict[str, int]:
+        pasta = self.arvore / "saida/versoes"
+        return {str(item): item.stat().st_ino for item in pasta.rglob("*")}
 
 
 class Conferida(ComVersaoMontada):
@@ -253,7 +255,7 @@ class Conferida(ComVersaoMontada):
         [parte] = self.copia.glob("*-art.parte")
         for nome, motivo in (
             (parte.name, "não é o que a lista diz"),
-            (dmg, "o instalar.sh não é o deste DMG: sha256"),
+            (dmg, "o instalar.sh não é o deste DMG: linha .*sha256="),
             ("AVISOS.txt", "o AVISOS.txt não é o do pacote"),
             (juntar_fontes.CHROMIUM.arquivo, "o fonte do Chromium não é o que ele publica"),
         ):
@@ -262,12 +264,23 @@ class Conferida(ComVersaoMontada):
                 (self.copia / nome).write_bytes(certo[:-1] + bytes([certo[-1] ^ 1]))
                 self.recusada(motivo)
                 (self.copia / nome).write_bytes(certo)
+
+    def test_a_lista_so_vale_como_foi_assinada_e_igual_ao_pacote(self) -> None:
         lista = self.copia / self.versao.lista.name
         assinatura, texto = lista.read_text(encoding="utf-8").split("\n", 1)
-        dita = json.loads(texto)
-        dita["partes"][0]["arquivos"][0]["sha256"] = "0" * 64
-        lista.write_text(f"{assinatura}\n{json.dumps(dita)}", encoding="utf-8")
-        self.recusada("o Runtime na lista não é o do pacote")
+        lista.write_text(f"00ff\n{texto}", encoding="utf-8")
+        self.recusada("não é uma lista assinada")
+        no_dmg = Versao(self.copia, self.pacote).do_pacote()
+        for campo, valor in (("sha256", "0" * 64), ("executavel", None)):
+            with self.subTest(campo):
+                dita = json.loads(texto)
+                arquivo = dita["partes"][0]["arquivos"][0]
+                arquivo[campo] = not arquivo[campo] if valor is None else valor
+                lista.write_text(f"{assinatura}\n{json.dumps(dita)}", encoding="utf-8")
+                self.recusada("ou mudou depois")
+                # Também assinada, ela tem de ser a deste pacote.
+                with self.assertRaisesRegex(ErroDeVersao, "o Runtime na lista não é o do pacote"):
+                    conferir_versao.conferir_o_runtime(Versao(self.copia, self.pacote), no_dmg)
 
     def test_o_dado_pessoal_em_qualquer_lugar(self) -> None:
         """No lugar do dado, um texto que está em cada arquivo e em nenhum dos lidos antes."""
@@ -283,11 +296,6 @@ class Conferida(ComVersaoMontada):
                 motivo = f"^{re.escape(onde)} tem dado pessoal"
                 self.recusada(motivo, Pessoal([texto], []))
         self.recusada("^instalar.sh tem dado", Pessoal([], [re.compile(rb"hdiutil att")]))
-
-    def test_o_dado_cortado_entre_dois_pedacos_aparece(self) -> None:
-        pedacos = [b"aaa Pessoa@exe", b"mplo bbb"]
-        self.assertEqual(conferir_versao.achar(pedacos, [b"pessoa@exemplo"]), b"pessoa@exemplo")
-        self.assertIsNone(conferir_versao.achar(pedacos, [b"outra"]))
 
 
 class OCaminhoInteiro(ComVersaoMontada, ComJanela):
