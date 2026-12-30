@@ -2,7 +2,7 @@
 
 This guide explains how an APK file becomes an app with a name and an icon on macOS, how it is updated without losing its data, how it opens and closes, and what is missing before it can be distributed.
 
-Status: in `main`, the `apk-runtime` command and a window install, update, roll back and remove an APK; the Installer creates a macOS app for each one and keeps the Runtime in a folder of its own; `scripts/gerar-dmg` makes the file to download, which has not been published yet; nothing is signed with an Apple certificate or notarised.
+Status: in `main`, the `apk-runtime` command and a window install, update, roll back and remove an APK; the Installer creates a macOS app for each one and keeps the Runtime in a folder of its own; `scripts/gerar-dmg` makes the file to download and the script that installs it, which have not been published yet; nothing is signed with an Apple certificate or notarised.
 
 ## The problem
 
@@ -199,9 +199,55 @@ New versions go through it too ([`versoes.rs`](../../../crates/instalador/src/pa
 
 The test uses the window without it ever appearing ([`teste_painel.py`](../../../scripts/teste_painel.py) and [`teste_painel_versoes.py`](../../../scripts/teste_painel_versoes.py)). Clicks are events created inside its own process, its text is read from what it tells accessibility, and the picture is the window drawing itself in memory.
 
+## Installing with one line in the Terminal
+
+> **No version has been published yet, and the line below doesn't work today.** It starts working with the [first version](publicar-uma-versao.md).
+
+People who never had the project need a way to the open window that doesn't go through compiling. On a Mac with Apple Silicon and macOS 14.4 or later, it is pasting this in the Terminal:
+
+```sh
+curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
+```
+
+**Why not a DMG downloaded by the browser.** What a browser downloads gets a quarantine mark from macOS. With it, an app that Apple hasn't notarised doesn't open with a click. The APK Runtime isn't notarised, because the project doesn't pay for Apple's developer account. What `curl` downloads doesn't get the mark ([measured](../../pesquisa/instalador-para-baixar.md#sem-conta-da-apple)).
+
+**What the script does** ([`instalar.sh`](../../../compilacao/dmg/instalar.sh)):
+
+1. Sees whether the Mac will do, whether there is space and whether the APK Runtime is closed.
+2. Downloads its own version's DMG, and no other, and checks the SHA-256 it carries written inside.
+3. Checks the app's signature, copies it and only then puts it in place of the previous one, if there was one.
+4. Deletes what it downloaded and opens the window. With `| bash -s -- --no-open`, it doesn't open it.
+
+The app goes to `/Applications` or, when you can't write there, to the Applications folder inside your home folder. The apps already installed and their data aren't touched. If something fails, or with Ctrl+C halfway, nothing changes and nothing is left on disk.
+
+**What it never does:** ask for a password, use `sudo`, change a Mac setting or remove the quarantine mark. If something on the Mac puts the mark on what it downloaded, or if a company's rule forbids the app, it says so and stops.
+
+### Whom you trust
+
+**For the first installation, HTTPS and the project's account on GitHub.** Whoever took over that account could swap the script and the DMG together. The SHA-256 inside the script doesn't protect against that: it catches a damaged download or a DMG from another version. The app's signature doesn't say who made it either, because there is no certificate behind it.
+
+**Once installed, the project's key.** Updates through the window only go in [with its signature](#the-runtime-updates-itself-and-only-accepts-what-the-project-signed), and the key isn't kept on GitHub. Running the line again is another first installation, and depends only on HTTPS and the account once more.
+
+**To read the script before running it:**
+
+```sh
+curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh -o instalar.sh
+less instalar.sh
+bash instalar.sh
+```
+
+### Removing everything
+
+1. In the APK Runtime's window, for each app, **Mais ações** (More actions) and **Remover** (Remove). The app, its data, its icon and its key in the Keychain all go.
+2. Close the window and put `APK Runtime.app` in the Trash, from `/Applications` or from the Applications folder inside your home folder.
+3. In the Finder, under **Go** and **Go to Folder**, open `~/Library/Application Support` and put the `APK Runtime` folder in the Trash. That is the Runtime.
+4. The file `~/Library/Preferences/apkruntime.instalador.plist` keeps the window's size. It can go too.
+
+The first step comes first because it is the only one that removes the Keychain items. The script left nothing anywhere else.
+
 ## The file to download
 
-People who download a Mac app expect a DMG: open it, drag to Applications, use it. [`scripts/gerar-dmg`](../../../scripts/gerar-dmg) makes that file. `APK Runtime.app` carries a whole Runtime inside.
+People who download a Mac app expect a DMG: open it, drag to Applications, use it. [`scripts/gerar-dmg`](../../../scripts/gerar-dmg) makes that file, and it is what the [Terminal line](#installing-with-one-line-in-the-terminal) downloads. `APK Runtime.app` carries a whole Runtime inside.
 
 The problem is the first launch. The window is a library of the installed Runtime, and there isn't one yet. So the program looks for the library first in the Runtime in use, then in the one inside the app. Opened from the latter, the window installs it, showing the progress, and carries on.
 
@@ -260,7 +306,7 @@ Changing a key means publishing a version that carries the new one. People who s
 
 The project won't open an Apple developer account, because of the cost. So nothing is signed with an Apple certificate or notarised ([Step 6](../../roadmap/degrau-6-primeira-entrega.md#metas)).
 
-There will be a public download for Mac all the same, free of charge, decided on 2026-12-29: one line that the user copies from the GitHub page and pastes into the Terminal. What `curl` downloads doesn't get the quarantine mark, which is what makes macOS refuse an app that isn't notarised. The script is still being written, and nothing has been published.
+There will be a public download for Mac all the same, free of charge, decided on 2026-12-29: one line that the user copies from the GitHub page and pastes into the Terminal. What `curl` downloads doesn't get the quarantine mark, which is what makes macOS refuse an app that isn't notarised. The script is ready ([what it does](#installing-with-one-line-in-the-terminal)), and nothing has been published.
 
 What the account would change, for anyone who wants to distribute with their own:
 
@@ -305,6 +351,7 @@ App launch times are in [performance](desempenho.md).
 
 ## Still unanswered
 
+- Nobody has run the Terminal line on a clean Mac. The test follows it to an open app, with a local server and test folders ([`teste_montar_versao.py`](../../../scripts/teste_montar_versao.py)), and goes through each refusal ([`teste_instalar_sh.py`](../../../scripts/teste_instalar_sh.py)). What it doesn't see is macOS opening the window, a real company rule, and whether macOS asks for permission for the Terminal to replace an app already in `/Applications`.
 - Opening the Launcher from the Finder, the Dock or `open` has no automated test, because it would take the user's focus. Reopening an app that is closing through them is tested up to the companion, which in the test only says what it would open.
 - Ending the session or shutting the Mac down with an app open hasn't been done for real. The test gives the app the same event macOS sends.
 - The macOS file picker and the open More actions menu have no automated test, because they would appear on screen: the test answers the picker and triggers the menu items.

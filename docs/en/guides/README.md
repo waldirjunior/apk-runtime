@@ -24,6 +24,7 @@ They are for people who can program and don't know the project. Every technical 
 | [Isolation and secrets](isolamento-e-segredos.md) | What separates an app from the rest of the computer, and where do its passwords live? |
 | [Network and certificates](rede-e-certificados.md) | How does the app use the Mac's network, and whom does it trust? |
 | [Installing and opening](instalar-e-abrir.md) | How does an APK become a Mac app, and how is it updated? |
+| [Building and publishing a version](publicar-uma-versao.md) | What goes on a version's page, and in what order? |
 | [Performance](desempenho.md) | What does it cost, how was that measured, and which measurement mistakes were made? |
 | [Testing a runtime](testar-um-runtime.md) | How do you know it is right without an Android next to it? |
 | [Licences](licencas.md) | What was left out, and why? |

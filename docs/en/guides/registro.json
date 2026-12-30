@@ -1,7 +1,7 @@
 {
   "README.md": {
-    "en": "0675920b926fe1b9dde713ae7780b4f89505e1fa8a157b08e0a3069707990509",
-    "pt": "9c75286dd4bed71fe20562d37a032c8d44d3f664752d2a024247b14549f533a8"
+    "en": "95ff6c63006710c6c6c725ef140fb0d8318410d709ce42338b78d959b4de1efd",
+    "pt": "a32c26601e311fdd2d49782d09140388b1e43984d802a5bc6bff7e59d9b7c957"
   },
   "agentes-em-paralelo.md": {
     "en": "59693de8e9689f8da7a181dea039261d469e48f88bd477a16bde7c49e5f0073f",
@@ -28,8 +28,8 @@
     "pt": "378d53b14e729e57b03f8cb87e5724f7e1bd8c1b70049722e161c5c7a0611cc7"
   },
   "instalar-e-abrir.md": {
-    "en": "173369e99dc39ecdd5cd6a86b638dfa4c8a471a7d4d5c8b147081df69528e404",
-    "pt": "be7163c649ff5cb1dfae3a6e95066dc48143af66349cac3b0dde77f03f962526"
+    "en": "4ad182c192148e727b828a635e573d83bed16938221fe91eecbb0e9ab1f55222",
+    "pt": "b27910aa3a3359944c9b24e6cca6b38d3f457467096bd4ae9daefbbeaedb49a5"
   },
   "isolamento-e-segredos.md": {
     "en": "7998f17a97c1f3e01a0e9ede6487d0d037db817dff1927082aaa5e2f9dd93cd8",
@@ -42,6 +42,10 @@
   "licencas.md": {
     "en": "02c2aa4f6296b45edb1dc0c9ccc2a87b42873d1da79133f251e1ecaa5dff8442",
     "pt": "39fe4db1159202d3618058ca7f47e73b2b1afcd7960001f90bc3ca60c1660433"
+  },
+  "publicar-uma-versao.md": {
+    "en": "fb4f8ca783c57d21ce50f3e162a6941880740f5a4a960e962ceab1615f51da19",
+    "pt": "c257114e55df1580561258889560982a3d1238baf2606758892fab57f89cc49d"
   },
   "react-native-e-hermes.md": {
     "en": "d56a9dc0dd27c38607d36f464d04cbf7b41be6964ecbddfbf583beafc1b20374",

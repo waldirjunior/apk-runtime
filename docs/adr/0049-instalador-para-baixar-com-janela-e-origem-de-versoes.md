@@ -180,4 +180,4 @@ O resto não muda: os arquivos do Runtime e os APKs só são baixados depois do 
 
 **Haverá download público para Mac, de graça e sem a conta,** também por decisão do dono do projeto. A pessoa copia uma linha da página do GitHub e a cola no Terminal. O motivo é técnico: o que o `curl` baixa não leva a marca de quarentena ([medido](../pesquisa/instalador-para-baixar.md#sem-conta-da-apple)), e é ela que faz o macOS recusar um app não notarizado. O caminho pelo `curl`, que as opções acima deixavam para quem é técnico, passa a ser o do download público.
 
-O script ainda está sendo feito, e nada foi publicado.
+O script está pronto e é gerado com cada versão ([`instalar.sh`](../../compilacao/dmg/instalar.sh)). Nada foi publicado.

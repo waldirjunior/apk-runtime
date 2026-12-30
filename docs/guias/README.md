@@ -24,6 +24,7 @@ Eles são para quem sabe programar e não conhece o projeto. Cada afirmação t�
 | [Isolamento e segredos](isolamento-e-segredos.md) | O que separa um app do resto do computador, e onde ficam as senhas dele? |
 | [Rede e certificados](rede-e-certificados.md) | Como o app usa a rede do Mac, e em quem ele confia? |
 | [Instalar e abrir](instalar-e-abrir.md) | Como um APK vira um app do Mac, e como ele é atualizado? |
+| [Montar e publicar uma versão](publicar-uma-versao.md) | O que vai na página de uma versão, e em que ordem? |
 | [Desempenho](desempenho.md) | Quanto custa, como se mediu, e que erros de medição foram cometidos? |
 | [Testar um runtime](testar-um-runtime.md) | Como saber que está certo sem um Android ao lado? |
 | [Licenças](licencas.md) | O que ficou de fora, e por quê? |
