@@ -20,7 +20,7 @@
 >
 > - **Um só Mac testado** (Apple M4), com poucos apps. A maioria dos apps Android ainda não roda.
 > - **Nunca reproduzido em outro Mac.** Um clone limpo só chegou à janela aberta no Mac em que o projeto é desenvolvido.
-> - **Não há binário.** Você compila do fonte.
+> - **Ainda não há binário.** Você compila do fonte.
 > - **Só rode APK em que você confia.** O sandbox não foi feito para conter código hostil.
 >
 > `apk-runtime` é nome de trabalho.
@@ -106,7 +106,9 @@ O [guia de visão geral](docs/guias/visao-geral.md) acompanha um app do clique a
 
 ## Experimente
 
-Você compila do fonte. Não há binário pronto, e não é preciso ter conta de desenvolvedor da Apple.
+Você compila do fonte. Não é preciso ter conta de desenvolvedor da Apple.
+
+**Ainda não há nada para baixar.** A primeira versão será instalada por uma linha colada no Terminal, de graça: ela busca o APK Runtime nas versões deste repositório, confere, põe na pasta Aplicativos e abre, sem senha e sem `sudo`. Não será um DMG baixado pelo navegador, porque o app não é notarizado pela Apple, e o macOS bloqueia o que um navegador baixa sem isso. [O que o script faz, e em quem você confia ao rodá-lo](docs/guias/instalar-e-abrir.md#instalar-por-uma-linha-no-terminal).
 
 **Você precisa** de um Mac com Apple Silicon e disto:
 

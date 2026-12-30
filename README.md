@@ -20,7 +20,7 @@ It is an experiment in giving an Android app its own window, Dock icon and sandb
 >
 > - **One Mac tested** (Apple M4), with a handful of apps. Most Android apps will not run yet.
 > - **Never reproduced on another Mac.** A clean clone has reached the open window only on the Mac the project is developed on.
-> - **No binaries.** You build it from source.
+> - **No binaries yet.** You build it from source.
 > - **Only run APKs you trust.** The sandbox was not designed to contain hostile code.
 >
 > `apk-runtime` is a working name.
@@ -106,7 +106,9 @@ The [overview guide](docs/en/guides/visao-geral.md) follows one app from the cli
 
 ## Try it
 
-You build it from source. There are no binaries, and you do not need an Apple Developer account.
+You build it from source. You do not need an Apple Developer account.
+
+**There is nothing to download yet.** The first version will install with one line pasted in the Terminal, free of charge: it fetches the APK Runtime from this repository's releases, checks it, puts it in your Applications folder and opens it, with no password and no `sudo`. It will not be a DMG to download with the browser, because the app is not notarized by Apple, and macOS blocks what a browser downloads without that. [What the script does, and whom you trust when you run it](docs/en/guides/instalar-e-abrir.md#installing-with-one-line-in-the-terminal).
 
 **You need** an Apple Silicon Mac with these:
 

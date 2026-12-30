@@ -8,7 +8,7 @@ As escolhas e os motivos estão no [ADR 0049](../adr/0049-instalador-para-baixar
 
 Uma pessoa que nunca abriu um terminal baixa o APK Runtime do GitHub num Mac, instala um APK, usa o app e o mantém atualizado.
 
-**O download passa pelo Terminal.** O dono do projeto decidiu em 2026-12-29 não abrir a conta de desenvolvedor da Apple, pelo custo, e oferecer o download público para Mac sem ela, de graça: a pessoa copia uma linha da página do GitHub e a cola no Terminal. O que o `curl` baixa não leva a marca de quarentena, que é o que faz o macOS recusar um app não notarizado ([nota do ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md#nota-de-2026-12-29-sobre-a-conta-da-apple-e-o-download)). O script ainda está sendo feito, e nada foi publicado.
+**O download passa pelo Terminal.** O dono do projeto decidiu em 2026-12-29 não abrir a conta de desenvolvedor da Apple, pelo custo, e oferecer o download público para Mac sem ela, de graça: a pessoa copia uma linha da página do GitHub e a cola no Terminal. O que o `curl` baixa não leva a marca de quarentena, que é o que faz o macOS recusar um app não notarizado ([nota do ADR 0049](../adr/0049-instalador-para-baixar-com-janela-e-origem-de-versoes.md#nota-de-2026-12-29-sobre-a-conta-da-apple-e-o-download)). O script está pronto ([abaixo](#a-linha-do-terminal)), e nada foi publicado.
 
 ## Depende de
 
@@ -47,7 +47,8 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.7, pronta em 2026-12-29**, com a lógica, a rede do macOS, os comandos e [a janela](#as-versões-novas-na-janela).
 - **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Os onze estão corrigidos, cada um com um teste que falha sem o conserto. O que mudou está no [guia](../guias/instalar-e-abrir.md).
 - **DI.8, com a lógica, os comandos, a assinatura e a janela prontos em 2026-12-29.** Está decidido que é [uma chave só, sem cópia](../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). Falta criá-la, com o dono do projeto, na hora da primeira versão. Até lá ela fica desligada.
-- **DI.9, com o DMG e os testes prontos em 2026-12-29.** Falta [o que só uma pessoa vê](#o-pacote-para-baixar), numa conta nova do macOS.
+- **DI.9, com o DMG, a linha do Terminal e os testes prontos em 2026-12-29.** Falta [o que só uma pessoa vê](#a-linha-do-terminal), num Mac que nunca teve o projeto.
+- **DI.12, com o comando que monta uma versão pronto em 2026-12-29.** `scripts/montar-versao` deixa numa pasta tudo o que a página dela leva, conferido, e não envia nada. Faltam a chave, a autorização do dono do projeto e os passos do [guia](../guias/publicar-uma-versao.md).
 - **DI.11, com a conferência pronta e as perguntas de licença respondidas em 2026-12-29.** O fonte está junto e conferido, e nada foi enviado. Falta a revisão do dono do projeto.
 
 **Como ficou a lógica da janela (DI.4).** Está em [`painel.rs`](../../crates/instalador/src/painel.rs). A janela de cada sistema desenha uma `Tela`, que é só dado, e devolve o que a pessoa fez. Uma ação só vale se for um botão ligado na tela daquele momento: é o que barra o clique repetido e a confirmação de uma folha que já deu lugar a outra. Abrir um Lançador é a única parte que cada sistema entrega. Os testes usam um motor de mentira, sem arquivo nem programa do sistema. Eles rodam no macOS e, na integração contínua, no Linux. Para o Windows, só compilam: ninguém os rodou lá.
@@ -119,6 +120,24 @@ O que se decidiu no caminho:
 - O VoiceOver ouve o começo e o fim do download, e não cada passo. A barra diz quanto falta a quem for até ela.
 
 Colar com ⌘V no campo não é testado de ponta a ponta. O teste confere que o campo está com o teclado e aceita o que se cola, numa área de transferência só dele. O macOS só entrega o atalho ao programa ativo, e o do teste nunca é.
+
+### A linha do Terminal
+
+O script é o [`instalar.sh`](../../compilacao/dmg/instalar.sh), que `scripts/gerar-dmg` gera ao lado do DMG com o número e o SHA-256 dele. O que ele faz, em quem a pessoa confia e como remover tudo estão no [guia](../guias/instalar-e-abrir.md#instalar-por-uma-linha-no-terminal). O que se decidiu no caminho:
+
+- **Ele roda o `apk-runtime` da cópia nova antes de trocar qualquer coisa.** O comando, sem argumentos, só diz como se usa. Se uma regra do Mac proíbe o programa, a pessoa sabe antes de haver algo instalado.
+- **A cópia fica pronta ao lado, e a troca são duas mudanças de nome.** Um Ctrl+C espera por elas e pela montagem do DMG, que de outro modo ficaria montado sem ninguém saber.
+- **Quem já o tem só na pasta Aplicativos da sua conta fica com ele lá**, mesmo podendo escrever em `/Applications`. Assim não fica com dois.
+- **No bash 3.2, o do macOS, uma variável colada numa letra com acento leva o primeiro byte dela para o nome.** O texto saía quebrado. O teste procura por isso no script inteiro.
+
+O teste das recusas é o [`teste_instalar_sh.py`](../../scripts/teste_instalar_sh.py): download cortado, SHA-256 errado, processador e macOS que não servem, disco sem espaço, pasta sem permissão, app de outro no lugar, app aberto, quarentena, programa proibido, troca que o Mac não deixa, e Ctrl+C no download, na montagem e na cópia. O do caminho inteiro é o [`teste_montar_versao.py`](../../scripts/teste_montar_versao.py): uma versão montada com uma chave de teste, instalada pelo script dela, com o `hello-kotlin` instalado e aberto, e o script de novo por cima com os dados mantidos.
+
+O que só uma pessoa vê, num Mac que nunca teve o projeto e com uma versão publicada:
+
+- A linha com o GitHub de verdade, por HTTPS e com o redirecionamento dele.
+- O macOS abrir a janela pelo `open`. No teste, ele é um de mentira, e a janela é a que não aparece.
+- Se o macOS pede licença para o Terminal trocar um app que já está em `/Applications`.
+- O Mac de uma empresa que proíbe o app.
 
 ### O pacote para baixar
 

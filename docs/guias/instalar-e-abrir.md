@@ -2,7 +2,7 @@
 
 Este guia responde como um arquivo APK vira um app com nome e ícone no macOS, como ele é atualizado sem perder os dados, como abre e fecha e o que falta para distribuir.
 
-Estado: em `main`, o comando `apk-runtime` e uma janela instalam, atualizam, voltam e removem um APK; o Instalador cria um app do macOS para cada um e mantém o Runtime numa pasta própria; `scripts/gerar-dmg` faz o arquivo para baixar, que ainda não foi publicado; nada é assinado com certificado da Apple nem notarizado.
+Estado: em `main`, o comando `apk-runtime` e uma janela instalam, atualizam, voltam e removem um APK; o Instalador cria um app do macOS para cada um e mantém o Runtime numa pasta própria; `scripts/gerar-dmg` faz o arquivo para baixar e o script que o instala, que ainda não foram publicados; nada é assinado com certificado da Apple nem notarizado.
 
 ## O problema
 
@@ -199,9 +199,55 @@ As versões novas também passam por ela ([`versoes.rs`](../../crates/instalador
 
 O teste usa a janela sem ela aparecer ([`teste_painel.py`](../../scripts/teste_painel.py) e [`teste_painel_versoes.py`](../../scripts/teste_painel_versoes.py)). Os cliques são eventos criados dentro do processo dela, o que está escrito nela sai do que ela conta à acessibilidade, e a foto é ela se desenhando na memória.
 
+## Instalar por uma linha no Terminal
+
+> **Ainda não há versão publicada, e a linha abaixo não funciona hoje.** Ela passa a funcionar com a [primeira versão](publicar-uma-versao.md).
+
+Quem nunca teve o projeto precisa de um caminho até a janela aberta que não passe por compilar. Num Mac com Apple Silicon e macOS 14.4 ou mais novo, é colar isto no Terminal:
+
+```sh
+curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
+```
+
+**Por que não um DMG baixado pelo navegador.** O que um navegador baixa ganha do macOS a marca de quarentena. Com ela, um app que a Apple não notarizou não abre com um clique. O APK Runtime não é notarizado, porque o projeto não paga a conta de desenvolvedor da Apple. O que o `curl` baixa não ganha a marca ([medido](../pesquisa/instalador-para-baixar.md#sem-conta-da-apple)).
+
+**O que o script faz** ([`instalar.sh`](../../compilacao/dmg/instalar.sh)):
+
+1. Vê se o Mac serve, se há espaço e se o APK Runtime não está aberto.
+2. Baixa o DMG da versão dele, e só dela, e confere o SHA-256, que traz escrito dentro.
+3. Confere a assinatura do app, copia-o e só então o põe no lugar do de antes, se havia um.
+4. Apaga o que baixou e abre a janela. Com `| bash -s -- --sem-abrir`, não abre.
+
+O app vai para `/Applications` ou, se a pessoa não pode escrever lá, para a pasta Aplicativos dela. Os apps já instalados e os dados deles não são tocados. Se algo falha, ou com Ctrl+C no meio, nada muda e nada sobra no disco.
+
+**O que ele nunca faz:** pedir senha, usar `sudo`, mudar uma configuração do Mac ou tirar a marca de quarentena. Se algo no Mac puser a marca no que ele baixou, ou se uma regra de empresa proibir o app, ele diz e para.
+
+### Em quem você confia
+
+**Na primeira instalação, no HTTPS e na conta do projeto no GitHub.** Quem tomasse essa conta poderia trocar o script e o DMG juntos. O SHA-256 dentro do script não protege disso: ele pega um download estragado ou um DMG de outra versão. A assinatura do app também não diz quem o fez, porque não há um certificado por trás dela.
+
+**Depois de instalado, na chave do projeto.** As atualizações pela janela só entram [com a assinatura dela](#o-runtime-se-atualiza-e-só-aceita-o-que-o-projeto-assinou), que não fica no GitHub. Rodar a linha de novo é outra primeira instalação, e volta a depender só do HTTPS e da conta.
+
+**Para ler o script antes de rodar:**
+
+```sh
+curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh -o instalar.sh
+less instalar.sh
+bash instalar.sh
+```
+
+### Remover tudo
+
+1. Na janela do APK Runtime, em cada app, **Mais ações** e **Remover**. Saem o app, os dados dele, o ícone e a chave dele no Keychain.
+2. Feche a janela e jogue no Lixo o `APK Runtime.app`, de `/Applications` ou da pasta Aplicativos da sua pasta pessoal.
+3. No Finder, em **Ir** e **Ir para a Pasta**, abra `~/Library/Application Support` e jogue no Lixo a pasta `APK Runtime`. É o Runtime.
+4. O arquivo `~/Library/Preferences/apkruntime.instalador.plist` guarda o tamanho da janela. Pode sair também.
+
+O primeiro passo vem antes porque é o único que tira os itens do Keychain. O script não deixou nada em outro lugar.
+
 ## O arquivo para baixar
 
-Quem baixa um app para o Mac espera um DMG: abrir, arrastar para Aplicativos e usar. [`scripts/gerar-dmg`](../../scripts/gerar-dmg) faz esse arquivo. O `APK Runtime.app` leva um Runtime inteiro dentro.
+Quem baixa um app para o Mac espera um DMG: abrir, arrastar para Aplicativos e usar. [`scripts/gerar-dmg`](../../scripts/gerar-dmg) faz esse arquivo, e é ele que a [linha do Terminal](#instalar-por-uma-linha-no-terminal) baixa. O `APK Runtime.app` leva um Runtime inteiro dentro.
 
 O problema é a primeira abertura. A janela é uma biblioteca do Runtime instalado, e ainda não há nenhum. Por isso o programa procura a biblioteca primeiro no Runtime em vigor e depois no de dentro do app. Aberta por este, a janela o instala, com o andamento à vista, e segue.
 
@@ -260,7 +306,7 @@ Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versã
 
 O projeto não vai abrir uma conta de desenvolvedor da Apple, pelo custo. Por isso nada é assinado com certificado dela nem notarizado ([Degrau 6](../roadmap/degrau-6-primeira-entrega.md#metas)).
 
-Haverá download público para Mac mesmo assim, de graça, decidido em 2026-12-29: uma linha que a pessoa copia da página do GitHub e cola no Terminal. O que o `curl` baixa não leva a marca de quarentena, e é ela que faz o macOS recusar um app não notarizado. O script ainda está sendo feito, e nada foi publicado.
+Haverá download público para Mac mesmo assim, de graça, decidido em 2026-12-29: uma linha que a pessoa copia da página do GitHub e cola no Terminal. O que o `curl` baixa não leva a marca de quarentena, e é ela que faz o macOS recusar um app não notarizado. O script está pronto ([o que ele faz](#instalar-por-uma-linha-no-terminal)), e nada foi publicado.
 
 O que a conta mudaria, para quem quiser distribuir com a sua:
 
@@ -305,6 +351,7 @@ Tempos de abertura de um app estão em [desempenho](desempenho.md).
 
 ## Sem resposta ainda
 
+- Ninguém rodou a linha do Terminal num Mac limpo. O teste a segue até um app aberto, com um servidor local e pastas de teste ([`teste_montar_versao.py`](../../scripts/teste_montar_versao.py)), e passa por cada recusa ([`teste_instalar_sh.py`](../../scripts/teste_instalar_sh.py)). O que ele não vê é o macOS abrir a janela, uma regra de empresa de verdade, e se o macOS pede licença para o Terminal trocar um app que já está em `/Applications`.
 - Abrir o Lançador pelo Finder, pelo Dock ou por `open` não tem teste automático, porque tomaria o foco do usuário. Reabrir por eles um app que está fechando é testado até o acompanhante, que no teste só diz o que abriria.
 - Encerrar a sessão ou desligar o Mac com um app aberto não foi feito de verdade. O teste entrega ao app o mesmo evento que o macOS manda.
 - A escolha de arquivo do macOS e o menu Mais ações aberto não têm teste automático, porque apareceriam na tela: o teste responde à escolha e aciona os itens do menu.
