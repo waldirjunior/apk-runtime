@@ -573,9 +573,10 @@ fn sem_rede_o_conserto_usa_o_runtime_que_veio_com_o_programa() {
     let consertar = |desistir: &Cancelamento| {
         let motor = motor(&do_programa);
         let feito = motor.consertar_o_runtime(desistir, &mut |_| ());
+        let versoes = c.runtimes.listar().unwrap();
         assert!(
-            motor.uso.lock().unwrap().is_some(),
-            "a janela segue com ele"
+            versoes.iter().any(|v| v.em_uso),
+            "a janela segue com ele: {feito:?} {versoes:?}"
         );
         feito.map(|f| f.map(|f| f.feito))
     };

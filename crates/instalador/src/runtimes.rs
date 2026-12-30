@@ -16,9 +16,10 @@ use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::{Mutex, PoisonError};
 
 use host::pastas;
-use instalacao::runtime::{JANELA, conferir, tomar};
+use instalacao::runtime::{JANELA, conferir, tomar, usar};
 use sha2::{Digest, Sha256};
 
 use self::estado::Estado;
@@ -48,6 +49,8 @@ const LETRAS: usize = 12;
 
 pub struct Runtimes {
     pasta: PathBuf,
+    /// A versão que este processo segura, com o que a segura.
+    uso: Mutex<Option<(PathBuf, File)>>,
 }
 
 /// Uma versão instalada.
@@ -131,7 +134,37 @@ impl Andamento<'_> {
 
 impl Runtimes {
     pub fn novo(pasta: PathBuf) -> Runtimes {
-        Runtimes { pasta }
+        Runtimes {
+            pasta,
+            uso: Mutex::default(),
+        }
+    }
+
+    /// Segura a versão em vigor, se há uma, até este processo terminar: a janela carregou o código dela, e outro
+    /// comando não a apaga. Quem já segura uma continua com ela, porque a que entrou depois não é a que carregou.
+    pub fn prender(&self) -> Resultado<()> {
+        let mut uso = self.uso.lock().unwrap_or_else(PoisonError::into_inner);
+        if uso.is_none()
+            && let Some(atual) = self.atual()
+        {
+            let pasta = self.pasta.join(atual);
+            let posse = usar(&pasta)?;
+            *uso = Some((pasta, posse));
+        }
+        Ok(())
+    }
+
+    /// Faz isto com a versão que este processo segura solta: presa por ele, ela não poderia ser refeita no lugar. É
+    /// só para a troca, com a trava na mão, e assim nenhum outro comando a apaga enquanto isso.
+    fn soltando(&self, fazer: impl FnOnce() -> Resultado<()>) -> Resultado<()> {
+        let mut uso = self.uso.lock().unwrap_or_else(PoisonError::into_inner);
+        let pasta = uso.take().map(|(pasta, _)| pasta);
+        let feito = fazer();
+        *uso = pasta.and_then(|pasta| {
+            let posse = usar(&pasta).ok()?;
+            Some((pasta, posse))
+        });
+        feito
     }
 
     /// O caminho do Runtime em vigor, que é o mesmo para todas as versões, se há uma.
@@ -297,7 +330,7 @@ impl Runtimes {
         // apps até a nova ficar pronta.
         let mexida = destino.is_dir() && !versao_do(&destino).is_ok_and(|v| v == versao);
         if mexida {
-            tomar_versao(&destino)?;
+            self.soltando(|| tomar_versao(&destino).map(drop))?;
         }
         if mexida || !destino.is_dir() {
             self.montar(|nova| {
@@ -308,7 +341,7 @@ impl Runtimes {
                 quarentena::tirar(nova)?;
                 preparar(nova, &andamento);
                 andamento.seguir()?;
-                por_no_lugar(nova, &destino)
+                self.soltando(|| por_no_lugar(nova, &destino))
             })?;
         }
         self.por_em_vigor(versao)
@@ -357,7 +390,7 @@ impl Runtimes {
             if destino.is_dir() && versao_do(&destino).is_ok_and(|v| v == versao) {
                 pastas::apagar(nova)?;
             } else {
-                por_no_lugar(nova, &destino)?;
+                self.soltando(|| por_no_lugar(nova, &destino))?;
             }
             Ok(versao)
         })?;
@@ -381,9 +414,10 @@ impl Runtimes {
 
     /// Erro se a versão com este número tem de tomar o lugar da em vigor, e um app a usa.
     pub fn conferir_que_da_para_por(&self, numero: &str) -> Resultado<()> {
-        match self.em_vigor() {
+        let _trava = self.travar()?;
+        match self.atual() {
             Some(atual) if self.numero_em_vigor().as_deref() == Some(numero) => {
-                tomar_versao(&atual.canonicalize().map_err(em(&atual))?).map(drop)
+                self.soltando(|| tomar_versao(&self.pasta.join(atual)).map(drop))
             }
             _ => Ok(()),
         }

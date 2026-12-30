@@ -12,7 +12,6 @@
 //! Uma ação só vale se for um botão ligado na tela deste momento. É o que faz o clique repetido, o botão
 //! de uma folha que já fechou e o de um app que já saiu da lista não terem efeito.
 
-use std::fs::File;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -24,7 +23,6 @@ use host::painel::{
 };
 use instalacao::Registro;
 use instalacao::de_fora::{MAIOR_MENSAGEM, MAIOR_NOME, citado, limpo, termo};
-use instalacao::runtime::usar;
 
 use crate::lugares::Lugares;
 use crate::origem::{
@@ -112,8 +110,6 @@ pub struct ComInstalador<F> {
     github: GitHub<RedeDoSistema>,
     /// O Runtime que vem com o programa da janela.
     do_programa: Option<PathBuf>,
-    /// Enquanto a janela usa o Runtime em vigor, ninguém o apaga.
-    uso: Mutex<Option<File>>,
 }
 
 impl<F> ComInstalador<F> {
@@ -125,34 +121,18 @@ impl<F> ComInstalador<F> {
         let runtimes = lugares.runtimes.take();
         let runtimes = runtimes.ok_or("falta dizer onde ficam os Runtimes")?;
         let em_vigor = runtimes.caminho_do_em_vigor();
-        let falta = do_programa.as_deref().and_then(|p| runtimes.falta(p));
-        // Preso, o que está incompleto não poderia ser posto de novo no lugar.
-        let uso = match falta {
-            Some(Falta::Nenhum | Falta::Incompleto) => None,
-            Some(Falta::MaisVelho) | None => Some(usar(&em_vigor)?),
-        };
+        runtimes.prender()?;
         Ok(ComInstalador {
             github: lugares.github()?,
             instalador: lugares.instalador(em_vigor),
             abrir,
             runtimes,
             do_programa,
-            uso: Mutex::new(uso),
         })
     }
 }
 
 impl<F> ComInstalador<F> {
-    /// Faz isto com o Runtime em vigor solto: preso por esta janela, ele não poderia ser refeito no lugar. O
-    /// código dela já está na memória.
-    fn sem_prender<T>(&self, fazer: impl FnOnce() -> T) -> T {
-        let mut uso = self.uso.lock().unwrap_or_else(PoisonError::into_inner);
-        *uso = None;
-        let feito = fazer();
-        *uso = usar(&self.runtimes.caminho_do_em_vigor()).ok();
-        feito
-    }
-
     fn refazer_o_runtime(
         &self,
         desistir: &Cancelamento,
@@ -243,7 +223,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         let do_programa = do_programa.ok_or("o programa não traz um Runtime")?;
         let instalado = self.runtimes.instalar_se_falta(do_programa, dizer)?;
         let em_vigor = self.runtimes.caminho_do_em_vigor();
-        *self.uso.lock().unwrap_or_else(PoisonError::into_inner) = Some(usar(&em_vigor)?);
+        self.runtimes.prender()?;
         let apontados = self.instalador.apontar_lancadores(&em_vigor);
         Ok(apontados.err().or(instalado.and_then(|i| i.ressalva)))
     }
@@ -316,7 +296,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
     ) -> Resultado<Procurada<Feito<String>>> {
-        self.sem_prender(|| Ok(self.runtimes.atualizar(&self.github, desistir, dizer)?))
+        Ok(self.runtimes.atualizar(&self.github, desistir, dizer)?)
     }
 
     fn consertar_o_runtime(
@@ -327,8 +307,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         if self.runtimes.conferir_o_em_vigor(desistir)? {
             return Ok(None);
         }
-        self.sem_prender(|| self.refazer_o_runtime(desistir, dizer))
-            .map(Some)
+        self.refazer_o_runtime(desistir, dizer).map(Some)
     }
 }
 
