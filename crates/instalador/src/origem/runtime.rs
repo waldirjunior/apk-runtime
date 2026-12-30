@@ -213,7 +213,8 @@ impl Procura {
 impl<R: Rede> GitHub<R> {
     /// A versão mais nova destas que `serve` e cuja lista uma das chaves assinou. Por que uma delas não serve só é
     /// dito se nenhuma serve: um erro na lista de uma não esconde as de baixo. O erro vem antes dos outros motivos,
-    /// porque passa: na procura seguinte, a mesma lista pode dizer que a versão serve.
+    /// porque pode passar: na procura seguinte, a mesma lista pode dizer que a versão serve. Se não passa, o que
+    /// resta é baixar de novo, e isso é dito com ele.
     fn a_que_serve(
         &self,
         publicadas: &Publicadas,
@@ -244,17 +245,27 @@ impl<R: Rede> GitHub<R> {
                 }
                 Ok(Err(motivo)) => Procurada::Recusada { versao, motivo },
                 Err(Falha::Outra(motivo)) => {
-                    let motivo = format!("a lista de arquivos da versão {versao}: {motivo}");
-                    erro.get_or_insert(Falha::Outra(motivo));
+                    erro.get_or_insert(format!(
+                        "a lista de arquivos da versão {versao} não veio: {motivo}"
+                    ));
                     Procurada::SemArquivo { versao }
                 }
                 Err(outra) => return Err(outra.depois_de_responder()),
             });
         }
-        if let Some(erro) = erro {
-            return Err(erro);
-        }
         let recusada = |achada: &Procurada<_>| matches!(achada, Procurada::Recusada { .. });
+        if let Some(erro) = erro {
+            let porque = match sem_ela.into_iter().find(recusada) {
+                Some(Procurada::Recusada { versao, motivo }) => {
+                    format!(": a versão {versao} já saiu, e este não a aceita, porque {motivo}")
+                }
+                _ => String::new(),
+            };
+            let pagina = pagina();
+            return Err(Falha::Outra(format!(
+                "{erro}. Se tentar de novo não resolver, baixe o APK Runtime de novo em {pagina}{porque}"
+            )));
+        }
         // Se ficaram outras por ver, a que este Runtime aceita está abaixo, e só baixar de novo resolve.
         let qual = match sem_ela.iter().position(recusada) {
             Some(qual) if ha_outras => qual,
