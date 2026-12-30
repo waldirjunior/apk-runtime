@@ -20,6 +20,11 @@ pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()> {
     do_sistema::trocar(uma, outra)
 }
 
+/// Faz de `link` um link para `alvo`, que é relativo à pasta dele.
+pub fn ligar(alvo: &Path, link: &Path) -> io::Result<()> {
+    do_sistema::ligar(alvo, link)
+}
+
 /// Se o sistema deixa tirar o item do lugar, sem tirar: ele pode estar travado, ou a pasta em que está pode não
 /// aceitar mudança. Não segue link.
 pub fn conferir_que_sai(caminho: &Path) -> io::Result<()> {

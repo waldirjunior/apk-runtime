@@ -747,3 +747,79 @@ fn a_marca_de_executavel_que_mudou_e_um_arquivo_que_mudou() {
     c.voltar().unwrap();
     assert!(inteiro());
 }
+
+/// Uma pasta no lugar de um arquivo não sai para ele entrar.
+fn impedir(arquivo: &Path) {
+    let _ = fs::remove_file(arquivo);
+    fs::create_dir_all(arquivo.join("dentro")).unwrap();
+}
+
+#[track_caller]
+fn diz_que_falta_terminar(dito: &str, arquivo: &Path) {
+    let certo = dito.contains("a troca de versão valeu")
+        && dito.contains(&format!("não deu para gravar {}", arquivo.display()))
+        && dito.contains("tente de novo");
+    assert!(certo, "{dito}");
+}
+
+/// A versão entra, e o que falta da troca não se grava: um não esconde o outro, e a que saiu não some do disco.
+#[test]
+fn o_que_nao_se_grava_depois_da_troca_nao_esconde_que_a_versao_entrou() {
+    for nome in [ESTADO, ANTERIOR] {
+        let c = Cenario::novo();
+        c.instalar(COMMIT_A, "1");
+        let b = c.instalar(COMMIT_B, "2");
+        let arquivo = c.runtimes.pasta.join(nome);
+        impedir(&arquivo);
+        let entrou = c.runtimes.instalar(&c.pacote(COMMIT_B, "3")).unwrap();
+        assert_eq!(c.em_vigor(), "3");
+        assert_eq!(entrou.feito.1, Some(b.clone()));
+        diz_que_falta_terminar(&entrou.ressalva.unwrap(), &arquivo);
+        // Até lá nada muda, e o motivo é o mesmo.
+        let erro = c.runtimes.instalar(&c.pacote(COMMIT_B, "4")).unwrap_err();
+        diz_que_falta_terminar(&erro, &arquivo);
+        assert_eq!(c.em_vigor(), "3");
+        assert!(c.runtimes.pasta.join(&b).is_dir(), "{nome}");
+
+        fs::remove_dir_all(&arquivo).unwrap();
+        c.runtimes.guardar("outro", || None).unwrap();
+        assert_eq!(c.voltar().unwrap().1, b);
+    }
+}
+
+/// O mesmo ao refazer a que está em vigor, que não troca o link.
+#[test]
+fn a_versao_refeita_entra_mesmo_se_o_estado_nao_se_grava() {
+    let c = Cenario::novo();
+    let a = c.instalar(COMMIT_A, "1");
+    let janela = c.runtimes.pasta.join(&a).join(JANELA);
+    let estado = c.runtimes.pasta.join(ESTADO);
+    impedir(&estado);
+    fs::write(&janela, "").unwrap();
+    let refeita = c.runtimes.instalar(&c.pacote(COMMIT_A, "1")).unwrap();
+    assert_eq!(refeita.feito, (a, None));
+    diz_que_falta_terminar(&refeita.ressalva.unwrap(), &estado);
+    assert_eq!(fs::read_to_string(janela).unwrap(), "1");
+}
+
+/// Sem conseguir trocar o link, como num disco sem lugar para mais nada, nada muda e nada sobra.
+#[test]
+fn o_link_que_nao_se_troca_nao_deixa_resto() {
+    let c = Cenario::novo();
+    c.instalar(COMMIT_A, "1");
+    // Uma pasta no lugar do link não sai para ele entrar.
+    let atual = c.runtimes.pasta.join(ATUAL);
+    fs::remove_file(&atual).unwrap();
+    fs::create_dir_all(atual.join("dentro")).unwrap();
+    let erro = c.runtimes.instalar(&c.pacote(COMMIT_B, "2")).unwrap_err();
+    assert!(
+        erro.starts_with("não deu para gravar") && erro.contains("atual: "),
+        "{erro}"
+    );
+    let restos = fs::read_dir(&c.runtimes.pasta).unwrap();
+    let restos: Vec<String> = restos
+        .map(|item| nome_de(&item.unwrap().path()))
+        .filter(|nome| nome.starts_with(TEMPORARIA) || nome == TROCA)
+        .collect();
+    assert_eq!(restos, Vec::<String>::new());
+}

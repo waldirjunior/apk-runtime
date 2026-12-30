@@ -13,6 +13,7 @@ use crate::falta::falta;
 falta! {
     "pastas" com_erro;
     pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()>;
+    pub fn ligar(alvo: &Path, link: &Path) -> io::Result<()>;
     pub fn conferir_que_sai(caminho: &Path) -> io::Result<()>;
 }
 

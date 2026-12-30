@@ -28,7 +28,7 @@ use self::leitura::Leitura;
 use self::lista::{Fonte, Lista, Parte, hexadecimal};
 use crate::origem::runtime::PROCURA;
 use crate::origem::{DESISTIU, Numero};
-use crate::{Feito, Resultado, TEMPORARIA, em, escrever, quarentena, rodar};
+use crate::{Feito, Resultado, TEMPORARIA, em, escrever, quarentena};
 
 /// O link para a versão em vigor.
 const ATUAL: &str = "atual";
@@ -448,12 +448,10 @@ impl Runtimes {
     }
 
     fn por_em_vigor(&self, versao: String, para: Para) -> Resultado<Feito<Entrada>> {
-        let saiu = self.trocar(&versao, para)?;
-        // O que se achou era comparado com o que havia.
-        self.esquecer_a_procura();
+        let Feito { feito, ressalva } = self.trocar(&versao, para)?;
         Ok(Feito {
-            feito: (versao, saiu),
-            ressalva: self.limpar(),
+            feito: (versao, feito),
+            ressalva,
         })
     }
 
@@ -565,11 +563,10 @@ impl Runtimes {
                 "arquivos do Runtime guardado, {versao}, mudaram depois de instalados, e ele não pode voltar"
             ));
         }
-        let saiu = self.trocar(versao, para)?.unwrap_or_default();
-        self.esquecer_a_procura();
+        let Feito { feito, ressalva } = self.trocar(versao, para)?;
         Ok(Some(Feito {
-            feito: saiu,
-            ressalva: self.limpar(),
+            feito: feito.unwrap_or_default(),
+            ressalva,
         }))
     }
 
@@ -621,25 +618,44 @@ impl Runtimes {
     /// A troca vale quando o link novo toma o lugar do velho. O que falta depois, dizer qual é a anterior e o
     /// estado, está anotado antes, para quem vier concluir se parar no meio. Uma versão estragada não fica
     /// guardada: a anterior continua a ser a de antes.
-    fn trocar(&self, entra: &str, para: Para) -> Resultado<Option<String>> {
+    ///
+    /// Devolve a que saiu, se saiu uma. O erro é de antes de a versão valer; o que não deu certo depois é a ressalva.
+    fn trocar(&self, entra: &str, para: Para) -> Resultado<Feito<Option<String>>> {
         let sai = self.atual();
         let antes = self.estado_escrito().unwrap_or_else(|| self.deduzir());
         let inteira = sai.clone().filter(|nome| self.confere(nome));
         let estado = self.com_ela(entra, &antes, para, inteira.is_some());
         if sai.as_deref() == Some(entra) {
-            self.gravar_inteiro(ESTADO, &estado.escrever())?;
-            return Ok(None);
+            let gravado = self.gravar_inteiro(ESTADO, &estado.escrever());
+            return Ok(self.depois_da_troca(None, gravado.map_err(por_terminar)));
         }
         self.gravar_inteiro(ESTADO_DA_TROCA, &estado.escrever())?;
         let anotacao = format!("{}\n{entra}\n", inteira.unwrap_or_default());
         self.gravar_inteiro(TROCA, &anotacao)?;
-        let novo = self.temporaria();
-        rodar(Command::new("/bin/ln").args(["-s", entra]).arg(&novo))?;
-        let atual = self.pasta.join(ATUAL);
-        fs::rename(&novo, &atual).map_err(em(&atual))?;
-        self.sincronizar()?;
-        self.concluir_troca()?;
-        Ok(sai)
+        let (novo, atual) = (self.temporaria(), self.pasta.join(ATUAL));
+        let posto = pastas::ligar(Path::new(entra), &novo).and_then(|()| fs::rename(&novo, &atual));
+        posto.map_err(|e| {
+            let _ = fs::remove_file(&novo);
+            let _ = fs::remove_file(self.pasta.join(TROCA));
+            nao_gravado(&atual, e)
+        })?;
+        let concluida = self.sincronizar().and_then(|()| self.concluir_troca());
+        Ok(self.depois_da_troca(sai, concluida))
+    }
+
+    /// A versão já está em vigor: o que falta não a desfaz. Sem a troca concluída, a guardada ainda não está dita, e
+    /// nada é apagado.
+    fn depois_da_troca(
+        &self,
+        saiu: Option<String>,
+        concluida: Resultado<()>,
+    ) -> Feito<Option<String>> {
+        // O que se achou era comparado com o que havia.
+        self.esquecer_a_procura();
+        Feito {
+            feito: saiu,
+            ressalva: concluida.err().or_else(|| self.limpar()),
+        }
     }
 
     /// O estado com esta versão, inteira, em vigor. A pessoa voltou se pediu a guardada, ou se pôs uma mais velha no
@@ -671,6 +687,7 @@ impl Runtimes {
         estado
     }
 
+    /// Escreve o que falta de uma troca, se ela valeu. Enquanto isso não dá certo, nenhum comando muda nada.
     fn concluir_troca(&self) -> Resultado<()> {
         let troca = self.pasta.join(TROCA);
         let anotacao = match fs::read_to_string(&troca) {
@@ -680,12 +697,12 @@ impl Runtimes {
         let (sai, entra) = anotacao.trim_end().split_once('\n').unwrap_or_default();
         if self.atual().as_deref() == Some(entra) {
             if !sai.is_empty() {
-                self.gravar_inteiro(ANTERIOR, sai)?;
+                self.gravar_inteiro(ANTERIOR, sai).map_err(por_terminar)?;
             }
             let anotado = self.pasta.join(ESTADO_DA_TROCA);
             if Estado::ler(&anotado).is_some_and(|e| e.em_vigor.as_deref() == Some(entra)) {
                 let estado = self.pasta.join(ESTADO);
-                fs::rename(&anotado, &estado).map_err(em(&estado))?;
+                fs::rename(&anotado, &estado).map_err(|e| por_terminar(nao_gravado(&estado, e)))?;
                 self.sincronizar()?;
             }
         }
@@ -771,8 +788,17 @@ impl Runtimes {
 fn nao_gravado(arquivo: &Path, erro: io::Error) -> String {
     match erro.kind() {
         io::ErrorKind::StorageFull => "falta espaço no disco: libere espaço e tente de novo".into(),
-        _ => em(arquivo)(erro),
+        _ => format!(
+            "não deu para gravar {}: confira se ele ou a pasta dele estão bloqueados, ou se há outra coisa com \
+             o nome dele, e tente de novo",
+            em(arquivo)(erro)
+        ),
     }
+}
+
+/// O mesmo, de um que só faltava para terminar uma troca que já vale.
+fn por_terminar(motivo: String) -> String {
+    format!("a troca de versão valeu, e falta terminá-la: {motivo}")
 }
 
 /// Se o Runtime tem um item de cada parte e a janela, sem ler o conteúdo.
