@@ -67,9 +67,9 @@ macOS may ask for the password of the keychain that holds the signing key. Every
 
 **Only with the project owner's authorisation for that version.** The steps run at the project's root and use [`scripts/gh-do-projeto`](../../../scripts/gh-do-projeto) (the project's gh). It calls `gh`, GitHub's tool, always with the project's account and repository. Plain `gh` uses whichever account is active on the Mac, and the version would come out in that account's name. The number in the example is the first one's.
 
-1. **Check the notes and create a draft.** The notes are public, and the first command refuses personal data in them. Only the repository's maintainers see it, and the tag is only born when it is published. The commit is the one on the first line of `INDICE.txt`.
+1. **Check the notes and create a draft.** Write the notes in `saida/notas.md`. They are public, and the first command refuses personal data in them. Only the repository's maintainers see it, and the tag is only born when it is published. The commit is the one on the first line of `INDICE.txt`.
 2. **Upload the files, and the list last, in a command of its own.** Within one command, `gh` uploads several at once, in no fixed order. If an upload stops halfway, repeat the command with `--clobber` at the end: it replaces what had already arrived.
-3. **Check what arrived.** Download everything from the draft to another folder, one that doesn't exist yet, and compare it with the `INDICE.txt` of the one that was built. Every line has to say `OK`.
+3. **Check what arrived.** Download everything from the draft to another folder, one that doesn't exist yet, and compare it with the `INDICE.txt` of the one that was built. Every line has to say `OK`. The folder is in `saida/` too: a new file outside it is a change in the tree, and `montar-versao` would then refuse.
 4. **Publish it,** as the latest and never as a pre-release.
 5. **Run the line on a Mac that never had the project,** before announcing it.
 6. **For the first version,** put in the README [the text that is already written](#the-readme-text-for-the-day).
@@ -77,13 +77,13 @@ macOS may ask for the password of the keychain that holds the signing key. Every
 ```sh
 pasta=saida/versoes/0.1.0
 # 1
-python3 scripts/conferir_envio.py --texto notas.md && scripts/gh-do-projeto release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file notas.md
+python3 scripts/conferir_envio.py --texto saida/notas.md && scripts/gh-do-projeto release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file saida/notas.md
 # 2
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/INDICE.txt "$pasta"/AVISOS.txt "$pasta"/instalar.sh "$pasta"/*.dmg "$pasta"/*.parte "$pasta"/*.tar.xz
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
-scripts/gh-do-projeto release download v0.1.0 --dir outra-pasta
-awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd outra-pasta && shasum -a 256 --check)
+scripts/gh-do-projeto release download v0.1.0 --dir saida/conferencia
+awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd saida/conferencia && shasum -a 256 --check)
 ```
 
 **Only go on to 4 if every line says `OK`.** If one says `FAILED`, don't publish: upload that file again, with `--clobber`, and repeat step 3 in another folder. Step 4 is separate because, pasted along with the others, it would publish even with a damaged file.
