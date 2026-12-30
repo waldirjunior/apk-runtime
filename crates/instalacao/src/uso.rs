@@ -68,6 +68,15 @@ const ENTRE_TENTATIVAS: Duration = Duration::from_millis(10);
 /// A trava da Instalação, que o processo do app mantém enquanto roda e que vale até o arquivo ser
 /// fechado; erro se o app está aberto. Espera o que está fechando.
 pub fn travar(pasta: &Path, pacote: &str) -> Result<File, String> {
+    travar_esperando(pasta, pacote, thread::sleep)
+}
+
+/// `travar`, com a espera entre as tentativas à mão do teste.
+fn travar_esperando(
+    pasta: &Path,
+    pacote: &str,
+    mut esperar: impl FnMut(Duration),
+) -> Result<File, String> {
     let caminho = pasta.join(TRAVA);
     let trava = File::open(&caminho).map_err(em(&caminho))?;
     let limite = Instant::now() + ESPERA_DO_FIM;
@@ -76,13 +85,13 @@ pub fn travar(pasta: &Path, pacote: &str) -> Result<File, String> {
         && fechando(pasta)
         && Instant::now() < limite
     {
-        thread::sleep(ENTRE_TENTATIVAS);
+        esperar(ENTRE_TENTATIVAS);
         tentativa = trava.try_lock();
     }
     if matches!(tentativa, Err(TryLockError::WouldBlock)) {
         // Pode ser só alguém perguntando se o app está aberto: sem outra tentativa, a pergunta feita na
         // hora em que ele abre o impediria de abrir.
-        thread::sleep(CONSULTA);
+        esperar(CONSULTA);
         tentativa = trava.try_lock();
     }
     match tentativa {
@@ -158,19 +167,21 @@ mod testes {
         let pergunta = File::open(pasta.join(TRAVA)).unwrap();
         pergunta.try_lock_shared().unwrap();
         assert!(!aberto(&pasta));
-        thread::scope(|escopo| {
-            escopo.spawn(|| {
-                thread::sleep(CONSULTA / 5);
-                drop(pergunta);
-            });
-            let app = travar(&pasta, "a.b").unwrap();
-            assert!(aberto(&pasta));
-            assert_eq!(
-                travar(&pasta, "a.b").map(|_| ()),
-                Err("a.b está aberto".into())
-            );
-            drop(app);
-        });
+        // Ela só acaba depois de a primeira tentativa do app falhar.
+        let mut pergunta = Some(pergunta);
+        let mut esperas = Vec::new();
+        let app = travar_esperando(&pasta, "a.b", |quanto| {
+            esperas.push(quanto);
+            drop(pergunta.take());
+        })
+        .unwrap();
+        assert_eq!(esperas, [CONSULTA]);
+        assert!(aberto(&pasta));
+        assert_eq!(
+            travar(&pasta, "a.b").map(|_| ()),
+            Err("a.b está aberto".into())
+        );
+        drop(app);
         assert!(!aberto(&pasta));
         fs::remove_dir_all(&pasta).unwrap();
     }
