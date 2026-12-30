@@ -637,7 +637,7 @@ impl Runtimes {
     /// Um comando por vez mexe nos Runtimes. Quem chega conclui a troca e apaga o que outro deixou no meio. O
     /// que não sai não o segura: fica para o próximo.
     fn travar(&self) -> Resultado<File> {
-        fs::create_dir_all(&self.pasta).map_err(em(&self.pasta))?;
+        fs::create_dir_all(&self.pasta).map_err(|e| nao_gravado(&self.pasta, e))?;
         let trava = File::open(&self.pasta).map_err(em(&self.pasta))?;
         trava.lock().map_err(em(&self.pasta))?;
         let _ = self.varrer();
@@ -764,7 +764,7 @@ impl Runtimes {
                 self.sincronizar()?;
             }
         }
-        fs::remove_file(&troca).map_err(em(&troca))
+        fs::remove_file(&troca).map_err(|e| nao_gravado(&troca, e))
     }
 
     /// Apaga as versões que não são a em vigor nem a anterior e que nenhum processo usa. A que entrou já
