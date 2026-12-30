@@ -82,6 +82,8 @@ scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --lat
 
 **Por que a lista por último, mesmo assim.** Quem já tem o APK Runtime procura uma versão pela lista dela. Se um envio parar no meio e alguém publicar o rascunho por engano, sem a lista a versão não é anunciada.
 
+**O número não volta atrás.** Cada computador guarda o maior número que já instalou e não baixa nada abaixo dele. Se uma versão sai com um número alto demais, como 0.30.0 no lugar de 0.3.0, apagá-la do GitHub não desfaz isso em quem já a instalou: as seguintes têm de passar dela. Confira o número antes de enviar a lista, que é o que anuncia a versão.
+
 **Por que nunca como prévia.** Para o GitHub, a mais recente é a última que não é prévia nem rascunho, pela data do commit ([documentação](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)). Marcada como prévia, a linha continuaria a instalar a versão de antes. A procura do Runtime também ignora as prévias ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)).
 
 **As versões imutáveis** são uma configuração do repositório, e o dono do projeto decide se a liga ([documentação](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)).

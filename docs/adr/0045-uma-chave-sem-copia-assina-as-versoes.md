@@ -36,7 +36,7 @@ Duas regras do código sustentam a conta abaixo:
 
 **O que um vazamento permite.** Só a chave não basta: a pessoa mal-intencionada também precisa publicar no nosso repositório do GitHub. Com as duas coisas, ela entrega um programa dela a quem clicar em atualizar. Só com o repositório, sem a chave, a versão dela nem é anunciada.
 
-O número protege em parte: uma versão velha, assinada de verdade quando saiu, é recusada, porque o número tem de passar do de todas as que já estão no computador.
+O número protege em parte: uma versão velha, assinada de verdade quando saiu, é recusada, porque o número tem de passar do maior que já entrou no computador, esteja essa versão ainda nele ou não.
 
 ## Como se faz
 

@@ -82,6 +82,8 @@ scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --lat
 
 **Why the list goes last even so.** People who already have the APK Runtime find a version through its list. If an upload stops halfway and someone publishes the draft by mistake, without the list the version isn't announced.
 
+**The number doesn't go back.** Each computer keeps the highest number it ever installed and downloads nothing below it. If a version comes out with a number that is too high, like 0.30.0 instead of 0.3.0, deleting it from GitHub doesn't undo that for people who already installed it: the next ones have to go past it. Check the number before uploading the list, which is what announces the version.
+
 **Why never as a pre-release.** To GitHub, the latest is the last one that is neither a pre-release nor a draft, by the date of the commit ([documentation](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)). Marked as a pre-release, the line would keep installing the previous version. The Runtime's own search ignores pre-releases too ([`runtime.rs`](../../../crates/instalador/src/origem/runtime.rs)).
 
 **Immutable releases** are a setting of the repository, and the project owner decides whether to turn it on ([documentation](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)).

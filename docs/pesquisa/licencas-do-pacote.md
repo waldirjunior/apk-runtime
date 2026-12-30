@@ -1,6 +1,6 @@
 # As licenças do pacote do macOS: o que foi conferido
 
-**Data:** 2026-12-29 · Meta DI.11 da [proposta do Instalador](../roadmap/instalador-proposta.md) · O resumo de uma página, para decidir, está em [`licencas-do-pacote-resumo.md`](licencas-do-pacote-resumo.md)
+**Data:** 2026-12-29 · Meta DI.11 do [Degrau do Instalador](../roadmap/degrau-i-instalador.md) · O resumo de uma página, para decidir, está em [`licencas-do-pacote-resumo.md`](licencas-do-pacote-resumo.md)
 
 Leitura técnica, e **não parecer jurídico**. Nenhum advogado revisou. Marcas: **[M]** medido ou executado aqui, **[F]** lido na fonte citada, **[I]** leitura minha.
 
