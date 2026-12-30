@@ -56,6 +56,10 @@ pub fn conferir_que_sai(caminho: &Path) -> io::Result<()> {
     }
 }
 
+pub fn ligar(alvo: &Path, link: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(alvo, link)
+}
+
 pub fn trocar(uma: &Path, outra: &Path) -> io::Result<()> {
     let uma = CString::new(uma.as_os_str().as_bytes())?;
     let outra = CString::new(outra.as_os_str().as_bytes())?;
