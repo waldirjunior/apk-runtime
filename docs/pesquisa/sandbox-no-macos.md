@@ -87,7 +87,7 @@ Só a opção `--acessibilidade`, das opções de teste, abre o nome. O Lançado
 ## O que não foi verificado
 
 - As bibliotecas nativas do Orca Mobile sob o sandbox: só as do `hello-jni` rodaram.
-- Assinatura com Developer ID e notarização: não há conta ainda (portão P5). Com ela, o App Sandbox teria a via dos grupos de aplicativos para a porta do CEF, e o chaveiro de proteção de dados separaria os itens por grupo; com ad hoc, ele devolve `-34018`, e o direito `keychain-access-groups` faz o macOS matar o processo.
+- Assinatura com Developer ID e notarização: não há conta (portão P5). Com ela, o App Sandbox teria a via dos grupos de aplicativos para a porta do CEF, e o chaveiro de proteção de dados separaria os itens por grupo; com ad hoc, ele devolve `-34018`, e o direito `keychain-access-groups` faz o macOS matar o processo.
 - Outra versão do macOS.
 - Abrir o Lançador pelo Finder ou pelo Dock: os testes chamam o executável, para não tomar o foco. Fica para a conferência.
 - O pedido de permissão que o macOS mostra quando um programa sem Acesso Total ao Disco apaga o container de outro. O terminal deste Mac tem esse acesso.

@@ -173,3 +173,11 @@ Em 2026-12-28.
 Sem ler a lista, a janela anunciaria uma versão que este computador recusaria depois do clique. É assim também que quem pulou uma troca de chave acha a versão que a trouxe ([guia](../guias/instalar-e-abrir.md#o-runtime-se-atualiza-e-só-aceita-o-que-o-projeto-assinou)).
 
 O resto não muda: os arquivos do Runtime e os APKs só são baixados depois do clique.
+
+## Nota de 2026-12-29, sobre a conta da Apple e o download
+
+**A conta de desenvolvedor da Apple não será aberta, pelo custo.** É a resposta do dono do projeto à decisão 4, que a deixava para depois e recomendava abri-la antes da primeira versão pública. Nada será assinado com Developer ID nem notarizado pelo projeto: a DI.10 e a [D6.10](../roadmap/degrau-6-primeira-entrega.md#metas) ficam de fora. O que este ADR explica sobre o que a conta mudaria serve a quem quiser distribuir com a sua.
+
+**Haverá download público para Mac, de graça e sem a conta,** também por decisão do dono do projeto. A pessoa copia uma linha da página do GitHub e a cola no Terminal. O motivo é técnico: o que o `curl` baixa não leva a marca de quarentena ([medido](../pesquisa/instalador-para-baixar.md#sem-conta-da-apple)), e é ela que faz o macOS recusar um app não notarizado. O caminho pelo `curl`, que as opções acima deixavam para quem é técnico, passa a ser o do download público.
+
+O script ainda está sendo feito, e nada foi publicado.

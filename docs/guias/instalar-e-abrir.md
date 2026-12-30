@@ -249,12 +249,19 @@ Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versã
 
 ## O que falta para distribuir
 
-O projeto não abriu a conta de desenvolvedor da Apple, e a meta de assinar e notarizar está adiada ([Degrau 6](../roadmap/degrau-6-primeira-entrega.md#metas)). Falta:
+O projeto não vai abrir uma conta de desenvolvedor da Apple, pelo custo. Por isso nada é assinado com certificado dela nem notarizado ([Degrau 6](../roadmap/degrau-6-primeira-entrega.md#metas)).
+
+Haverá download público para Mac mesmo assim, de graça, decidido em 2026-12-29: uma linha que a pessoa copia da página do GitHub e cola no Terminal. O que o `curl` baixa não leva a marca de quarentena, e é ela que faz o macOS recusar um app não notarizado. O script ainda está sendo feito, e nada foi publicado.
+
+O que a conta mudaria, para quem quiser distribuir com a sua:
 
 1. **Developer ID**, o certificado que a Apple dá a desenvolvedores, e a **notarização** do Runtime. O Lançador criado na máquina do usuário continuaria ad hoc, porque a chave não está lá. Um Lançador notarizado teria de ser montado antes, por app, por quem o distribui.
 2. **Fechar o carregamento da `libhost`.** Hoje outro programa que roda como o usuário, fora do sandbox, pode trocar os arquivos do Runtime ou apontar um Lançador para outra pasta, e chegar às senhas do app. Com Developer ID, o Lançador conferiria quem assinou a `libhost` antes de carregá-la ([ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md#o-que-protege-e-o-que-não)).
-3. **Estabilidade do Lançador.** Recompilar o programa com outras ferramentas muda a identidade ad hoc. Até haver Developer ID, uma distribuição precisa levar sempre o mesmo binário, ou uma migração das chaves.
-4. **A licença do motor de páginas**, que exige que o usuário possa trocar a biblioteca ([licenças](licencas.md)).
+
+Do que qualquer distribuição precisa cuidar:
+
+1. **Estabilidade do Lançador.** Recompilar o programa com outras ferramentas muda a identidade ad hoc. Uma distribuição precisa levar sempre o mesmo binário, ou uma migração das chaves.
+2. **A licença do motor de páginas**, que exige que o usuário possa trocar a biblioteca ([licenças](licencas.md)).
 
 ## Armadilhas
 

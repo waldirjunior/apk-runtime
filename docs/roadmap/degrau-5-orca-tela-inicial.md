@@ -188,7 +188,7 @@ Além da lista comum em [`qualidade.md`](../qualidade.md):
 - [x] Tabela de D5.4 sem linha sem destino.
 - [ ] Medições dentro das metas, ou desvio aprovado pelo dono do projeto e anotado.
 - [ ] Roteiro manual executado pelo dono do projeto.
-- [x] Portão P5 decidido: a conta Apple Developer não será aberta agora.
+- [x] Portão P5 decidido: a conta Apple Developer não será aberta agora. Em 2026-12-29, decidido que não será aberta.
 
 ### O que falta para fechar
 

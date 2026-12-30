@@ -2,7 +2,7 @@
 
 Este guia responde como o Runtime separa um app do resto do computador, onde ele guarda as senhas que o app protege, como o app abre um link no navegador e o que essa separação não promete.
 
-Estado: em `main`, todo app instalado abre sob um perfil de sandbox próprio e guarda chaves num cofre ligado ao Keychain; a assinatura com certificado da Apple está adiada, e um APK malicioso está fora do escopo.
+Estado: em `main`, todo app instalado abre sob um perfil de sandbox próprio e guarda chaves num cofre ligado ao Keychain; não há assinatura com certificado da Apple, e um APK malicioso está fora do escopo.
 
 ## O problema
 
@@ -97,7 +97,7 @@ O cofre atende AES em modo GCM, o que o App âncora usa. O resto (RSA, curvas el
 
 **O que o cofre protege:** as credenciais de um app contra os outros apps do Runtime e contra quem só lê arquivos, como uma cópia da Instalação, um backup ou outro Mac.
 
-**O que ele não protege:** um programa que já roda como o usuário, fora do sandbox, pode trocar arquivos que o Lançador carrega e receber a chave com a identidade dele. A assinatura local não fecha isso. A assinatura com Developer ID, o certificado que a Apple dá a desenvolvedores, fecharia a parte do Runtime, e está adiada ([Degrau 6](../roadmap/degrau-6-primeira-entrega.md#metas)). O código do app também roda no mesmo processo que as chaves: o cofre não esconde do app as chaves dele.
+**O que ele não protege:** um programa que já roda como o usuário, fora do sandbox, pode trocar arquivos que o Lançador carrega e receber a chave com a identidade dele. A assinatura local não fecha isso. A assinatura com Developer ID, o certificado que a Apple dá a desenvolvedores, fecharia a parte do Runtime, e não será feita: o projeto não vai abrir a conta, pelo custo ([Degrau 6](../roadmap/degrau-6-primeira-entrega.md#metas)). O código do app também roda no mesmo processo que as chaves: o cofre não esconde do app as chaves dele.
 
 ## Abrir um link sem dar ao app o poder de abrir qualquer coisa
 
@@ -147,7 +147,7 @@ Os números são do MacBook do projeto, com macOS 26.
 - O perfil e o cofre foram provados só no macOS 26.
 - Acessibilidade: o VoiceOver não lê a janela de um app sob o perfil, e as Views do Android ainda não são expostas a ele.
 - O cofre com o chaveiro real do usuário não é exercitado por teste automático, que usa um chaveiro próprio.
-- Developer ID e notarização (a conferência que a Apple faz antes de distribuir) estão adiados. O direito `disable-library-validation` continua na assinatura.
+- Developer ID e notarização (a conferência que a Apple faz antes de distribuir) ficam de fora, porque pedem a conta da Apple. O direito `disable-library-validation` continua na assinatura.
 - Levar a pasta da Instalação para outro Mac não leva as credenciais.
 - Se o programa do Lançador mudar numa versão do Runtime, a identidade ad hoc (assinatura sem certificado) muda, e a chave deixa de abrir. A migração não existe ([ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md#consequences)).
 - Uma entrada apagada do arquivo de chaves pode ser reposta por quem guardou uma cópia. O Android impede isso com hardware.

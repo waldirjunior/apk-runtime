@@ -40,9 +40,9 @@ Do [levantamento do APK](../pesquisa/orca-mobile-superficie-android.md):
 | D6.11 | Remoção completa | Depois de remover: sem Instalação, sem Lançador, sem entradas no Keychain, sem processo |
 | D6.12 | Medições finais e passada com a versão mais recente do Orca Mobile | `docs/medicoes/primeira-entrega.md`; o roteiro manual repetido com o APK mais recente, com as diferenças anotadas |
 
-**A D6.10 está adiada**, por decisão do dono do projeto no portão P5, em 2026-12-24: a conta Apple Developer não será aberta agora, e a meta volta quando houver distribuição de binário pronto. **O risco que fica:** outro programa que rode na conta do usuário, fora do sandbox, pode trocar os arquivos do Runtime e chegar às senhas que o app guarda.
+**A D6.10 fica de fora.** O dono do projeto a adiou no portão P5, em 2026-12-24, e em 2026-12-29 decidiu não abrir a conta Apple Developer, pelo custo. O download público para Mac será [sem ela](degrau-i-instalador.md#objetivo). O que a meta descreve serve a quem quiser distribuir com a sua conta. **O risco que fica:** outro programa que rode na conta do usuário, fora do sandbox, pode trocar os arquivos do Runtime e chegar às senhas que o app guarda.
 
-A D6.10 tem uma exigência a mais, adiada com ela, do [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md): o Lançador confere que a `libhost` é assinada pelo mesmo desenvolvedor antes de a carregar, e o Lançador e o Runtime passam a rodar com a validação de bibliotecas ligada, sem o direito `disable-library-validation`. Teste: uma `libhost` com outra assinatura é recusada, e a chave do app não é lida.
+A D6.10 tem uma exigência a mais, que sai com ela, do [ADR 0030](../adr/0030-cofre-de-chaves-com-chave-mestra-no-keychain.md): o Lançador confere que a `libhost` é assinada pelo mesmo desenvolvedor antes de a carregar, e o Lançador e o Runtime passam a rodar com a validação de bibliotecas ligada, sem o direito `disable-library-validation`. Teste: uma `libhost` com outra assinatura é recusada, e a chave do app não é lida.
 
 Adiantadas em 2026-12-22, na frente Produto ([frentes em paralelo](README.md#frentes-em-paralelo)):
 
@@ -137,7 +137,7 @@ Além da lista comum em [`qualidade.md`](../qualidade.md):
 
 ### O que falta para fechar
 
-Conferido em 2026-12-24, no `main` de `2e619ff`, e em 2026-12-28 no de `b3485a1`, já com o JIT no pacote. As metas D6.1 a D6.9 e D6.11 estão prontas, e a D6.10, adiada.
+Conferido em 2026-12-24, no `main` de `2e619ff`, e em 2026-12-28 no de `b3485a1`, já com o JIT no pacote. As metas D6.1 a D6.9 e D6.11 estão prontas, e a D6.10 fica de fora.
 
 Em 2026-12-29, o dono do projeto disse que o que testou no app dele está certo, aceitou os desvios de 59,3 e 59,4 quadros por segundo e aceitou que valha [uma medida só da abertura a frio, 2,26 s](../medicoes/primeira-entrega.md#a-abertura-a-frio). **O aceite da Primeira entrega ficou em aberto**, enquanto ele usa o app.
 
@@ -147,7 +147,7 @@ Em 2026-12-29, o dono do projeto disse que o que testou no app dele está certo,
 | O [roteiro de aceite](aceite-da-primeira-entrega.md), sem repetir o que um programa já confere: a queda do Wi-Fi, o sono do Mac, a VPN e o app aberto pelo Finder | Conferência do coordenador |
 | O [Degrau 5](degrau-5-orca-tela-inicial.md#o-que-falta-para-fechar) concluído, de que este depende | Coordenador, com o que falta lá |
 | O teste de integração em três verificações locais seguidas, e o registro de conclusão | Coordenador: a verificação só o roda com o Degrau marcado como concluído. Chamado à parte em 2026-12-24, ele passa, em 7 minutos e meio |
-| Fechar o Degrau com a D6.10 adiada, e o portão P6 | Decisão do dono do projeto |
+| Fechar o Degrau sem a D6.10, e o portão P6 | Decisão do dono do projeto |
 
 ## Riscos e saída
 

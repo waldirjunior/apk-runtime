@@ -90,5 +90,5 @@ O Orca Mobile abre primeiro, com nada na memória. O `rn-template` abre em segui
 ## O que este roteiro não prova
 
 - **O relay da Orca,** para parear fora da rede local. Nenhum teste nem passo daqui o usa.
-- **A assinatura com Developer ID e a notarização (D6.10),** adiadas no portão P5.
+- **A assinatura com Developer ID e a notarização (D6.10),** que ficam de fora: a conta da Apple não será aberta.
 - **Outro Mac e outra versão do macOS.** Tudo foi medido num MacBook com M4.
