@@ -324,7 +324,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
     ) -> Resultado<Option<Feito<String>>> {
-        if self.runtimes.em_vigor_confere() {
+        if self.runtimes.em_vigor_confere(&|| desistir.cancelado())? {
             return Ok(None);
         }
         self.sem_prender(|| self.refazer_o_runtime(desistir, dizer))

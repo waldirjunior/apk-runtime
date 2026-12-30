@@ -148,6 +148,14 @@ impl Cancelamento {
             Ok(())
         }
     }
+
+    /// O erro do que parou é a desistência, se a pessoa desistiu.
+    fn ou_parou<T>(&self, feito: Resultado<T>) -> Result<T, Falha> {
+        feito.map_err(|motivo| match self.cancelado() {
+            true => Falha::Cancelada,
+            false => Falha::Outra(motivo),
+        })
+    }
 }
 
 /// Em que ponto está a busca de uma versão nova.

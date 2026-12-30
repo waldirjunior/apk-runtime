@@ -610,7 +610,7 @@ fn sem_rede_o_conserto_usa_o_runtime_que_veio_com_o_programa() {
         consertar(&Cancelamento::default()),
         Ok(Some("0.1.0".into()))
     );
-    assert!(c.runtimes.em_vigor_confere());
+    assert!(c.runtimes.em_vigor_confere(&|| false).unwrap());
 }
 
 /// Uma tag pode ter qualquer letra que o git aceite.

@@ -22,6 +22,7 @@ use super::{
     Cancelamento, Falha, GitHub, Numero, Procurada, Rede, UM_DIA, agora, arquivo_temporario,
     codificar, malformada,
 };
+use crate::runtimes::leitura::Leitura;
 use crate::runtimes::lista::{
     self, ChavePublica, Fonte, Lista, MAIOR_LISTA, Parte, eh_numero, sistema,
 };
@@ -165,7 +166,7 @@ impl<R: Rede> GitHub<R> {
     /// recusada no caminho só é dita se nenhuma mais velha serve.
     fn do_runtime(
         &self,
-        serve: &dyn Fn(&str) -> bool,
+        serve: &dyn Fn(&str) -> Result<bool, Falha>,
         chaves: &[ChavePublica],
         cancelamento: &Cancelamento,
     ) -> Result<Procurada<Publicada>, Falha> {
@@ -186,9 +187,15 @@ impl<R: Rede> GitHub<R> {
             .filter_map(|numero| Some((Numero::ler(numero)?, numero.to_owned())))
             .collect();
         novas.sort_by(|a, b| b.cmp(a));
-        let novas = novas.into_iter().map(|(_, numero)| numero);
-        let mut sem_ela = Procurada::Nenhuma;
-        for versao in novas.filter(|n| serve(n)).take(VERSOES_DO_RUNTIME) {
+        let (mut conferidas, mut sem_ela) = (0, Procurada::Nenhuma);
+        for (_, versao) in novas {
+            if !serve(&versao)? {
+                continue;
+            }
+            conferidas += 1;
+            if conferidas > VERSOES_DO_RUNTIME {
+                break;
+            }
             let Some(anexos) = self.anexos(&versao, cancelamento)? else {
                 continue;
             };
@@ -357,15 +364,19 @@ impl Runtimes {
         // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
         procura.em = Some(agora());
         self.guardar(PROCURA, &procura.escrever())?;
+        let cancelado = || cancelamento.cancelado();
+        let leitura = Leitura::nova(self, &cancelado);
         let serve = |numero: &str| match a_pedido {
-            true => self.conferir_que_e_nova(numero).is_ok(),
-            false => self.e_novidade(numero),
+            true => Ok(cancelamento
+                .ou_parou(leitura.por_que_nao(numero))?
+                .is_none()),
+            false => Ok(leitura.e_novidade(numero)),
         };
         let publicada = github.do_runtime(&serve, &chaves, cancelamento)?;
         let mut achada = publicada.seguir(|p| Ok::<_, Falha>(Melhor::Publicada(p)))?;
         if a_pedido
             && !matches!(achada, Procurada::Nova(_))
-            && let Some((nome, numero)) = self.guardada_melhor()
+            && let Some((nome, numero)) = cancelamento.ou_parou(leitura.guardada_melhor())?
         {
             achada = Procurada::Nova(Melhor::Guardada { nome, numero });
         }
@@ -404,7 +415,10 @@ impl Runtimes {
         ao_andar: &mut dyn FnMut(Passo),
     ) -> Result<Vec<Fonte>, Falha> {
         let lista = &publicada.lista;
-        let no_disco: Vec<_> = lista.partes.iter().map(|p| self.que_tem(p)).collect();
+        let cancelado = || cancelamento.cancelado();
+        let no_disco = lista.partes.iter().map(|p| self.que_tem(p, &cancelado));
+        let no_disco: Vec<_> = no_disco.collect();
+        cancelamento.conferir()?;
         let partes = || lista.partes.iter().zip(&no_disco);
         let total: u64 = partes()
             .filter(|(_, pasta)| pasta.is_none())

@@ -9,6 +9,7 @@
 //! tocar neles. A versão que estava em vigor fica para `voltar`; as outras saem quando nenhum app as usa.
 
 mod estado;
+pub(crate) mod leitura;
 pub mod lista;
 
 use std::fs::{self, File};
@@ -21,9 +22,10 @@ use instalacao::runtime::{JANELA, conferir, tomar};
 use sha2::{Digest, Sha256};
 
 use self::estado::Estado;
+use self::leitura::Leitura;
 use self::lista::{Fonte, Lista, Parte};
-use crate::origem::Numero;
 use crate::origem::runtime::PROCURA;
+use crate::origem::{DESISTIU, Numero};
 use crate::{Feito, Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
 
 /// O link para a versão em vigor.
@@ -104,19 +106,20 @@ impl Andamento<'_> {
     /// Erro se a pessoa desistiu.
     fn seguir(&self) -> Resultado<()> {
         match (self.cancelado)() {
-            true => Err("cancelado".into()),
+            true => Err(DESISTIU.into()),
             false => Ok(()),
         }
     }
 
-    /// Quem conta os bytes de uma das partes.
-    fn parte(&self, qual: usize) -> impl FnMut(u64) {
+    /// Quem conta os bytes de uma das partes, e para nela se a pessoa desistiu.
+    fn parte(&self, qual: usize) -> impl FnMut(u64) -> Resultado<()> {
         let antes: f64 = PESOS[..qual].iter().sum();
         let mut feitos = 0;
         move |bytes| {
             feitos += bytes;
             let fracao = feitos as f64 / self.total.max(1) as f64;
             (self.dizer)(Passo::Copiando, antes + PESOS[qual] * fracao.min(1.0));
+            self.seguir()
         }
     }
 
@@ -303,11 +306,12 @@ impl Runtimes {
         self.por_em_vigor(versao)
     }
 
-    /// A pasta de um Runtime deste computador que tem a parte inteira, igual à da lista.
-    pub fn que_tem(&self, parte: &Parte) -> Option<PathBuf> {
+    /// A pasta de um Runtime deste computador que tem a parte inteira, igual à da lista. Nenhuma, se `cancelado`
+    /// no meio da leitura.
+    pub fn que_tem(&self, parte: &Parte, cancelado: &dyn Fn() -> bool) -> Option<PathBuf> {
         let instaladas = [self.atual(), self.anterior()].into_iter().flatten();
         let mut pastas = instaladas.map(|nome| self.pasta.join(nome));
-        pastas.find(|pasta| parte.esta_em(pasta))
+        pastas.find(|pasta| parte.esta_em(pasta, cancelado))
     }
 
     /// Instala a versão da lista, já conferida, com uma fonte para cada parte, e a põe em vigor. É o mesmo
@@ -322,18 +326,16 @@ impl Runtimes {
     ) -> Resultado<Feito<Entrada>> {
         let _trava = self.travar()?;
         // De novo, agora que ninguém mais instala nada.
-        self.conferir_que_e_nova(&lista.numero)?;
+        if let Some(motivo) = Leitura::nova(self, cancelado).por_que_nao(&lista.numero)? {
+            return Err(motivo);
+        }
         let andamento = Andamento {
             dizer,
             cancelado,
             total: lista.tamanho_instalado(),
         };
         let versao = self.montar(|nova| {
-            let mut copiados = andamento.parte(1);
-            lista.montar(fontes, nova, &mut |bytes| {
-                copiados(bytes);
-                andamento.seguir()
-            })?;
+            lista.montar(fontes, nova, &mut andamento.parte(1))?;
             conferir_com_a_janela(nova)?;
             if numero_do(nova).as_ref() != Some(&lista.numero) {
                 return Err("a versão nova diz outro número que não o da lista dela".into());
@@ -369,26 +371,6 @@ impl Runtimes {
         let _ = fs::remove_file(self.pasta.join(PROCURA));
     }
 
-    /// Erro se não há por que baixar a versão com este número. Uma mais velha que a maior que já entrou aqui, bem
-    /// assinada quando saiu, traria de volta os defeitos dela. A própria maior serve, se nenhum dos Runtimes a tem
-    /// inteira: só para saber isso eles são lidos, o que leva perto de um segundo.
-    pub fn conferir_que_e_nova(&self, numero: &str) -> Resultado<()> {
-        let novo = Some(Numero::ler(numero).ok_or("a versão não tem número")?);
-        let estado = self.estado();
-        let (piso, maior) = estado.piso().unzip();
-        let mut instaladas = [self.atual(), self.anterior()].into_iter().flatten();
-        let tem = |nome: String| {
-            ordem(&numero_do(&self.pasta.join(&nome))) == novo && self.confere(&nome)
-        };
-        if novo < piso || novo == piso && instaladas.any(tem) {
-            return Err(format!(
-                "a versão {numero} não é mais nova que a {}, que já entrou neste computador",
-                maior.unwrap_or_default()
-            ));
-        }
-        Ok(())
-    }
-
     /// Erro se a versão com este número tem de tomar o lugar da em vigor, e um app a usa.
     pub fn conferir_que_da_para_por(&self, numero: &str) -> Resultado<()> {
         match self.em_vigor() {
@@ -399,35 +381,28 @@ impl Runtimes {
         }
     }
 
-    /// Se a versão com este número é novidade para quem não pediu nada, pelo que se vê sem ler os Runtimes. A de
-    /// que a pessoa voltou não é.
-    pub fn e_novidade(&self, numero: &str) -> bool {
-        let (novo, estado) = (Numero::ler(numero), self.estado());
-        let em_vigor = ordem(&estado.numero);
-        let falta_um_pedaco = || self.em_vigor().is_some_and(|atual| !tem_tudo(&atual));
-        novo >= estado.piso().map(|(piso, _)| piso)
-            && novo > ordem(&estado.voltou_de)
-            && (novo > em_vigor || novo == em_vigor && falta_um_pedaco())
-    }
-
-    /// O nome e o número da versão guardada, se ela é melhor que a em vigor: mais nova, ou a mesma e só ela
-    /// inteira. Voltar a ela não baixa nada.
-    pub fn guardada_melhor(&self) -> Option<(String, String)> {
-        let (atual, anterior) = (self.atual()?, self.anterior()?);
-        let numero = numero_do(&self.pasta.join(&anterior))?;
-        let (da_atual, da_anterior) = (ordem(&self.numero_em_vigor()), Numero::ler(&numero));
-        let melhor = da_anterior > da_atual || da_anterior == da_atual && !self.confere(&atual);
-        (melhor && self.confere(&anterior)).then_some((anterior, numero))
-    }
-
-    /// Se todos os arquivos do Runtime em vigor são os que foram instalados. Lê o Runtime inteiro.
-    pub fn em_vigor_confere(&self) -> bool {
-        self.atual().is_some_and(|nome| self.confere(&nome))
+    /// Se todos os arquivos do Runtime em vigor são os que foram instalados. Lê o Runtime inteiro; erro se
+    /// `cancelado` no meio.
+    pub fn em_vigor_confere(&self, cancelado: &dyn Fn() -> bool) -> Resultado<bool> {
+        match self.atual() {
+            Some(nome) => self.confere_ou_para(&nome, cancelado),
+            None => Ok(false),
+        }
     }
 
     /// Se a versão está como foi instalada: o nome dela sai do conteúdo.
     fn confere(&self, nome: &str) -> bool {
-        versao_do(&self.pasta.join(nome)).is_ok_and(|versao| versao == nome)
+        self.confere_ou_para(nome, &|| false) == Ok(true)
+    }
+
+    fn confere_ou_para(&self, nome: &str, cancelado: &dyn Fn() -> bool) -> Resultado<bool> {
+        let desistiu = || match cancelado() {
+            true => Err(DESISTIU.to_owned()),
+            false => Ok(()),
+        };
+        let versao = versao_dizendo(&self.pasta.join(nome), &mut |_| desistiu());
+        desistiu()?;
+        Ok(versao.is_ok_and(|versao| versao == nome))
     }
 
     /// Dá a `fazer` o caminho de uma pasta temporária, e apaga o que ele deixar nela se falhar.
@@ -778,10 +753,10 @@ fn eh_versao(nome: &str) -> bool {
 /// O nome da versão de um pacote: o commit de que ele saiu e o resumo do conteúdo, que separa dois builds
 /// do mesmo commit.
 pub fn versao_do(pacote: &Path) -> Resultado<String> {
-    versao_dizendo(pacote, &mut |_| ())
+    versao_dizendo(pacote, &mut |_| Ok(()))
 }
 
-fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<String> {
+fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64) -> Resultado<()>) -> Resultado<String> {
     let arquivo = pacote.join(COMMIT);
     let commit = fs::read_to_string(&arquivo).map_err(em(&arquivo))?;
     let (commit, resto) = commit.trim().split_at_checked(LETRAS).unwrap_or_default();
@@ -811,8 +786,8 @@ fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<String
     Ok(versao)
 }
 
-/// O SHA-256 de um arquivo. `lidos` recebe quantos bytes foram lidos a cada pedaço.
-fn resumo_do(caminho: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<[u8; 32]> {
+/// O SHA-256 de um arquivo. `lidos` recebe quantos bytes foram lidos a cada pedaço, e um erro dele para tudo.
+fn resumo_do(caminho: &Path, lidos: &mut dyn FnMut(u64) -> Resultado<()>) -> Resultado<[u8; 32]> {
     let mut arquivo = File::open(caminho).map_err(em(caminho))?;
     let mut resumo = Sha256::new();
     let mut parte = vec![0; 1 << 20];
@@ -821,7 +796,7 @@ fn resumo_do(caminho: &Path, lidos: &mut dyn FnMut(u64)) -> Resultado<[u8; 32]> 
             0 => return Ok(resumo.finalize().into()),
             quantos => {
                 resumo.update(&parte[..quantos]);
-                lidos(quantos as u64);
+                lidos(quantos as u64)?;
             }
         }
     }
@@ -881,8 +856,7 @@ fn copiar(pacote: &Path, destino: &Path, andamento: &Andamento) -> Resultado<()>
         File::open(&copia)
             .and_then(|a| a.sync_all())
             .map_err(em(&copia))?;
-        copiados(bytes);
-        andamento.seguir()?;
+        copiados(bytes)?;
     }
     for pasta in pastas {
         File::open(&pasta)
