@@ -32,6 +32,8 @@ uso: publicar [--chaveiro ARQUIVO] [--sem-perguntar] COMANDO
                       do dela
   versao PACOTE PASTA --primeira
                       o mesmo, para a primeira versão de todas
+  conferir PACOTE LISTA
+                      falha se a LISTA não foi assinada por uma das chaves do PACOTE, ou mudou depois
 
 A árvore do projeto, que é a da pasta atual, tem de estar sem mudanças e no commit do pacote, e o pacote,
 como scripts/empacotar o deixou.
@@ -127,6 +129,12 @@ fn executar(argumentos: &mut Vec<String>) -> Result<(), Falha> {
                 &privada,
             )?;
         }
+        ["conferir", pacote, lista] => {
+            conferir_a_lista(
+                Path::new(lista),
+                &ler_chaves(&Path::new(pacote).join(CHAVES))?,
+            )?;
+        }
         [] => return Err(Falha::Uso("falta o comando".into())),
         [comando, ..] => return Err(Falha::Uso(format!("comando desconhecido: {comando}"))),
     }
@@ -167,9 +175,7 @@ fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
         .ok_or_else(|| format!("{}: sem o número da versão", versao.pacote.display()))?;
     if let Some((lista, de_antes)) = versao.anterior {
         let da_lista = de_antes.map_or_else(|| Ok(aceitas.clone()), ler_chaves)?;
-        let assinada = fs::read(lista).map_err(em(lista))?;
-        let anterior = Lista::conferir(&assinada, &da_lista)
-            .map_err(|e| format!("{}: a lista {e}", lista.display()))?;
+        let anterior = conferir_a_lista(lista, &da_lista)?;
         if !e_mais_nova(&numero, &anterior.numero) {
             return Err(format!(
                 "o número {numero} não passa do da última versão, {}: mude compilacao/pacote/versao",
@@ -211,6 +217,11 @@ fn preparar(versao: &Versao, privada: &DoChaveiro) -> Resultado<()> {
     }
     println!("            {}", lista.display());
     Ok(())
+}
+
+fn conferir_a_lista(lista: &Path, aceitas: &[ChavePublica]) -> Resultado<Lista> {
+    let assinada = fs::read(lista).map_err(em(lista))?;
+    Lista::conferir(&assinada, aceitas).map_err(|e| format!("{}: a lista {e}", lista.display()))
 }
 
 /// O arquivo ao lado do pacote com o que `scripts/empacotar` pôs nele.
