@@ -478,3 +478,64 @@ fn quem_voltou_e_consertou_sem_rede_volta_a_versao_que_usava_pela_janela() {
     );
     assert_eq!(em_uso(), "0.2.0");
 }
+
+/// Um conserto trocou a versão que a pessoa usava, e depois sai uma mais nova que todas: ela não fica escondida atrás
+/// da que pode voltar, mesmo com os arquivos dela fora do ar, e as duas seguem ao alcance de um clique.
+#[test]
+fn a_versao_mais_nova_vem_antes_da_que_a_pessoa_usava() {
+    let mesa = Mesa::nova();
+    let runtimes = &mesa.c.runtimes;
+    for numero in ["0.2.0", "0.3.0", "0.4.0"] {
+        mesa.publicar_o_runtime(numero);
+    }
+    let no_ar = |tags: &[&str]| mesa.servidor.tags(do_projeto(), tags);
+    for numero in ["0.2.0", "0.3.0"] {
+        runtimes.instalar(&mesa.pacote(numero)).unwrap();
+    }
+    mesa.c.voltar().unwrap();
+    let em_uso = || runtimes.em_vigor().unwrap();
+    fs::write(em_uso().join("system/framework/framework.jar"), "").unwrap();
+    no_ar(&["v0.3.0"]);
+    let painel = mesa.painel_com(Some(mesa.guardado("0.1.1")));
+    esperar(&painel, |t| t.apps.len() == 1 && t.trabalho.is_none());
+    assert!(painel.fazer(Acao::ConsertarRuntime));
+    let dito = fim(&painel).unwrap();
+    assert!(
+        dito.contains("com a versão 0.3.0, a de que você tinha voltado"),
+        "{dito}"
+    );
+
+    let faixa = || painel.tela().novidade.map(|n| n.botao.texto);
+    let no_menu = || painel.tela().repor.map(|b| b.texto);
+    let voltar = Some("Voltar à 0.2.0".to_owned());
+    no_ar(&["v0.2.0", "v0.3.0"]);
+    assert!(painel.fazer(Acao::ProcurarRuntime));
+    fim(&painel);
+    assert_eq!((faixa(), no_menu()), (voltar.clone(), voltar.clone()));
+
+    no_ar(&["v0.2.0", "v0.3.0", "v0.4.0"]);
+    let _ = fs::remove_file(runtimes.caminho("procura.json"));
+    assert!(painel.fazer(Acao::Recarregar));
+    esperar(&painel, |t| {
+        let novidade = t.novidade.as_ref();
+        novidade.is_some_and(|n| n.texto == "Saiu a versão 0.4.0 do APK Runtime.")
+    });
+    let atualizar = Some("Atualizar".to_owned());
+    assert_eq!((faixa(), no_menu()), (atualizar.clone(), voltar.clone()));
+
+    let parte = arquivo_da_parte("0.2.0", "android");
+    let parte = format!("/baixar/{}/v0.2.0/{parte}", do_projeto());
+    mesa.servidor.responder(&parte, 404, "", b"");
+    clicar(&painel, "Voltar à 0.2.0");
+    let dito = fim(&painel).unwrap();
+    assert!(
+        dito.starts_with("A versão 0.2.0 do APK Runtime não voltou: "),
+        "{dito}"
+    );
+    assert_eq!((faixa(), no_menu()), (atualizar, voltar));
+
+    clicar(&painel, "Atualizar");
+    let dito = fim(&painel).unwrap();
+    assert!(dito.contains("atualizado para a versão 0.4.0"), "{dito}");
+    assert_eq!((faixa(), no_menu()), (None, None));
+}

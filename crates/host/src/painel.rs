@@ -221,6 +221,8 @@ pub struct Tela {
     pub novidade: Option<Novidade>,
     /// Procurar uma versão mais nova do próprio APK Runtime, no menu do programa.
     pub procurar: Botao,
+    /// Pôr de volta a versão do APK Runtime que a pessoa usava, no mesmo menu, enquanto dá.
+    pub repor: Option<Botao>,
     /// Conferir e consertar o próprio APK Runtime, no mesmo menu.
     pub consertar: Botao,
     /// O que está sendo feito, enquanto dura.
