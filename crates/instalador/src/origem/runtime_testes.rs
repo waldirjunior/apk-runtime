@@ -1769,3 +1769,27 @@ fn um_erro_que_passa_na_lista_da_escolhida_nao_apaga_que_ela_pode_voltar() {
     assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
     assert_eq!(pode_voltar(), None);
 }
+
+/// O app traz a escolhida sem um arquivo essencial: ela vem do GitHub, e só pode voltar se está lá.
+#[test]
+fn o_app_com_a_escolhida_incompleta_nao_impede_de_a_baixar() {
+    let m = Mundo::consertado_com_a_de_que_voltou();
+    let do_programa = m.do_programa("0.2.0");
+    fs::remove_file(do_programa.join(FRAMEWORK)).unwrap();
+    assert_eq!(m.pode_voltar("0.2.0"), None);
+    m.tags(&["v0.2.0", "v0.3.0"]);
+    assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+    assert_eq!(m.pode_voltar("0.2.0"), Some("0.2.0".into()));
+    assert_eq!(m.repor(Some("0.2.0")), Ok(Some("0.2.0".into())));
+    assert_eq!((m.numero(), m.inteiro()), ("0.2.0".into(), true));
+}
+
+/// O mesmo num conserto, em que a escolhida do app entraria na hora.
+#[test]
+fn o_conserto_com_a_escolhida_incompleta_no_app_a_baixa() {
+    let m = Mundo::consertado_sem_rede();
+    m.estragar();
+    fs::remove_file(m.do_programa("0.2.0").join(FRAMEWORK)).unwrap();
+    let consertado = m.consertado("0.2.0");
+    assert_eq!(consertado, Ok(Some(("0.2.0".into(), Como::ComAEscolhida))));
+}

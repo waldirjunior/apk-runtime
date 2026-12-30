@@ -17,6 +17,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use instalacao::json::{self, Valor};
+use instalacao::runtime::conferir;
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -66,6 +67,11 @@ pub fn arquivo_da_lista(numero: &str) -> String {
 /// O nome do arquivo publicado com uma das partes.
 pub fn arquivo_da_parte(numero: &str, parte: &str) -> String {
     format!("APK-Runtime-{numero}-{}-{parte}.parte", sistema())
+}
+
+/// Se o programa traz a versão que a pessoa tinha escolhido, sem lhe faltar um arquivo essencial.
+fn traz(do_programa: &Path, escolhida: &Option<String>) -> bool {
+    escolhida.is_some() && numero_do(do_programa) == *escolhida && conferir(do_programa).is_ok()
 }
 
 /// A página do projeto, como se mostra a uma pessoa.
@@ -467,7 +473,7 @@ impl Runtimes {
     /// ela é a que veio com o programa, ou a última procura a viu no GitHub. Não usa a rede.
     pub fn que_pode_voltar(&self, do_programa: Option<&Path>) -> Option<String> {
         let escolhida = self.estado().escolhida;
-        let veio = do_programa.is_some_and(|p| numero_do(p) == escolhida);
+        let veio = do_programa.is_some_and(|p| traz(p, &escolhida));
         let no_ar =
             || Procura::ler(&self.caminho(PROCURA)).escolhida == escolhida && self.sabe_atualizar();
         escolhida.clone().filter(|_| veio || no_ar())
@@ -486,7 +492,7 @@ impl Runtimes {
         let Some(numero) = escolhida.clone() else {
             return Ok(None);
         };
-        if let Some(do_programa) = do_programa.filter(|p| numero_do(p) == escolhida) {
+        if let Some(do_programa) = do_programa.filter(|p| traz(p, &escolhida)) {
             let andar = std::cell::RefCell::new(ao_andar);
             let instalada = self.instalar_a_escolhida(
                 do_programa,
@@ -746,7 +752,7 @@ impl Runtimes {
         if let Some(do_programa) = do_programa {
             let numero = ler(&numero_do(do_programa));
             let igual = cancelamento.ou_parou(self.e_o_em_vigor(do_programa, &cancelado))?;
-            let escolhida = escolhida.is_some() && numero == ler(&escolhida);
+            let escolhida = traz(do_programa, &escolhida);
             na_hora = igual || numero > ler(&antes) && (escolhida || numero > ler(&voltou_de));
             so_sem_outra = numero != ler(&antes);
         }
