@@ -14,7 +14,7 @@
 # As opções são as do programa publicar (crates/publicar), que assina. LISTA é a da última versão publicada.
 #
 # Requer o ./verificar verde neste commit, que deixa o pacote em saida/, e o fonte do CEF, que
-# scripts/juntar_fontes.py --baixar-cef baixa uma vez. A pasta só aparece inteira e conferida
+# python3 scripts/juntar_fontes.py --baixar-cef baixa uma vez. A pasta só aparece inteira e conferida
 # (scripts/conferir_versao.py): nada falta, nada sobra e nada tem dado pessoal.
 set -euo pipefail
 # shellcheck source=scripts/lib/ambiente.sh

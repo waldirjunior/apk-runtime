@@ -22,7 +22,7 @@ Estado: `scripts/montar-versao` monta e confere tudo no Mac e não envia nada. N
 
 1. Mude o número em [`compilacao/pacote/versao`](../../compilacao/pacote/versao) e leve a mudança a `main`, por um pull request.
 2. Nesse commit, com a árvore limpa, rode `./verificar`. Ele compila e testa o pacote que vai ser publicado.
-3. Uma vez por Mac, baixe o fonte do Chromium e do CEF, cerca de 1 GB, com `scripts/juntar_fontes.py --baixar-cef`.
+3. Uma vez por Mac, baixe o fonte do Chromium e do CEF, cerca de 1 GB, com `python3 scripts/juntar_fontes.py --baixar-cef`.
 4. Monte:
 
 ```sh
