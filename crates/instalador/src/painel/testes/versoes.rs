@@ -5,6 +5,7 @@
 //! As versões novas na janela, com o motor de mentira.
 
 use super::*;
+use crate::origem::runtime::Como;
 
 const COLADO: &str = "github.com/dono/repo/releases/tag/app-v1.2";
 
@@ -512,32 +513,51 @@ fn o_apk_runtime_que_mudou_e_consertado_a_pedido() {
     j.clicar("Cancelar");
     assert_eq!(j.pronta().aviso, None);
 
-    let feito = TipoDeAviso::Feito;
-    for (sobrou, texto, tipo) in [
+    let seguem = "Os apps abertos e esta janela seguem com a de antes até fechar.";
+    let velha = Como::ComUmaVelha {
+        porque: "o GitHub não foi alcançado: sem rede".into(),
+    };
+    for (entrou, texto) in [
         (
-            Some("0.1.0"),
-            "APK Runtime consertado, na mesma versão, 0.1.0.",
-            feito,
+            Some(("0.1.0", Como::NaMesma)),
+            "APK Runtime consertado, na mesma versão, 0.1.0.".to_owned(),
         ),
         (
-            Some("0.0.9"),
-            "APK Runtime consertado com a versão 0.0.9, que veio com este app. A de antes era a 0.1.0: \
-             procure a versão nova quando puder. Os apps abertos e esta janela seguem com a de antes até \
-             fechar.",
-            feito,
+            Some(("0.2.0", Como::ComUmaNova)),
+            format!("APK Runtime consertado com a versão 0.2.0, mais nova que a 0.1.0. {seguem}"),
+        ),
+        (
+            Some(("0.3.0", Como::ComADeQueVoltou)),
+            format!(
+                "APK Runtime consertado com a versão 0.3.0, a de que você tinha voltado: a 0.1.0 não pôde \
+                 ser refeita. {seguem}"
+            ),
+        ),
+        (
+            Some(("0.0.9", velha)),
+            format!(
+                "APK Runtime consertado com a versão 0.0.9, que veio com este app e é mais velha que a \
+                 0.1.0, porque o GitHub não foi alcançado: sem rede. Procure a versão nova quando puder. \
+                 {seguem}"
+            ),
         ),
         (
             None,
-            "O APK Runtime está inteiro, como foi instalado.",
-            feito,
+            "O APK Runtime está inteiro, como foi instalado.".to_owned(),
         ),
     ] {
         j.falso.mudar(|m| {
             m.presas.clear();
-            m.consertado = sobrou.map(str::to_owned);
+            m.consertado = entrou.map(|(numero, como)| Consertado {
+                entrou: Feito {
+                    feito: numero.into(),
+                    ressalva: None,
+                },
+                como,
+            });
         });
         assert!(j.painel.fazer(Acao::ConsertarRuntime));
-        assert_eq!(fim(&j), (texto.to_owned(), tipo));
+        assert_eq!(fim(&j), (texto, TipoDeAviso::Feito));
         assert_eq!(j.painel.tela().novidade, None);
     }
     j.falso.mudar(|m| {
@@ -578,7 +598,7 @@ fn sem_rede_o_conserto_usa_o_runtime_que_veio_com_o_programa() {
             versoes.iter().any(|v| v.em_uso),
             "a janela segue com ele: {feito:?} {versoes:?}"
         );
-        feito.map(|f| f.map(|f| f.feito))
+        feito.map(|f| f.map(|f| f.entrou.feito))
     };
     let framework = |conteudo: Option<&str>| {
         let arquivo = c

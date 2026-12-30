@@ -17,6 +17,7 @@ use super::{
     Assunto, Dito, Estado, Motor, Painel, Tipo, TipoDeAviso, a_salvo, botao, com_ponto, frase,
     nome, porque, versao,
 };
+use crate::origem::runtime::{Como, Consertado};
 use crate::origem::{Cancelamento, Origem, Passo, Procurada, recusada, runtime, sem_arquivo};
 use crate::{Feito, Instalado, Resultado};
 
@@ -200,7 +201,7 @@ impl<M: Motor> Painel<M> {
                 format!("Arquivos {DO_RUNTIME} mudaram, e ele não foi consertado: {e}")
             })?;
             Ok(Some(match feito {
-                Some(entrou) => runtime_no_lugar(entrou, antes.as_deref()),
+                Some(consertado) => runtime_consertado(consertado, antes.as_deref()),
                 None => {
                     let texto = "O APK Runtime está inteiro, como foi instalado.";
                     (texto.into(), TipoDeAviso::Feito)
@@ -307,20 +308,43 @@ impl DoRuntime {
     }
 }
 
+const SEGUEM: &str = "Os apps abertos e esta janela seguem com a de antes até fechar.";
+
 /// O que dizer da versão do APK Runtime que entrou no lugar da de antes.
 fn runtime_no_lugar(entrou: Feito<String>, antes: Option<&str>) -> Dito {
     let Feito { feito, ressalva } = entrou;
-    let seguem = "Os apps abertos e esta janela seguem com a de antes até fechar.";
     let texto = match antes {
-        Some(antes) if antes == feito => {
-            format!("APK Runtime consertado, na mesma versão, {feito}.")
-        }
-        Some(antes) if runtime::e_mais_nova(antes, &feito) => format!(
-            "APK Runtime consertado com a versão {feito}, que veio com este app. A de antes era a {antes}: \
-             procure a versão nova quando puder. {seguem}"
-        ),
-        _ => format!("APK Runtime atualizado para a versão {feito}. {seguem}"),
+        Some(antes) if antes == feito => na_mesma(&feito),
+        _ => format!("APK Runtime atualizado para a versão {feito}. {SEGUEM}"),
     };
+    com_a_ressalva(texto, ressalva)
+}
+
+fn na_mesma(numero: &str) -> String {
+    format!("APK Runtime consertado, na mesma versão, {numero}.")
+}
+
+/// O que dizer depois de um conserto: também quando a versão é outra, a pessoa pediu um conserto.
+fn runtime_consertado(consertado: Consertado, antes: Option<&str>) -> Dito {
+    let Feito { feito, ressalva } = consertado.entrou;
+    let antes = antes.unwrap_or("de antes");
+    let com = format!("APK Runtime consertado com a versão {feito}");
+    let texto = match consertado.como {
+        Como::NaMesma => na_mesma(&feito),
+        Como::ComUmaNova => format!("{com}, mais nova que a {antes}. {SEGUEM}"),
+        Como::ComADeQueVoltou => {
+            format!("{com}, a de que você tinha voltado: a {antes} não pôde ser refeita. {SEGUEM}")
+        }
+        Como::ComUmaVelha { porque } => format!(
+            "{com}, que veio com este app e é mais velha que a {antes}, porque {}Procure a versão nova quando \
+             puder. {SEGUEM}",
+            com_ponto(porque) + " "
+        ),
+    };
+    com_a_ressalva(texto, ressalva)
+}
+
+fn com_a_ressalva(texto: String, ressalva: Option<String>) -> Dito {
     match ressalva {
         None => (texto, TipoDeAviso::Feito),
         Some(ressalva) => {

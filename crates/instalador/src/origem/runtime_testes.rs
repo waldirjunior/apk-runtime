@@ -1119,7 +1119,7 @@ impl Mundo {
             self.c
                 .runtimes
                 .consertar(&github, do_programa.as_deref(), &desistir, &mut |_| ())?;
-        Ok(feito.map(sem_ressalva))
+        Ok(feito.map(|f| sem_ressalva(f.entrou)))
     }
 
     fn inteiro(&self) -> bool {
@@ -1202,9 +1202,9 @@ fn sem_github_o_velho_do_programa_entra_e_a_versao_nova_e_anunciada() {
     }
 }
 
-/// O que veio com o programa, se não é mais velho, não espera a rede.
+/// O que veio com o programa, se é a mesma versão ou uma mais nova, não espera a rede.
 #[test]
-fn o_do_programa_que_nao_e_mais_velho_serve_sempre() {
+fn o_do_programa_igual_ou_mais_novo_serve_sempre() {
     let m = Mundo::novo();
     m.estragado();
     m.rede.pedidos();
@@ -1213,18 +1213,174 @@ fn o_do_programa_que_nao_e_mais_velho_serve_sempre() {
         assert_eq!((m.numero(), m.inteiro()), (numero.into(), true));
         m.estragar();
     }
-    // Com o mesmo número e outro conteúdo, também.
-    let outro = m.do_programa("0.4.0").join("system/build.prop");
-    fs::write(outro, "outra montagem").unwrap();
-    assert_eq!(m.consertar(Some("0.4.0")), Ok(Some("0.4.0".into())));
-    assert!(m.inteiro());
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
     // E um app aberto também o segura.
-    m.estragar();
     let app = usar(&m.c.runtimes.em_vigor().unwrap().canonicalize().unwrap()).unwrap();
     let motivo = m.consertar(Some("0.4.0")).unwrap_err().to_string();
     assert!(motivo.contains("feche os apps"), "{motivo}");
     drop(app);
+}
+
+/// O Runtime em vigor é uma cópia do que está no app, e no APFS os dois dividem os blocos do disco: o mesmo
+/// estrago pode estar nos dois.
+#[test]
+fn o_do_programa_com_o_mesmo_numero_e_outro_conteudo_nao_serve() {
+    let m = Mundo::novo();
+    m.estragado();
+    let do_programa = m.do_programa("0.3.0");
+    fs::write(do_programa.join(FRAMEWORK), "").unwrap();
+    // Sem rede, nada muda, e a mensagem diz o que fazer.
+    let versoes = m.rede.respostas.lock().unwrap()[&api(VERSOES)]
+        .corpo
+        .clone();
+    m.rede.responder(&api(VERSOES), 0, &[], b"");
+    let motivo = m.consertar(Some("0.3.0")).unwrap_err().to_string();
+    assert!(
+        motivo.contains("ligue a internet") && motivo.contains("baixe o APK Runtime de novo em"),
+        "{motivo}"
+    );
+    assert_eq!((m.numero(), m.inteiro()), ("0.3.0".into(), false));
+    // Sem ela no GitHub, só baixar de novo resolve.
+    m.rede.responder(&api(VERSOES), 200, &[], b"[]");
+    let motivo = m.consertar(Some("0.3.0")).unwrap_err().to_string();
+    assert!(
+        !motivo.contains("internet") && motivo.contains("baixe o APK Runtime de novo em"),
+        "{motivo}"
+    );
+    m.rede.responder(&api(VERSOES), 200, &[], &versoes);
+    assert_eq!(m.consertar(Some("0.3.0")), Ok(Some("0.3.0".into())));
+    let framework = m.c.runtimes.em_vigor().unwrap().join(FRAMEWORK);
+    assert_eq!(fs::read_to_string(framework).unwrap(), "0.3.0");
+    assert!(m.inteiro());
+    // Nem se só a marca de executável é outra.
+    m.estragar();
+    let certo = m.do_programa("0.3.0");
+    fs::write(certo.join(FRAMEWORK), "0.3.0").unwrap();
+    let programa = File::open(certo.join("system/bin/lancador")).unwrap();
+    host::permissoes::permitir(&programa, false).unwrap();
+    m.rede.pedidos();
+    assert_eq!(m.consertar(Some("0.3.0")), Ok(Some("0.3.0".into())));
+    assert_ne!(m.rede.pedidos(), Vec::<String>::new());
+    assert!(m.inteiro());
+}
+
+impl Mundo {
+    /// Quem estava na 0.3.0 e voltou para a 0.2.0, que se estragou. As duas estão no ar.
+    fn de_quem_voltou() -> Mundo {
+        let m = Mundo::novo();
+        for numero in ["0.2.0", "0.3.0"] {
+            m.publicar(numero);
+            assert_eq!(m.atualizar(), Ok(Procurada::Nova(numero.into())));
+        }
+        m.tags(&["v0.2.0", "v0.3.0"]);
+        m.c.voltar().unwrap();
+        m.estragar();
+        m
+    }
+
+    fn consertado(&self, com: &str) -> Result<Option<(String, Como)>, Falha> {
+        let do_programa = self.do_programa(com);
+        let desistir = Cancelamento::default();
+        let runtimes = &self.c.runtimes;
+        let feito =
+            runtimes.consertar(&self.github(), Some(&do_programa), &desistir, &mut |_| ())?;
+        Ok(feito.map(|f| (sem_ressalva(f.entrou), f.como)))
+    }
+
+    /// Se a janela ainda sabe que a pessoa voltou da 0.3.0.
+    fn segue_de_volta(&self) -> bool {
+        let _ = fs::remove_file(self.c.runtimes.caminho(PROCURA));
+        self.procurar_a_do_dia() == Ok(Some(Procurada::Nenhuma))
+            && self.c.runtimes.falta(&self.pacote("0.3.0")).is_none()
+    }
+}
+
+/// A versão em uso é refeita, mesmo com uma maior já instalada antes. Fora do conserto, ela continua a não entrar.
+#[test]
+fn o_conserto_de_quem_voltou_repoe_a_versao_que_a_pessoa_escolheu() {
+    let m = Mundo::de_quem_voltou();
+    // O do app pode ser mais velho, ou a própria versão de que a pessoa saiu.
+    for do_programa in ["0.1.1", "0.3.0"] {
+        assert_eq!(
+            m.consertado(do_programa),
+            Ok(Some(("0.2.0".into(), Como::NaMesma)))
+        );
+        assert_eq!((m.numero(), m.inteiro()), ("0.2.0".into(), true));
+        assert!(m.segue_de_volta());
+        m.estragar();
+    }
+    m.tags(&["v0.2.0"]);
+    assert_eq!(
+        m.procurar(),
+        Ok(Procurada::Nova("0.3.0".into())),
+        "a guardada"
+    );
+    // Uma chave retirada não a assina de novo, e uma mais velha que ela não toma o lugar dela.
+    m.com_chaves("0.2.0", &[&OUTRA], &OUTRA);
+    m.com_chaves("0.1.5", &[&PRIVADA], &PRIVADA);
+    m.tags(&["v0.1.5", "v0.2.0"]);
+    let consertado = m.consertado("0.1.1");
+    assert_eq!(
+        consertado,
+        Ok(Some(("0.3.0".into(), Como::ComADeQueVoltou))),
+        "a guardada entra, e a pessoa fica sabendo"
+    );
+}
+
+/// Um erro que passa não leva quem voltou para a versão de que saiu.
+#[test]
+fn quem_voltou_nao_recebe_a_outra_por_um_erro_que_passa() {
+    let m = Mundo::de_quem_voltou();
+    let lista = Mundo::da_lista("0.2.0");
+    let certa = m.rede.respostas.lock().unwrap()[&lista].corpo.clone();
+    m.rede.responder(&lista, 503, &[], b"");
+    let motivo = m.consertado("0.1.1").unwrap_err().to_string();
+    assert!(motivo.contains("erro 503"), "{motivo}");
+    assert_eq!(m.numero(), "0.2.0");
+    m.rede.responder(&lista, 200, &[], &certa);
+    assert_eq!(
+        m.consertado("0.1.1"),
+        Ok(Some(("0.2.0".into(), Como::NaMesma)))
+    );
+}
+
+/// Sem rede, entra a do app, e ela não apaga que a pessoa voltou da 0.3.0.
+#[test]
+fn o_conserto_sem_rede_nao_apaga_a_marca_de_quem_voltou() {
+    let m = Mundo::de_quem_voltou();
+    m.rede.responder(&api(VERSOES), 0, &[], b"");
+    let Ok(Some((numero, Como::ComUmaVelha { porque }))) = m.consertado("0.1.1") else {
+        panic!();
+    };
+    assert_eq!(numero, "0.1.1");
+    assert!(porque.contains("o GitHub não foi alcançado"), "{porque}");
+    m.publicar("0.3.0");
+    assert!(m.segue_de_volta());
+    // Uma mais nova que a de que ela saiu é novidade como antes.
+    m.publicar("0.4.0");
+    let _ = fs::remove_file(m.c.runtimes.caminho(PROCURA));
+    let nova = Procurada::Nova("0.4.0".into());
+    assert_eq!(m.procurar_a_do_dia(), Ok(Some(nova)));
+}
+
+/// Quem não voltou também recebe de novo a que usa. Se ela não está no ar, recebe a mais nova.
+#[test]
+fn o_conserto_repoe_a_mesma_versao_antes_de_procurar_outra() {
+    let m = Mundo::novo();
+    m.estragado();
+    m.com_chaves("0.4.0", &[&PRIVADA], &PRIVADA);
+    m.tags(&["v0.3.0", "v0.4.0"]);
+    assert_eq!(
+        m.consertado("0.1.1"),
+        Ok(Some(("0.3.0".into(), Como::NaMesma)))
+    );
+    m.estragar();
+    // A lista da mesma falha, e a mais nova serve.
+    m.rede.responder(&Mundo::da_lista("0.3.0"), 503, &[], b"");
+    assert_eq!(
+        m.consertado("0.1.1"),
+        Ok(Some(("0.4.0".into(), Como::ComUmaNova)))
+    );
 }
 
 /// Outro comando resolve enquanto a janela baixa a versão certa: ela diz que está inteiro, e não põe a velha.

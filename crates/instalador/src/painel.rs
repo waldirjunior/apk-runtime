@@ -25,6 +25,7 @@ use instalacao::Registro;
 use instalacao::de_fora::{MAIOR_MENSAGEM, MAIOR_NOME, citado, limpo, termo};
 
 use crate::lugares::Lugares;
+use crate::origem::runtime::Consertado;
 use crate::origem::{
     Cancelamento, DESISTIU, GitHub, Origem, Passo as PassoDaOrigem, Procurada, RedeDoSistema,
     runtime,
@@ -99,7 +100,7 @@ pub trait Motor: Send + Sync + 'static {
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<Feito<String>>>;
+    ) -> Resultado<Option<Consertado>>;
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
@@ -270,7 +271,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         &self,
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
-    ) -> Resultado<Option<Feito<String>>> {
+    ) -> Resultado<Option<Consertado>> {
         let do_programa = self.do_programa.as_deref();
         let feito = self
             .runtimes

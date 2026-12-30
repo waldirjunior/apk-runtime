@@ -8,7 +8,7 @@
 //! que os Lançadores acham o Runtime: renomear um link novo por cima do velho passa todos de uma vez, sem
 //! tocar neles. A versão que estava em vigor fica para `voltar`; as outras saem quando nenhum app as usa.
 
-mod estado;
+pub(crate) mod estado;
 pub(crate) mod leitura;
 pub mod lista;
 
@@ -77,6 +77,8 @@ pub enum Para {
     Atualizar,
     /// Só porque a em vigor tem arquivos mudados.
     Consertar,
+    /// Porque a pessoa pediu a guardada.
+    Voltar,
 }
 
 /// O nome da versão que entrou em vigor e o da que saiu, se saiu uma.
@@ -297,7 +299,7 @@ impl Runtimes {
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<Feito<Entrada>> {
         let trava = self.travar()?;
-        self.instalar_na_vez(&trava, pacote, &|| false, dizer)
+        self.instalar_na_vez(&trava, pacote, Para::Atualizar, &|| false, dizer)
     }
 
     /// Instala o Runtime do pacote só se ele ainda falta, como `falta` diz. Isso é visto na vez deste comando:
@@ -311,7 +313,7 @@ impl Runtimes {
         match self.falta(pacote) {
             None => Ok(None),
             Some(_) => self
-                .instalar_na_vez(&trava, pacote, &|| false, dizer)
+                .instalar_na_vez(&trava, pacote, Para::Atualizar, &|| false, dizer)
                 .map(Some),
         }
     }
@@ -328,7 +330,7 @@ impl Runtimes {
         if !self.falta_consertar(&trava, cancelado)? {
             return Ok(None);
         }
-        self.instalar_na_vez(&trava, pacote, cancelado, dizer)
+        self.instalar_na_vez(&trava, pacote, Para::Consertar, cancelado, dizer)
             .map(Some)
     }
 
@@ -352,6 +354,7 @@ impl Runtimes {
         &self,
         _trava: &File,
         pacote: &Path,
+        para: Para,
         cancelado: &dyn Fn() -> bool,
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<Feito<Entrada>> {
@@ -381,7 +384,7 @@ impl Runtimes {
                 self.soltando(|| por_no_lugar(nova, &destino))
             })?;
         }
-        self.por_em_vigor(versao)
+        self.por_em_vigor(versao, para)
     }
 
     /// A pasta de um Runtime deste computador que tem a parte inteira, igual à da lista. Nenhuma, se `cancelado`
@@ -410,7 +413,9 @@ impl Runtimes {
             return Ok(None);
         }
         let leitura = Leitura::nova(self, cancelado);
-        if let Some(motivo) = leitura.por_que_nao(&lista.numero)? {
+        // Refazer a que a pessoa já usa não traz uma mais velha, mesmo se outra maior já entrou.
+        let a_mesma = para == Para::Consertar && leitura.e_a_em_vigor(&lista.numero);
+        if !a_mesma && let Some(motivo) = leitura.por_que_nao(&lista.numero)? {
             let ja_entrou =
                 leitura.e_a_em_vigor(&lista.numero) && self.em_vigor_confere(cancelado)?;
             return if ja_entrou { Ok(None) } else { Err(motivo) };
@@ -439,11 +444,11 @@ impl Runtimes {
             }
             Ok(versao)
         })?;
-        self.por_em_vigor(versao).map(Some)
+        self.por_em_vigor(versao, para).map(Some)
     }
 
-    fn por_em_vigor(&self, versao: String) -> Resultado<Feito<Entrada>> {
-        let saiu = self.trocar(&versao, false)?;
+    fn por_em_vigor(&self, versao: String, para: Para) -> Resultado<Feito<Entrada>> {
+        let saiu = self.trocar(&versao, para)?;
         // O que se achou era comparado com o que havia.
         self.esquecer_a_procura();
         Ok(Feito {
@@ -487,19 +492,28 @@ impl Runtimes {
     }
 
     fn confere_ou_para(&self, nome: &str, cancelado: &dyn Fn() -> bool) -> Resultado<bool> {
-        let desistiu = || match cancelado() {
-            true => Err(DESISTIU.to_owned()),
-            false => Ok(()),
-        };
-        let versao = versao_dizendo(&self.pasta.join(nome), &mut |_| desistiu());
-        desistiu()?;
-        Ok(versao.is_ok_and(|versao| versao == nome) && self.tem_as_marcas(nome))
+        let versao = versao_ou_para(&self.pasta.join(nome), cancelado)?;
+        Ok(versao.as_deref() == Some(nome) && self.tem_as_marcas(nome))
     }
 
     fn tem_as_marcas(&self, nome: &str) -> bool {
         let estado = Estado::ler(&self.pasta.join(ESTADO)).unwrap_or_default();
         let de_quando_entrou = estado.marcas.get(nome);
         de_quando_entrou.is_none_or(|m| marcas(&self.pasta.join(nome)).as_ref() == Ok(m))
+    }
+
+    /// Se o pacote é a versão em vigor como ela foi instalada, e serve para a refazer. Lê o pacote inteiro.
+    pub(crate) fn e_o_em_vigor(
+        &self,
+        pacote: &Path,
+        cancelado: &dyn Fn() -> bool,
+    ) -> Resultado<bool> {
+        let Some(atual) = self.atual() else {
+            return Ok(false);
+        };
+        let versao = versao_ou_para(pacote, cancelado)?;
+        let de_quando_entrou = self.estado().marcas.remove(&atual);
+        Ok(versao == Some(atual) && de_quando_entrou.is_none_or(|m| marcas(pacote) == Ok(m)))
     }
 
     /// Dá a `fazer` o caminho de uma pasta temporária, e apaga o que ele deixar nela se falhar.
@@ -530,7 +544,7 @@ impl Runtimes {
     /// Põe em vigor a versão guardada, se ela ainda é esta e está inteira, e a que estava em vigor passa a ser a
     /// guardada. Devolve a que saiu; nada se outro comando já tinha posto esta em vigor.
     pub fn voltar(&self, versao: &str) -> Resultado<Option<Feito<String>>> {
-        self.voltar_para(versao, Para::Atualizar)
+        self.voltar_para(versao, Para::Voltar)
     }
 
     /// O mesmo. No conserto, nada também se outro comando já consertou a em vigor, e erro se um app a usa.
@@ -551,7 +565,7 @@ impl Runtimes {
                 "arquivos do Runtime guardado, {versao}, mudaram depois de instalados, e ele não pode voltar"
             ));
         }
-        let saiu = self.trocar(versao, true)?.unwrap_or_default();
+        let saiu = self.trocar(versao, para)?.unwrap_or_default();
         self.esquecer_a_procura();
         Ok(Some(Feito {
             feito: saiu,
@@ -605,13 +619,13 @@ impl Runtimes {
     }
 
     /// A troca vale quando o link novo toma o lugar do velho. O que falta depois, dizer qual é a anterior e o
-    /// estado, está anotado antes, para quem vier concluir se parar no meio. `de_volta` é a pessoa pedindo a
-    /// anterior. Uma versão estragada não fica guardada: a anterior continua a ser a de antes.
-    fn trocar(&self, entra: &str, de_volta: bool) -> Resultado<Option<String>> {
+    /// estado, está anotado antes, para quem vier concluir se parar no meio. Uma versão estragada não fica
+    /// guardada: a anterior continua a ser a de antes.
+    fn trocar(&self, entra: &str, para: Para) -> Resultado<Option<String>> {
         let sai = self.atual();
         let antes = self.estado_escrito().unwrap_or_else(|| self.deduzir());
         let inteira = sai.clone().filter(|nome| self.confere(nome));
-        let estado = self.com_ela(entra, &antes, de_volta || inteira.is_some());
+        let estado = self.com_ela(entra, &antes, para, inteira.is_some());
         if sai.as_deref() == Some(entra) {
             self.gravar_inteiro(ESTADO, &estado.escrever())?;
             return Ok(None);
@@ -628,9 +642,10 @@ impl Runtimes {
         Ok(sai)
     }
 
-    /// O estado com esta versão, inteira, em vigor. Se `de_proposito`, e ela é mais velha que a que sai, a pessoa
-    /// voltou. Pôr uma velha no lugar de uma estragada é conserto, e não volta.
-    fn com_ela(&self, entra: &str, antes: &Estado, de_proposito: bool) -> Estado {
+    /// O estado com esta versão, inteira, em vigor. A pessoa voltou se pediu a guardada, ou se pôs uma mais velha no
+    /// lugar de uma `inteira`. Um conserto não é uma volta, nem desfaz a que houve: ela só deixa de valer com uma
+    /// versão que não é mais velha que a de que a pessoa voltou.
+    fn com_ela(&self, entra: &str, antes: &Estado, para: Para, inteira: bool) -> Estado {
         let pasta = self.pasta.join(entra);
         let mut estado = antes.clone();
         estado.contar(&pasta);
@@ -646,8 +661,13 @@ impl Runtimes {
         }
         estado.em_vigor = Some(entra.to_owned());
         estado.numero = numero_do(&pasta);
-        let voltou = de_proposito && ordem(&antes.numero) > ordem(&estado.numero);
-        estado.voltou_de = antes.numero.clone().filter(|_| voltou);
+        let de_qual = match para {
+            Para::Consertar => &antes.voltou_de,
+            Para::Atualizar if !inteira => &None,
+            Para::Atualizar | Para::Voltar => &antes.numero,
+        };
+        let voltou = ordem(de_qual) > ordem(&estado.numero);
+        estado.voltou_de = de_qual.clone().filter(|_| voltou);
         estado
     }
 
@@ -874,6 +894,17 @@ fn eh_versao(nome: &str) -> bool {
 /// do mesmo commit.
 pub fn versao_do(pacote: &Path) -> Resultado<String> {
     versao_dizendo(pacote, &mut |_| Ok(()))
+}
+
+/// O mesmo; nada se o pacote não diz a versão dele, e erro se `cancelado` no meio.
+fn versao_ou_para(pacote: &Path, cancelado: &dyn Fn() -> bool) -> Resultado<Option<String>> {
+    let desistiu = || match cancelado() {
+        true => Err(DESISTIU.to_owned()),
+        false => Ok(()),
+    };
+    let versao = versao_dizendo(pacote, &mut |_| desistiu());
+    desistiu()?;
+    Ok(versao.ok())
 }
 
 fn versao_dizendo(pacote: &Path, lidos: &mut dyn FnMut(u64) -> Resultado<()>) -> Resultado<String> {

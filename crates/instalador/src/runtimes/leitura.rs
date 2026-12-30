@@ -56,6 +56,11 @@ impl Leitura<'_> {
         Numero::ler(numero) == ordem(&self.estado.numero)
     }
 
+    /// Se a pessoa voltou de versão para a em vigor.
+    pub fn voltou(&self) -> bool {
+        self.estado.voltou_de.is_some()
+    }
+
     /// Por que não baixar a versão com este número, se há um motivo. Uma mais velha que a maior que já entrou
     /// aqui, bem assinada quando saiu, traria de volta os defeitos dela. A própria maior serve, se nenhum dos
     /// Runtimes a tem inteira: só para saber isso eles são lidos.
