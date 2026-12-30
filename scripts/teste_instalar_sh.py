@@ -146,6 +146,16 @@ class ComInstalar(unittest.TestCase):
             os.killpg(processo.pid, signal.SIGKILL)
         processo.communicate()
 
+    def matar(self, processo: subprocess.Popen[str]) -> None:
+        """Ele e o que ele roda, até o último: enquanto um deles existe, a trava pode ser dele."""
+        os.killpg(processo.pid, signal.SIGKILL)
+        processo.wait()
+        self.esperar(lambda: not self.no_grupo(processo.pid), "o grupo morto não saiu")
+
+    def no_grupo(self, grupo: int) -> bool:
+        dito = subprocess.run(["ps", "-axo", "pgid="], capture_output=True, text=True, check=True)
+        return str(grupo) in dito.stdout.split()
+
     def rodar(self, *opcoes: str, texto: str | None = None) -> tuple[int, str, str]:
         processo = self.comecar(*opcoes, texto=texto)
         saida, erro = processo.communicate(timeout=PRAZO_S)
@@ -276,13 +286,16 @@ class Instala(ComInstalar):
         self.certo("--sem-abrir")
 
     def test_o_que_a_pessoa_configurou_nao_vira_acusacao(self) -> None:
-        """Os módulos de outro Perl, um ~/.curlrc e uma umask que fecha tudo para os outros."""
+        """Os módulos de outro Perl, um ~/.curlrc, opções do grep e do bash e uma umask que fecha
+        tudo para os outros."""
         modulo = self.pasta / "perl/Digest/SHA.pm"
         modulo.parent.mkdir(parents=True)
         modulo.write_text("die 'de outro Perl';", encoding="utf-8")
         for variavel in ("PERL5LIB", "PERLLIB"):
             self.ambiente[variavel] = str(self.pasta / "perl")
         self.ambiente["PERL5OPT"] = "-MDigest::SHA"
+        self.ambiente["GREP_OPTIONS"] = "-v"
+        self.ambiente["SHELLOPTS"] = "errexit:noglob:nounset:pipefail"
         curlrc = self.pasta / "casa/.curlrc"
         curlrc.write_text('include\nuser-agent = "do curlrc"\n', encoding="utf-8")
         self.addCleanup(os.umask, os.umask(0o077))
@@ -378,6 +391,8 @@ class Recusa(ComInstalar):
             pasta.chmod(0o555)
             self.addCleanup(pasta.chmod, 0o755)
         self.recusado("Você não pode escrever em")
+        self.aplicativos.chmod(0o444)
+        self.recusado(f"Não dá para ler a pasta {self.aplicativos}.")
 
     def test_o_app_de_outro_no_lugar(self) -> None:
         self.por_um_app(self.app, "com.exemplo.outro")
@@ -574,8 +589,7 @@ class UmDeCadaVez(ComInstalar):
                 self.assertEqual(self.instalado(), antes)
                 self.assertEqual(len(self.montados()), 1, "o segundo desmontou o do primeiro")
         # Morto, ele não prende a trava, e quem vem depois arruma.
-        os.killpg(primeiro.pid, signal.SIGKILL)
-        primeiro.wait()
+        self.matar(primeiro)
         self.sem_ferramenta("cp")
         self.ambiente = {}
         self.certo("--sem-abrir")
@@ -585,8 +599,7 @@ class UmDeCadaVez(ComInstalar):
         self.ferramenta("mv", '/bin/mv "$@"; touch "$PASTA/moveu"; sleep 60')
         processo = self.comecar("--sem-abrir")
         self.esperar((self.pasta / "moveu").exists, "a troca não começou")
-        os.killpg(processo.pid, signal.SIGKILL)
-        processo.wait()
+        self.matar(processo)
         self.assertFalse(self.app.exists())
         self.assertEqual(len(self.montados()), 1)
         self.sem_ferramenta("mv")
@@ -597,6 +610,135 @@ class UmDeCadaVez(ComInstalar):
         self.assertIn("O download não terminou", erro)
         self.assertTrue((self.app / "Contents/antigo").is_file(), "o app de antes não voltou")
         self.nada_sobrou()
+
+    def parado_no_download(self) -> tuple[str, str]:
+        """O que ele disse até o download, que não há: a arrumação vem antes."""
+        self.servidor.respostas.clear()
+        codigo, saida, erro = self.rodar("--sem-abrir")
+        self.assertEqual(codigo, 1)
+        self.assertIn("O download não terminou", erro)
+        return saida, erro
+
+    def test_a_pasta_da_pessoa_com_um_nome_parecido_fica(self) -> None:
+        """Basta uma coisa que o script não cria. O que é só dele sai."""
+        tmp, dele = self.pasta / "tmp", ".apk-runtime"
+        self.pessoal.mkdir()
+        ficam = [
+            tmp / "instalar-apk-runtime.backup/nota",
+            tmp / "instalar-apk-runtime.comdmg/.nota",
+            tmp / "instalar-apk-runtime.volume/volume/nota",
+            self.pessoal / f"{dele}.config/nota",
+            self.aplicativos / f"{dele}.comapp/nota",
+        ]
+        saem = [
+            tmp / "instalar-apk-runtime.vazia1",
+            tmp / "instalar-apk-runtime.metade/APK-Runtime-0.0.1.dmg",
+            tmp / "instalar-apk-runtime.montou/volume",
+            self.pessoal / f"{dele}.metade/{APP}/Contents",
+        ]
+        for item in ficam:
+            item.parent.mkdir(parents=True)
+            item.write_text("minha", encoding="utf-8")
+        (ficam[1].parent / "APK-Runtime-0.0.1.dmg").write_text("", encoding="utf-8")
+        self.por_um_app(ficam[4].parent / "velho.app", "apkruntime.instalador")
+        for item in saem:
+            item.mkdir(parents=True)
+        self.parado_no_download()
+        self.assertEqual([str(item) for item in ficam if not item.is_file()], [])
+        self.assertTrue((ficam[4].parent / "velho.app/Contents/antigo").is_file())
+        self.assertEqual([str(item) for item in saem if item.exists()], [])
+
+    def test_o_velho_que_nao_se_reconhece_fica_e_e_dito(self) -> None:
+        sobra = self.aplicativos / ".apk-runtime.abcdef"
+        for no_lugar in (False, True):
+            with self.subTest(no_lugar):
+                self.por_um_app(sobra / "velho.app", "apkruntime.instalador")
+                (sobra / "velho.app/Contents/Info.plist").write_text("cortado", encoding="utf-8")
+                if no_lugar:
+                    self.por_um_app(self.app, "apkruntime.instalador")
+                _, erro = self.parado_no_download()
+                self.assertIn(f"não dá para reconhecer. Ele fica em {sobra / 'velho.app'}.", erro)
+                self.assertTrue((sobra / "velho.app/Contents/antigo").is_file())
+                shutil.rmtree(sobra)
+
+    def test_a_limpeza_morta_no_meio_e_acabada_depois(self) -> None:
+        """O velho, já trocado, sem o Info.plist que o faria ser reconhecido."""
+        self.por_um_app(self.app, "apkruntime.instalador")
+        sem_o_nome = 'find "$2" -name Info.plist -delete; kill -9 $PPID; exit'
+        self.ferramenta(
+            "rm",
+            f'[[ $2 != */.apk-runtime.?????? ]] || {{ {sem_o_nome}; }}; exec /bin/rm "$@"',
+        )
+        self.assertEqual(self.rodar("--sem-abrir")[0], -signal.SIGKILL)
+        self.assertEqual(len(list(self.aplicativos.glob(".apk-runtime.*"))), 1)
+        self.sem_ferramenta("rm")
+        _, erro = self.parado_no_download()
+        self.assertNotIn("reconhecer", erro)
+        self.nada_sobrou()
+
+    def test_sem_a_trava_ele_instala_mas_nao_arruma(self) -> None:
+        """O que parece sobra pode ser de uma execução viva."""
+        self.ferramenta("cp", 'touch "$PASTA/ja"; until [[ -e $PASTA/pode ]]; do sleep 0.1; done')
+        self.comecar("--sem-abrir")
+        self.esperar((self.pasta / "ja").exists, "a cópia não começou")
+        self.sem_ferramenta("cp")
+        antes = self.instalado()
+        # Como o de um disco que não sabe travar.
+        self.ferramenta("perl", "exit 45")
+        codigo, _, erro = self.rodar("--sem-abrir")
+        self.assertEqual((codigo, erro), (0, ""))
+        self.assertTrue(self.app.is_dir())
+        self.assertLessEqual(antes.keys(), self.instalado().keys(), "a cópia do primeiro saiu")
+        self.assertEqual(len(self.montados()), 1, "o segundo desmontou o do primeiro")
+
+    def test_o_hdiutil_nao_recebe_a_trava(self) -> None:
+        """Num macOS em que ele deixe um ajudante vivo, a trava ficaria presa com o disco."""
+        abertos = "/usr/sbin/lsof -w -a -p $$ -d 3-63 -Fn"
+        self.ferramenta(
+            "hdiutil",
+            f'[[ $1 != attach ]] || {{ {abertos} >"$PASTA/abertos-nele"; exit 1; }}\n'
+            'exec /usr/bin/hdiutil "$@"',
+        )
+        self.recusado("O Mac não montou o arquivo baixado, e nada foi instalado.")
+        dito = (self.pasta / "abertos-nele").read_text(encoding="utf-8")
+        self.assertNotIn(str(self.aplicativos) + "\n", dito)
+
+    def test_a_montagem_que_sobrevive_ao_script_segura_a_trava(self) -> None:
+        """Morto só o script, o disco ainda vai aparecer, e quem viesse antes não o arrumaria."""
+        esperar = 'touch "$PASTA/ja"; until [[ -e $PASTA/pode ]]; do sleep 0.1; done'
+        self.ferramenta(
+            "hdiutil",
+            f'[[ $1 != attach ]] || {{ {esperar}; }}; exec /usr/bin/hdiutil "$@"',
+        )
+        processo = self.comecar("--sem-abrir")
+        self.esperar((self.pasta / "ja").exists, "a montagem não começou")
+        processo.kill()
+        processo.wait()
+        codigo, _, erro = self.rodar("--sem-abrir")
+        self.assertEqual(codigo, 1)
+        self.assertIn("Outra instalação do APK Runtime está em andamento neste Mac.", erro)
+        (self.pasta / "pode").touch()
+        self.esperar(lambda: not self.no_grupo(processo.pid), "a montagem não acabou")
+        self.assertEqual(len(self.montados()), 1)
+        self.parado_no_download()
+        self.nada_sobrou()
+
+    def test_o_velho_que_nao_volta_nao_impede_a_instalacao(self) -> None:
+        velho = self.aplicativos / ".apk-runtime.abcdef/velho.app"
+        self.por_um_app(velho, "apkruntime.instalador")
+        self.aplicativos.chmod(0o555)
+        self.addCleanup(self.aplicativos.chmod, 0o755)
+        codigo, saida, erro = self.rodar("--sem-abrir")
+        self.assertEqual(
+            (codigo, erro),
+            (
+                0,
+                "Uma instalação anterior parou no meio, e o Mac não deixou devolver o seu APK "
+                f"Runtime. Ele está em {velho}.\n",
+            ),
+        )
+        self.assertIn(f"está em {self.pessoal / APP}.", saida)
+        self.assertTrue((velho / "Contents/antigo").is_file())
 
     def test_so_arruma_o_que_e_dele(self) -> None:
         """Nem um link com o nosso prefixo, nem um nome parecido, nem o app de outro no lugar."""

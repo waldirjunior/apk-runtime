@@ -79,45 +79,77 @@
   # Uma execução de cada vez neste Mac. A trava é na pasta Aplicativos já aberta, não deixa arquivo, e o macOS a
   # solta quando a execução acaba, também se ela for morta.
   pegar_a_vez() {
-    [[ -r $aplicativos ]] || parar "Não dá para ler a pasta $aplicativos." "The folder $aplicativos can't be read."
+    [[ -r $aplicativos && -x $aplicativos ]] ||
+      parar "Não dá para ler a pasta $aplicativos." "The folder $aplicativos can't be read."
     exec 9<"$aplicativos"
-    # Só o 1 diz que outra a tem. Um disco que não sabe travar não impede a instalação.
+    # Só o 1 diz que outra a tem. Um disco que não sabe travar não impede a instalação, mas sem a trava o que
+    # parece sobra pode ser de uma execução viva.
     perl -MErrno=EWOULDBLOCK -MFcntl=:flock \
       -e 'flock(STDIN, LOCK_EX | LOCK_NB) or exit($! == EWOULDBLOCK)' <&9 2>/dev/null
-    [[ $? != 1 ]] ||
-      parar "Outra instalação do APK Runtime está em andamento neste Mac. Espere ela acabar e rode de novo." \
-        "Another installation of the APK Runtime is running on this Mac. Wait for it to finish and run this again."
+    case $? in
+      0) com_a_vez=1 ;;
+      1)
+        parar "Outra instalação do APK Runtime está em andamento neste Mac. Espere ela acabar e rode de novo." \
+          "Another installation of the APK Runtime is running on this Mac. Wait for it to finish and run this again."
+        ;;
+    esac
   }
 
-  # Uma pasta que uma execução morta no meio deixou: desta pessoa, e não um link para outra.
+  # e_sobra PASTA NOME NOME: se uma execução morta no meio a deixou. Ela é desta pessoa, não é um link, e só tem
+  # dentro itens com um desses nomes. O nome da pasta não basta: ela pode ser da pessoa.
   e_sobra() {
-    [[ -d $1 && ! -L $1 && -O $1 ]]
+    local item
+    [[ -d $1 && ! -L $1 && -O $1 && -r $1 && -x $1 ]] || return 1
+    for item in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+      # shellcheck disable=SC2053 # os nomes são padrões
+      [[ ! -e $item && ! -L $item || ${item##*/} == $2 || ${item##*/} == $3 ]] || return 1
+    done
   }
 
   arrumar_o_que_sobrou() {
     local sobra
     for sobra in "${TMPDIR:-/tmp}"/instalar-apk-runtime.??????; do
-      if e_sobra "$sobra" && sobra="$(caminho_de "$sobra")"; then
+      if e_sobra "$sobra" 'APK-Runtime-*.dmg' volume && sobra="$(caminho_de "$sobra")"; then
+        # Fora do disco montado, não há nada no volume que o script tenha posto.
+        esta_montado "$sobra/volume" || e_sobra "$sobra/volume" '' '' || [[ ! -e $sobra/volume ]] || continue
         apagar_a_temporaria "$sobra"
       fi
     done
     for sobra in "$aplicativos"/.apk-runtime.?????? "$HOME/Applications"/.apk-runtime.??????; do
-      ! e_sobra "$sobra" || arrumar_a_troca "$sobra"
+      ! e_sobra "$sobra" "$nome" velho.app || arrumar_a_troca "$sobra"
     done
   }
 
   # arrumar_a_troca SOBRA: se a troca parou entre tirar o app velho e pôr o novo, o velho volta.
   arrumar_a_troca() {
     local velho="$1/velho.app" lugar="${1%/*}/$nome"
-    if eh_o_nosso "$velho" && ! eh_o_nosso "$lugar"; then
-      [[ ! -e $lugar && ! -L $lugar ]] || return 0
-      mv -f "$velho" "$lugar" 2>/dev/null ||
-        parar "Uma instalação anterior parou no meio, e o Mac não deixou devolver o seu APK Runtime. Ele está em \
+    if [[ (-e $velho || -L $velho) ]] && ! eh_o_nosso "$velho"; then
+      dizer "Uma instalação anterior parou no meio e deixou um app que não dá para reconhecer. Ele fica em \
+$velho." \
+        "An earlier installation stopped halfway and left an app that can't be recognised. It stays in $velho." >&2
+      return
+    fi
+    if [[ -e $velho ]] && ! eh_o_nosso "$lugar"; then
+      [[ ! -e $lugar && ! -L $lugar ]] || return
+      if ! mv -f "$velho" "$lugar" 2>/dev/null; then
+        dizer "Uma instalação anterior parou no meio, e o Mac não deixou devolver o seu APK Runtime. Ele está em \
 $velho." \
           "An earlier installation stopped halfway, and the Mac didn't let your APK Runtime be put back. It is in \
-$velho."
+$velho." >&2
+        return
+      fi
       dizer "Uma instalação anterior parou no meio: o APK Runtime que estava em ${1%/*} voltou para lá." \
         "An earlier installation stopped halfway: the APK Runtime that was in ${1%/*} is back there."
+    fi
+    apagar_a_troca "$1"
+  }
+
+  # O app velho que já não faz falta perde esse nome antes de sair: se a limpeza for morta no meio, o que sobrar
+  # dele não é tomado por um app a guardar.
+  apagar_a_troca() {
+    if [[ -e $1/velho.app ]]; then
+      apagar "$1/$nome"
+      mv -f "$1/velho.app" "$1/$nome" 2>/dev/null
     fi
     apagar "$1"
   }
@@ -234,9 +266,11 @@ Nothing was installed."
     # Um Ctrl+C no meio deixaria o disco montado sem ninguém saber: ele espera a montagem acabar.
     (
       trap '' HUP INT QUIT TERM
-      # O SHA-256 já conferiu a imagem inteira.
-      exec hdiutil attach -quiet -readonly -noverify -nobrowse -noautoopen -mountpoint "$volume" "$dmg" \
-        </dev/null 9<&-
+      # O SHA-256 já conferiu a imagem inteira. O hdiutil não recebe a trava, que um ajudante dele prenderia
+      # enquanto o disco existisse. Quem a segura até a montagem acabar, mesmo com o script morto, é este
+      # subshell: por isso não há um exec aqui, que no bash 3.2 ainda deixaria uma cópia dela aberta.
+      hdiutil attach -quiet -readonly -noverify -nobrowse -noautoopen -mountpoint "$volume" "$dmg" \
+        </dev/null 9<&- || exit 1
     ) || parar "O Mac não montou o arquivo baixado, e nada foi instalado." \
       "The Mac couldn't mount the downloaded file, and nothing was installed."
   }
@@ -336,7 +370,7 @@ Run this again to bring it back, or move it yourself."
     local codigo=$?
     trap '' HUP INT QUIT TERM
     [[ -z $temporaria ]] || apagar_a_temporaria "$temporaria"
-    [[ -z $ao_lado ]] || apagar "$ao_lado"
+    [[ -z $ao_lado ]] || apagar_a_troca "$ao_lado"
     ((instalado || ! pasta_criada)) || rmdir "$pasta" 2>/dev/null
     if ((codigo > 128 && ! instalado)); then
       dizer "Interrompido. Nada foi instalado." "Interrupted. Nothing was installed." >&2
@@ -345,6 +379,8 @@ Run this again to bring it back, or move it yourself."
   }
 
   principal() {
+    # O SHELLOPTS da pessoa pode ligar estas, e cada uma mudaria o que o script faz.
+    set +e +f +u +o pipefail
     versao='@VERSAO@'
     sha256='@SHA256@'
     tamanho_do_dmg='@TAMANHO_DO_DMG@'
@@ -356,11 +392,11 @@ Run this again to bring it back, or move it yourself."
     nome="APK Runtime.app"
     identificador=apkruntime.instalador
     aplicativos=/Applications
-    temporaria='' ao_lado='' pasta_criada=0 instalado=0 com_abertura=1
+    temporaria='' ao_lado='' pasta_criada=0 instalado=0 com_abertura=1 com_a_vez=0
     # O resultado não depende do que a pessoa instalou por cima dos programas do macOS.
     PATH=/usr/bin:/bin:/usr/sbin:/sbin
-    # O shasum é um programa em Perl, e estas o mandam carregar módulos de outro.
-    unset PERL5LIB PERLLIB PERL5OPT CDPATH
+    # O shasum é um programa em Perl, e as três primeiras o mandam carregar módulos de outro.
+    unset PERL5LIB PERLLIB PERL5OPT GREP_OPTIONS CDPATH
     # O app na pasta do Mac é para todas as contas dele.
     umask 022
     # --de-teste PASTA ENDEREÇO: um servidor deste computador no lugar do GitHub, PASTA/Aplicativos no lugar da
@@ -383,7 +419,7 @@ Run this again to bring it back, or move it yourself."
     atender_interrupcao
     conferir_o_mac
     pegar_a_vez
-    arrumar_o_que_sobrou
+    ((! com_a_vez)) || arrumar_o_que_sobrou
     escolher_a_pasta
     conferir_o_que_ja_ha
     temporaria="$(mktemp -d -- "${TMPDIR:-/tmp}/instalar-apk-runtime.XXXXXX" 2>/dev/null)" ||
