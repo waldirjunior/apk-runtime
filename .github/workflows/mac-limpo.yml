@@ -1,0 +1,73 @@
+# Uma versão num Mac que nunca teve o projeto, antes e depois de publicar. Só roda à mão, e o roteiro está em
+# scripts/mac_limpo.py (docs/guias/publicar-uma-versao.md).
+#
+# O registro de uma execução é público. Os arquivos do rascunho não viram artefato.
+name: Mac limpo
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: O número da versão, como 0.1.0
+        required: true
+        type: string
+      modo:
+        description: rascunho, antes de publicar; publicada, depois
+        required: true
+        type: choice
+        options: [rascunho, publicada]
+
+permissions: {}
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  VERSAO: ${{ inputs.versao }}
+
+jobs:
+  rascunho:
+    if: inputs.modo == 'rascunho'
+    permissions:
+      contents: write # o GitHub só mostra um rascunho a quem pode escrever
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Antes do Gradle, que baixa código de outros: o token não está no ambiente de nenhum passo depois deste.
+      - name: Arquivos do rascunho, conferidos com o índice
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 scripts/mac_limpo.py baixar "$VERSAO" "$RUNNER_TEMP/versao"
+
+      - name: App de teste
+        run: APK_RUNTIME_JDK17="$JAVA_HOME_17_arm64" APK_RUNTIME_JDK21="$JAVA_HOME_21_arm64" scripts/compilar-hello-kotlin
+
+      - name: Da linha do Terminal ao app aberto
+        run: /usr/bin/python3 scripts/mac_limpo.py rascunho "$VERSAO" "$RUNNER_TEMP/versao" saida/apps/hello-kotlin/hello-kotlin.apk
+
+  publicada:
+    if: inputs.modo == 'publicada'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: App de teste
+        run: APK_RUNTIME_JDK17="$JAVA_HOME_17_arm64" APK_RUNTIME_JDK21="$JAVA_HOME_21_arm64" scripts/compilar-hello-kotlin
+
+      - name: Da linha do Terminal ao app aberto
+        run: /usr/bin/python3 scripts/mac_limpo.py publicada "$VERSAO" saida/apps/hello-kotlin/hello-kotlin.apk

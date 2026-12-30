@@ -3,7 +3,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Teste de uma versão montada por inteiro (scripts/montar-versao) e do caminho de quem a recebe: do
-instalar.sh dela até o hello-kotlin instalado e aberto.
+instalar.sh dela até o hello-kotlin instalado e aberto, também pelo roteiro de scripts/mac_limpo.py.
 
 A versão sai de uma cópia desta árvore, com um commit só dela e uma chave gerada na hora num
 chaveiro temporário, e do pacote que está em saida/. O fonte do CEF e o do Chromium são de mentira,
@@ -18,6 +18,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -27,20 +28,22 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import conferir_versao
 import juntar_fontes
+import mac_limpo
 from chaveiro_de_teste import criar_chaveiro_ate
 from conferir_versao import ErroDeVersao, Pessoal, Versao
-from teste_dmg import VAZIA, marcados
+from teste_dmg import MARCA, QUARENTENA, VAZIA, marcados
 from teste_instalador import COMANDO, PACOTE
 from teste_instalar_sh import ABRIR, APP, PRAZO_S, comecar, ferramenta
 from teste_janela import APK, RAIZ
 from teste_lancador import trocar_lancador
 from teste_origem import Servidor
-from teste_painel import NOME, ComJanela, JanelaDeTeste
+from teste_painel import NOME, ComJanela, JanelaDeTeste, compilar_janela
 from teste_versoes import DO_BUILD, PUBLICAR, publicar
 
 # O que a versão refaz. O resto de saida/ e as fontes são os desta árvore.
@@ -373,6 +376,103 @@ class OCaminhoInteiro(ComVersaoMontada, ComJanela):
         janela.processo.stdin.write("fechar\n")
         janela.processo.stdin.flush()
         self.assertEqual(janela.processo.wait(timeout=30), 0)
+
+
+class MacDeTeste(mac_limpo.Mac):
+    """O do roteiro, com as pastas, o chaveiro e o open do teste. A janela do APK Runtime é a que
+    não aparece, e a do app fica atrás das outras. A lista em que o roteiro as acha é a do macOS."""
+
+    quais_janelas = 0  # kCGWindowListOptionAll
+
+    def __init__(self, pasta: Path, chaveiro: Path) -> None:
+        self.pasta, self.casa = pasta, pasta / "casa"
+        self.aplicativos, self.ferramentas = pasta / "Aplicativos", pasta / "ferramentas"
+        self.opcoes = (
+            *("--raiz", str(self.do_runtime / "Instalacoes"), "--chaveiro", str(chaveiro)),
+            *("--lancadores", str(self.lancador.parent), "--runtimes", str(self.em_vigor.parent)),
+        )
+        for nome in (self.casa, self.aplicativos, pasta / "tmp"):
+            nome.mkdir()
+        janela = compilar_janela(pasta / "janela", "-DJANELA_DE_TESTE")
+        # O app instalado fica como veio, com a assinatura dele. O que abre é uma cópia ao lado, com
+        # o nome de programa do instalado e uma entrada que não acaba.
+        do_app = "Contents/MacOS/janela"
+        abrir = f"""cp -cR "$1" "$PASTA/aberto.app" && mkfifo "$PASTA/entrada"
+cp '{janela}' "$PASTA/aberto.app/{do_app}"
+nome="$(cd "$1" && /bin/pwd -P)/{do_app}"
+(exec -a "$nome" "$PASTA/aberto.app/{do_app}" {shlex.join(self.opcoes)} \\
+  --github http://127.0.0.1:1 <>"$PASTA/entrada") >/dev/null 2>&1 &"""
+        ferramenta(pasta, "open", abrir)
+        self.abertos: list[subprocess.Popen[bytes]] = []
+
+    def ambiente(self) -> dict[str, str]:
+        casa = {"CFFIXED_USER_HOME": str(self.casa), "TMPDIR": str(self.pasta / "tmp")}
+        return {**super().ambiente(), **casa}
+
+    def instalar(self, apk: Path) -> None:
+        trocar_lancador(self.em_vigor)
+        super().instalar(apk)
+
+    def abrir(self, app: Path) -> None:
+        comando = [str(app / "Contents/MacOS/lancador"), "--janela-de-teste"]
+        nada = subprocess.DEVNULL
+        self.abertos.append(
+            subprocess.Popen(comando, stdin=nada, stdout=nada, stderr=nada, env=self.ambiente())
+        )
+
+    def encerrar(self) -> None:
+        for app in (self.app / "Contents/MacOS/janela", self.lancador):
+            for pid in self.processos_de(app):
+                os.kill(pid, signal.SIGKILL)
+        for processo in self.abertos:
+            processo.wait(timeout=PRAZO_S)
+
+
+class OMacLimpo(ComVersaoMontada):
+    """O roteiro de scripts/mac_limpo.py, que numa máquina do GitHub instala de verdade."""
+
+    def setUp(self) -> None:
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.lugar = Path(pasta.name).resolve()
+        chaveiro = self.lugar / "teste.keychain-db"
+        criar_chaveiro_ate(self.addCleanup, chaveiro)
+        self.mac = MacDeTeste(self.lugar, chaveiro)
+        self.addCleanup(self.mac.encerrar)
+
+    def provar(self) -> tuple[bool, str]:
+        resumo = self.lugar / "resumo.md"
+        resumo.unlink(missing_ok=True)
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(resumo)}),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            certo = mac_limpo.provar(self.mac, self.numero, APK, self.pasta_da_versao)
+        return certo, resumo.read_text(encoding="utf-8")
+
+    def test_do_rascunho_ate_o_app_fechado(self) -> None:
+        self.assertGreater(mac_limpo.conferir_com_o_indice(self.numero, self.pasta_da_versao), 9)
+        certo, resumo = self.provar()
+        self.assertTrue(certo, resumo)
+        self.assertEqual(resumo.count("| certo, "), 7, resumo)
+        self.assertIn("vieram de um servidor", resumo)
+
+        # Num Mac que já tem o APK Runtime, a prova não vale, e nada roda.
+        certo, resumo = self.provar()
+        self.assertFalse(certo)
+        self.assertIn("**FALHOU:** já há ", resumo)
+        self.assertEqual(resumo.count("| não rodou |"), 6, resumo)
+
+        roteiro = mac_limpo.Roteiro(self.mac, self.numero, APK)
+        roteiro.ler_a_lista = lambda: self.versao.lista.read_text(encoding="utf-8")
+        # Depois da primeira prova, o teste trocou o Lançador do Runtime.
+        with self.assertRaisesRegex(mac_limpo.Falha, "não é o da lista: system/bin/lancador$"):
+            roteiro.conferir_o_runtime()
+        roteiro.conferir_o_app()
+        dentro = self.mac.app / "Contents/Info.plist"
+        subprocess.run(["xattr", "-w", QUARENTENA, MARCA, str(dentro)], check=True)
+        with self.assertRaisesRegex(mac_limpo.Falha, "há quarentena em"):
+            roteiro.conferir_o_app()
 
 
 if __name__ == "__main__":
