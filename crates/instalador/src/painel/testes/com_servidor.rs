@@ -31,6 +31,8 @@ struct Servidor {
     endereco: String,
     /// Por caminho. O que não está aqui é um 404.
     respostas: Arc<Mutex<HashMap<String, Resposta>>>,
+    /// O que o GitHub diz de cada versão, pelo repositório e pela tag.
+    versoes: Arc<Mutex<HashMap<String, String>>>,
     pedidos: Arc<Mutex<Vec<String>>>,
 }
 
@@ -40,6 +42,7 @@ impl Servidor {
         let servidor = Servidor {
             endereco: format!("http://{}", ouvinte.local_addr().unwrap()),
             respostas: Arc::default(),
+            versoes: Arc::default(),
             pedidos: Arc::default(),
         };
         let atende = servidor.clone();
@@ -83,7 +86,17 @@ impl Servidor {
             .insert(caminho.to_owned(), resposta);
     }
 
+    /// Põe no ar as versões destas tags, e só elas.
     fn tags(&self, repositorio: &str, tags: &[&str]) {
+        let versoes = self.versoes.lock().unwrap();
+        let no_ar: Vec<&str> = tags
+            .iter()
+            .filter_map(|tag| versoes.get(&format!("{repositorio} {tag}")))
+            .map(String::as_str)
+            .collect();
+        let caminho = format!("/repos/{repositorio}/releases?per_page=100&page=1");
+        let corpo = format!("[{}]", no_ar.join(","));
+        self.responder(&caminho, 200, "", corpo.as_bytes());
         let tags = tags
             .iter()
             .map(|tag| format!(r#"{{"ref": "refs/tags/{tag}"}}"#));
@@ -105,6 +118,8 @@ impl Servidor {
         );
         let caminho = format!("/repos/{repositorio}/releases/tags/{tag}");
         self.responder(&caminho, 200, "", corpo.as_bytes());
+        let mut versoes = self.versoes.lock().unwrap();
+        versoes.insert(format!("{repositorio} {tag}"), corpo);
     }
 
     /// Os caminhos pedidos desde a última pergunta.

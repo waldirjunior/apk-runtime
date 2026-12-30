@@ -95,6 +95,8 @@ pub enum Falha {
     Limite {
         segundos: i64,
     },
+    /// Não há como chegar ao GitHub, ou o que se procura não está mais lá.
+    SemGitHub(String),
     Outra(String),
 }
 
@@ -111,7 +113,7 @@ impl fmt::Display for Falha {
                      novo em {minutos} minuto{plural}"
                 )
             }
-            Falha::Outra(motivo) => f.write_str(motivo),
+            Falha::SemGitHub(motivo) | Falha::Outra(motivo) => f.write_str(motivo),
         }
     }
 }
@@ -289,6 +291,8 @@ impl<R: Rede> GitHub<R> {
                 )));
             }
             let mut recebidos = 0;
+            // O que quem recebe não aceitou, ou não conseguiu guardar, não é da rede.
+            let mut recusado = None;
             let pedido = Pedido {
                 endereco: &endereco,
                 cabecalhos,
@@ -300,14 +304,20 @@ impl<R: Rede> GitHub<R> {
                     return Ok(());
                 }
                 recebidos += pedaco.len() as u64;
-                if recebidos > maior {
-                    return Err(format!("a resposta passou de {maior} bytes"));
-                }
-                receber(pedaco)
+                let recebido = match recebidos > maior {
+                    true => Err(format!("a resposta passou de {maior} bytes")),
+                    false => receber(pedaco),
+                };
+                recebido.inspect_err(|motivo| recusado = Some(motivo.clone()))
             });
             cancelamento.conferir()?;
-            let resposta =
-                resposta.map_err(|e| Falha::Outra(format!("o GitHub não foi alcançado: {e}")))?;
+            let resposta = resposta.map_err(|e| match (recusado, recebidos) {
+                (Some(motivo), _) => Falha::Outra(motivo),
+                (None, 0) => Falha::SemGitHub(format!("o GitHub não foi alcançado: {e}")),
+                (None, _) => Falha::Outra(format!(
+                    "a conexão com o GitHub caiu no meio, e é preciso tentar de novo: {e}"
+                )),
+            })?;
             match resposta.estado {
                 301 | 302 | 303 | 307 | 308 => {
                     endereco = resposta
@@ -332,10 +342,27 @@ impl<R: Rede> GitHub<R> {
     /// A resposta da API a `/repos/DONO/REPOSITORIO/<caminho>`; nada se ela diz que não existe.
     fn api(
         &self,
-        (dono, repositorio): (&str, &str),
+        repositorio: (&str, &str),
         caminho: &str,
         cancelamento: &Cancelamento,
     ) -> Result<Option<Valor>, Falha> {
+        match self.parte_da_api(repositorio, caminho, cancelamento)? {
+            // Uma lista em partes, lida só na primeira, diria que não há versão nova sem ter olhado todas.
+            Some((_, true)) => Err(Falha::Outra(
+                "o GitHub mandou a lista de versões em partes, e o APK Runtime não lê as outras"
+                    .into(),
+            )),
+            resposta => Ok(resposta.map(|(valor, _)| valor)),
+        }
+    }
+
+    /// O mesmo, dizendo se há mais uma parte depois desta.
+    fn parte_da_api(
+        &self,
+        (dono, repositorio): (&str, &str),
+        caminho: &str,
+        cancelamento: &Cancelamento,
+    ) -> Result<Option<(Valor, bool)>, Falha> {
         self.conferir_a_espera()?;
         let servidor = self.de_teste.as_deref().unwrap_or("https://api.github.com");
         let endereco = format!("{servidor}/repos/{dono}/{repositorio}/{caminho}");
@@ -348,24 +375,14 @@ impl<R: Rede> GitHub<R> {
         match resposta.estado {
             200 => {}
             404 => return Ok(None),
-            outro => {
-                return Err(Falha::Outra(format!(
-                    "o GitHub respondeu com o erro {outro}"
-                )));
-            }
+            outro => return Err(Falha::Outra(respondeu_com(outro))),
         }
-        // Uma lista em partes, lida só na primeira, diria que não há versão nova sem ter olhado todas.
-        if resposta
+        let segue = resposta
             .cabecalho("Link")
-            .is_some_and(|l| l.contains("rel=\"next\""))
-        {
-            return Err(Falha::Outra(
-                "o GitHub mandou a lista de versões em partes, e o APK Runtime não lê as outras"
-                    .into(),
-            ));
-        }
+            .is_some_and(|l| l.contains("rel=\"next\""));
         let texto = String::from_utf8(corpo).map_err(|_| malformada("não é texto"))?;
-        Ok(Some(json::valor(&texto).map_err(|e| malformada(&e))?))
+        let valor = json::valor(&texto).map_err(|e| malformada(&e))?;
+        Ok(Some((valor, segue)))
     }
 
     /// A versão publicada da tag; nada se a tag não tem uma.
@@ -549,6 +566,11 @@ fn limite(resposta: &Resposta) -> Option<i64> {
         _ => return None,
     };
     Some(segundos.clamp(1, MAIOR_ESPERA))
+}
+
+/// O que dizer de um erro do GitHub, que costuma passar.
+fn respondeu_com(erro: u16) -> String {
+    format!("o GitHub respondeu com o erro {erro}: tente de novo em alguns minutos")
 }
 
 fn malformada(motivo: &str) -> String {

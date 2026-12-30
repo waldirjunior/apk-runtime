@@ -5,6 +5,9 @@
 //! A atualização do Runtime contra um GitHub de mentira. Com a rede do sistema e o comando de verdade, é o
 //! `scripts/teste_versoes.py`.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use instalacao::runtime::usar;
 
 use super::*;
@@ -33,7 +36,12 @@ fn sem_ressalva(entrou: Feito<String>) -> String {
 struct Mundo {
     c: Cenario,
     rede: DeMentira,
+    /// O que o GitHub diz de cada versão, pela tag. No ar estão só as da última chamada de `tags`.
+    versoes: Mutex<HashMap<String, String>>,
 }
+
+/// Onde a API lista as versões publicadas.
+const VERSOES: &str = "releases?per_page=100&page=1";
 
 impl Mundo {
     fn novo() -> Mundo {
@@ -45,6 +53,7 @@ impl Mundo {
         let m = Mundo {
             c: Cenario::novo(),
             rede: DeMentira::default(),
+            versoes: Mutex::default(),
         };
         let pacote = m.pacote("0.1.0");
         fs::write(pacote.join(CHAVES), chaves).unwrap();
@@ -65,15 +74,17 @@ impl Mundo {
     }
 
     fn tags(&self, numeros: &[&str]) {
-        let tags = numeros
+        let versoes = self.versoes.lock().unwrap();
+        let no_ar: Vec<&str> = numeros
             .iter()
-            .map(|n| format!(r#"{{"ref": "refs/tags/{n}", "object": {{"sha": "0"}}}}"#));
-        let corpo = format!("[{}]", tags.collect::<Vec<_>>().join(","));
-        let endereco = api("git/matching-refs/tags/v");
-        self.rede.responder(&endereco, 200, &[], corpo.as_bytes());
+            .filter_map(|tag| versoes.get(*tag).map(String::as_str))
+            .collect();
+        let corpo = format!("[{}]", no_ar.join(","));
+        self.rede
+            .responder(&api(VERSOES), 200, &[], corpo.as_bytes());
     }
 
-    /// Publica esses arquivos, pelo nome, na versão dada.
+    /// Envia esses arquivos, pelo nome, à versão dada, que ainda não está no ar.
     fn anexar(&self, numero: &str, previa: bool, anexos: &[(String, Vec<u8>)]) {
         let assets = anexos.iter().map(|(nome, conteudo)| {
             let endereco = format!("{SITE}v{numero}/{nome}");
@@ -81,9 +92,11 @@ impl Mundo {
             asset(nome, conteudo.len(), "null", &endereco)
         });
         let assets = assets.collect::<Vec<_>>().join(",");
-        let corpo = format!(r#"{{"prerelease": {previa}, "assets": [{assets}]}}"#);
-        let endereco = api(&format!("releases/tags/v{numero}"));
-        self.rede.responder(&endereco, 200, &[], corpo.as_bytes());
+        let corpo = format!(
+            r#"{{"tag_name": "v{numero}", "draft": false, "prerelease": {previa}, "assets": [{assets}]}}"#
+        );
+        let mut versoes = self.versoes.lock().unwrap();
+        versoes.insert(format!("v{numero}"), corpo);
     }
 
     /// A lista assinada de um pacote e, com o nome de cada uma, as partes, publicadas como as da versão dada.
@@ -181,8 +194,7 @@ fn a_versao_nova_e_achada_sem_baixar_e_entra_no_clique() {
     assert_eq!(m.c.runtimes.versao_achada(), None);
     assert_eq!(m.procurar(), Ok(Procurada::Nova("0.10.0".into())));
     let pedidos = [
-        api("git/matching-refs/tags/v"),
-        api("releases/tags/v0.10.0"),
+        api(VERSOES),
         format!("{SITE}v0.10.0/{}", arquivo_da_lista("0.10.0")),
     ];
     assert_eq!(m.rede.pedidos(), pedidos, "procurar só baixa a lista");
@@ -266,6 +278,7 @@ fn o_que_nao_confere_nao_entra() {
         let mut anexos = certa.clone();
         anexos[qual].1 = conteudo.to_vec();
         m.anexar("0.2.0", false, &anexos);
+        m.tags(&["v0.2.0"]);
         m.recusa()
     };
     let lista = &certa[0].1;
@@ -286,13 +299,14 @@ fn o_que_nao_confere_nao_entra() {
     let maior = [&parte[..], b"x"].concat();
     assert!(trocar(ultima, &maior).contains("passou de"));
     m.anexar("0.2.0", false, &certa[..ultima]);
+    m.tags(&["v0.2.0"]);
     assert!(m.recusa().contains("não tem o arquivo APK-Runtime-0.2.0-"));
 
     // Uma segunda chave serve, se o Runtime em vigor a traz.
     drop(m);
     let m = Mundo::que_aceita(&Mundo::chaves(&[&PRIVADA, &OUTRA]));
-    m.publicar("0.2.0");
     m.anexar("0.2.0", false, &de_outra);
+    m.tags(&["v0.2.0"]);
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
 }
 
@@ -433,8 +447,7 @@ fn a_janela_procura_sozinha_uma_vez_por_dia() {
     assert!(do_dia().unwrap().is_some());
     // O limite do GitHub vale até para o pedido da pessoa.
     let limite = [("X-RateLimit-Remaining", "0"), ("Retry-After", "600")];
-    let tags = api("git/matching-refs/tags/v");
-    m.rede.responder(&tags, 403, &limite, b"{}");
+    m.rede.responder(&api(VERSOES), 403, &limite, b"{}");
     assert_eq!(m.procurar(), Err(Falha::Limite { segundos: 600 }));
     m.rede.pedidos();
     assert!(matches!(m.procurar(), Err(Falha::Limite { .. })));
@@ -451,9 +464,7 @@ fn a_previa_e_a_que_ainda_esta_sendo_enviada_nao_sao_oferecidas() {
     let m = Mundo::novo();
     m.publicar("0.2.0");
     m.anexar("0.4.0", true, &[(arquivo_da_lista("0.4.0"), b"x".to_vec())]);
-    let endereco = api("releases/tags/v0.3.0");
-    let sem_nada = br#"{"prerelease": false, "assets": []}"#;
-    m.rede.responder(&endereco, 200, &[], sem_nada);
+    m.anexar("0.3.0", false, &[]);
     m.tags(&["v0.2.0", "v0.3.0", "v0.4.0", "v0.5.0"]);
     assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
 }
@@ -590,8 +601,7 @@ fn a_espera_do_github_e_uma_so_para_os_apps_e_para_o_runtime() {
     assert_eq!(m.rede.pedidos(), Vec::<String>::new());
 
     fs::remove_file(m.espera()).unwrap();
-    m.rede
-        .responder(&api("git/matching-refs/tags/v"), 429, &limite, b"{}");
+    m.rede.responder(&api(VERSOES), 429, &limite, b"{}");
     assert!(matches!(m.procurar(), Err(Falha::Limite { .. })));
     m.rede.pedidos();
     assert_eq!(
@@ -944,4 +954,135 @@ fn a_conferencia_que_acha_tudo_inteiro_apaga_o_sinal_do_que_mudou() {
     let sem_dizer = r#"{"formato": "apk-runtime procura 1", "em": 1000, "achada": "0.1.0"}"#;
     fs::write(m.c.runtimes.caminho(PROCURA), sem_dizer).unwrap();
     assert_eq!(m.c.runtimes.versao_achada(), None);
+}
+
+impl Mundo {
+    /// Põe no ar as versões `0.n.0` deste intervalo.
+    fn no_ar(&self, quais: std::ops::RangeInclusive<usize>) {
+        let tags: Vec<String> = quais.map(|n| format!("v0.{n}.0")).collect();
+        self.tags(&tags.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+
+    /// Onde está a lista de arquivos da versão.
+    fn da_lista(numero: &str) -> String {
+        format!("{SITE}v{numero}/{}", arquivo_da_lista(numero))
+    }
+}
+
+/// As vinte são de versões que a pessoa pode ter: uma prévia e uma tag sem versão não tomam o lugar delas.
+#[test]
+fn so_as_versoes_publicadas_contam_entre_as_vinte() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&PRIVADA], &PRIVADA);
+    let previa = [(arquivo_da_lista("0.3.0"), b"x".to_vec())];
+    for n in 3..=VERSOES_DO_RUNTIME + 9 {
+        m.anexar(&format!("0.{n}.0"), true, &previa);
+    }
+    m.no_ar(2..=VERSOES_DO_RUNTIME + 9);
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
+    assert_eq!(m.rede.pedidos(), [api(VERSOES), Mundo::da_lista("0.2.0")]);
+}
+
+/// Cada versão conferida custa só a lista dela, que não vem da API, onde os pedidos são contados.
+#[test]
+fn uma_procura_faz_um_pedido_so_a_api() {
+    let m = Mundo::novo();
+    for n in 2..=VERSOES_DO_RUNTIME {
+        m.com_chaves(&format!("0.{n}.0"), &[&OUTRA], &OUTRA);
+    }
+    m.no_ar(2..=VERSOES_DO_RUNTIME);
+    assert!(matches!(m.procurar(), Ok(Procurada::Recusada { .. })));
+    let pedidos = m.rede.pedidos();
+    assert_eq!(pedidos.len(), VERSOES_DO_RUNTIME, "{pedidos:?}");
+    let da_api = pedidos.iter().filter(|p| p.contains("api.github.com"));
+    assert_eq!(da_api.count(), 1);
+}
+
+#[test]
+fn as_versoes_em_mais_de_uma_parte_sao_lidas_ate_um_limite() {
+    let m = Mundo::novo();
+    m.publicar("0.3.0");
+    let com_ela = m.rede.respostas.lock().unwrap()[&api(VERSOES)]
+        .corpo
+        .clone();
+    let segue = [("Link", r#"<https://api.github.com/x?page=2>; rel="next""#)];
+    let parte = |n: usize| api(&VERSOES.replace("&page=1", &format!("&page={n}")));
+    m.rede.responder(&parte(1), 200, &segue, b"[]");
+    m.rede.responder(&parte(2), 200, &[], &com_ela);
+    assert_eq!(m.procurar(), Ok(Procurada::Nova("0.3.0".into())));
+    m.com_chaves("0.4.0", &[&OUTRA], &OUTRA);
+    m.tags(&["v0.4.0"]);
+    let recusada = m.rede.respostas.lock().unwrap()[&api(VERSOES)]
+        .corpo
+        .clone();
+    m.rede.responder(&parte(1), 200, &segue, &recusada);
+    for n in 2..=PARTES_DA_LISTA + 1 {
+        m.rede.responder(&parte(n), 200, &segue, b"[]");
+    }
+    m.rede.pedidos();
+    assert!(matches!(m.procurar(), Ok(Procurada::Recusada { .. })));
+    assert_eq!(m.rede.pedidos().len(), PARTES_DA_LISTA + 1);
+}
+
+/// Um erro na lista da 0.3.0 não esconde a 0.2.0, e só é dito se nenhuma serve. O limite, a rede fora e a
+/// desistência encerram a procura.
+#[test]
+fn o_erro_na_lista_de_uma_versao_nao_encerra_a_procura() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&PRIVADA], &PRIVADA);
+    m.com_chaves("0.3.0", &[&PRIVADA], &PRIVADA);
+    let lista = Mundo::da_lista("0.3.0");
+    let enorme = vec![b'x'; lista::MAIOR_LISTA as usize + 1];
+    let erros: [(u16, &[u8], &str); 5] = [
+        (500, b"", "erro 500"),
+        (404, b"", "erro 404"),
+        (403, b"", "erro 403"),
+        (200, &enorme, "a resposta passou de"),
+        (200, b"x", "não é uma lista assinada"),
+    ];
+    for (estado, corpo, dito) in erros {
+        m.rede.responder(&lista, estado, &[], corpo);
+        m.tags(&["v0.2.0", "v0.3.0"]);
+        assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())), "{dito}");
+        m.tags(&["v0.3.0"]);
+        let motivo = m.recusa();
+        assert!(motivo.contains(dito), "{motivo}");
+    }
+    m.tags(&["v0.2.0", "v0.3.0"]);
+    m.rede.responder(&lista, 0, &[], b"");
+    assert!(matches!(m.procurar(), Err(Falha::SemGitHub(_))));
+    m.rede
+        .responder(&lista, 429, &[("Retry-After", "600")], b"");
+    assert_eq!(m.procurar(), Err(Falha::Limite { segundos: 600 }));
+}
+
+/// A versão que este Runtime aceita está abaixo das vinte: a janela diz para baixar o APK Runtime de novo, e não
+/// que não há nenhuma.
+#[test]
+fn com_outras_abaixo_das_vinte_o_caminho_e_baixar_de_novo() {
+    let m = Mundo::novo();
+    m.com_chaves("0.2.0", &[&PRIVADA], &PRIVADA);
+    for n in 3..=VERSOES_DO_RUNTIME + 2 {
+        m.anexar(&format!("0.{n}.0"), false, &[]);
+    }
+    let ultima = format!("0.{}.0", VERSOES_DO_RUNTIME + 2);
+    m.no_ar(3..=VERSOES_DO_RUNTIME + 2);
+    let sem_arquivo = Procurada::SemArquivo {
+        versao: ultima.clone(),
+    };
+    assert_eq!(m.procurar(), Ok(sem_arquivo));
+    m.no_ar(2..=VERSOES_DO_RUNTIME + 2);
+    let achada = m.procurar();
+    assert!(
+        matches!(&achada, Ok(Procurada::Recusada { versao, .. }) if *versao == ultima),
+        "{achada:?}"
+    );
+    // A recusada diz mais que a que ainda está sendo enviada.
+    m.com_chaves("0.5.0", &[&OUTRA], &OUTRA);
+    m.no_ar(2..=VERSOES_DO_RUNTIME + 2);
+    let achada = m.procurar();
+    assert!(
+        matches!(&achada, Ok(Procurada::Recusada { versao, .. }) if versao == "0.5.0"),
+        "{achada:?}"
+    );
 }
