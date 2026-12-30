@@ -100,6 +100,23 @@ pub enum Falha {
     Outra(String),
 }
 
+impl Falha {
+    /// O GitHub tinha respondido, e a conexão se perdeu: é um erro que passa.
+    fn caiu(motivo: &str) -> Falha {
+        Falha::Outra(format!(
+            "a conexão com o GitHub caiu no meio, e é preciso tentar de novo: {motivo}"
+        ))
+    }
+
+    /// Esta falha, numa procura em que o GitHub já respondeu a um pedido.
+    fn depois_de_responder(self) -> Falha {
+        match self {
+            Falha::SemGitHub(motivo) => Falha::caiu(&motivo),
+            outra => outra,
+        }
+    }
+}
+
 impl fmt::Display for Falha {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -283,7 +300,7 @@ impl<R: Rede> GitHub<R> {
         receber: &mut dyn FnMut(&[u8]) -> Resultado<()>,
     ) -> Result<Resposta, Falha> {
         let mut endereco = endereco;
-        for _ in 0..=REDIRECIONAMENTOS {
+        for saltos in 0..=REDIRECIONAMENTOS {
             if !self.permite(&endereco) {
                 let endereco = limpo(&endereco, MAIOR_ENDERECO);
                 return Err(Falha::Outra(format!(
@@ -311,12 +328,13 @@ impl<R: Rede> GitHub<R> {
                 recebido.inspect_err(|motivo| recusado = Some(motivo.clone()))
             });
             cancelamento.conferir()?;
-            let resposta = resposta.map_err(|e| match (recusado, recebidos) {
-                (Some(motivo), _) => Falha::Outra(motivo),
-                (None, 0) => Falha::SemGitHub(format!("o GitHub não foi alcançado: {e}")),
-                (None, _) => Falha::Outra(format!(
-                    "a conexão com o GitHub caiu no meio, e é preciso tentar de novo: {e}"
-                )),
+            let resposta = resposta.map_err(|e| {
+                let sem_resposta = Falha::SemGitHub(format!("o GitHub não foi alcançado: {e}"));
+                match recusado {
+                    Some(motivo) => Falha::Outra(motivo),
+                    None if saltos == 0 && recebidos == 0 => sem_resposta,
+                    None => Falha::caiu(&e),
+                }
             })?;
             match resposta.estado {
                 301 | 302 | 303 | 307 | 308 => {
