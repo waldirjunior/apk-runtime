@@ -877,3 +877,21 @@ fn o_link_que_nao_se_troca_nao_deixa_resto() {
         .collect();
     assert_eq!(restos, Vec::<String>::new());
 }
+
+/// Os outros pontos em que uma versão nova grava o disco dizem o mesmo que os arquivos dela. A falta de espaço, que
+/// `nao_gravado` traduz, só aparece aqui num disco cheio; outra falha passa pelo mesmo lugar.
+#[test]
+fn a_pasta_que_nao_se_grava_diz_o_que_fazer() {
+    let c = Cenario::novo();
+    let falta = c.pasta.join("falta");
+    let (nova, uma) = (falta.join("nova"), c.pacote(COMMIT_A, "1"));
+    let ditos = [
+        ("o nome da nova", por_no_lugar(&uma, &nova, Outros::Apps)),
+        ("a troca das duas", por_no_lugar(&falta, &uma, Outros::Apps)),
+        ("a pasta no disco", Runtimes::novo(falta).sincronizar()),
+    ];
+    for (onde, dito) in ditos {
+        let dito = dito.unwrap_err();
+        assert!(dito.starts_with("não deu para gravar "), "{onde}: {dito}");
+    }
+}

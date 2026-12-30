@@ -203,6 +203,17 @@ fn arquivo_que_nao_e_o_da_lista_para_tudo() {
         .join("montado")
         .join(&menor.partes[0].arquivos[0].nome);
     assert_eq!(fs::metadata(escrito).unwrap().len(), 0);
+    // A pasta que não se grava no disco diz o mesmo que um arquivo.
+    let (destino, mut andou) = (c.pasta.join("some"), 0);
+    let sumiu = lista.montar(baixadas(&lista, &pasta), &destino, &mut |bytes| {
+        andou += bytes;
+        if andou == lista.tamanho_instalado() {
+            fs::remove_dir_all(destino.join("system")).unwrap();
+        }
+        Ok(())
+    });
+    let sumiu = sumiu.unwrap_err();
+    assert!(sumiu.starts_with("não deu para gravar "), "{sumiu}");
     let parou = c.pasta.join("parou");
     let parou = lista.montar(baixadas(&lista, &pasta), &parou, &mut |_| {
         Err("cancelado".into())

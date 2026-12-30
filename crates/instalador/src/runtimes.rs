@@ -757,7 +757,7 @@ impl Runtimes {
         let Some(_posse) = tomar(&pasta) else {
             return Ok(());
         };
-        fs::rename(&pasta, self.temporaria()).map_err(em(&pasta))
+        fs::rename(&pasta, self.temporaria()).map_err(|e| nao_gravado(&pasta, e))
     }
 
     fn atual(&self) -> Option<String> {
@@ -801,11 +801,11 @@ impl Runtimes {
     fn sincronizar(&self) -> Resultado<()> {
         File::open(&self.pasta)
             .and_then(|p| p.sync_all())
-            .map_err(em(&self.pasta))
+            .map_err(|e| nao_gravado(&self.pasta, e))
     }
 }
 
-/// O que dizer de um arquivo que não foi gravado.
+/// O que dizer de um arquivo, ou de uma pasta, que não foi gravado.
 fn nao_gravado(arquivo: &Path, erro: io::Error) -> String {
     match erro.kind() {
         io::ErrorKind::StorageFull => "falta espaço no disco: libere espaço e tente de novo".into(),
@@ -839,10 +839,10 @@ pub fn conferir_com_a_janela(runtime: &Path) -> Resultado<()> {
 /// fica com o nome temporário, para ser apagada; erro se um app a usa.
 fn por_no_lugar(nova: &Path, destino: &Path, outros: Outros) -> Resultado<()> {
     if !destino.is_dir() {
-        return fs::rename(nova, destino).map_err(em(destino));
+        return fs::rename(nova, destino).map_err(|e| nao_gravado(destino, e));
     }
     let _posse = tomar_versao(destino, outros)?;
-    pastas::trocar(nova, destino).map_err(em(destino))
+    pastas::trocar(nova, destino).map_err(|e| nao_gravado(destino, e))
 }
 
 /// A posse da pasta de uma versão; erro se um app a usa.

@@ -28,7 +28,7 @@ use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
-use super::{NUMERO, arquivos, numero_do, resumo_do};
+use super::{NUMERO, arquivos, nao_gravado, numero_do, resumo_do};
 use crate::origem::DESISTIU;
 use crate::{Resultado, em};
 
@@ -345,7 +345,7 @@ impl Lista {
         destino: &Path,
         andar: &mut dyn FnMut(u64) -> Resultado<()>,
     ) -> Resultado<()> {
-        fs::create_dir(destino).map_err(em(destino))?;
+        fs::create_dir(destino).map_err(|e| nao_gravado(destino, e))?;
         let mut pastas = BTreeSet::from([destino.to_owned()]);
         // O que já está no computador é copiado sem ocupar mais nada, no APFS.
         let baixados = self.partes.iter().zip(&fontes);
@@ -399,7 +399,7 @@ impl Lista {
         for pasta in pastas {
             File::open(&pasta)
                 .and_then(|p| p.sync_all())
-                .map_err(em(&pasta))?;
+                .map_err(|e| nao_gravado(&pasta, e))?;
         }
         Ok(())
     }

@@ -35,8 +35,13 @@ pub fn conferir_que_sai(caminho: &Path) -> io::Result<()> {
 /// que ficou.
 ///
 /// Cada pasta de dentro sobe para esta antes de ser esvaziada. Assim, pastas umas dentro das outras em
-/// qualquer quantidade não passam do maior caminho nem dos arquivos abertos que o sistema aceita.
+/// qualquer quantidade não passam do maior caminho nem dos arquivos abertos que o sistema aceita. Num disco
+/// cheio, em que ela não pode mudar de lugar, a pasta é apagada onde está.
 pub fn apagar(raiz: &Path) -> Result<(), String> {
+    apagar_subindo(raiz, |de, para| fs::rename(de, para))
+}
+
+fn apagar_subindo(raiz: &Path, subir: fn(&Path, &Path) -> io::Result<()>) -> Result<(), String> {
     let tipo = match fs::symlink_metadata(raiz) {
         Ok(atributos) => atributos.file_type(),
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
@@ -44,6 +49,7 @@ pub fn apagar(raiz: &Path) -> Result<(), String> {
     };
     let mut limpeza = Limpeza {
         raiz,
+        subir,
         por_esvaziar: Vec::new(),
         subidas: 0,
         erro: None,
@@ -64,6 +70,7 @@ pub fn apagar(raiz: &Path) -> Result<(), String> {
 
 struct Limpeza<'a> {
     raiz: &'a Path,
+    subir: fn(&Path, &Path) -> io::Result<()>,
     por_esvaziar: Vec<PathBuf>,
     subidas: u64,
     erro: Option<String>,
@@ -100,8 +107,11 @@ impl Limpeza<'_> {
                 break livre;
             }
         };
-        match fs::rename(caminho, &subida) {
+        match (self.subir)(caminho, &subida) {
             Ok(()) => self.por_esvaziar.push(subida),
+            Err(e) if e.kind() == ErrorKind::StorageFull => {
+                self.anotar(caminho, fs::remove_dir_all(caminho));
+            }
             Err(e) => self.anotar(caminho, Err(e)),
         }
     }
@@ -130,6 +140,25 @@ mod testes {
     #[test]
     fn a_pasta_que_nao_existe_ja_esta_apagada() {
         assert_eq!(apagar(Path::new("/nao/existe")), Ok(()));
+    }
+
+    /// Mudar uma pasta de lugar ocupa disco, e apagar um arquivo o devolve.
+    #[test]
+    fn num_disco_cheio_a_pasta_sai_sem_mudar_de_lugar() {
+        let pasta = nova("cheio");
+        fs::create_dir_all(pasta.join("a/b/c")).unwrap();
+        fs::write(pasta.join("a/b/c/d"), "").unwrap();
+        fs::write(pasta.join("e"), "").unwrap();
+        let cheio = |_: &Path, _: &Path| Err(ErrorKind::StorageFull.into());
+        assert_eq!(apagar_subindo(&pasta, cheio), Ok(()));
+        assert!(!pasta.exists());
+
+        // Por outro motivo, a que não sobe fica, e isso é dito.
+        let pasta = nova("nao-sobe");
+        fs::create_dir(pasta.join("a")).unwrap();
+        let barrada = |_: &Path, _: &Path| Err(ErrorKind::PermissionDenied.into());
+        assert!(apagar_subindo(&pasta, barrada).is_err());
+        fs::remove_dir_all(&pasta).unwrap();
     }
 
     #[cfg(unix)]
@@ -211,6 +240,7 @@ mod testes {
     fn o_que_nao_sai_nao_segura_o_resto() {
         let mut limpeza = Limpeza {
             raiz: Path::new("/"),
+            subir: |de, para| fs::rename(de, para),
             por_esvaziar: Vec::new(),
             subidas: 0,
             erro: None,
