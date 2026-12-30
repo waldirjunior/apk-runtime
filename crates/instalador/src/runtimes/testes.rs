@@ -79,6 +79,13 @@ impl Cenario {
         self.pasta.join("preparos")
     }
 
+    /// Volta à guardada. Diz a que saiu e a que entrou.
+    pub(crate) fn voltar(&self) -> Resultado<(String, String)> {
+        let guardada = self.runtimes.guardada().ok_or("sem guardada")?;
+        let saiu = self.runtimes.voltar(&guardada)?;
+        Ok((saiu.ok_or("já em vigor")?.feito, guardada))
+    }
+
     fn instalar(&self, commit: &str, conteudo: &str) -> String {
         let pacote = self.pacote(commit, conteudo);
         self.runtimes.instalar(&pacote).unwrap().feito.0
@@ -137,9 +144,9 @@ fn instalar_atualiza_o_caminho_que_nao_muda_e_guarda_a_anterior() {
     let esperado = [(b.clone(), Papel::EmVigor), (a.clone(), Papel::Anterior)];
     assert_eq!(c.papeis(), esperado);
 
-    assert_eq!(c.runtimes.voltar(), Ok((b.clone(), a.clone())));
+    assert_eq!(c.voltar(), Ok((b.clone(), a.clone())));
     assert_eq!(c.em_vigor(), "1");
-    assert_eq!(c.runtimes.voltar(), Ok((a, b)));
+    assert_eq!(c.voltar(), Ok((a, b)));
     assert_eq!(c.em_vigor(), "2");
 }
 
@@ -180,14 +187,50 @@ fn uma_versao_estragada_nunca_fica_guardada() {
 
     // Quem volta de uma estragada também não a guarda.
     estragar(&d);
-    c.runtimes.voltar().unwrap();
+    c.voltar().unwrap();
     assert_eq!(c.papeis(), [(a, Papel::EmVigor)]);
-    assert!(c.runtimes.voltar().is_err());
+    assert!(c.voltar().is_err());
+}
+
+/// Dois comandos leem qual é a guardada, e o segundo só anda depois de o primeiro trocar.
+#[test]
+fn quem_volta_diz_a_que_versao_e_nao_desfaz_a_volta_do_outro() {
+    let c = Cenario::novo();
+    let a = c.instalar(COMMIT_A, "1");
+    let b = c.instalar(COMMIT_B, "2");
+    let guardada = c.runtimes.guardada().unwrap();
+    let saiu = c.runtimes.voltar(&guardada).unwrap().unwrap();
+    assert_eq!((saiu.feito, saiu.ressalva), (b.clone(), None));
+    assert_eq!(c.runtimes.voltar(&guardada), Ok(None));
+    assert_eq!(
+        c.papeis(),
+        [(a, Papel::EmVigor), (b.clone(), Papel::Anterior)]
+    );
+    // Um terceiro pôs outra no meio.
+    c.instalar(COMMIT_B, "3");
+    let erro = c.runtimes.voltar(&b).unwrap_err();
+    assert!(erro.contains("não é mais o guardado"), "{erro}");
+    assert_eq!(c.em_vigor(), "3");
+}
+
+#[test]
+fn a_guardada_estragada_nao_volta() {
+    let c = Cenario::novo();
+    let a = c.instalar(COMMIT_A, "1");
+    c.instalar(COMMIT_B, "2");
+    let arquivo = c.runtimes.pasta.join(&a).join("AVISOS.txt");
+    fs::write(&arquivo, "a mais").unwrap();
+    let erro = c.voltar().unwrap_err();
+    assert!(erro.contains("mudaram depois de instalados"), "{erro}");
+    assert_eq!(c.em_vigor(), "2");
+    fs::remove_file(&arquivo).unwrap();
+    c.voltar().unwrap();
+    assert_eq!(c.em_vigor(), "1");
 }
 
 #[test]
 fn voltar_sem_runtime_instalado_falha() {
-    assert!(Cenario::novo().runtimes.voltar().is_err());
+    assert!(Cenario::novo().voltar().is_err());
 }
 
 #[test]
@@ -290,9 +333,9 @@ fn cada_versao_nova_e_preparada_uma_vez_antes_de_entrar_em_vigor() {
     let vistos = preparados();
     assert_eq!(vistos.lines().count(), 1, "{vistos}");
     assert!(vistos.starts_with(&nova.display().to_string()), "{vistos}");
-    c.runtimes.voltar().unwrap_err();
+    c.voltar().unwrap_err();
     c.instalar(COMMIT_B, "2");
-    c.runtimes.voltar().unwrap();
+    c.voltar().unwrap();
     assert_eq!(preparados().lines().count(), 2);
 
     // Um preparador que falha não impede a instalação.
@@ -366,7 +409,7 @@ fn o_runtime_do_programa_entra_quando_falta_um_ou_ele_e_mais_novo() {
 
     // Quem voltou de uma versão não a recebe de novo só por abrir o programa.
     instalar("0.10.0");
-    c.runtimes.voltar().unwrap();
+    c.voltar().unwrap();
     assert_eq!(numero_do(&c.runtimes.em_vigor().unwrap()).unwrap(), "0.9.0");
     assert_eq!(falta("0.10.0"), None);
     assert_eq!(falta("0.11.0"), Some(Falta::MaisVelho));
@@ -613,7 +656,7 @@ fn o_que_nao_se_apaga_e_dito_e_nao_prende_os_comandos() {
         nomes.filter(|n| n.starts_with(TEMPORARIA)).count()
     };
     assert_eq!(sobras(), 1);
-    c.runtimes.voltar().unwrap();
+    c.voltar().unwrap();
     assert_eq!(c.em_vigor(), "0.2.0");
     drop(preso);
     assert_eq!(instalar("0.4.0").ressalva, None);

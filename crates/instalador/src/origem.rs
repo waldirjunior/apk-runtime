@@ -1072,6 +1072,18 @@ impl<N> Procurada<N> {
     }
 }
 
+impl<N> Procurada<Option<N>> {
+    /// A que se achou e não foi preciso pôr conta como nenhuma.
+    pub(crate) fn se_houve(self) -> Procurada<N> {
+        match self {
+            Procurada::Nova(Some(nova)) => Procurada::Nova(nova),
+            Procurada::Nova(None) | Procurada::Nenhuma => Procurada::Nenhuma,
+            Procurada::Recusada { versao, motivo } => Procurada::Recusada { versao, motivo },
+            Procurada::SemArquivo { versao } => Procurada::SemArquivo { versao },
+        }
+    }
+}
+
 /// O que a procura de um app achou.
 pub type Achada = Result<Procurada<Novidade>, Falha>;
 
