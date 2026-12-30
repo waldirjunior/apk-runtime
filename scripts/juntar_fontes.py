@@ -211,6 +211,10 @@ def conferir_versao_do_cef(raiz: Path) -> None:
         )
 
 
+def nome_do_fonte_do_runtime(commit: str) -> str:
+    return f"apk-runtime-fontes-{commit[:12]}.tar.xz"
+
+
 def nome_do_fonte_do_cef() -> str:
     return f"cef-{COMMIT_DO_CEF[:12]}.tar.xz"
 
@@ -269,7 +273,7 @@ def juntar(raiz: Path, com_cef: bool) -> list[Path]:
     destino.mkdir(parents=True, exist_ok=True)
     for antigo in destino.iterdir():
         antigo.unlink()
-    do_runtime = destino / f"apk-runtime-fontes-{commit[:12]}.tar.xz"
+    do_runtime = destino / nome_do_fonte_do_runtime(commit)
     nomes = juntar_do_runtime(raiz, commit, do_runtime)
     compilados = sob_a_gpl(raiz)
     if not compilados:

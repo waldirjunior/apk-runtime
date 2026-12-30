@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Deixa em saida/versoes/<versão>/ tudo o que a página de uma versão publicada tem: o DMG, o instalar.sh, as
+# partes do Runtime e a lista delas, assinada, os fontes que as licenças pedem, os avisos e o INDICE.txt, com
+# o nome, o tamanho e o SHA-256 de cada um. Não envia nada a lugar nenhum
+# (docs/guias/publicar-uma-versao.md).
+#
+#   scripts/montar-versao [--chaveiro ARQUIVO] [--sem-perguntar] --anterior LISTA [--chaves-de-antes ARQUIVO]
+#   scripts/montar-versao [--chaveiro ARQUIVO] [--sem-perguntar] --primeira
+#
+# As opções são as do programa publicar (crates/publicar), que assina. LISTA é a da última versão publicada.
+#
+# Requer o ./verificar verde neste commit, que deixa o pacote em saida/, e o fonte do CEF, que
+# scripts/juntar_fontes.py --baixar-cef baixa uma vez. A pasta só aparece inteira e conferida
+# (scripts/conferir_versao.py): nada falta, nada sobra e nada tem dado pessoal.
+set -euo pipefail
+# shellcheck source=scripts/lib/ambiente.sh
+source "$(dirname "$0")/lib/ambiente.sh"
+
+segurar_trava_pesada "$0" "$@"
+
+PACOTE="$SAIDA/pacote"
+FONTES_DO_BINARIO="$SAIDA/fontes-do-binario"
+PUBLICAR="$CARGO_TARGET_DIR/release/publicar"
+
+do_chaveiro=()
+while [[ ${1:-} == --chaveiro || ${1:-} == --sem-perguntar ]]; do
+  if [[ $1 == --chaveiro ]]; then
+    [[ $# -gt 1 ]] || falha "--chaveiro pede o arquivo"
+    do_chaveiro+=("$1" "$2")
+    shift 2
+  else
+    do_chaveiro+=("$1")
+    shift
+  fi
+done
+[[ ${1:-} == --primeira || ${1:-} == --anterior ]] ||
+  falha "falta --anterior LISTA, com a da última versão publicada, ou --primeira"
+[[ -f $PACOTE/versao && -x $PUBLICAR ]] || falha "pacote ausente: rode ./verificar neste commit"
+
+versao="$(cat "$PACOTE/versao")"
+destino="$SAIDA/versoes/$versao"
+montando="$SAIDA/versoes/.montando"
+trap 'rm -rf "$montando"' EXIT
+rm -rf "$montando" "$destino"
+mkdir -p "$montando"
+
+# Primeiro o que recusa a árvore mudada, o pacote de outro commit, o número velho e a chave que não serve.
+etapa "Versão $versao: partes e lista assinada"
+(cd "$RAIZ" && leve "$PUBLICAR" ${do_chaveiro[@]+"${do_chaveiro[@]}"} versao "$PACOTE" "$montando" "$@")
+
+etapa "Versão $versao: licenças"
+leve /usr/bin/python3 "$RAIZ/scripts/licencas_do_pacote.py" --para-publicar
+
+"$RAIZ/scripts/gerar-dmg"
+
+etapa "Versão $versao: fontes"
+(cd "$RAIZ" && leve /usr/bin/python3 "$RAIZ/scripts/juntar_fontes.py")
+
+etapa "Versão $versao: conferência"
+# Clones do APFS, que não ocupam disco.
+cp -c "$SAIDA/dmg/APK-Runtime-$versao.dmg" "$SAIDA/dmg/instalar.sh" "$PACOTE/AVISOS.txt" \
+  "$FONTES_DO_BINARIO"/*.tar.xz "$montando/"
+(cd "$RAIZ" && leve /usr/bin/python3 "$RAIZ/scripts/conferir_versao.py" "$montando")
+mv "$montando" "$destino"
+printf '\nEm %s. Nada foi enviado.\n' "${destino/#$RAIZ/<raiz>}"
