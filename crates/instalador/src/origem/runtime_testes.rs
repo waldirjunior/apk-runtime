@@ -1739,3 +1739,14 @@ fn a_escolhida_entra_num_conserto_se_a_em_uso_saiu_do_ar() {
         assert!(m.segue_de_volta());
     }
 }
+
+/// Instalar de novo a que o conserto pôs é ficar com ela. Um conserto dela não é.
+#[test]
+fn instalar_a_mesma_versao_acaba_com_a_escolha() {
+    let m = Mundo::consertado_com_a_de_que_voltou();
+    m.estragar();
+    assert_eq!(m.consertar(Some("0.1.1")), Ok(Some("0.3.0".into())));
+    assert_eq!(m.pode_voltar("0.2.0"), Some("0.2.0".into()));
+    m.c.runtimes.instalar(&m.do_programa("0.3.0")).unwrap();
+    assert_eq!((m.pode_voltar("0.2.0"), m.numero()), (None, "0.3.0".into()));
+}

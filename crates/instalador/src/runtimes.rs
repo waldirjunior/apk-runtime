@@ -710,7 +710,7 @@ impl Runtimes {
     /// O estado com esta versão, inteira, em vigor. A pessoa voltou se pediu a guardada, ou se pôs uma mais velha no
     /// lugar de uma `inteira`. Um conserto não é uma volta, nem desfaz a que houve: ela só deixa de valer com uma
     /// versão que não é mais velha que a de que a pessoa voltou. E, se põe outra no lugar da que ela tinha escolhido,
-    /// a escolha fica anotada até ela voltar ou a pessoa pôr outra.
+    /// a escolha fica anotada até ela voltar ou a pessoa instalar uma, mesmo a que já está em vigor.
     fn com_ela(&self, entra: &str, antes: &Estado, para: Para, inteira: bool) -> Estado {
         let pasta = self.pasta.join(entra);
         let mut estado = antes.clone();
@@ -723,6 +723,10 @@ impl Runtimes {
             estado.marcas.insert(entra.to_owned(), marcas);
         }
         if antes.em_vigor.as_deref() == Some(entra) {
+            // Pôr de novo a em vigor, sem ser um conserto, é ficar com ela.
+            if para == Para::Atualizar {
+                estado.escolhida = None;
+            }
             return estado;
         }
         estado.em_vigor = Some(entra.to_owned());
