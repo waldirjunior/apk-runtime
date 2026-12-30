@@ -613,7 +613,9 @@ impl Runtimes {
         let trava = File::open(&self.pasta).map_err(em(&self.pasta))?;
         trava.lock().map_err(em(&self.pasta))?;
         let _ = self.varrer();
-        self.concluir_troca()?;
+        self.concluir_troca().map_err(|motivo| {
+            format!("nada mudou agora, porque falta terminar a troca de versão anterior: {motivo}")
+        })?;
         Ok(trava)
     }
 
@@ -641,7 +643,7 @@ impl Runtimes {
         let estado = self.com_ela(entra, &antes, para, inteira.is_some());
         if sai.as_deref() == Some(entra) {
             let gravado = self.gravar_inteiro(ESTADO, &estado.escrever());
-            return Ok(self.depois_da_troca(None, gravado.map_err(por_terminar)));
+            return Ok(self.depois_da_troca(None, gravado));
         }
         self.gravar_inteiro(ESTADO_DA_TROCA, &estado.escrever())?;
         let anotacao = format!("{}\n{entra}\n", inteira.unwrap_or_default());
@@ -668,7 +670,12 @@ impl Runtimes {
         self.esquecer_a_procura();
         Feito {
             feito: saiu,
-            ressalva: concluida.err().or_else(|| self.limpar()),
+            ressalva: match concluida {
+                Ok(()) => self.limpar(),
+                Err(motivo) => Some(format!(
+                    "a troca de versão valeu, e falta terminá-la: {motivo}"
+                )),
+            },
         }
     }
 
@@ -711,12 +718,12 @@ impl Runtimes {
         let (sai, entra) = anotacao.trim_end().split_once('\n').unwrap_or_default();
         if self.atual().as_deref() == Some(entra) {
             if !sai.is_empty() {
-                self.gravar_inteiro(ANTERIOR, sai).map_err(por_terminar)?;
+                self.gravar_inteiro(ANTERIOR, sai)?;
             }
             let anotado = self.pasta.join(ESTADO_DA_TROCA);
             if Estado::ler(&anotado).is_some_and(|e| e.em_vigor.as_deref() == Some(entra)) {
                 let estado = self.pasta.join(ESTADO);
-                fs::rename(&anotado, &estado).map_err(|e| por_terminar(nao_gravado(&estado, e)))?;
+                fs::rename(&anotado, &estado).map_err(|e| nao_gravado(&estado, e))?;
                 self.sincronizar()?;
             }
         }
@@ -808,11 +815,6 @@ fn nao_gravado(arquivo: &Path, erro: io::Error) -> String {
             em(arquivo)(erro)
         ),
     }
-}
-
-/// O mesmo, de um que só faltava para terminar uma troca que já vale.
-fn por_terminar(motivo: String) -> String {
-    format!("a troca de versão valeu, e falta terminá-la: {motivo}")
 }
 
 /// Se o Runtime tem um item de cada parte e a janela, sem ler o conteúdo.

@@ -803,9 +803,12 @@ fn impedir(arquivo: &Path) {
     fs::create_dir_all(arquivo.join("dentro")).unwrap();
 }
 
+const VALEU: &str = "a troca de versão valeu, e falta terminá-la: ";
+const DA_ANTERIOR: &str = "nada mudou agora, porque falta terminar a troca de versão anterior: ";
+
 #[track_caller]
-fn diz_que_falta_terminar(dito: &str, arquivo: &Path) {
-    let certo = dito.contains("a troca de versão valeu")
+fn diz_que_falta_terminar(dito: &str, qual: &str, arquivo: &Path) {
+    let certo = dito.starts_with(qual)
         && dito.contains(&format!("não deu para gravar {}", arquivo.display()))
         && dito.contains("tente de novo");
     assert!(certo, "{dito}");
@@ -823,10 +826,12 @@ fn o_que_nao_se_grava_depois_da_troca_nao_esconde_que_a_versao_entrou() {
         let entrou = c.runtimes.instalar(&c.pacote(COMMIT_B, "3")).unwrap();
         assert_eq!(c.em_vigor(), "3");
         assert_eq!(entrou.feito.1, Some(b.clone()));
-        diz_que_falta_terminar(&entrou.ressalva.unwrap(), &arquivo);
-        // Até lá nada muda, e o motivo é o mesmo.
-        let erro = c.runtimes.instalar(&c.pacote(COMMIT_B, "4")).unwrap_err();
-        diz_que_falta_terminar(&erro, &arquivo);
+        diz_que_falta_terminar(&entrou.ressalva.unwrap(), VALEU, &arquivo);
+        // Até lá nada muda, e quem pede outra coisa não lê que ela valeu.
+        let instalar = c.runtimes.instalar(&c.pacote(COMMIT_B, "4")).unwrap_err();
+        diz_que_falta_terminar(&instalar, DA_ANTERIOR, &arquivo);
+        let voltar = c.runtimes.voltar(&b).unwrap_err();
+        diz_que_falta_terminar(&voltar, DA_ANTERIOR, &arquivo);
         assert_eq!(c.em_vigor(), "3");
         assert!(c.runtimes.pasta.join(&b).is_dir(), "{nome}");
 
@@ -847,7 +852,7 @@ fn a_versao_refeita_entra_mesmo_se_o_estado_nao_se_grava() {
     fs::write(&janela, "").unwrap();
     let refeita = c.runtimes.instalar(&c.pacote(COMMIT_A, "1")).unwrap();
     assert_eq!(refeita.feito, (a, None));
-    diz_que_falta_terminar(&refeita.ressalva.unwrap(), &estado);
+    diz_que_falta_terminar(&refeita.ressalva.unwrap(), VALEU, &estado);
     assert_eq!(fs::read_to_string(janela).unwrap(), "1");
 }
 
