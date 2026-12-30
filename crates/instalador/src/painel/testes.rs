@@ -15,6 +15,8 @@ use super::*;
 use crate::Lido;
 use crate::origem::Ligacao;
 
+// Estes usam a rede do sistema, que o Instalador ainda não tem no Linux nem no Windows.
+#[cfg(target_os = "macos")]
 mod com_servidor;
 mod versoes;
 
