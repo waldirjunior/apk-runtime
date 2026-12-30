@@ -12,6 +12,7 @@ pelo comando."""
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -185,15 +186,19 @@ class DoRuntime(ComVersoes):
         self.programa = compilar_janela(self.pasta / "programa/janela", "-DJANELA_DE_TESTE")
         self.servidor = Servidor()
         self.addCleanup(self.servidor.fechar)
+        self.rodar(self.velha, "runtime", "instalar")
+        self.rodar(self.velha, "instalar", APK)
+
+    def rodar(self, pacote: Path, *comando: str | Path) -> None:
+        """O comando de um pacote, nos lugares do teste."""
         lugares = ("--raiz", self.raiz, "--lancadores", self.lancadores)
         lugares += ("--chaveiro", self.chaveiro, "--runtimes", self.runtimes)
-        for comando in (("runtime", "instalar"), ("instalar", APK)):
-            subprocess.run(
-                [str(parte) for parte in (self.velha / "apk-runtime", *lugares, *comando)],
-                stdout=subprocess.DEVNULL,
-                check=True,
-                timeout=PRAZO_S,
-            )
+        subprocess.run(
+            [str(parte) for parte in (pacote / "apk-runtime", *lugares, *comando)],
+            stdout=subprocess.DEVNULL,
+            check=True,
+            timeout=PRAZO_S,
+        )
 
     def em_vigor(self) -> str:
         return (self.runtimes / "atual/versao").read_text(encoding="utf-8").strip()
@@ -247,7 +252,8 @@ class DoRuntime(ComVersoes):
         janela.esperar(lambda t: t.diz(dito), "a conferência")
 
     def test_sem_a_chave_o_menu_diz_que_nao_sabe(self) -> None:
-        (self.runtimes / "atual/chaves-das-versoes").write_text("# nenhuma\n", encoding="utf-8")
+        shutil.rmtree(self.runtimes)
+        self.rodar(self.com_as_chaves("# nenhuma\n"), "runtime", "instalar")
         self.publicar()
         janela = JanelaDeTeste(self, self.programa, "--github", self.servidor.endereco)
         janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app na lista")

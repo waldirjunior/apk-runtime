@@ -371,7 +371,7 @@ fn quem_esperou_a_vez_nao_poe_o_runtime_velho_por_cima_do_novo() {
         // O que o outro comando faz, com a vez dele: a 0.3.0 já está no disco, e só falta trocar.
         let nova = versao_do(&com_numero(&c, COMMIT_A, "0.3.0")).unwrap();
         fs::rename(c.pasta.join("pacote"), c.runtimes.caminho(&nova)).unwrap();
-        c.runtimes.trocar(&nova).unwrap();
+        c.runtimes.por_em_vigor(nova).unwrap();
         assert!(!janela.is_finished());
         drop(vez);
         assert_eq!(janela.join().unwrap(), Ok(None));

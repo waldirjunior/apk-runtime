@@ -25,8 +25,8 @@ use super::{
 use crate::runtimes::lista::{
     self, ChavePublica, Fonte, Lista, MAIOR_LISTA, Parte, eh_numero, sistema,
 };
-use crate::runtimes::{self, Runtimes, numero_do};
-use crate::{Feito, Resultado, em};
+use crate::runtimes::{self, Runtimes};
+use crate::{Feito, Resultado};
 
 /// O repositório do projeto, e o começo das tags das versões dele.
 pub(crate) const PROJETO: &str = "https://github.com/waldirjunior/apk-runtime";
@@ -310,19 +310,10 @@ impl Runtimes {
         self.chaves().is_ok()
     }
 
-    /// As chaves em que este computador confia: as do Runtime de maior número entre o em vigor e o guardado.
-    /// Voltar de versão não traz de volta uma chave que a mais nova tirou. O arquivo que não se lê é de um
-    /// Runtime estragado, e o do outro ainda serve para o consertar.
+    /// As chaves em que este computador confia: as que vieram com o Runtime de maior número que já entrou nele.
+    /// Voltar de versão, ou um arquivo que se estragou, não traz de volta uma chave que a mais nova tirou.
     fn chaves(&self) -> Resultado<Vec<ChavePublica>> {
-        let ler = |runtime: &Path| {
-            let arquivo = runtime.join(CHAVES);
-            let texto = fs::read_to_string(&arquivo).map_err(em(&arquivo))?;
-            lista::chaves(&texto).map_err(|e| format!("{}: {e}", arquivo.display()))
-        };
-        let instalados = self.do_mais_novo();
-        let mut lidas = instalados.iter().map(|runtime| ler(runtime));
-        let primeira = lidas.next().ok_or("não há Runtime instalado")?;
-        let chaves = primeira.or_else(|motivo| lidas.find_map(Result::ok).ok_or(motivo))?;
+        let chaves = lista::chaves(&self.estado().chaves.join("\n"))?;
         if chaves.is_empty() {
             return Err(
                 "este APK Runtime ainda não tem a chave que confere as versões novas".into(),
@@ -335,7 +326,7 @@ impl Runtimes {
     /// como foi instalada. É o sinal da janela, e não usa a rede nem lê os Runtimes.
     pub fn versao_achada(&self) -> Option<String> {
         let achada = Procura::ler(&self.caminho(PROCURA)).achada?;
-        let em_vigor = self.em_vigor().as_deref().and_then(numero_do);
+        let em_vigor = self.numero_em_vigor();
         let velha = em_vigor.is_some_and(|numero| e_mais_nova(&numero, &achada));
         (!velha && self.sabe_atualizar()).then_some(achada)
     }

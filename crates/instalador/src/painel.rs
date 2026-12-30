@@ -300,7 +300,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
 
     fn do_runtime(&self) -> DoRuntime {
         DoRuntime {
-            numero: self.runtimes.em_vigor().as_deref().and_then(numero_do),
+            numero: self.runtimes.numero_em_vigor(),
             sabe_atualizar: self.runtimes.sabe_atualizar(),
             versao_nova: self.runtimes.versao_achada(),
         }

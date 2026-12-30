@@ -61,6 +61,7 @@ class ComVersoes(unittest.TestCase):
     """Uma versão 0.1.0 e uma 0.2.0, assinada, feitas uma vez para todos os testes da classe."""
 
     pasta_da_classe: tempfile.TemporaryDirectory[str]
+    pasta: Path
     servidor: Servidor
 
     @classmethod
@@ -120,6 +121,13 @@ class ComVersoes(unittest.TestCase):
             (pacote / nome).write_text(f"{conteudo}\n", encoding="utf-8")
         # Como scripts/empacotar, depois do último arquivo.
         cls.certo_ao_publicar("registrar", pacote)
+        return pacote
+
+    def com_as_chaves(self, chaves: str) -> Path:
+        """Uma cópia da versão 0.1.0 com este arquivo de chaves."""
+        pacote = self.pasta / "de-outras-chaves"
+        subprocess.run(["cp", "-cR", str(self.velha), str(pacote)], check=True)
+        (pacote / "chaves-das-versoes").write_text(chaves, encoding="utf-8")
         return pacote
 
     def publicar(self, trocados: dict[Path, bytes] | None = None) -> None:
@@ -415,8 +423,9 @@ class Atualizar(ComVersoes):
         outro = self.pasta / "outro.keychain-db"
         criar_chaveiro(self, outro)
         chave = publicar(outro, "chave-nova").stdout.strip()
-        (self.runtimes / "atual/chaves-das-versoes").write_text(chave, encoding="utf-8")
-        self.publicar()
+        shutil.rmtree(self.runtimes)
+        self.velha = self.com_as_chaves(chave)
+        self.preparar()
         self.assertIn("não foi assinada por uma chave", self.recusa())
 
     def test_a_rede_que_cai_e_a_parada_no_meio(self) -> None:

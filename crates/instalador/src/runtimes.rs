@@ -8,9 +8,9 @@
 //! que os Lançadores acham o Runtime: renomear um link novo por cima do velho passa todos de uma vez, sem
 //! tocar neles. A versão que estava em vigor fica para `voltar`; as outras saem quando nenhum app as usa.
 
+mod estado;
 pub mod lista;
 
-use std::cmp::Reverse;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -20,6 +20,7 @@ use host::pastas;
 use instalacao::runtime::{JANELA, conferir, tomar};
 use sha2::{Digest, Sha256};
 
+use self::estado::Estado;
 use self::lista::{Fonte, Lista, Parte};
 use crate::origem::Numero;
 use crate::origem::runtime::PROCURA;
@@ -31,6 +32,9 @@ const ATUAL: &str = "atual";
 const ANTERIOR: &str = "anterior";
 /// O que uma troca de versão ainda tem a fazer: a versão que sai e a que entra, uma por linha.
 const TROCA: &str = "troca";
+/// O que se sabe dos Runtimes que já entraram, e o que se saberá quando a troca anotada valer.
+const ESTADO: &str = "estado";
+const ESTADO_DA_TROCA: &str = "estado-da-troca";
 /// O programa do pacote que faz o macOS conferir o código de uma pasta, sem executar nada dela.
 const PREPARADOR: &str = "system/bin/preparar-codigo";
 /// O arquivo do pacote que diz de que commit ele saiu.
@@ -157,19 +161,63 @@ impl Runtimes {
         if !tem_tudo(&em_vigor) {
             return Some(Falta::Incompleto);
         }
-        let numero = |runtime: &Path| Numero::ler(&numero_do(runtime)?);
-        let deste = numero(do_programa);
-        let guardado = self.anterior().map(|nome| self.pasta.join(nome));
-        let voltou = guardado.is_some_and(|g| tem_tudo(&g) && numero(&g) >= deste);
-        (numero(&em_vigor) < deste && !voltou).then_some(Falta::MaisVelho)
+        let estado = self.estado();
+        let deste = numero_do(do_programa);
+        let passa = |de: &Option<String>| ordem(&deste) > ordem(de);
+        (passa(&estado.numero) && passa(&estado.voltou_de)).then_some(Falta::MaisVelho)
     }
 
-    /// As pastas do Runtime em vigor e do guardado, a de maior número antes.
-    pub(crate) fn do_mais_novo(&self) -> Vec<PathBuf> {
-        let nomes = [self.atual(), self.anterior()].into_iter().flatten();
-        let mut pastas: Vec<PathBuf> = nomes.map(|nome| self.pasta.join(nome)).collect();
-        pastas.sort_by_key(|pasta| Reverse(numero_do(pasta).as_deref().and_then(Numero::ler)));
-        pastas
+    /// O que se sabe dos Runtimes que já entraram, escrito numa troca. Não lê os Runtimes, a não ser na primeira
+    /// vez, ou se o arquivo se estragou: aí ele é refeito, se nenhum comando está mexendo neles.
+    pub(crate) fn estado(&self) -> Estado {
+        if let Some(estado) = self.estado_escrito() {
+            return estado;
+        }
+        let vez = File::open(&self.pasta).ok();
+        let Some(_vez) = vez.filter(|pasta| pasta.try_lock().is_ok()) else {
+            return self.deduzir();
+        };
+        // Um comando que parou no meio pode ter deixado a troca, e o estado, por concluir.
+        let concluida = self.concluir_troca();
+        self.estado_escrito().unwrap_or_else(|| {
+            let estado = self.deduzir();
+            // Sem conseguir, ele é deduzido de novo da próxima vez.
+            let _ = concluida.and_then(|()| self.gravar_inteiro(ESTADO, &estado.escrever()));
+            estado
+        })
+    }
+
+    /// O estado, se o que está em vigor é o que ele diz.
+    fn estado_escrito(&self) -> Option<Estado> {
+        let estado = Estado::ler(&self.pasta.join(ESTADO));
+        estado.filter(|estado| estado.em_vigor == self.atual())
+    }
+
+    /// O estado que os Runtimes mostram. O maior número e as chaves só saem dos que estão inteiros, somados ao
+    /// que estava escrito, se dá para ler. Um guardado inteiro e mais novo é o de que a pessoa voltou.
+    fn deduzir(&self) -> Estado {
+        let escrito = Estado::ler(&self.pasta.join(ESTADO)).unwrap_or_default();
+        let atual = self.atual();
+        let numero = |nome: &String| numero_do(&self.pasta.join(nome));
+        let mut estado = Estado {
+            numero: atual.as_ref().and_then(numero),
+            em_vigor: atual.clone(),
+            voltou_de: None,
+            ..escrito
+        };
+        let guardado = self.anterior().filter(|nome| self.confere(nome));
+        let inteiro = atual.filter(|nome| self.confere(nome));
+        for nome in [&guardado, &inteiro].into_iter().flatten() {
+            estado.contar(&self.pasta.join(nome));
+        }
+        let do_guardado = guardado.as_ref().and_then(numero);
+        estado.voltou_de = do_guardado.filter(|n| Numero::ler(n) > ordem(&estado.numero));
+        estado
+    }
+
+    /// O número do Runtime em vigor, se ele diz: os de antes do ADR 0049 não dizem.
+    pub fn numero_em_vigor(&self) -> Option<String> {
+        self.estado().numero
     }
 
     pub fn versao_em_vigor(&self) -> Option<String> {
@@ -307,7 +355,7 @@ impl Runtimes {
     }
 
     fn por_em_vigor(&self, versao: String) -> Resultado<Feito<Entrada>> {
-        let saiu = self.trocar(&versao)?;
+        let saiu = self.trocar(&versao, false)?;
         // O que se achou era comparado com o que havia.
         self.esquecer_a_procura();
         Ok(Feito {
@@ -321,29 +369,22 @@ impl Runtimes {
         let _ = fs::remove_file(self.pasta.join(PROCURA));
     }
 
-    /// Erro se não há por que baixar a versão com este número: ela não passa da que está em vigor nem da
-    /// guardada. Uma versão velha, bem assinada quando saiu, traria de volta os defeitos dela.
-    ///
-    /// Um Runtime que não está mais como foi instalado não conta como presente: a mesma versão pode ser baixada
-    /// de novo no lugar da em vigor, e a guardada não segura nenhuma. Só se lê um Runtime inteiro, o que leva
-    /// perto de um segundo, quando o número dele não basta para responder.
+    /// Erro se não há por que baixar a versão com este número. Uma mais velha que a maior que já entrou aqui, bem
+    /// assinada quando saiu, traria de volta os defeitos dela. A própria maior serve, se nenhum dos Runtimes a tem
+    /// inteira: só para saber isso eles são lidos, o que leva perto de um segundo.
     pub fn conferir_que_e_nova(&self, numero: &str) -> Resultado<()> {
-        let novo = Numero::ler(numero).ok_or("a versão não tem número")?;
-        for (nome, em_vigor) in [(self.atual(), true), (self.anterior(), false)] {
-            let Some((nome, texto, outro)) = nome.and_then(|nome| {
-                let texto = numero_do(&self.pasta.join(&nome))?;
-                let outro = Numero::ler(&texto)?;
-                Some((nome, texto, outro))
-            }) else {
-                continue;
-            };
-            // A guardada que mudou não segura nada; a em vigor, só as mais velhas que ela.
-            let segura = em_vigor && novo < outro;
-            if novo <= outro && (segura || self.confere(&nome)) {
-                return Err(format!(
-                    "a versão {numero} não é mais nova que a {texto}, que já está neste computador"
-                ));
-            }
+        let novo = Some(Numero::ler(numero).ok_or("a versão não tem número")?);
+        let estado = self.estado();
+        let (piso, maior) = estado.piso().unzip();
+        let mut instaladas = [self.atual(), self.anterior()].into_iter().flatten();
+        let tem = |nome: String| {
+            ordem(&numero_do(&self.pasta.join(&nome))) == novo && self.confere(&nome)
+        };
+        if novo < piso || novo == piso && instaladas.any(tem) {
+            return Err(format!(
+                "a versão {numero} não é mais nova que a {}, que já entrou neste computador",
+                maior.unwrap_or_default()
+            ));
         }
         Ok(())
     }
@@ -351,7 +392,7 @@ impl Runtimes {
     /// Erro se a versão com este número tem de tomar o lugar da em vigor, e um app a usa.
     pub fn conferir_que_da_para_por(&self, numero: &str) -> Resultado<()> {
         match self.em_vigor() {
-            Some(atual) if numero_do(&atual).as_deref() == Some(numero) => {
+            Some(atual) if self.numero_em_vigor().as_deref() == Some(numero) => {
                 tomar_versao(&atual.canonicalize().map_err(em(&atual))?).map(drop)
             }
             _ => Ok(()),
@@ -361,26 +402,22 @@ impl Runtimes {
     /// Se a versão com este número é novidade para quem não pediu nada, pelo que se vê sem ler os Runtimes. A de
     /// que a pessoa voltou não é.
     pub fn e_novidade(&self, numero: &str) -> bool {
-        let novo = Numero::ler(numero);
-        let mut instalados = [self.atual(), self.anterior()].into_iter().flatten();
-        instalados.all(|nome| {
-            let pasta = self.pasta.join(nome);
-            let outro = numero_do(&pasta).as_deref().and_then(Numero::ler);
-            novo > outro || novo == outro && !tem_tudo(&pasta)
-        })
+        let (novo, estado) = (Numero::ler(numero), self.estado());
+        let em_vigor = ordem(&estado.numero);
+        let falta_um_pedaco = || self.em_vigor().is_some_and(|atual| !tem_tudo(&atual));
+        novo >= estado.piso().map(|(piso, _)| piso)
+            && novo > ordem(&estado.voltou_de)
+            && (novo > em_vigor || novo == em_vigor && falta_um_pedaco())
     }
 
     /// O número da versão guardada, se ela é melhor que a em vigor: mais nova, ou a mesma e só ela inteira. Voltar
     /// a ela não baixa nada.
     pub fn guardada_melhor(&self) -> Option<String> {
         let (atual, anterior) = (self.atual()?, self.anterior()?);
-        let numero = |nome: &str| Numero::ler(&numero_do(&self.pasta.join(nome))?);
-        let (da_atual, da_anterior) = (numero(&atual), numero(&anterior));
+        let numero = numero_do(&self.pasta.join(&anterior))?;
+        let (da_atual, da_anterior) = (ordem(&self.numero_em_vigor()), Numero::ler(&numero));
         let melhor = da_anterior > da_atual || da_anterior == da_atual && !self.confere(&atual);
-        let serve = da_anterior.is_some() && melhor && self.confere(&anterior);
-        serve
-            .then(|| numero_do(&self.pasta.join(&anterior)))
-            .flatten()
+        (melhor && self.confere(&anterior)).then_some(numero)
     }
 
     /// Se todos os arquivos do Runtime em vigor são os que foram instalados. Lê o Runtime inteiro.
@@ -418,7 +455,7 @@ impl Runtimes {
             .anterior()
             .ok_or("não há Runtime anterior guardado para voltar a ele")?;
         conferir(&self.pasta.join(&anterior))?;
-        let saiu = self.trocar(&anterior)?.unwrap_or_default();
+        let saiu = self.trocar(&anterior, true)?.unwrap_or_default();
         self.esquecer_a_procura();
         Ok((saiu, anterior))
     }
@@ -468,13 +505,20 @@ impl Runtimes {
         primeiro
     }
 
-    /// A troca vale quando o link novo toma o lugar do velho. O que falta depois, dizer qual é a anterior,
-    /// está anotado antes, para quem vier concluir se parar no meio.
-    fn trocar(&self, entra: &str) -> Resultado<Option<String>> {
+    /// A troca vale quando o link novo toma o lugar do velho. O que falta depois, dizer qual é a anterior e o
+    /// estado, está anotado antes, para quem vier concluir se parar no meio. `de_volta` é a pessoa pedindo a
+    /// anterior.
+    fn trocar(&self, entra: &str, de_volta: bool) -> Resultado<Option<String>> {
         let sai = self.atual();
+        let antes = self.estado_escrito().unwrap_or_else(|| self.deduzir());
+        let estado = self.com_ela(entra, &antes, de_volta);
         if sai.as_deref() == Some(entra) {
+            if estado != antes || self.estado_escrito().is_none() {
+                self.gravar_inteiro(ESTADO, &estado.escrever())?;
+            }
             return Ok(None);
         }
+        self.gravar_inteiro(ESTADO_DA_TROCA, &estado.escrever())?;
         let anotacao = format!("{}\n{entra}\n", sai.as_deref().unwrap_or_default());
         self.gravar_inteiro(TROCA, &anotacao)?;
         let novo = self.temporaria();
@@ -486,6 +530,23 @@ impl Runtimes {
         Ok(sai)
     }
 
+    /// O estado com esta versão, inteira, em vigor. A pessoa voltou se pediu uma mais velha que a que sai. Pôr uma
+    /// velha no lugar de uma estragada é conserto, e não volta.
+    fn com_ela(&self, entra: &str, antes: &Estado, de_volta: bool) -> Estado {
+        let pasta = self.pasta.join(entra);
+        let mut estado = antes.clone();
+        estado.contar(&pasta);
+        if antes.em_vigor.as_deref() == Some(entra) {
+            return estado;
+        }
+        estado.em_vigor = Some(entra.to_owned());
+        estado.numero = numero_do(&pasta);
+        let voltou = ordem(&antes.numero) > ordem(&estado.numero)
+            && (de_volta || antes.em_vigor.as_ref().is_some_and(|n| self.confere(n)));
+        estado.voltou_de = antes.numero.clone().filter(|_| voltou);
+        estado
+    }
+
     fn concluir_troca(&self) -> Resultado<()> {
         let troca = self.pasta.join(TROCA);
         let anotacao = match fs::read_to_string(&troca) {
@@ -493,8 +554,16 @@ impl Runtimes {
             outro => outro.map_err(em(&troca))?,
         };
         let (sai, entra) = anotacao.trim_end().split_once('\n').unwrap_or_default();
-        if !sai.is_empty() && self.atual().as_deref() == Some(entra) {
-            self.gravar_inteiro(ANTERIOR, sai)?;
+        if self.atual().as_deref() == Some(entra) {
+            if !sai.is_empty() {
+                self.gravar_inteiro(ANTERIOR, sai)?;
+            }
+            let anotado = self.pasta.join(ESTADO_DA_TROCA);
+            if Estado::ler(&anotado).is_some_and(|e| e.em_vigor.as_deref() == Some(entra)) {
+                let estado = self.pasta.join(ESTADO);
+                fs::rename(&anotado, &estado).map_err(em(&estado))?;
+                self.sincronizar()?;
+            }
         }
         fs::remove_file(&troca).map_err(em(&troca))
     }
@@ -646,6 +715,11 @@ fn rodar_o_preparador(
         }
     }
     processo.wait()
+}
+
+/// O número na ordem das versões. Quem não tem número vem antes de todos.
+fn ordem(numero: &Option<String>) -> Option<Numero> {
+    Numero::ler(numero.as_deref()?)
 }
 
 /// O número da versão de um Runtime, se ele diz: os de antes do ADR 0049 não dizem.

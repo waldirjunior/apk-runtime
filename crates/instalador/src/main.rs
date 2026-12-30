@@ -17,7 +17,7 @@ use instalador::origem::{
     Cancelamento, Falha as FalhaDaOrigem, GitHub, Origem, Passo, Procurada, RedeDoSistema,
     recusada, sem_arquivo,
 };
-use instalador::runtimes::{Papel, Runtimes, numero_do, versao_do};
+use instalador::runtimes::{Papel, Runtimes, versao_do};
 use instalador::{Feito, Instalador, Resultado, Troca};
 
 const AJUDA: &str = "\
@@ -167,7 +167,7 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
             let github = lugares.github()?;
             let achada = runtimes.procurar(&github, &Cancelamento::default())?;
             if let Some(nova) = do_runtime(achada)? {
-                let em_vigor = runtimes.em_vigor().as_deref().and_then(numero_do);
+                let em_vigor = runtimes.numero_em_vigor();
                 let numero = nova.numero();
                 if em_vigor.as_deref() == Some(numero) {
                     println!(
