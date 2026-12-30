@@ -622,7 +622,11 @@ fn o_conserto_diz_como_voltar_a_versao_que_a_pessoa_usava() {
     let velha = Como::ComUmaVelha {
         porque: "o GitHub não foi alcançado".into(),
     };
-    for (numero, como) in [("0.0.9", velha), ("0.3.0", Como::ComADeQueVoltou)] {
+    for (numero, como) in [
+        ("0.0.9", velha),
+        ("0.3.0", Como::ComADeQueVoltou),
+        ("0.4.0", Como::ComUmaNova),
+    ] {
         j.falso.mudar(|m| {
             m.consertado = Some(Consertado {
                 entrou: Feito {

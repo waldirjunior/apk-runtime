@@ -1693,3 +1693,49 @@ fn um_erro_em_outra_lista_nao_esconde_que_a_escolhida_pode_voltar() {
     assert!(m.procurar_a_do_dia().is_err());
     assert_eq!(m.pode_voltar("0.1.1"), Some("0.2.0".into()));
 }
+
+impl Mundo {
+    /// Quem voltou da 0.3.0 para a 0.2.0, e um conserto pôs a 0.3.0 de novo, porque a 0.2.0 não estava no ar.
+    fn consertado_com_a_de_que_voltou() -> Mundo {
+        let m = Mundo::de_quem_voltou();
+        m.tags(&["v0.3.0"]);
+        assert_eq!(m.consertar(Some("0.1.1")), Ok(Some("0.3.0".into())));
+        m
+    }
+}
+
+/// A que está em uso, mais nova que a escolhida, se estraga, e as duas estão no ar.
+#[test]
+fn um_erro_que_passa_na_lista_da_em_uso_nao_a_troca_pela_escolhida() {
+    let m = Mundo::consertado_com_a_de_que_voltou();
+    m.estragar();
+    m.tags(&["v0.2.0", "v0.3.0"]);
+    let lista = Mundo::da_lista("0.3.0");
+    let certa = m.rede.respostas.lock().unwrap()[&lista].corpo.clone();
+    m.rede.responder(&lista, 503, &[], b"");
+    for do_programa in ["0.1.1", "0.2.0"] {
+        let motivo = m.consertado(do_programa).unwrap_err().to_string();
+        assert!(
+            motivo.contains("a lista de arquivos da versão 0.3.0 não veio")
+                && motivo.contains("erro 503"),
+            "{motivo}"
+        );
+        assert_eq!(m.numero(), "0.3.0");
+    }
+    m.rede.responder(&lista, 200, &[], &certa);
+    let na_mesma = Ok(Some(("0.3.0".into(), Como::NaMesma)));
+    assert_eq!(m.consertado("0.1.1"), na_mesma);
+}
+
+/// A escolhida vem do GitHub, ou do app, se não está lá.
+#[test]
+fn a_escolhida_entra_num_conserto_se_a_em_uso_saiu_do_ar() {
+    for (no_ar, do_programa) in [(&["v0.2.0"][..], "0.1.1"), (&[], "0.2.0")] {
+        let m = Mundo::consertado_com_a_de_que_voltou();
+        m.estragar();
+        m.tags(no_ar);
+        let consertado = m.consertado(do_programa);
+        assert_eq!(consertado, Ok(Some(("0.2.0".into(), Como::ComAEscolhida))));
+        assert!(m.segue_de_volta());
+    }
+}

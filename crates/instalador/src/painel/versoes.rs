@@ -360,15 +360,20 @@ fn runtime_consertado(consertado: Consertado, antes: Option<&str>) -> Dito {
     let Feito { feito, ressalva } = consertado.entrou;
     let antes = antes.unwrap_or("de antes");
     let com = format!("APK Runtime consertado com a versão {feito}");
-    let depois = match consertado.escolhida {
-        None => "Procure a versão nova quando puder.".to_owned(),
-        Some(escolhida) => format!(
+    let voltar = consertado.escolhida.map(|escolhida| {
+        format!(
             "Para voltar à {escolhida}, abra o app do DMG dela, ou espere esta janela a achar no GitHub."
-        ),
-    };
+        )
+    });
+    let depois = voltar
+        .clone()
+        .unwrap_or_else(|| "Procure a versão nova quando puder.".into());
     let texto = match consertado.como {
         Como::NaMesma => na_mesma(&feito),
-        Como::ComUmaNova => format!("{com}, mais nova que a {antes}. {SEGUEM}"),
+        Como::ComUmaNova => {
+            let voltar = voltar.map(|v| format!("{v} ")).unwrap_or_default();
+            format!("{com}, mais nova que a {antes}. {voltar}{SEGUEM}")
+        }
         Como::ComAEscolhida => format!("{com}, a que você usava antes. {SEGUEM}"),
         Como::ComADeQueVoltou => format!(
             "{com}, a de que você tinha voltado: a {antes} não pôde ser refeita. {depois} {SEGUEM}"
