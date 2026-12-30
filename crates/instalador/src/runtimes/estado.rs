@@ -34,6 +34,8 @@ pub(crate) struct Estado {
     pub chaves: Vec<String>,
     /// O número da versão de que a pessoa voltou para a em vigor.
     pub voltou_de: Option<String>,
+    /// O número da versão que a pessoa tinha escolhido ao voltar, se um conserto pôs outra no lugar dela.
+    pub escolhida: Option<String>,
     /// Quantas vezes algo entrou aqui, também a mesma versão refeita. Diz se o que se leu antes ainda vale.
     pub entradas: i64,
     /// Por versão, quais arquivos dela tinham a marca de executável quando ela entrou, como `marcas` diz. O nome da
@@ -65,6 +67,7 @@ impl Estado {
                 .filter_map(|c| c.como_texto().map(str::to_owned))
                 .collect(),
             voltou_de: campo("voltou_de"),
+            escolhida: campo("escolhida"),
             entradas: lido.campo("entradas")?.como_inteiro()?,
             marcas: marcas
                 .map(|(versao, marcas)| (versao.to_owned(), marcas.to_owned()))
@@ -89,6 +92,7 @@ impl Estado {
             campo("maior", &self.maior),
             Some(format!("\"chaves\": [{}]", chaves.join(", "))),
             campo("voltou_de", &self.voltou_de),
+            campo("escolhida", &self.escolhida),
             Some(format!("\"entradas\": {}", self.entradas)),
             Some(format!("\"marcas\": [{}]", marcas.join(", "))),
         ];

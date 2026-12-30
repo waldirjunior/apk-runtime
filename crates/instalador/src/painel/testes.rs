@@ -399,6 +399,20 @@ impl Motor for Falso {
         }))
     }
 
+    fn repor_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<Feito<String>>> {
+        dizer(runtime::Passo::Instalando(Passo::Copiando, 0.5));
+        self.passar_ou_desistir("repor o Runtime", desistir)?;
+        let reposta = self.mundo().do_runtime.escolhida.take();
+        Ok(reposta.map(|feito| Feito {
+            feito,
+            ressalva: self.mundo().ressalva.clone(),
+        }))
+    }
+
     fn consertar_o_runtime(
         &self,
         desistir: &Cancelamento,

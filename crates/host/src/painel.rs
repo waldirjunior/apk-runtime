@@ -181,6 +181,8 @@ pub enum Acao {
     AtualizarRuntime,
     /// Conferir o APK Runtime arquivo por arquivo, e refazê-lo se algum mudou.
     ConsertarRuntime,
+    /// Pôr de volta a versão do APK Runtime que a pessoa usava, e que um conserto trocou por outra.
+    ReporRuntime,
     /// Parar o trabalho em curso.
     Cancelar,
 }

@@ -56,6 +56,16 @@ impl Leitura<'_> {
         Numero::ler(numero) == ordem(&self.estado.numero)
     }
 
+    /// Se a versão com este número é a que a pessoa tinha escolhido, e que um conserto trocou por outra.
+    pub fn e_a_escolhida(&self, numero: &str) -> bool {
+        self.estado.escolhida.is_some() && Numero::ler(numero) == ordem(&self.estado.escolhida)
+    }
+
+    /// Se é uma das que um conserto repõe antes de procurar outra: a em vigor, ou a que a pessoa tinha escolhido.
+    pub fn e_a_da_pessoa(&self, numero: &str) -> bool {
+        self.e_a_em_vigor(numero) || self.e_a_escolhida(numero)
+    }
+
     /// Se a pessoa voltou de versão para a em vigor.
     pub fn voltou(&self) -> bool {
         self.estado.voltou_de.is_some()

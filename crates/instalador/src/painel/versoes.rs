@@ -30,6 +30,8 @@ pub struct DoRuntime {
     pub sabe_atualizar: bool,
     /// A que a última procura achou.
     pub versao_nova: Option<String>,
+    /// A que a pessoa tinha escolhido, e que um conserto trocou por outra, se dá para a pôr de volta.
+    pub escolhida: Option<String>,
 }
 
 const DO_RUNTIME: &str = "do APK Runtime";
@@ -148,12 +150,13 @@ impl<M: Motor> Painel<M> {
         self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
             let achada = painel.0.motor.procurar_o_runtime(desistir);
             let achada = achada.map_err(|e| nao_procurada(DO_RUNTIME, &e))?;
-            Ok(Some(match achada {
-                Procurada::Nova(nova) => {
-                    let do_runtime = painel.0.motor.do_runtime();
-                    (do_runtime.anuncio(&nova), TipoDeAviso::Recado)
+            let do_runtime = painel.0.motor.do_runtime();
+            Ok(Some(match (achada, &do_runtime.escolhida) {
+                (Procurada::Nova(nova), _) => (do_runtime.anuncio(&nova), TipoDeAviso::Recado),
+                (Procurada::Nenhuma, Some(escolhida)) => {
+                    (pode_voltar(escolhida), TipoDeAviso::Recado)
                 }
-                outra => painel.sem_runtime_novo(outra),
+                (outra, _) => painel.sem_runtime_novo(outra),
             }))
         });
     }
@@ -205,6 +208,30 @@ impl<M: Motor> Painel<M> {
                 None => {
                     let texto = "O APK Runtime está inteiro, como foi instalado.";
                     (texto.into(), TipoDeAviso::Feito)
+                }
+            }))
+        });
+    }
+
+    pub(super) fn repor_o_runtime(&self, estado: MutexGuard<Estado>) {
+        let escolhida = estado.do_runtime.escolhida.clone().unwrap_or_default();
+        let texto = format!("Pondo de volta a versão {escolhida} {DO_RUNTIME}…");
+        self.comecar(estado, texto, Tipo::Cancelavel, move |painel, desistir| {
+            let andar = &mut |passo| painel.andar_o_runtime(desistir, passo);
+            let reposta = painel.0.motor.repor_o_runtime(desistir, andar);
+            let reposta = reposta
+                .map_err(|e| format!("A versão {escolhida} {DO_RUNTIME} não voltou: {e}"))?;
+            Ok(Some(match reposta {
+                Some(Feito { feito, ressalva }) => com_a_ressalva(
+                    format!("APK Runtime de volta à versão {feito}, a que você usava. {SEGUEM}"),
+                    ressalva,
+                ),
+                None => {
+                    let numero = painel.0.motor.do_runtime().numero.unwrap_or_default();
+                    let texto = format!(
+                        "Outro comando já trocou o APK Runtime: ele está na versão {numero}."
+                    );
+                    (texto, TipoDeAviso::Recado)
                 }
             }))
         });
@@ -324,21 +351,31 @@ fn na_mesma(numero: &str) -> String {
     format!("APK Runtime consertado, na mesma versão, {numero}.")
 }
 
+fn pode_voltar(escolhida: &str) -> String {
+    format!("A versão {escolhida} {DO_RUNTIME}, a que você usava, pode voltar.")
+}
+
 /// O que dizer depois de um conserto: também quando a versão é outra, a pessoa pediu um conserto.
 fn runtime_consertado(consertado: Consertado, antes: Option<&str>) -> Dito {
     let Feito { feito, ressalva } = consertado.entrou;
     let antes = antes.unwrap_or("de antes");
     let com = format!("APK Runtime consertado com a versão {feito}");
+    let depois = match consertado.escolhida {
+        None => "Procure a versão nova quando puder.".to_owned(),
+        Some(escolhida) => format!(
+            "Para voltar à {escolhida}, abra o app do DMG dela, ou espere esta janela a achar no GitHub."
+        ),
+    };
     let texto = match consertado.como {
         Como::NaMesma => na_mesma(&feito),
         Como::ComUmaNova => format!("{com}, mais nova que a {antes}. {SEGUEM}"),
-        Como::ComADeQueVoltou => {
-            format!("{com}, a de que você tinha voltado: a {antes} não pôde ser refeita. {SEGUEM}")
-        }
+        Como::ComAEscolhida => format!("{com}, a que você usava antes. {SEGUEM}"),
+        Como::ComADeQueVoltou => format!(
+            "{com}, a de que você tinha voltado: a {antes} não pôde ser refeita. {depois} {SEGUEM}"
+        ),
         Como::ComUmaVelha { porque } => format!(
-            "{com}, que veio com este app e é mais velha que a {antes}, porque {}Procure a versão nova quando \
-             puder. {SEGUEM}",
-            com_ponto(porque) + " "
+            "{com}, que veio com este app e é mais velha que a {antes}, porque {} {depois} {SEGUEM}",
+            com_ponto(porque)
         ),
     };
     com_a_ressalva(texto, ressalva)
@@ -355,8 +392,21 @@ fn com_a_ressalva(texto: String, ressalva: Option<String>) -> Dito {
 }
 
 impl Estado {
-    /// A versão nova do APK Runtime, acima da lista.
+    /// A versão nova do APK Runtime, acima da lista. Antes dela, a que a pessoa usava e um conserto trocou: de volta a
+    /// ela, uma mais nova que a de que a pessoa tinha saído é anunciada em seguida.
     pub(super) fn novidade(&self, livre: bool) -> Option<Novidade> {
+        if let Some(escolhida) = &self.do_runtime.escolhida {
+            return Some(Novidade {
+                texto: pode_voltar(escolhida),
+                botao: Botao {
+                    ligado: livre,
+                    ..botao(
+                        &format!("Voltar à {escolhida}"),
+                        Comando::Fazer(Acao::ReporRuntime),
+                    )
+                },
+            });
+        }
         let nova = self.do_runtime.versao_nova.as_ref()?;
         Some(Novidade {
             texto: self.do_runtime.anuncio(nova),

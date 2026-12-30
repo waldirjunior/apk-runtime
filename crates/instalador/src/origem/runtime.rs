@@ -143,6 +143,8 @@ impl Melhor {
 pub struct Consertado {
     pub entrou: Feito<String>,
     pub como: Como,
+    /// A versão que a pessoa tinha escolhido, se não foi ela que entrou.
+    pub escolhida: Option<String>,
 }
 
 /// O que a versão que entrou num conserto é da que estava estragada.
@@ -150,6 +152,8 @@ pub struct Consertado {
 pub enum Como {
     NaMesma,
     ComUmaNova,
+    /// A que a pessoa tinha escolhido, e que outro conserto tinha trocado.
+    ComAEscolhida,
     /// A de que a pessoa tinha voltado, porque a em vigor não pôde ser refeita.
     ComADeQueVoltou,
     ComUmaVelha {
@@ -163,8 +167,11 @@ enum Quem {
     /// A janela, que não lê os Runtimes nem anuncia a versão de que a pessoa voltou.
     Janela,
     Pessoa,
-    /// Para refazer a em vigor: a mesma versão vem antes das outras, mesmo se uma maior já entrou.
+    /// Para refazer a em vigor: a mesma versão, ou a que a pessoa tinha escolhido, vem antes das outras, mesmo se uma
+    /// maior já entrou.
     Conserto,
+    /// Para pôr de volta a que a pessoa tinha escolhido, e só ela.
+    Reposicao,
 }
 
 /// O que se guarda da procura.
@@ -175,6 +182,8 @@ struct Procura {
     achada: Option<String>,
     /// A achada é a mesma que está em vigor, e a procura viu que arquivos dela mudaram.
     mudou: bool,
+    /// A versão que a pessoa tinha escolhido, se a procura viu que ela pode ser baixada de novo.
+    escolhida: Option<String>,
 }
 
 impl Procura {
@@ -184,19 +193,28 @@ impl Procura {
         let Ok(lida) = json::valor(&texto) else {
             return Procura::default();
         };
-        let achada = lida.campo("achada").and_then(Valor::como_texto);
+        let numero = |campo: &str| {
+            let numero = lida.campo(campo).and_then(Valor::como_texto);
+            numero.filter(|n| eh_numero(n)).map(str::to_owned)
+        };
         Procura {
             em: lida.campo("em").and_then(Valor::como_inteiro),
-            achada: achada.filter(|n| eh_numero(n)).map(str::to_owned),
+            achada: numero("achada"),
+            escolhida: numero("escolhida"),
             mudou: lida.campo("mudou") == Some(&Valor::Logico(true)),
         }
     }
 
     fn escrever(&self) -> String {
+        let numero = |campo: &str, n: &Option<String>| {
+            let n = n.as_ref()?;
+            Some(format!("\"{campo}\": \"{n}\""))
+        };
         let campos = [
             Some(format!("\"formato\": \"{FORMATO}\"")),
             self.em.map(|em| format!("\"em\": {em}")),
-            self.achada.as_ref().map(|n| format!("\"achada\": \"{n}\"")),
+            numero("achada", &self.achada),
+            numero("escolhida", &self.escolhida),
             self.mudou.then(|| "\"mudou\": true".to_owned()),
         ];
         let campos: Vec<String> = campos.into_iter().flatten().collect();
@@ -445,6 +463,53 @@ impl Runtimes {
         (vale && self.sabe_atualizar()).then_some(achada)
     }
 
+    /// O número da versão que a pessoa tinha escolhido, e que um conserto trocou por outra, se dá para a pôr de volta:
+    /// ela é a que veio com o programa, ou a última procura a viu no GitHub. Não usa a rede.
+    pub fn que_pode_voltar(&self, do_programa: Option<&Path>) -> Option<String> {
+        let escolhida = self.estado().escolhida;
+        let veio = do_programa.is_some_and(|p| numero_do(p) == escolhida);
+        let no_ar =
+            || Procura::ler(&self.caminho(PROCURA)).escolhida == escolhida && self.sabe_atualizar();
+        escolhida.clone().filter(|_| veio || no_ar())
+    }
+
+    /// Põe de volta a versão que a pessoa tinha escolhido, a pedido dela: a que veio com o programa, ou a do GitHub,
+    /// assinada por uma chave que vale hoje. Nada se ela já voltou. Só ela serve, e em qualquer falha nada muda.
+    pub fn repor<R: Rede>(
+        &self,
+        github: &GitHub<R>,
+        do_programa: Option<&Path>,
+        cancelamento: &Cancelamento,
+        ao_andar: &mut dyn FnMut(Passo),
+    ) -> Result<Option<Feito<String>>, Falha> {
+        let escolhida = self.estado().escolhida;
+        let Some(numero) = escolhida.clone() else {
+            return Ok(None);
+        };
+        if let Some(do_programa) = do_programa.filter(|p| numero_do(p) == escolhida) {
+            let andar = std::cell::RefCell::new(ao_andar);
+            let instalada = self.instalar_a_escolhida(
+                do_programa,
+                &|| cancelamento.cancelado(),
+                &|passo, fracao| (andar.borrow_mut())(Passo::Instalando(passo, fracao)),
+            );
+            let instalada = cancelamento.ou_parou(instalada)?;
+            return Ok(instalada.map(|entrou| Feito {
+                feito: numero,
+                ressalva: entrou.ressalva,
+            }));
+        }
+        let motivo = match self.atualizar_para(Para::Repor, github, cancelamento, ao_andar)? {
+            Procurada::Nova(entrou) => return Ok(Some(entrou)),
+            _ if self.estado().escolhida.is_none() => return Ok(None),
+            Procurada::Recusada { motivo, .. } => format!("não é aceita por este, porque {motivo}"),
+            Procurada::Nenhuma | Procurada::SemArquivo { .. } => "não está no GitHub".into(),
+        };
+        Err(Falha::Outra(format!(
+            "a versão {numero} {motivo}; para a ter, abra o app do DMG dela"
+        )))
+    }
+
     /// Se todos os arquivos do Runtime em vigor são os que foram instalados, a pedido da pessoa. Se são, uma
     /// procura que os viu mudados não vale mais.
     pub fn conferir_o_em_vigor(&self, cancelamento: &Cancelamento) -> Result<bool, Falha> {
@@ -452,12 +517,10 @@ impl Runtimes {
         let inteiro = cancelamento.ou_parou(self.em_vigor_confere(&cancelado))?;
         if inteiro {
             self.guardar(PROCURA, || {
-                let procura = Procura::ler(&self.caminho(PROCURA));
-                let sem_ela = Procura {
-                    em: procura.em,
-                    ..Procura::default()
-                };
-                procura.mudou.then(|| sem_ela.escrever())
+                let mut procura = Procura::ler(&self.caminho(PROCURA));
+                let mudou = std::mem::take(&mut procura.mudou);
+                procura.achada = None;
+                mudou.then(|| procura.escrever())
             })?;
         }
         Ok(inteiro)
@@ -484,7 +547,10 @@ impl Runtimes {
         github.conferir_a_espera()?;
         let mut procura = Procura::ler(&self.caminho(PROCURA));
         // A procura conta antes de sair: a que falha, com a rede fora, também é a do dia.
-        procura.em = Some(agora());
+        // A de uma versão só não conta, porque não olha as outras.
+        if quem != Quem::Reposicao {
+            procura.em = Some(agora());
+        }
         self.guardar(PROCURA, || Some(procura.escrever()))?;
         let cancelado = || cancelamento.cancelado();
         let leitura = Leitura::nova(self, &cancelado);
@@ -492,7 +558,22 @@ impl Runtimes {
         let que_serve = |serve: &dyn Fn(&str) -> Result<bool, Falha>| {
             github.a_que_serve(&publicadas, serve, &chaves, cancelamento)
         };
-        let a_mesma = |numero: &str| quem == Quem::Conserto && leitura.e_a_em_vigor(numero);
+        if quem != Quem::Conserto {
+            let escolhida = match que_serve(&|numero| Ok(leitura.e_a_escolhida(numero))) {
+                Err(Falha::Outra(_)) if quem != Quem::Reposicao => Procurada::Nenhuma,
+                achada => achada?,
+            };
+            procura.escolhida = match &escolhida {
+                Procurada::Nova(escolhida) => Some(escolhida.lista.numero.clone()),
+                _ => None,
+            };
+            // Antes das outras: um erro na lista de uma delas não esconde que esta pode voltar.
+            self.guardar(PROCURA, || Some(procura.escrever()))?;
+            if quem == Quem::Reposicao {
+                return escolhida.seguir(|p| Ok(Melhor::Publicada(p)));
+            }
+        }
+        let a_mesma = |numero: &str| quem == Quem::Conserto && leitura.e_a_da_pessoa(numero);
         let mut erro_da_mesma = None;
         let mut publicada = match que_serve(&|numero| Ok(a_mesma(numero))) {
             // Quem voltou não recebe a de que saiu por um erro que passa.
@@ -634,6 +715,7 @@ impl Runtimes {
         let Estado {
             numero: antes,
             voltou_de,
+            escolhida,
             ..
         } = self.estado();
         let ler = |numero: &Option<String>| Numero::ler(numero.as_deref()?);
@@ -641,6 +723,7 @@ impl Runtimes {
             let entrou = Some(entrou.to_owned());
             match ler(&entrou).cmp(&ler(&antes)) {
                 _ if entrou == voltou_de => Como::ComADeQueVoltou,
+                Ordering::Greater if entrou == escolhida => Como::ComAEscolhida,
                 Ordering::Less => Como::ComUmaVelha { porque },
                 Ordering::Equal => Como::NaMesma,
                 Ordering::Greater => Como::ComUmaNova,
@@ -652,7 +735,8 @@ impl Runtimes {
         if let Some(do_programa) = do_programa {
             let numero = ler(&numero_do(do_programa));
             let igual = cancelamento.ou_parou(self.e_o_em_vigor(do_programa, &cancelado))?;
-            na_hora = igual || numero > ler(&antes) && numero > ler(&voltou_de);
+            let escolhida = escolhida.is_some() && numero == ler(&escolhida);
+            na_hora = igual || numero > ler(&antes) && (escolhida || numero > ler(&voltou_de));
             so_sem_outra = numero != ler(&antes);
         }
         // Por que nada do GitHub serve, e o que a pessoa pode fazer.
@@ -664,7 +748,11 @@ impl Runtimes {
             match self.atualizar_para(Para::Consertar, github, cancelamento, ao_andar) {
                 Ok(Procurada::Nova(entrou)) => {
                     let como = como(&entrou.feito, String::new());
-                    return Ok(Some(Consertado { entrou, como }));
+                    return Ok(Some(Consertado {
+                        entrou,
+                        como,
+                        escolhida: self.estado().escolhida,
+                    }));
                 }
                 Ok(Procurada::Recusada { versao, motivo }) => {
                     porque = format!("a versão {versao} não é aceita por este: {motivo}");
@@ -698,6 +786,7 @@ impl Runtimes {
             let numero = numero_do(do_programa).unwrap_or(instalado.feito.0);
             Consertado {
                 como: como(&numero, porque),
+                escolhida: self.estado().escolhida,
                 entrou: Feito {
                     feito: numero,
                     ressalva: instalado.ressalva,
@@ -716,6 +805,7 @@ impl Runtimes {
         ao_andar(Passo::Procurando);
         let quem = match para {
             Para::Consertar => Quem::Conserto,
+            Para::Repor => Quem::Reposicao,
             Para::Atualizar | Para::Voltar => Quem::Pessoa,
         };
         let achada = self.procurar_para(quem, github, cancelamento)?;

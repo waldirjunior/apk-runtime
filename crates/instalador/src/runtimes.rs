@@ -87,6 +87,8 @@ pub enum Para {
     Consertar,
     /// Porque a pessoa pediu a guardada.
     Voltar,
+    /// Porque a pessoa pediu a que tinha escolhido, e que um conserto trocou por outra.
+    Repor,
 }
 
 /// O nome da versão que entrou em vigor e o da que saiu, se saiu uma.
@@ -231,7 +233,10 @@ impl Runtimes {
         let estado = self.estado();
         let deste = numero_do(do_programa);
         let passa = |de: &Option<String>| ordem(&deste) > ordem(de);
-        (passa(&estado.numero) && passa(&estado.voltou_de)).then_some(Falta::MaisVelho)
+        // Quem voltou não recebe a de que saiu por abrir o programa, mas abrir a que escolheu a traz de novo.
+        let escolhida = estado.escolhida.is_some() && ordem(&deste) == ordem(&estado.escolhida);
+        let serve = passa(&estado.numero) && (escolhida || passa(&estado.voltou_de));
+        serve.then_some(Falta::MaisVelho)
     }
 
     /// O que se sabe dos Runtimes que já entraram, escrito numa troca. Não lê os Runtimes, a não ser na primeira
@@ -270,6 +275,7 @@ impl Runtimes {
             numero: atual.as_ref().and_then(numero),
             em_vigor: atual.clone(),
             voltou_de: None,
+            escolhida: None,
             ..escrito
         };
         let guardado = self.anterior().filter(|nome| self.confere(nome));
@@ -322,12 +328,13 @@ impl Runtimes {
         dizer: &dyn Fn(Passo, f64),
     ) -> Resultado<Option<Feito<Entrada>>> {
         let trava = self.travar()?;
-        match self.falta(pacote) {
-            None => Ok(None),
-            Some(_) => self
-                .instalar_na_vez(&trava, pacote, Para::Atualizar, &|| false, dizer)
-                .map(Some),
-        }
+        let para = match self.falta(pacote) {
+            None => return Ok(None),
+            Some(Falta::Incompleto) => Para::Consertar,
+            Some(Falta::Nenhum | Falta::MaisVelho) => Para::Atualizar,
+        };
+        self.instalar_na_vez(&trava, pacote, para, &|| false, dizer)
+            .map(Some)
     }
 
     /// Põe o Runtime do pacote no lugar do que está em vigor e tem arquivos mudados. Isso é visto de novo na vez
@@ -343,6 +350,23 @@ impl Runtimes {
             return Ok(None);
         }
         self.instalar_na_vez(&trava, pacote, Para::Consertar, cancelado, dizer)
+            .map(Some)
+    }
+
+    /// Põe o Runtime do pacote no lugar do que está em vigor, se ele é a versão que a pessoa tinha escolhido. Nada se
+    /// não há mais uma escolhida.
+    pub fn instalar_a_escolhida(
+        &self,
+        pacote: &Path,
+        cancelado: &dyn Fn() -> bool,
+        dizer: &dyn Fn(Passo, f64),
+    ) -> Resultado<Option<Feito<Entrada>>> {
+        let trava = self.travar()?;
+        let escolhida = self.estado().escolhida;
+        if escolhida.is_none() || escolhida != numero_do(pacote) {
+            return Ok(None);
+        }
+        self.instalar_na_vez(&trava, pacote, Para::Repor, cancelado, dizer)
             .map(Some)
     }
 
@@ -427,9 +451,13 @@ impl Runtimes {
             return Ok(None);
         }
         let leitura = Leitura::nova(self, cancelado);
-        // Refazer a que a pessoa já usa não traz uma mais velha, mesmo se outra maior já entrou.
-        let a_mesma = para == Para::Consertar && leitura.e_a_em_vigor(&lista.numero);
-        if !a_mesma && let Some(motivo) = leitura.por_que_nao(&lista.numero)? {
+        // Refazer a que a pessoa usa, ou usava, não traz uma mais velha, mesmo se outra maior já entrou.
+        let a_dela = match para {
+            Para::Consertar => leitura.e_a_da_pessoa(&lista.numero),
+            Para::Repor => leitura.e_a_escolhida(&lista.numero),
+            Para::Atualizar | Para::Voltar => false,
+        };
+        if !a_dela && let Some(motivo) = leitura.por_que_nao(&lista.numero)? {
             let ja_entrou =
                 leitura.e_a_em_vigor(&lista.numero) && self.em_vigor_confere(cancelado)?;
             return if ja_entrou { Ok(None) } else { Err(motivo) };
@@ -681,7 +709,8 @@ impl Runtimes {
 
     /// O estado com esta versão, inteira, em vigor. A pessoa voltou se pediu a guardada, ou se pôs uma mais velha no
     /// lugar de uma `inteira`. Um conserto não é uma volta, nem desfaz a que houve: ela só deixa de valer com uma
-    /// versão que não é mais velha que a de que a pessoa voltou.
+    /// versão que não é mais velha que a de que a pessoa voltou. E, se põe outra no lugar da que ela tinha escolhido,
+    /// a escolha fica anotada até ela voltar ou a pessoa pôr outra.
     fn com_ela(&self, entra: &str, antes: &Estado, para: Para, inteira: bool) -> Estado {
         let pasta = self.pasta.join(entra);
         let mut estado = antes.clone();
@@ -698,13 +727,21 @@ impl Runtimes {
         }
         estado.em_vigor = Some(entra.to_owned());
         estado.numero = numero_do(&pasta);
+        let em_uso =
+            (para == Para::Consertar && antes.voltou_de.is_some()).then_some(&antes.numero);
+        let escolhida = antes.escolhida.as_ref().or(em_uso.and_then(Option::as_ref));
+        let de_volta = escolhida.is_some_and(|e| Numero::ler(e) == ordem(&estado.numero));
         let de_qual = match para {
+            _ if de_volta && ordem(&antes.numero) > ordem(&antes.voltou_de) => &antes.numero,
+            _ if de_volta => &antes.voltou_de,
             Para::Consertar => &antes.voltou_de,
             Para::Atualizar if !inteira => &None,
-            Para::Atualizar | Para::Voltar => &antes.numero,
+            Para::Atualizar | Para::Voltar | Para::Repor => &antes.numero,
         };
         let voltou = ordem(de_qual) > ordem(&estado.numero);
         estado.voltou_de = de_qual.clone().filter(|_| voltou);
+        let falta_ela = para == Para::Consertar && !de_volta;
+        estado.escolhida = escolhida.cloned().filter(|_| falta_ela);
         estado
     }
 
