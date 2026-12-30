@@ -381,6 +381,7 @@ fn que_sabe(versao_nova: Option<&str>) -> DoRuntime {
         numero: Some("0.1.0".into()),
         sabe_atualizar: true,
         versao_nova: versao_nova.map(str::to_owned),
+        escolhida: None,
     }
 }
 
@@ -530,7 +531,7 @@ fn o_apk_runtime_que_mudou_e_consertado_a_pedido() {
             Some(("0.3.0", Como::ComADeQueVoltou)),
             format!(
                 "APK Runtime consertado com a versão 0.3.0, a de que você tinha voltado: a 0.1.0 não pôde \
-                 ser refeita. {seguem}"
+                 ser refeita. Procure a versão nova quando puder. {seguem}"
             ),
         ),
         (
@@ -554,6 +555,7 @@ fn o_apk_runtime_que_mudou_e_consertado_a_pedido() {
                     ressalva: None,
                 },
                 como,
+                escolhida: None,
             });
         });
         assert!(j.painel.fazer(Acao::ConsertarRuntime));
@@ -566,6 +568,69 @@ fn o_apk_runtime_que_mudou_e_consertado_a_pedido() {
     assert!(j.painel.fazer(Acao::ConsertarRuntime));
     let texto = "Arquivos do APK Runtime mudaram, e ele não foi consertado: sem rede.";
     assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+}
+
+/// Um conserto trocou a versão que a pessoa usava. Voltar a ela é um clique, e nunca acontece sozinho.
+#[test]
+fn a_versao_que_a_pessoa_usava_volta_a_pedido() {
+    let j = com_o_runtime(
+        DoRuntime {
+            escolhida: Some("0.0.9".into()),
+            ..que_sabe(Some("0.2.0"))
+        },
+        None,
+    );
+    let pode_voltar = "A versão 0.0.9 do APK Runtime, a que você usava, pode voltar.";
+    let novidade = j.painel.tela().novidade.unwrap();
+    assert_eq!(novidade.texto, pode_voltar, "vem antes da nova");
+    assert_eq!(novidade.botao.texto, "Voltar à 0.0.9");
+    assert!(j.painel.fazer(Acao::ProcurarRuntime));
+    assert_eq!(fim(&j), (pode_voltar.into(), TipoDeAviso::Recado));
+
+    j.falso.mudar(|m| m.presas = vec!["repor o Runtime"]);
+    j.clicar("Voltar à 0.0.9");
+    j.clicar("Cancelar");
+    assert_eq!(j.pronta().aviso, None);
+    j.falso.mudar(|m| {
+        m.presas.clear();
+        m.falhas.insert("repor o Runtime", "sem rede");
+    });
+    j.clicar("Voltar à 0.0.9");
+    let texto = "A versão 0.0.9 do APK Runtime não voltou: sem rede.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Falha));
+    j.falso.mudar(|m| m.falhas.clear());
+    j.clicar("Voltar à 0.0.9");
+    let texto = "APK Runtime de volta à versão 0.0.9, a que você usava. Os apps abertos e esta janela \
+                 seguem com a de antes até fechar.";
+    assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+}
+
+/// O conserto que põe outra versão no lugar da que a pessoa usava diz como voltar a ela.
+#[test]
+fn o_conserto_diz_como_voltar_a_versao_que_a_pessoa_usava() {
+    let j = com_o_runtime(que_sabe(None), None);
+    let velha = Como::ComUmaVelha {
+        porque: "o GitHub não foi alcançado".into(),
+    };
+    for (numero, como) in [("0.0.9", velha), ("0.3.0", Como::ComADeQueVoltou)] {
+        j.falso.mudar(|m| {
+            m.consertado = Some(Consertado {
+                entrou: Feito {
+                    feito: numero.into(),
+                    ressalva: None,
+                },
+                como,
+                escolhida: Some("0.1.0".into()),
+            });
+        });
+        assert!(j.painel.fazer(Acao::ConsertarRuntime));
+        let (dito, _) = fim(&j);
+        assert!(
+            dito.contains("Para voltar à 0.1.0, abra o app do DMG dela, ou espere"),
+            "{dito}"
+        );
+        assert!(!dito.contains("Procure a versão nova"), "{dito}");
+    }
 }
 
 /// Com os Runtimes de verdade, sem rede: a janela prende o que está em uso, e mesmo assim o refaz.

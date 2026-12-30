@@ -1549,3 +1549,147 @@ fn o_erro_que_nao_passa_nao_esconde_que_o_caminho_e_baixar_de_novo() {
     assert_eq!(m.consertar(Some("0.0.9")).unwrap_err().to_string(), os_dois);
     assert_eq!(m.numero(), "0.1.0");
 }
+
+impl Mundo {
+    /// Quem voltou da 0.3.0 para a 0.2.0 e a consertou sem rede: ficou com a 0.1.1 do app. A rede voltou depois.
+    fn consertado_sem_rede() -> Mundo {
+        let m = Mundo::de_quem_voltou();
+        m.rede.responder(&api(VERSOES), 0, &[], b"");
+        assert_eq!(m.consertar(Some("0.1.1")), Ok(Some("0.1.1".into())));
+        m.tags(&["v0.2.0", "v0.3.0"]);
+        m
+    }
+
+    fn repor(&self, com: Option<&str>) -> Result<Option<String>, Falha> {
+        let do_programa = com.map(|numero| self.do_programa(numero));
+        let desistir = Cancelamento::default();
+        let runtimes = &self.c.runtimes;
+        let reposta = runtimes.repor(
+            &self.github(),
+            do_programa.as_deref(),
+            &desistir,
+            &mut |_| (),
+        )?;
+        Ok(reposta.map(sem_ressalva))
+    }
+
+    /// O que a janela oferece pôr de volta, com este Runtime no app.
+    fn pode_voltar(&self, com: &str) -> Option<String> {
+        let do_programa = self.do_programa(com);
+        self.c.runtimes.que_pode_voltar(Some(&do_programa))
+    }
+}
+
+/// Abrir o DMG da versão que a pessoa tinha escolhido a traz de volta, sem rede e sem o Terminal.
+#[test]
+fn o_dmg_da_versao_escolhida_a_poe_de_volta_depois_do_conserto() {
+    let m = Mundo::consertado_sem_rede();
+    let falta = |numero: &str| m.c.runtimes.falta(&m.do_programa(numero));
+    // Nem o da versão de que ela saiu, nem um do meio, que ela não escolheu.
+    assert_eq!((falta("0.3.0"), falta("0.1.5")), (None, None));
+    assert_eq!(falta("0.2.0"), Some(crate::runtimes::Falta::MaisVelho));
+    let escolhida = m.do_programa("0.2.0");
+    let entrou = m.c.runtimes.instalar_se_falta(&escolhida, &|_, _| ());
+    assert!(entrou.unwrap().is_some());
+    assert_eq!((m.numero(), m.inteiro()), ("0.2.0".into(), true));
+    assert!(m.segue_de_volta(), "ela continua a ter saído da 0.3.0");
+    assert_eq!(m.pode_voltar("0.2.0"), None);
+}
+
+/// Com rede, a janela diz que ela pode voltar, e só o clique a traz.
+#[test]
+fn a_versao_escolhida_volta_pela_rede_a_pedido() {
+    let m = Mundo::consertado_sem_rede();
+    assert_eq!(m.pode_voltar("0.1.1"), None, "ainda não se procurou");
+    assert_eq!(m.procurar_a_do_dia(), Ok(Some(Procurada::Nenhuma)));
+    assert_eq!(m.pode_voltar("0.1.1"), Some("0.2.0".into()));
+    assert_eq!(m.numero(), "0.1.1", "nada vem sozinho");
+    assert_eq!(m.repor(Some("0.1.1")), Ok(Some("0.2.0".into())));
+    assert_eq!((m.numero(), m.inteiro()), ("0.2.0".into(), true));
+    assert!(m.segue_de_volta());
+    assert_eq!(m.repor(None), Ok(None), "ela já voltou");
+}
+
+/// O conserto trouxe a 0.3.0, de que a pessoa tinha saído. O DMG da 0.2.0 desceria a versão: ele só oferece.
+#[test]
+fn o_dmg_da_escolhida_nao_desce_a_versao_sem_a_pessoa_pedir() {
+    let m = Mundo::de_quem_voltou();
+    m.tags(&["v0.3.0"]);
+    assert_eq!(m.consertar(Some("0.1.1")), Ok(Some("0.3.0".into())));
+    let escolhida = m.do_programa("0.2.0");
+    assert_eq!(m.c.runtimes.falta(&escolhida), None);
+    assert_eq!(
+        (m.pode_voltar("0.2.0"), m.pode_voltar("0.1.1")),
+        (Some("0.2.0".into()), None)
+    );
+    let motivo = m.repor(Some("0.1.1")).unwrap_err().to_string();
+    assert!(motivo.contains("abra o app do DMG dela"), "{motivo}");
+    assert_eq!(m.numero(), "0.3.0");
+    m.rede.pedidos();
+    assert_eq!(m.repor(Some("0.2.0")), Ok(Some("0.2.0".into())));
+    assert_eq!(m.rede.pedidos(), Vec::<String>::new());
+    assert_eq!((m.numero(), m.inteiro()), ("0.2.0".into(), true));
+    assert!(m.segue_de_volta());
+}
+
+/// Repor não abre a porta a outra versão, nem a uma chave retirada, e a escolha acaba quando a pessoa faz outra.
+#[test]
+fn so_a_versao_escolhida_volta_e_so_ate_a_pessoa_escolher_outra() {
+    let m = Mundo::consertado_sem_rede();
+    m.com_chaves("0.1.9", &[&PRIVADA], &PRIVADA);
+    m.com_chaves("0.2.0", &[&OUTRA], &OUTRA);
+    m.tags(&["v0.1.9", "v0.2.0", "v0.3.0"]);
+    let motivo = m.repor(None).unwrap_err().to_string();
+    assert!(
+        motivo.contains("não foi assinada por uma chave"),
+        "{motivo}"
+    );
+    assert_eq!(m.procurar_a_do_dia(), Ok(Some(Procurada::Nenhuma)));
+    assert_eq!((m.pode_voltar("0.1.1"), m.numero()), (None, "0.1.1".into()));
+
+    let nova = m.do_programa("0.4.0");
+    assert!(
+        m.c.runtimes
+            .instalar_se_falta(&nova, &|_, _| ())
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(m.pode_voltar("0.2.0"), None);
+    assert_eq!(m.repor(Some("0.2.0")), Ok(None));
+    assert_eq!(m.c.runtimes.falta(&m.do_programa("0.2.0")), None);
+    assert_eq!(m.numero(), "0.4.0");
+}
+
+/// O mesmo quando a janela abre e falta um arquivo essencial ao Runtime em uso: a do app entra na hora.
+#[test]
+fn quem_voltou_e_abre_a_janela_sem_um_arquivo_essencial_nao_perde_a_escolha() {
+    let m = Mundo::de_quem_voltou();
+    fs::remove_file(m.c.runtimes.em_vigor().unwrap().join(FRAMEWORK)).unwrap();
+    let do_programa = m.do_programa("0.1.1");
+    let entrou = m.c.runtimes.instalar_se_falta(&do_programa, &|_, _| ());
+    assert!(entrou.unwrap().is_some());
+    assert_eq!(m.numero(), "0.1.1");
+    assert!(m.segue_de_volta());
+    assert_eq!(m.pode_voltar("0.2.0"), Some("0.2.0".into()));
+}
+
+/// Um conserto da que ficou no lugar põe a escolhida, se ela está no ar.
+#[test]
+fn outro_conserto_traz_a_escolhida() {
+    let m = Mundo::consertado_sem_rede();
+    m.estragar();
+    let consertado = m.consertado("0.1.0");
+    assert_eq!(consertado, Ok(Some(("0.2.0".into(), Como::ComAEscolhida))));
+    assert!(m.segue_de_volta());
+}
+
+/// A lista da versão nova dá erro, e a escolhida está no ar: a janela a oferece mesmo assim.
+#[test]
+fn um_erro_em_outra_lista_nao_esconde_que_a_escolhida_pode_voltar() {
+    let m = Mundo::consertado_sem_rede();
+    m.com_chaves("0.4.0", &[&PRIVADA], &PRIVADA);
+    m.rede.responder(&Mundo::da_lista("0.4.0"), 503, &[], b"");
+    m.tags(&["v0.2.0", "v0.3.0", "v0.4.0"]);
+    assert!(m.procurar_a_do_dia().is_err());
+    assert_eq!(m.pode_voltar("0.1.1"), Some("0.2.0".into()));
+}

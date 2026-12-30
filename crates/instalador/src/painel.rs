@@ -101,6 +101,13 @@ pub trait Motor: Send + Sync + 'static {
         desistir: &Cancelamento,
         dizer: &mut dyn FnMut(runtime::Passo),
     ) -> Resultado<Option<Consertado>>;
+    /// Põe de volta a versão do APK Runtime que a pessoa usava, e que um conserto trocou por outra. Diz qual; nada se
+    /// ela já voltou.
+    fn repor_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<Feito<String>>>;
 }
 
 /// O Instalador com o jeito de abrir um Lançador, que é de cada sistema.
@@ -243,7 +250,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
         let (github, sem_cancelar) = (&self.github, Cancelamento::default());
         let apps = self.instalador.procurar_as_do_dia(github, &sem_cancelar);
         let do_runtime = self.runtimes.procurar_a_do_dia(github, &sem_cancelar);
-        apps.is_ok_and(|procurados| !procurados.is_empty()) || matches!(do_runtime, Ok(Some(_)))
+        apps.is_ok_and(|procurados| !procurados.is_empty()) || !matches!(do_runtime, Ok(None))
     }
 
     fn do_runtime(&self) -> DoRuntime {
@@ -251,6 +258,7 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
             numero: self.runtimes.numero_em_vigor(),
             sabe_atualizar: self.runtimes.sabe_atualizar(),
             versao_nova: self.runtimes.versao_achada(),
+            escolhida: self.runtimes.que_pode_voltar(self.do_programa.as_deref()),
         }
     }
 
@@ -277,6 +285,18 @@ impl<F: Fn(&Path) -> Resultado<()> + Send + Sync + 'static> Motor for ComInstala
             .runtimes
             .consertar(&self.github, do_programa, desistir, dizer);
         Ok(feito?)
+    }
+
+    fn repor_o_runtime(
+        &self,
+        desistir: &Cancelamento,
+        dizer: &mut dyn FnMut(runtime::Passo),
+    ) -> Resultado<Option<Feito<String>>> {
+        let do_programa = self.do_programa.as_deref();
+        let reposta = self
+            .runtimes
+            .repor(&self.github, do_programa, desistir, dizer);
+        Ok(reposta?)
     }
 }
 
@@ -578,6 +598,7 @@ impl<M: Motor> Painel<M> {
             Acao::ProcurarRuntime => self.procurar_o_runtime(estado),
             Acao::AtualizarRuntime => self.atualizar_o_runtime(estado),
             Acao::ConsertarRuntime => self.consertar_o_runtime(estado),
+            Acao::ReporRuntime => self.repor_o_runtime(estado),
         }
         self.avisar();
         true

@@ -186,6 +186,11 @@ impl Mesa {
     }
 
     fn painel(&self) -> Painel<ComInstalador<Abrir>> {
+        self.painel_com(None)
+    }
+
+    /// A janela de um app que traz este Runtime.
+    fn painel_com(&self, do_programa: Option<PathBuf>) -> Painel<ComInstalador<Abrir>> {
         let caminho = |nome: &str| self.c.pasta.join(nome).display().to_string();
         let mut opcoes = vec![
             "--raiz".into(),
@@ -196,7 +201,7 @@ impl Mesa {
             self.servidor.endereco.clone(),
         ];
         let lugares = Opcoes::tirar_de(&mut opcoes).unwrap().lugares().unwrap();
-        let motor = ComInstalador::novo(lugares, None, (|_| Ok(())) as Abrir).unwrap();
+        let motor = ComInstalador::novo(lugares, do_programa, (|_| Ok(())) as Abrir).unwrap();
         Painel::novo(motor, None, || ())
     }
 
@@ -423,4 +428,53 @@ fn ninguem_apaga_a_versao_de_que_a_janela_foi_carregada() {
     drop(painel);
     mesa.de_outro().instalar(&mesa.pacote("0.4.0")).unwrap();
     assert!(!dela.exists(), "sai quando a janela fecha");
+}
+
+/// Da volta ao conserto sem rede, e dele à versão que a pessoa usava, sem o Terminal. A lista da versão mais nova dá
+/// erro, e isso não esconde o botão.
+#[test]
+fn quem_voltou_e_consertou_sem_rede_volta_a_versao_que_usava_pela_janela() {
+    let mesa = Mesa::nova();
+    let runtimes = &mesa.c.runtimes;
+    for numero in ["0.2.0", "0.3.0"] {
+        mesa.publicar_o_runtime(numero);
+        runtimes.instalar(&mesa.pacote(numero)).unwrap();
+    }
+    mesa.c.voltar().unwrap();
+    let em_uso = || crate::runtimes::numero_do(&runtimes.em_vigor().unwrap()).unwrap();
+    let jar = runtimes.em_vigor().unwrap();
+    fs::write(jar.join("system/framework/framework.jar"), "").unwrap();
+
+    // O que não está no servidor é um 404: não há nada no GitHub.
+    let publicadas = std::mem::take(&mut *mesa.servidor.respostas.lock().unwrap());
+    let painel = mesa.painel_com(Some(mesa.guardado("0.1.1")));
+    esperar(&painel, |t| t.apps.len() == 1 && t.trabalho.is_none());
+    assert!(painel.fazer(Acao::ConsertarRuntime));
+    let dito = fim(&painel).unwrap();
+    assert!(
+        dito.contains("Para voltar à 0.2.0, abra o app do DMG dela"),
+        "{dito}"
+    );
+    assert_eq!(em_uso(), "0.1.1");
+    assert_eq!(painel.tela().novidade, None);
+
+    *mesa.servidor.respostas.lock().unwrap() = publicadas;
+    mesa.publicar_o_runtime("0.4.0");
+    let lista = arquivo_da_lista("0.4.0");
+    let lista = format!("/baixar/{}/v0.4.0/{lista}", do_projeto());
+    mesa.servidor.responder(&lista, 503, "", b"");
+    mesa.servidor
+        .tags(do_projeto(), &["v0.2.0", "v0.3.0", "v0.4.0"]);
+    let _ = fs::remove_file(runtimes.caminho("procura.json"));
+    assert!(painel.fazer(Acao::Recarregar));
+    let faixa = esperar(&painel, |t| t.novidade.is_some()).novidade.unwrap();
+    assert_eq!(faixa.botao.texto, "Voltar à 0.2.0");
+    assert_eq!(em_uso(), "0.1.1");
+    clicar(&painel, "Voltar à 0.2.0");
+    let dito = fim(&painel).unwrap();
+    assert!(
+        dito.starts_with("APK Runtime de volta à versão 0.2.0"),
+        "{dito}"
+    );
+    assert_eq!(em_uso(), "0.2.0");
 }
