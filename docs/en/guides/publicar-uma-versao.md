@@ -22,7 +22,7 @@ Status: `scripts/montar-versao` (build a version) puts everything together on th
 
 1. Change the number in [`compilacao/pacote/versao`](../../../compilacao/pacote/versao) and take the change to `main`, through a pull request.
 2. On that commit, with a clean tree, run `./verificar`. It compiles and tests the package that will be published.
-3. Once per Mac, download the source of Chromium and CEF, about 1 GB, with `scripts/juntar_fontes.py --baixar-cef`.
+3. Once per Mac, download the source of Chromium and CEF, about 1 GB, with `python3 scripts/juntar_fontes.py --baixar-cef`.
 4. Build:
 
 ```sh

@@ -3,12 +3,21 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Testes unitários de scripts/guias_nas_duas_linguas.py."""
+"""Testes unitários de scripts/guias_nas_duas_linguas.py e dos comandos que os guias dão."""
 
 import json
+import os
+import re
 import unittest
+from pathlib import Path
 
 import guias_nas_duas_linguas as g
+
+RAIZ = Path(__file__).resolve().parent.parent
+# Um programa do projeto com o que vem depois dele. Sem nada depois, é só o nome de um arquivo.
+NUMA_FRASE = re.compile(r"`((?:\./|scripts/)[\w./-]+) [^`\n]+`")
+BLOCO = re.compile(r"^```sh\n(.*?)^```", re.M | re.S)
+NUM_BLOCO = re.compile(r"(?:^|&& )((?:\./|scripts/)[\w./-]+)", re.M)
 
 PORTUGUES = (
     "# Memória\n\n1.500 linhas em 0,77 s ([ADR](../adr/0009.md#a)) e [arte](arte.md#o-fim).\n"
@@ -93,6 +102,26 @@ class Guias(unittest.TestCase):
         self.arquivos["docs/en/guides/README.md"] = "[in Portuguese](../../guias/README.md) 2\n"
         self.registrar()
         self.assertEqual(self.problemas(), [])
+
+
+class Comandos(unittest.TestCase):
+    def setUp(self) -> None:
+        pastas = (RAIZ / g.PORTUGUES, RAIZ / g.INGLES)
+        self.guias = {
+            str(guia.relative_to(RAIZ)): guia.read_text(encoding="utf-8")
+            for pasta in pastas
+            for guia in pasta.glob("*.md")
+        }
+
+    def test_o_programa_que_um_guia_manda_rodar_roda(self) -> None:
+        comandos = set()
+        for guia, texto in self.guias.items():
+            blocos = "".join(BLOCO.findall(texto))
+            for programa in NUMA_FRASE.findall(texto) + NUM_BLOCO.findall(blocos):
+                comandos.add((guia, programa))
+        self.assertGreater(len(comandos), 5)
+        nao_rodam = [(g, p) for g, p in sorted(comandos) if not os.access(RAIZ / p, os.X_OK)]
+        self.assertEqual(nao_rodam, [])
 
 
 if __name__ == "__main__":
