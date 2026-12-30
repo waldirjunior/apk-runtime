@@ -40,11 +40,13 @@ O macOS pode pedir a senha do chaveiro, onde fica a chave que assina. Tudo apare
 - Peça com a licença ainda em aberto.
 - Arquivo que falta, que sobra ou que é de outra versão. O Runtime do DMG, o das partes e o do pacote são comparados arquivo por arquivo, com a marca de executável.
 - `instalar.sh` que não é, letra por letra, o molde preenchido para aquele DMG.
-- DMG com algo a mais ou a menos, também um link ou uma pasta vazia, ou com um app cuja assinatura não confere.
+- DMG com algo a mais ou a menos, também um link ou uma pasta vazia, com um app cuja assinatura não confere, ou com um programa, um ícone ou um fundo que não são os que o `gerar-dmg` fez.
 - Lista que não foi assinada por uma das chaves do pacote.
 - Dado pessoal de quem montou: o nome e a pasta da conta, o número dela, o nome do computador, com e sem o domínio da rede, e o nome e o e-mail do git, os do clone e os da conta. No DMG, ele é procurado no disco cru, também entre o que foi apagado. Nas partes e nos fontes, no que está comprimido, e dentro dos `.jar`, `.apk` e `.zip`.
 
-**O que ele não vê.** Se falta um desses dados, ou se um `.zip` não abre, o comando diz no fim o que não procurou. Os `.pak` do Chromium não são abertos: um sexto dos recursos do maior deles está em Brotli, que o Python do macOS não lê. Eles vêm prontos do CEF, e o nosso build só os copia.
+**Se ele recusa uma versão certa pelo nome da conta.** Um nome que é uma palavra comum, como `maria`, `daniel` ou `admin`, está no próprio pacote, e o comando não sabe distinguir. Monte noutra conta do Mac, com um nome que não esteja em lugar nenhum. A chave que assina fica no chaveiro da conta: escolha a conta antes de criar a chave. O mesmo vale para o nome do Mac, que se muda em Ajustes do Sistema.
+
+**O que ele não vê.** Se falta um desses dados, se um `.zip` não abre, ou se há um `.gz`, `.xz` ou `.bz2`, o comando diz no fim o que não procurou. Os `.pak` do Chromium não são abertos: um sexto dos recursos do maior deles está em Brotli, que o Python do macOS não lê. Eles vêm prontos do CEF, e o nosso build só os copia.
 
 ## Publicar
 
@@ -67,6 +69,11 @@ scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
 scripts/gh-do-projeto release download v0.1.0 --dir outra-pasta
 awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd outra-pasta && shasum -a 256 --check)
+```
+
+**Só passe ao 4 se todas as linhas disserem `OK`.** Se uma disser `FAILED`, não publique: envie aquele arquivo de novo, com `--clobber`, e repita o 3 noutra pasta. O passo 4 está separado porque, colado junto, ele publicaria também com um arquivo estragado.
+
+```sh
 # 4
 scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --latest
 ```

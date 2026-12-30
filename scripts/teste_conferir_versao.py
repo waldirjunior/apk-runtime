@@ -7,10 +7,13 @@ pessoa inventada. A versão de verdade, assinada e inteira, está em teste_monta
 
 from __future__ import annotations
 
+import bz2
 import getpass
+import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import plistlib
 import re
@@ -109,6 +112,9 @@ class OVolume(ComVersao):
         (self.volume / ".DS_Store").write_bytes(b"janela")
         (self.volume / "Aplicativos").symlink_to("/Applications")
         self.assinar()
+        # Como scripts/gerar-dmg, que guarda o que pôs no DMG.
+        sem_o_runtime = shutil.ignore_patterns("Runtime")
+        shutil.copytree(self.volume, self.versao.gerado, symlinks=True, ignore=sem_o_runtime)
         self.versao.dmg.write_bytes(b"o DMG")
         self.instalar = self.versao.pasta / "instalar.sh"
         self.certo = preencher_instalar.preencher(self.versao.dmg, self.app)
@@ -202,6 +208,23 @@ class OVolume(ComVersao):
         (self.app / "Contents/Resources/icone.icns").write_bytes(b"outro")
         self.recusado("^a assinatura do app no DMG não confere: ")
 
+    def test_o_que_nao_e_do_gerar_dmg_mesmo_assinado(self) -> None:
+        for nome in (
+            f"{APP}/Contents/MacOS/janela",
+            f"{APP}/Contents/Resources/icone.icns",
+            ".background/fundo.tiff",
+            ".DS_Store",
+        ):
+            with self.subTest(nome):
+                certo = (self.volume / nome).read_bytes()
+                outro = Path("/usr/bin/false").read_bytes() if nome.endswith("janela") else b"outro"
+                (self.volume / nome).write_bytes(outro)
+                self.assinar()
+                self.recusado("^no DMG, .* não é o que scripts/gerar-dmg fez$")
+                (self.volume / nome).write_bytes(certo)
+        self.assinar()
+        conferir_versao.conferir_o_volume(self.versao, self.volume)
+
     def test_o_app_que_diz_outro_numero(self) -> None:
         self.por_o_info("1.0.0")
         self.assinar()
@@ -269,6 +292,46 @@ class ODadoPessoal(ComVersao):
     def test_num_zip_dos_fontes(self) -> None:
         self.por_os_fontes(zipado("de dentro", PASTA.encode()))
         self.achado(f"{self.versao.fontes[0].name}/pasta/arquivo/de dentro")
+
+    def test_num_zip_com_outra_coisa_antes(self) -> None:
+        self.por_os_fontes(b"#!/bin/sh\n" + zipado("de dentro", PASTA.encode()))
+        self.achado(f"{self.versao.fontes[0].name}/pasta/arquivo/de dentro")
+
+    def test_o_comprimido_que_nao_e_aberto_e_dito(self) -> None:
+        for tipo, comprimir in (
+            (".gz", gzip.compress),
+            (".xz", lzma.compress),
+            (".bz2", bz2.compress),
+        ):
+            with self.subTest(tipo):
+                self.pessoal.faltou.clear()
+                comprimido = comprimir(b"dentro")
+                self.por_o_pacote(
+                    {**NO_PACOTE, "system/lib/um.jar": zipado("a", b"x"), "outro": comprimido}
+                )
+                self.por_os_fontes(comprimido)
+                self.procurar()
+                self.assertEqual(
+                    self.pessoal.faltou,
+                    [
+                        f"o que há em {onde}, que é um {tipo}"
+                        for onde in (
+                            f"{self.parte}/outro",
+                            *(f"{fonte.name}/pasta/arquivo" for fonte in self.versao.fontes),
+                        )
+                    ],
+                )
+
+    def test_um_link_num_fonte(self) -> None:
+        for tipo in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+            with self.subTest(tipo):
+                with tarfile.open(self.versao.fontes[0], "w:xz") as tar:
+                    item = tarfile.TarInfo("alvo")
+                    tar.addfile(item, io.BytesIO())
+                    link = tarfile.TarInfo("link")
+                    link.type, link.linkname = tipo, "alvo"
+                    tar.addfile(link)
+                self.procurar()
 
     def test_com_acento_em_todas_as_formas(self) -> None:
         for nome in (NOME, NOME.upper(), NOME.lower()):
@@ -416,6 +479,15 @@ class OGuia(ComVersao):
                                 "python3 scripts/conferir_envio.py --texto notas.md && "
                             )
                         )
+
+    def test_publicar_e_um_bloco_so_dele(self) -> None:
+        """Colados juntos, os outros passos chegariam nele também com um arquivo estragado."""
+        for guia in self.guias:
+            with self.subTest(guia.parent.name):
+                blocos = re.findall(r"^```sh\n(.*?)^```$", guia.read_text("utf-8"), re.M | re.S)
+                [publicar] = [bloco for bloco in blocos if "--draft=false" in bloco]
+                comandos = [linha for linha in publicar.splitlines() if not linha.startswith("#")]
+                self.assertEqual(len(comandos), 1)
 
 
 if __name__ == "__main__":
