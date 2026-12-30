@@ -662,3 +662,43 @@ fn o_que_nao_se_apaga_e_dito_e_nao_prende_os_comandos() {
     assert_eq!(instalar("0.4.0").ressalva, None);
     assert_eq!((c.em_vigor(), sobras()), ("0.4.0".into(), 0));
 }
+
+/// Entre a versão em uso e a guardada pode haver dezenas no ar, e a pessoa pode desistir enquanto isso.
+#[test]
+fn uma_procura_le_cada_runtime_uma_vez_e_para_quando_a_pessoa_desiste() {
+    let c = Cenario::novo();
+    for numero in ["0.1.0", "0.50.0"] {
+        let pacote = com_numero(&c, COMMIT_A, numero);
+        c.runtimes.instalar(&pacote).unwrap();
+    }
+    let lidos = AtomicU32::new(0);
+    let ate = AtomicU32::new(u32::MAX);
+    let cancelado = || lidos.fetch_add(1, Ordering::Relaxed) >= ate.load(Ordering::Relaxed);
+    let quantos = || lidos.swap(0, Ordering::Relaxed);
+    for voltou in [false, true] {
+        let uma = Leitura::nova(&c.runtimes, &cancelado);
+        assert!(uma.por_que_nao("0.50.0").unwrap().is_some());
+        let de_um = quantos();
+        assert!(de_um > 0);
+        for n in 2..=50 {
+            assert!(uma.por_que_nao(&format!("0.{n}.0")).unwrap().is_some());
+        }
+        let melhor = uma.guardada_melhor().unwrap().map(|g| g.1);
+        assert_eq!(melhor, voltou.then(|| "0.50.0".to_owned()));
+        assert_eq!(quantos(), 0, "leu de novo");
+
+        ate.store(3, Ordering::Relaxed);
+        let outra = Leitura::nova(&c.runtimes, &cancelado);
+        assert_eq!(outra.por_que_nao("0.50.0"), Err(DESISTIU.into()));
+        assert!(quantos() < de_um, "leu até o fim");
+        assert_eq!(
+            c.runtimes.em_vigor_confere(&cancelado),
+            Err(DESISTIU.into())
+        );
+        ate.store(u32::MAX, Ordering::Relaxed);
+        quantos();
+        if !voltou {
+            c.voltar().unwrap();
+        }
+    }
+}

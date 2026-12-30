@@ -29,6 +29,7 @@ use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 use super::{NUMERO, arquivos, numero_do, resumo_do};
+use crate::origem::DESISTIU;
 use crate::{Resultado, em};
 
 const FORMATO: &str = "apk-runtime versao 1";
@@ -54,7 +55,7 @@ pub fn resumos_do_pacote(pacote: &Path) -> Resultado<BTreeMap<String, [u8; 32]>>
     let nomes = nomes(pacote)?.into_iter();
     nomes
         .map(|nome| {
-            let resumo = resumo_do(&pacote.join(&nome), &mut |_| ())?;
+            let resumo = resumo_do(&pacote.join(&nome), &mut |_| Ok(()))?;
             Ok((nome, resumo))
         })
         .collect()
@@ -356,7 +357,7 @@ impl Lista {
                     Fonte::Pasta(pasta) => {
                         // No APFS, um clone, que não ocupa mais nada. O que se confere é a cópia.
                         fs::copy(pasta.join(&item.nome), &caminho).map_err(em)?;
-                        if !item.esta_em(destino) {
+                        if !item.esta_em(destino, &|| false) {
                             return Err(item.errado());
                         }
                         andar(item.tamanho)?;
@@ -445,8 +446,10 @@ impl Parte {
     }
 
     /// Se a pasta de um Runtime tem todos os arquivos da parte, iguais. Um só que mudou, e ela não serve.
-    pub fn esta_em(&self, pasta: &Path) -> bool {
-        self.arquivos.iter().all(|item| item.esta_em(pasta))
+    pub fn esta_em(&self, pasta: &Path, cancelado: &dyn Fn() -> bool) -> bool {
+        self.arquivos
+            .iter()
+            .all(|item| item.esta_em(pasta, cancelado))
     }
 }
 
@@ -499,12 +502,16 @@ impl Item {
         Ok(())
     }
 
-    /// Se a pasta tem este arquivo, igual. O que não se lê não está.
-    fn esta_em(&self, pasta: &Path) -> bool {
+    /// Se a pasta tem este arquivo, igual. O que não se lê não está, nem o que se parou de ler.
+    fn esta_em(&self, pasta: &Path, cancelado: &dyn Fn() -> bool) -> bool {
         let caminho = pasta.join(&self.nome);
+        let mut lido = |_| match cancelado() {
+            true => Err(DESISTIU.into()),
+            false => Ok(()),
+        };
         let mesmo_tamanho = |m: fs::Metadata| m.is_file() && m.len() == self.tamanho;
         caminho.symlink_metadata().is_ok_and(mesmo_tamanho)
-            && resumo_do(&caminho, &mut |_| ()).is_ok_and(|r| r == self.resumo)
+            && resumo_do(&caminho, &mut lido).is_ok_and(|r| r == self.resumo)
     }
 
     fn errado(&self) -> String {

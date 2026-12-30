@@ -217,7 +217,12 @@ fn a_parte_que_ja_esta_no_disco_e_copiada_e_a_mexida_nao_serve() {
     let runtime = montar(&c, &lista, baixadas(&lista, &pasta)).unwrap();
     let instalado = c.pasta.join("instalado");
     fs::rename(runtime, &instalado).unwrap();
-    assert!(lista.partes.iter().all(|p| p.esta_em(&instalado)));
+    assert!(
+        lista
+            .partes
+            .iter()
+            .all(|p| p.esta_em(&instalado, &|| false))
+    );
     let do_disco = || {
         let partes = lista.partes.iter();
         partes.map(|_| Fonte::Pasta(instalado.clone())).collect()
@@ -235,10 +240,10 @@ fn a_parte_que_ja_esta_no_disco_e_copiada_e_a_mexida_nao_serve() {
         let servem: Vec<_> = lista
             .partes
             .iter()
-            .filter(|p| p.esta_em(&instalado))
+            .filter(|p| p.esta_em(&instalado, &|| false))
             .collect();
         assert_eq!(servem.len(), lista.partes.len() - 1);
-        assert!(!android.esta_em(&instalado));
+        assert!(!android.esta_em(&instalado, &|| false));
         // Se mudou depois de escolhida, a cópia também não passa.
         let erro = montar(&c, &lista, do_disco()).unwrap_err();
         assert!(
@@ -247,7 +252,7 @@ fn a_parte_que_ja_esta_no_disco_e_copiada_e_a_mexida_nao_serve() {
         );
     }
     fs::remove_file(&jar).unwrap();
-    assert!(!android.esta_em(&instalado));
+    assert!(!android.esta_em(&instalado, &|| false));
 }
 
 #[test]

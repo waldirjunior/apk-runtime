@@ -612,13 +612,13 @@ fn a_versao_em_uso_que_mudou_e_refeita_a_pedido() {
     let framework = m.c.runtimes.em_vigor().unwrap().join(FRAMEWORK);
     let mudar = [|| None, || Some(""), || Some("0.2.1")];
     for conteudo in mudar.map(|m| m()) {
-        assert!(m.c.runtimes.em_vigor_confere());
+        assert!(m.c.runtimes.em_vigor_confere(&|| false).unwrap());
         assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
         match conteudo {
             None => fs::remove_file(&framework).unwrap(),
             Some(conteudo) => fs::write(&framework, conteudo).unwrap(),
         }
-        assert!(!m.c.runtimes.em_vigor_confere());
+        assert!(!m.c.runtimes.em_vigor_confere(&|| false).unwrap());
         assert_eq!(m.procurar(), Ok(Procurada::Nova("0.2.0".into())));
         assert_eq!(m.c.runtimes.versao_achada(), Some("0.2.0".into()));
         // Com um app aberto nela, isso é dito antes de baixar.
@@ -711,7 +711,7 @@ fn quem_voltou_acha_a_versao_guardada_so_quando_pede_e_nao_a_baixa() {
     assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
     m.publicar("0.3.0");
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
-    assert!(m.c.runtimes.em_vigor_confere());
+    assert!(m.c.runtimes.em_vigor_confere(&|| false).unwrap());
 }
 
 /// Um arquivo do Runtime mais novo que se estragou não diz que ele não tem chave nem que não tem número.
@@ -737,7 +737,7 @@ fn as_chaves_e_o_numero_nao_dependem_do_runtime_que_se_estragou() {
         assert_eq!(m.atualizar(), Ok(Procurada::Nenhuma), "{caso}");
         m.publicar("0.3.0");
         assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())), "{caso}");
-        assert!(m.c.runtimes.em_vigor_confere(), "{caso}");
+        assert!(m.c.runtimes.em_vigor_confere(&|| false).unwrap(), "{caso}");
     }
 }
 
