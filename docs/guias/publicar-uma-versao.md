@@ -38,30 +38,37 @@ O macOS pode pedir a senha do chaveiro, onde fica a chave que assina. Tudo apare
 - Árvore com mudança sem commit, pacote de outro commit ou mexido depois de feito.
 - Número que não passa do da última versão, ou chave que o próprio pacote não aceitaria.
 - Peça com a licença ainda em aberto.
-- Arquivo que falta, que sobra ou que é de outra versão. O Runtime do DMG, o das partes e o do pacote são comparados arquivo por arquivo.
-- Dado pessoal de quem montou: o nome e a pasta da conta, o nome do computador, o e-mail e o número da conta. No DMG, ele é procurado no disco cru, também entre o que foi apagado. Nos fontes, dentro do arquivo comprimido.
+- Arquivo que falta, que sobra ou que é de outra versão. O Runtime do DMG, o das partes e o do pacote são comparados arquivo por arquivo, com a marca de executável.
+- `instalar.sh` que não é, letra por letra, o molde preenchido para aquele DMG.
+- DMG com algo a mais ou a menos, também um link ou uma pasta vazia, ou com um app cuja assinatura não confere.
+- Lista que não foi assinada por uma das chaves do pacote.
+- Dado pessoal de quem montou: o nome e a pasta da conta, o número dela, o nome do computador, com e sem o domínio da rede, e o nome e o e-mail do git, os do clone e os da conta. No DMG, ele é procurado no disco cru, também entre o que foi apagado. Nas partes e nos fontes, no que está comprimido, e dentro dos `.jar`, `.apk` e `.zip`.
+
+**O que ele não vê.** Se falta um desses dados, ou se um `.zip` não abre, o comando diz no fim o que não procurou. Os `.pak` do Chromium não são abertos: um sexto dos recursos do maior deles está em Brotli, que o Python do macOS não lê. Eles vêm prontos do CEF, e o nosso build só os copia.
 
 ## Publicar
 
-**Só com a autorização do dono do projeto para aquela versão.** Os passos usam o `gh`, a ferramenta do GitHub, na pasta da versão montada. O número do exemplo é o da primeira.
+**Só com a autorização do dono do projeto para aquela versão.** Os passos rodam na raiz do projeto e usam o [`scripts/gh-do-projeto`](../../scripts/gh-do-projeto). Ele chama o `gh`, a ferramenta do GitHub, sempre com a conta e o repositório do projeto. O `gh` puro usa a conta que estiver ativa no Mac, e a versão sairia no nome dela. O número do exemplo é o da primeira.
 
-1. **Crie um rascunho.** Só quem mantém o repositório o vê, e a tag só nasce quando ele é publicado. O commit é o que o `INDICE.txt` diz na primeira linha.
-2. **Envie os arquivos, e a lista por último,** na ordem do `INDICE.txt`.
-3. **Confira o que chegou.** Baixe tudo do rascunho para outra pasta e compare com o `INDICE.txt`.
+1. **Confira as notas e crie um rascunho.** As notas são públicas, e o primeiro comando recusa um dado pessoal nelas. Só quem mantém o repositório o vê, e a tag só nasce quando ele é publicado. O commit é o que o `INDICE.txt` diz na primeira linha.
+2. **Envie os arquivos, e a lista por último, num comando só dela.** Dentro de um comando, o `gh` envia vários ao mesmo tempo, sem ordem certa. Se um envio parar no meio, repita o comando com `--clobber` no fim: ele troca o que já tinha chegado.
+3. **Confira o que chegou.** Baixe tudo do rascunho para outra pasta, que ainda não existe, e compare com o `INDICE.txt` da que foi montada. Todas as linhas têm de dizer `OK`.
 4. **Publique,** como a mais recente e nunca como prévia.
 5. **Rode a linha num Mac que nunca teve o projeto,** antes de anunciar.
 6. **Na primeira versão,** ponha no README [o texto que já está pronto](#o-texto-do-readme-para-o-dia).
 
 ```sh
+pasta=saida/versoes/0.1.0
 # 1
-gh release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file notas.md
+python3 scripts/conferir_envio.py --texto notas.md && scripts/gh-do-projeto release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file notas.md
 # 2
-gh release upload v0.1.0 INDICE.txt AVISOS.txt instalar.sh *.dmg *.parte *.tar.xz
-gh release upload v0.1.0 *.lista
+scripts/gh-do-projeto release upload v0.1.0 "$pasta"/INDICE.txt "$pasta"/AVISOS.txt "$pasta"/instalar.sh "$pasta"/*.dmg "$pasta"/*.parte "$pasta"/*.tar.xz
+scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
-gh release download v0.1.0 --dir outra-pasta
+scripts/gh-do-projeto release download v0.1.0 --dir outra-pasta
+awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd outra-pasta && shasum -a 256 --check)
 # 4
-gh release edit v0.1.0 --draft=false --prerelease=false --latest
+scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --latest
 ```
 
 **Por que um rascunho.** Publicada, a versão passa a ser a que `releases/latest/download/instalar.sh` entrega. Se os arquivos fossem enviados depois, a linha falharia enquanto o DMG não chegasse. No rascunho, tudo aparece de uma vez.
@@ -70,9 +77,23 @@ gh release edit v0.1.0 --draft=false --prerelease=false --latest
 
 **Por que nunca como prévia.** Para o GitHub, a mais recente é a última que não é prévia nem rascunho, pela data do commit ([documentação](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)). Marcada como prévia, a linha continuaria a instalar a versão de antes. A procura do Runtime também ignora as prévias ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)).
 
-**Vale ligar as versões imutáveis** nas configurações do repositório. Depois de publicada, nem quem tomasse a conta trocaria um arquivo ou a tag. Em troca, um arquivo esquecido passa a pedir uma versão nova ([documentação](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)). É uma decisão do dono do projeto.
+**As versões imutáveis** são uma configuração do repositório, e o dono do projeto decide se a liga ([documentação](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)).
 
-**Se uma versão sair com defeito,** publique outra, com o número maior. O Runtime instalado não aceita um número menor, e apagar a versão ruim não a tira de quem já a tem.
+- **O que elas dão:** depois de publicada, ninguém troca um arquivo de uma versão nem a tag dela.
+- **O que elas não dão:** quem tomasse a conta ainda publicaria outra versão, ou mudaria qual é a mais recente. A linha segue a mais recente, e por isso elas não a protegem.
+- **O que custam:** um arquivo esquecido passa a pedir uma versão nova.
+
+**Se uma versão sair com defeito,** a linha continua a instalá-la enquanto ela for a mais recente. São dois passos:
+
+1. **Pare a entrega.** Marque a ruim como prévia, e a anterior como a mais recente. A linha volta a instalar a anterior, e a procura do Runtime deixa de oferecer a ruim.
+2. **Publique outra, com o número maior.** Quem já instalou a ruim só sai dela assim: o Runtime não aceita um número menor, nem com a linha rodada de novo.
+
+```sh
+scripts/gh-do-projeto release edit v0.2.0 --prerelease
+scripts/gh-do-projeto release edit v0.1.0 --latest
+```
+
+Na primeira versão não há anterior. Marcada como prévia, a linha falha com um erro do `curl` e não instala nada, até sair a seguinte.
 
 ## O texto do README para o dia
 
@@ -83,7 +104,7 @@ O README diz hoje que não há versão para baixar. No dia da primeira, este tex
 
 Num Mac com Apple Silicon e macOS 14.4 ou mais novo, cole no Terminal:
 
-    curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
+    curl --proto '=https' -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
 
 O script baixa o APK Runtime desta página, confere, põe na pasta Aplicativos e abre a janela. Não
 pede senha e não usa sudo. São 174 MB de download e 511 MB em disco. O guia conta como ler o script

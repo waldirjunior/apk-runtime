@@ -206,7 +206,7 @@ The test uses the window without it ever appearing ([`teste_painel.py`](../../..
 People who never had the project need a way to the open window that doesn't go through compiling. On a Mac with Apple Silicon and macOS 14.4 or later, it is pasting this in the Terminal:
 
 ```sh
-curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
+curl --proto '=https' -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
 ```
 
 **Why not a DMG downloaded by the browser.** What a browser downloads gets a quarantine mark from macOS. With it, an app that Apple hasn't notarised doesn't open with a click. The APK Runtime isn't notarised, because the project doesn't pay for Apple's developer account. What `curl` downloads doesn't get the mark ([measured](../../pesquisa/instalador-para-baixar.md#sem-conta-da-apple)).
@@ -218,20 +218,34 @@ curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/
 3. Checks the app's signature, copies it and only then puts it in place of the previous one, if there was one.
 4. Deletes what it downloaded and opens the window. With `| bash -s -- --no-open`, it doesn't open it.
 
-The app goes to `/Applications` or, when you can't write there, to the Applications folder inside your home folder. The apps already installed and their data aren't touched. If something fails, or with Ctrl+C halfway, nothing changes and nothing is left on disk.
+The app goes to `/Applications` or, when you can't write there, to the Applications folder inside your home folder. If there is already an APK Runtime there that you can't replace, it says that both stay. The apps already installed and their data aren't touched.
+
+**If something fails, or with Ctrl+C halfway, nothing changes and nothing is left on disk.** There are two exceptions, and for both of them you just run the line again:
+
+- The Mac shut down, or the script was killed. What it downloaded stays on disk, and the previous APK Runtime may be out of its place. The next run deletes the first and puts the second back.
+- The Mac didn't let the new app in, nor the previous one back. The script says the exact path where the previous one is, and doesn't delete it.
+
+One installation runs at a time on a Mac: the second one says there is another and stops.
 
 **What it never does:** ask for a password, use `sudo`, change a Mac setting or remove the quarantine mark. If something on the Mac puts the mark on what it downloaded, or if a company's rule forbids the app, it says so and stops.
 
 ### Whom you trust
 
-**For the first installation, HTTPS and the project's account on GitHub.** Whoever took over that account could swap the script and the DMG together. The SHA-256 inside the script doesn't protect against that: it catches a damaged download or a DMG from another version. The app's signature doesn't say who made it either, because there is no certificate behind it.
+**For the first installation, everything that can change what the line brings:**
 
-**Once installed, the project's key.** Updates through the window only go in [with its signature](#the-runtime-updates-itself-and-only-accepts-what-the-project-signed), and the key isn't kept on GitHub. Running the line again is another first installation, and depends only on HTTPS and the account once more.
+- Any account, token or automation that can write to the project's repository. Whoever took over one of them could swap the script and the DMG together, or publish another version.
+- GitHub, which stores and delivers the files.
+- The Mac on which the version is built.
+- HTTPS, which is worth what your Mac's certificates are worth. In a company that inspects its network, the company is in the middle. The `--proto '=https'` in the line refuses a redirect to an address without HTTPS.
+
+The SHA-256 inside the script doesn't protect against that: it catches a damaged download or a DMG from another version. The app's signature doesn't say who made it either, because there is no certificate behind it.
+
+**Once installed, the project's key.** Updates through the window only go in [with its signature](#the-runtime-updates-itself-and-only-accepts-what-the-project-signed), and the key isn't kept on GitHub. Running the line again is another first installation, and depends once more on everything in the list above.
 
 **To read the script before running it:**
 
 ```sh
-curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh -o instalar.sh
+curl --proto '=https' -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh -o instalar.sh
 less instalar.sh
 bash instalar.sh
 ```

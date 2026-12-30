@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from teste_dmg import DMGS, marcados, montar, o_dmg
+from teste_janela import RAIZ
 from teste_origem import Servidor
 
 INSTALAR = DMGS / "instalar.sh"
@@ -658,6 +659,22 @@ class OTexto(ComInstalar):
         self.assertEqual(self.servidor.caminhos(), [])
         self.assertEqual(self.instalado(), antes)
         self.nada_sobrou()
+
+    def test_a_linha_e_a_mesma_em_todo_lugar(self) -> None:
+        """Só HTTPS, também para onde o GitHub mandar: ninguém confere o que ela traz."""
+        endereco = (
+            "https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh"
+        )
+        certo = f"curl --proto '=https' -fsSL {endereco}"
+        achados = []
+        for documento in (*RAIZ.glob("*.md"), *(RAIZ / "docs").rglob("*.md")):
+            texto = documento.read_text(encoding="utf-8")
+            for comando in re.findall(r"curl [^\n]*?/instalar\.sh", texto):
+                self.assertEqual(comando, certo, documento)
+                achados.append(documento.relative_to(RAIZ).as_posix())
+        for guia in ("instalar-e-abrir.md", "publicar-uma-versao.md"):
+            for pasta in ("docs/guias", "docs/en/guides"):
+                self.assertIn(f"{pasta}/{guia}", achados)
 
     def test_o_endereco_de_teste_e_so_deste_computador(self) -> None:
         for endereco in (
