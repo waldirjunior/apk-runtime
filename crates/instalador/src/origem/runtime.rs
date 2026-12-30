@@ -67,9 +67,14 @@ pub fn arquivo_da_parte(numero: &str, parte: &str) -> String {
     format!("APK-Runtime-{numero}-{}-{parte}.parte", sistema())
 }
 
+/// A página do projeto, como se mostra a uma pessoa.
+fn pagina() -> &'static str {
+    PROJETO.trim_start_matches("https://")
+}
+
 /// O que dizer a quem tem uma versão nova que este Runtime não aceita: só baixar de novo resolve.
 pub fn recusada(versao: &str, motivo: &str) -> String {
-    let pagina = PROJETO.trim_start_matches("https://");
+    let pagina = pagina();
     format!(
         "saiu a versão {versao} do APK Runtime, e este não a aceita: {motivo}. Para usá-la, baixe o APK \
          Runtime de novo em {pagina}"
@@ -97,6 +102,13 @@ pub enum Passo {
 
 /// O nome e o endereço de cada arquivo publicado com uma versão.
 type Anexos = Vec<(String, String)>;
+
+/// As versões publicadas, pelo número, da mais nova para a mais velha.
+struct Publicadas {
+    versoes: Vec<(String, Anexos)>,
+    /// Se há outras que não foram lidas.
+    ha_outras: bool,
+}
 
 /// Uma versão publicada do Runtime que este computador aceita, com a lista de arquivos já conferida.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,79 +181,90 @@ impl Procura {
 }
 
 impl<R: Rede> GitHub<R> {
-    /// A versão mais nova do Runtime que passa das deste computador e cuja lista uma das chaves assinou. Por que
-    /// uma delas não serve só é dito se nenhuma serve: um erro na lista de uma não esconde as de baixo.
-    fn do_runtime(
+    /// A versão mais nova destas que `serve` e cuja lista uma das chaves assinou. Por que uma delas não serve só é
+    /// dito se nenhuma serve: um erro na lista de uma não esconde as de baixo. O erro vem antes dos outros motivos,
+    /// porque passa: na procura seguinte, a mesma lista pode dizer que a versão serve.
+    fn a_que_serve(
         &self,
+        publicadas: &Publicadas,
         serve: &dyn Fn(&str) -> Result<bool, Falha>,
         chaves: &[ChavePublica],
         cancelamento: &Cancelamento,
     ) -> Result<Procurada<Publicada>, Falha> {
-        let (publicadas, mut ha_outras) = self.publicadas(cancelamento)?;
-        let mut sem_ela = Vec::new();
-        for (versao, anexos) in publicadas {
-            if !serve(&versao)? {
+        let mut ha_outras = publicadas.ha_outras;
+        let (mut sem_ela, mut erro) = (Vec::new(), None);
+        for (i, (versao, anexos)) in publicadas.versoes.iter().enumerate() {
+            if !serve(versao)? {
                 continue;
             }
             if sem_ela.len() == VERSOES_DO_RUNTIME {
                 ha_outras = true;
                 break;
             }
+            let versao = versao.clone();
             // A lista é a última a ser enviada.
-            let Some(da_lista) = endereco(&anexos, &arquivo_da_lista(&versao)) else {
-                sem_ela.push(Ok(Procurada::SemArquivo { versao }));
+            let Some(da_lista) = endereco(anexos, &arquivo_da_lista(&versao)) else {
+                sem_ela.push(Procurada::SemArquivo { versao });
                 continue;
             };
             sem_ela.push(match self.lista(da_lista, &versao, chaves, cancelamento) {
-                Ok(Ok(lista)) => return Ok(Procurada::Nova(Publicada { lista, anexos })),
-                Ok(Err(motivo)) => Ok(Procurada::Recusada { versao, motivo }),
-                Err(Falha::Outra(motivo)) => Err(Falha::Outra(format!(
-                    "a lista de arquivos da versão {versao}: {motivo}"
-                ))),
-                Err(outra) => return Err(outra),
+                Ok(Ok(lista)) => {
+                    let anexos = publicadas.versoes[i].1.clone();
+                    return Ok(Procurada::Nova(Publicada { lista, anexos }));
+                }
+                Ok(Err(motivo)) => Procurada::Recusada { versao, motivo },
+                Err(Falha::Outra(motivo)) => {
+                    let motivo = format!("a lista de arquivos da versão {versao}: {motivo}");
+                    erro.get_or_insert(Falha::Outra(motivo));
+                    Procurada::SemArquivo { versao }
+                }
+                Err(outra) => return Err(outra.depois_de_responder()),
             });
         }
-        let recusada = |achada: &Result<_, _>| matches!(achada, Ok(Procurada::Recusada { .. }));
+        if let Some(erro) = erro {
+            return Err(erro);
+        }
+        let recusada = |achada: &Procurada<_>| matches!(achada, Procurada::Recusada { .. });
         // Se ficaram outras por ver, a que este Runtime aceita está abaixo, e só baixar de novo resolve.
         let qual = match sem_ela.iter().position(recusada) {
             Some(qual) if ha_outras => qual,
             _ => 0,
         };
-        match sem_ela.into_iter().nth(qual) {
-            None => Ok(Procurada::Nenhuma),
-            Some(Ok(Procurada::SemArquivo { versao })) if ha_outras => Ok(Procurada::Recusada {
+        Ok(match sem_ela.into_iter().nth(qual) {
+            None => Procurada::Nenhuma,
+            Some(Procurada::SemArquivo { versao }) if ha_outras => Procurada::Recusada {
                 versao,
                 motivo: "as versões mais novas não têm o arquivo que diz o que há nelas".into(),
-            }),
+            },
             Some(achada) => achada,
-        }
+        })
     }
 
     /// As versões publicadas do Runtime, sem as prévias, da mais nova para a mais velha, com os arquivos de cada
-    /// uma, e se há outras que não foram lidas. São poucos os pedidos que o GitHub aceita por hora, e um traz cem
-    /// versões.
-    fn publicadas(
-        &self,
-        cancelamento: &Cancelamento,
-    ) -> Result<(Vec<(String, Anexos)>, bool), Falha> {
-        let mut publicadas = Vec::new();
-        let mut segue = true;
+    /// uma. São poucos os pedidos que o GitHub aceita por hora, e um traz cem versões.
+    fn publicadas(&self, cancelamento: &Cancelamento) -> Result<Publicadas, Falha> {
+        let mut versoes = Vec::new();
+        let mut ha_outras = true;
         for parte in 1..=PARTES_DA_LISTA {
             let caminho = format!("releases?per_page=100&page={parte}");
-            let lidas = self.parte_da_api(do_projeto(), &caminho, cancelamento)?;
+            let lidas = self.parte_da_api(do_projeto(), &caminho, cancelamento);
+            let lidas = lidas.map_err(|falha| match parte {
+                1 => falha,
+                _ => falha.depois_de_responder(),
+            })?;
             let (lidas, outra) = lidas.ok_or_else(|| {
                 Falha::SemGitHub("o repositório do APK Runtime não está mais no GitHub".into())
             })?;
             let lidas = lidas.como_lista();
             let lidas = lidas.ok_or_else(|| malformada("não é uma lista"))?;
-            publicadas.extend(lidas.iter().filter_map(publicada));
-            segue = outra;
-            if !segue {
+            versoes.extend(lidas.iter().filter_map(publicada));
+            ha_outras = outra;
+            if !ha_outras {
                 break;
             }
         }
-        publicadas.sort_by(|(a, _), (b, _)| Numero::ler(b).cmp(&Numero::ler(a)));
-        Ok((publicadas, segue))
+        versoes.sort_by(|(a, _), (b, _)| Numero::ler(b).cmp(&Numero::ler(a)));
+        Ok(Publicadas { versoes, ha_outras })
     }
 
     /// A lista de arquivos da versão, ou por que ela não serve.
@@ -423,7 +446,8 @@ impl Runtimes {
                 .is_none()),
             false => Ok(leitura.e_novidade(numero)),
         };
-        let publicada = github.do_runtime(&serve, &chaves, cancelamento)?;
+        let publicadas = github.publicadas(cancelamento)?;
+        let publicada = github.a_que_serve(&publicadas, &serve, &chaves, cancelamento)?;
         let mut achada = publicada.seguir(|p| Ok::<_, Falha>(Melhor::Publicada(p)))?;
         if a_pedido
             && !matches!(achada, Procurada::Nova(_))
@@ -601,7 +625,9 @@ impl Runtimes {
             };
             // Refazer a que está em vigor pede os apps fechados, e isso é dito antes do download.
             self.conferir_que_da_para_por(&publicada.lista.numero)?;
-            let fontes = self.reunir(github, &publicada, cancelamento, ao_andar)?;
+            let fontes = self
+                .reunir(github, &publicada, cancelamento, ao_andar)
+                .map_err(Falha::depois_de_responder)?;
             let andar = std::cell::RefCell::new(ao_andar);
             let instalada = self.instalar_publicada(
                 &publicada.lista,

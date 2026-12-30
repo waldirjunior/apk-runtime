@@ -1027,7 +1027,7 @@ fn as_versoes_em_mais_de_uma_parte_sao_lidas_ate_um_limite() {
     assert_eq!(m.rede.pedidos().len(), PARTES_DA_LISTA + 1);
 }
 
-/// Um erro na lista da 0.3.0 não esconde a 0.2.0, e só é dito se nenhuma serve. O limite, a rede fora e a
+/// Um erro na lista da 0.3.0 não esconde a 0.2.0, e só é dito se nenhuma serve. O limite, a rede que cai e a
 /// desistência encerram a procura.
 #[test]
 fn o_erro_na_lista_de_uma_versao_nao_encerra_a_procura() {
@@ -1053,7 +1053,7 @@ fn o_erro_na_lista_de_uma_versao_nao_encerra_a_procura() {
     }
     m.tags(&["v0.2.0", "v0.3.0"]);
     m.rede.responder(&lista, 0, &[], b"");
-    assert!(matches!(m.procurar(), Err(Falha::SemGitHub(_))));
+    assert!(matches!(m.procurar(), Err(Falha::Outra(m)) if m.contains("caiu no meio")));
     m.rede
         .responder(&lista, 429, &[("Retry-After", "600")], b"");
     assert_eq!(m.procurar(), Err(Falha::Limite { segundos: 600 }));
@@ -1285,4 +1285,54 @@ fn o_app_que_abre_durante_o_conserto_tambem_o_segura() {
     assert!(motivo.contains("feche os apps"), "{motivo}");
     assert_eq!(m.c.papeis(), antes);
     assert!(app.is_some());
+}
+
+/// A 0.4.0 é recusada por outro motivo, que fica, e o erro na lista da 0.3.0 passa: é ele que se diz.
+#[test]
+fn a_versao_mais_nova_recusada_nao_esconde_o_erro_que_passa() {
+    let m = Mundo::novo();
+    m.com_chaves("0.3.0", &[&PRIVADA], &PRIVADA);
+    let lista = Mundo::da_lista("0.3.0");
+    for estado in [503, 0] {
+        m.rede.responder(&lista, estado, &[], b"");
+        m.anexar("0.4.0", false, &[]);
+        m.tags(&["v0.3.0", "v0.4.0"]);
+        let sem_arquivo = m.procurar().unwrap_err().to_string();
+        m.com_chaves("0.4.0", &[&OUTRA], &OUTRA);
+        m.tags(&["v0.3.0", "v0.4.0"]);
+        let de_outra_chave = m.procurar().unwrap_err().to_string();
+        for motivo in [sem_arquivo, de_outra_chave] {
+            assert!(
+                motivo.contains("caiu no meio") || motivo.contains("versão 0.3.0: "),
+                "{motivo}"
+            );
+        }
+    }
+}
+
+/// Sem resposta nenhuma, não há como chegar ao GitHub. Depois da primeira, a conexão que cai é um erro que passa.
+#[test]
+fn so_e_sem_github_quando_nada_respondeu() {
+    let m = Mundo::novo();
+    m.publicar("0.3.0");
+    let parte = format!("{SITE}v0.3.0/{}", arquivo_da_parte("0.3.0", "android"));
+    let versoes = m.rede.respostas.lock().unwrap()[&api(VERSOES)]
+        .corpo
+        .clone();
+    let segue = [("Link", r#"<https://api.github.com/x?page=2>; rel="next""#)];
+    let na_segunda = api(&VERSOES.replace("&page=1", "&page=2"));
+    for depois in [parte, Mundo::da_lista("0.3.0"), na_segunda] {
+        m.publicar("0.3.0");
+        if depois.contains("page=2") {
+            m.rede.responder(&api(VERSOES), 200, &segue, &versoes);
+        }
+        m.rede.responder(&depois, 0, &[], b"");
+        let falha = m.atualizar().unwrap_err();
+        assert!(
+            matches!(&falha, Falha::Outra(m) if m.contains("caiu no meio")),
+            "{depois}: {falha:?}"
+        );
+    }
+    m.rede.responder(&api(VERSOES), 0, &[], b"");
+    assert!(matches!(m.atualizar(), Err(Falha::SemGitHub(_))));
 }
