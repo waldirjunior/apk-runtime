@@ -39,7 +39,7 @@ como scripts/empacotar o deixou.
 em que ela ainda estava.
 
 A chave privada nunca é mostrada nem gravada fora do chaveiro. O padrão é o chaveiro do usuário;
---chaveiro diz outro, como o que guarda a chave de reserva num disco à parte. O macOS pode pedir a senha do
+--chaveiro diz outro, como o da chave nova, numa troca. O macOS pode pedir a senha do
 chaveiro; com --sem-perguntar, que é para os testes, isso vira erro.";
 
 enum Falha {

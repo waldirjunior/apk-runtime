@@ -44,7 +44,7 @@ DI.1 e DI.2 não dependem da janela e vêm primeiro. DI.3, DI.4 e DI.5 vão em o
 - **DI.6, com os testes prontos em 2026-12-29.** Falta a conferência manual: uma pessoa usar a janela com o VoiceOver ligado.
 - **DI.7, pronta em 2026-12-29**, com a lógica, a rede do macOS, os comandos e [a janela](#as-versões-novas-na-janela).
 - **A revisão independente do Instalador, de 2026-12-29**, achou onze defeitos no que as metas acima entregaram. Os onze estão corrigidos, cada um com um teste que falha sem o conserto. O que mudou está no [guia](../guias/instalar-e-abrir.md).
-- **DI.8, com a lógica, os comandos, a assinatura e a janela prontos em 2026-12-29.** Falta a [decisão das chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), sem a qual ela fica desligada.
+- **DI.8, com a lógica, os comandos, a assinatura e a janela prontos em 2026-12-29.** Está decidido que é [uma chave só, sem cópia](../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). Falta criá-la, com o dono do projeto, na hora da primeira versão. Até lá ela fica desligada.
 - **DI.9, com o DMG e os testes prontos em 2026-12-29.** Falta [o que só uma pessoa vê](#o-pacote-para-baixar), numa conta nova do macOS.
 - **DI.11, com a conferência pronta e as perguntas de licença respondidas em 2026-12-29.** O fonte está junto e conferido, e nada foi enviado. Falta a revisão do dono do projeto.
 

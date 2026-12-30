@@ -281,7 +281,7 @@ fn o_que_nao_confere_nao_entra() {
     m.anexar("0.2.0", false, &certa[..ultima]);
     assert!(m.recusa().contains("não tem o arquivo APK-Runtime-0.2.0-"));
 
-    // A chave de reserva serve, se o Runtime em vigor a traz.
+    // Uma segunda chave serve, se o Runtime em vigor a traz.
     let em_vigor = m.c.runtimes.em_vigor().unwrap();
     let duas = [PRIVADA, OUTRA].map(|p| ChavePublica::da_privada(&p).unwrap().escrever());
     fs::write(em_vigor.join(CHAVES), duas.join("\n")).unwrap();
@@ -481,7 +481,8 @@ impl Mundo {
     }
 }
 
-/// A chave do dia a dia se perdeu: a 0.2.0 saiu com a de reserva e trouxe uma nova, que assina as seguintes.
+/// Uma troca de chave: a 0.2.0, assinada por uma das que o Runtime tem, trouxe uma nova, que assina as
+/// seguintes.
 #[test]
 fn quem_pulou_a_troca_de_chave_chega_a_mais_nova_em_dois_passos() {
     let m = Mundo::novo();

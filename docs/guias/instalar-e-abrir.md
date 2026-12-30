@@ -241,7 +241,7 @@ O Runtime vem em quatro partes, pelo que muda junto. O Chromium sozinho é mais 
 
 Trocar uma chave é publicar uma versão que traz a nova. Quem pulou essa versão não reconhece a última, assinada pela nova. Por isso a procura desce, da mais nova para baixo, até uma que uma das chaves daqui assinou, e só anuncia essa. Dela, a pessoa chega à última no segundo pedido. São no máximo 20 versões conferidas. De cada uma, a procura lê só a lista assinada, de uns 20 KB, também quando é a janela que procura sozinha; os arquivos do Runtime esperam o clique. Se nenhuma serve, a janela diz qual saiu e que o caminho é baixar o APK Runtime de novo.
 
-`voltar` não muda: só vai para a versão que já está no disco. Se a chave se perder ou vazar, há uma [proposta de duas chaves](../adr/0045-duas-chaves-para-assinar-as-versoes.md), ainda sem decisão. Até lá não há chave nenhuma no Runtime, e a procura fica desligada.
+`voltar` não muda: só vai para a versão que já está no disco. A chave do projeto é [uma só, sem cópia](../adr/0045-uma-chave-sem-copia-assina-as-versoes.md). Se ela se perder, quem já instalou não atualiza mais pela janela e baixa o APK Runtime de novo, uma vez. Se vazar, ela sai em duas versões. Ela só é criada na hora da primeira versão: até lá não há chave nenhuma no Runtime, e a procura fica desligada.
 
 ## Remover
 
