@@ -26,6 +26,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -39,17 +40,33 @@ INSTALAR = DMGS / "instalar.sh"
 APP = "APK Runtime.app"
 QUARENTENA = "com.apple.quarantine"
 PRAZO_S = 180
-# Chamado com o caminho do app, anota-o e deixa um processo com o nome do programa dele.
+# Chamado com o caminho do app, anota-o e deixa um processo com o nome do programa dele, sem os
+# links do caminho, como o do macOS.
 ABRIR = """printf '%s\\n' "$1" >>"$PASTA/abertos"
-(exec -a "$1/Contents/MacOS/janela" sleep 20) >/dev/null 2>&1 &
+(exec -a "$(cd "$1" && /bin/pwd -P)/Contents/MacOS/janela" sleep 20) >/dev/null 2>&1 &
 """
 
 
-def comecar(texto: str, pasta: Path, endereco: str, *opcoes: str) -> subprocess.Popen[str]:
-    """O script, com as pastas do Mac dentro da dada: Aplicativos, casa, tmp e ferramentas."""
-    # Quem é posto em segundo plano por um shell herda o Ctrl+C desligado, e o passaria adiante.
+def comecar(
+    texto: str,
+    pasta: Path,
+    endereco: str,
+    *opcoes: str,
+    ambiente: dict[str, str | None] | None = None,
+) -> subprocess.Popen[str]:
+    """O script, com as pastas do Mac dentro da dada: Aplicativos, casa, tmp e ferramentas. No
+    `ambiente`, nulo tira a variável."""
+    # Quem é posto em segundo plano por um shell herda estes dois desligados, e os passaria adiante.
     signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGQUIT, signal.SIG_DFL)
     casa = str(pasta / "casa")
+    variaveis = {
+        **os.environ,
+        "HOME": casa,
+        "CFFIXED_USER_HOME": casa,
+        "TMPDIR": str(pasta / "tmp"),
+        **(ambiente or {}),
+    }
     processo = subprocess.Popen(
         ["/bin/bash", "-s", "--", "--de-teste", str(pasta), endereco, *opcoes],
         stdin=subprocess.PIPE,
@@ -59,12 +76,7 @@ def comecar(texto: str, pasta: Path, endereco: str, *opcoes: str) -> subprocess.
         encoding="utf-8",
         errors="replace",
         start_new_session=True,
-        env={
-            **os.environ,
-            "HOME": casa,
-            "CFFIXED_USER_HOME": casa,
-            "TMPDIR": str(pasta / "tmp"),
-        },
+        env={nome: valor for nome, valor in variaveis.items() if valor is not None},
     )
     assert processo.stdin
     processo.stdin.write(texto)
@@ -83,6 +95,7 @@ def ferramenta(pasta: Path, nome: str, corpo: str) -> None:
 
 class ComInstalar(unittest.TestCase):
     dmg: bytes
+    ambiente: dict[str, str | None]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -95,11 +108,13 @@ class ComInstalar(unittest.TestCase):
         self.addCleanup(pasta.cleanup)
         # Com espaço no caminho, como a de quem tem um no nome.
         self.pasta = Path(pasta.name).resolve() / "um teste"
+        self.addCleanup(self.desmontar)
         for nome in ("Aplicativos", "ferramentas", "casa", "tmp"):
             (self.pasta / nome).mkdir(parents=True)
         self.aplicativos = self.pasta / "Aplicativos"
         self.pessoal = self.pasta / "casa/Applications"
         self.app = self.aplicativos / APP
+        self.ambiente = {}
         self.ferramenta("open", ABRIR)
         self.idioma("pt-BR")
         self.servidor = Servidor()
@@ -112,12 +127,16 @@ class ComInstalar(unittest.TestCase):
     def ferramenta(self, nome: str, corpo: str) -> None:
         ferramenta(self.pasta, nome, corpo)
 
+    def sem_ferramenta(self, nome: str) -> None:
+        (self.pasta / "ferramentas" / nome).unlink()
+
     def idioma(self, qual: str) -> None:
         self.ferramenta("defaults", f'printf \'(\\n    "{qual}",\\n    "en-US"\\n)\\n\'')
 
     def comecar(self, *opcoes: str, texto: str | None = None) -> subprocess.Popen[str]:
         texto = texto or INSTALAR.read_text(encoding="utf-8")
-        processo = comecar(texto, self.pasta, self.servidor.endereco, *opcoes)
+        endereco = self.servidor.endereco
+        processo = comecar(texto, self.pasta, endereco, *opcoes, ambiente=self.ambiente)
         self.addCleanup(self.terminar, processo)
         return processo
 
@@ -161,14 +180,19 @@ class ComInstalar(unittest.TestCase):
         return achado
 
     def nada_sobrou(self) -> None:
-        self.assertEqual(list((self.pasta / "tmp").iterdir()), [])
+        self.assertEqual(list((self.pasta / "tmp").glob("**/instalar-apk-runtime*")), [])
         for pasta in (self.aplicativos, self.pessoal):
             self.assertEqual(list(pasta.glob(".apk-runtime*")), [])
-        self.assertFalse(self.montado(), "o DMG ficou montado")
+        self.assertEqual(self.montados(), [], "o DMG ficou montado")
 
-    def montado(self) -> bool:
-        dito = subprocess.run(["mount"], capture_output=True, text=True, check=True).stdout
-        return f" on {self.pasta / 'tmp'}" in dito
+    def montados(self) -> list[Path]:
+        volumes = self.pasta.rglob("instalar-apk-runtime.*/volume")
+        return [volume for volume in volumes if volume.is_mount()]
+
+    def desmontar(self) -> None:
+        """O que o script deixou, quando o teste falha."""
+        for volume in self.montados():
+            subprocess.run(["hdiutil", "detach", "-quiet", "-force", str(volume)], check=True)
 
     def por_um_app(self, onde: Path, identificador: str) -> None:
         (onde / "Contents/MacOS").mkdir(parents=True)
@@ -218,6 +242,69 @@ class Instala(ComInstalar):
         self.aplicativos.chmod(0o755)
         self.assertIn(f"está em {self.pessoal / APP}.", self.certo("--sem-abrir"))
         self.assertFalse(self.app.exists())
+
+    def test_quem_nao_pode_trocar_o_do_mac_sabe_que_ficou_com_dois(self) -> None:
+        self.por_um_app(self.app, "apkruntime.instalador")
+        self.aplicativos.chmod(0o555)
+        self.addCleanup(self.aplicativos.chmod, 0o755)
+        saida = self.certo("--sem-abrir")
+        self.assertIn(
+            f"Há outro APK Runtime em {self.aplicativos}, que a sua conta não pode trocar: use o "
+            f"de {self.pessoal}.",
+            saida,
+        )
+        self.assertTrue((self.app / "Contents/antigo").is_file())
+
+    def test_a_pasta_atras_de_um_link(self) -> None:
+        """Como a pasta pessoal em outro disco. O acento é o de um nome de disco."""
+        self.aplicativos.chmod(0o555)
+        self.addCleanup(self.aplicativos.chmod, 0o755)
+        longe = self.pasta / "Outro disco é"
+        longe.mkdir()
+        self.pessoal.symlink_to(longe)
+        [real] = self.pasta.glob("Outro*")
+        self.assertIn(f"está em {real / APP}.", self.certo())
+        # O app que o open de mentira deixou aberto tem o nome sem o link.
+        self.recusado("O APK Runtime está aberto. Feche a janela dele e rode de novo.")
+
+    def test_a_pasta_temporaria_escrita_de_outro_jeito(self) -> None:
+        """Com outra caixa e outra forma do acento, e com o que o shasum mudaria na saída dele."""
+        nome = "tmp/Área \\n a\nb"
+        (self.pasta / unicodedata.normalize("NFD", nome)).mkdir()
+        self.ambiente["TMPDIR"] = str(self.pasta / unicodedata.normalize("NFC", nome.swapcase()))
+        self.certo("--sem-abrir")
+
+    def test_o_que_a_pessoa_configurou_nao_vira_acusacao(self) -> None:
+        """Os módulos de outro Perl, um ~/.curlrc e uma umask que fecha tudo para os outros."""
+        modulo = self.pasta / "perl/Digest/SHA.pm"
+        modulo.parent.mkdir(parents=True)
+        modulo.write_text("die 'de outro Perl';", encoding="utf-8")
+        for variavel in ("PERL5LIB", "PERLLIB"):
+            self.ambiente[variavel] = str(self.pasta / "perl")
+        self.ambiente["PERL5OPT"] = "-MDigest::SHA"
+        curlrc = self.pasta / "casa/.curlrc"
+        curlrc.write_text('include\nuser-agent = "do curlrc"\n', encoding="utf-8")
+        self.addCleanup(os.umask, os.umask(0o077))
+        self.certo("--sem-abrir")
+        [(_, cabecalhos)] = self.servidor.pedidos
+        self.assertEqual(cabecalhos["User-Agent"], "do curlrc", "o proxy de lá não valeria")
+        fechados = [
+            p for p in (self.app, *self.app.rglob("*")) if p.stat().st_mode & 0o044 != 0o044
+        ]
+        self.assertEqual(fechados, [], "as outras contas do Mac não o abrem")
+
+    def test_o_disco_que_so_sai_na_ultima_tentativa(self) -> None:
+        contar = 'vez=$(($(cat "$PASTA/vez" 2>/dev/null) + 1)); echo $vez >"$PASTA/vez"'
+        falhar = f"[[ $1 != detach ]] || {{ {contar}; ((vez >= 6)) || exit 16; }}"
+        self.ferramenta("hdiutil", f'{falhar}; exec /usr/bin/hdiutil "$@"')
+        self.certo("--sem-abrir")
+        self.assertEqual((self.pasta / "vez").read_text(encoding="utf-8"), "6\n")
+
+    def test_o_app_de_antes_com_uma_pasta_sem_escrita_sai(self) -> None:
+        self.por_um_app(self.app, "apkruntime.instalador")
+        (self.app / "Contents/MacOS/dentro").write_text("", encoding="utf-8")
+        (self.app / "Contents/MacOS").chmod(0o555)
+        self.certo("--sem-abrir")
 
     def test_o_mac_que_nao_abre_o_app(self) -> None:
         self.ferramenta("open", "exit 1")
@@ -345,6 +432,53 @@ class Recusa(ComInstalar):
         self.recusado("e nada mudou lá.")
         self.assertTrue((self.app / "Contents/antigo").is_file())
 
+    def test_a_segunda_falha_da_troca_nao_perde_o_app_de_antes(self) -> None:
+        """O velho saiu, o novo não entra, e o velho não volta."""
+        trava = 'case "$3" in */velho.app) chmod 555 "$PASTA/Aplicativos" ;; esac; exit $saiu'
+        for corpo in (
+            f'/bin/mv "$@"; saiu=$?; {trava}',
+            'case "$2" in */.apk-runtime.*) exit 1 ;; esac; exec /bin/mv "$@"',
+        ):
+            with self.subTest(corpo):
+                self.por_um_app(self.app, "apkruntime.instalador")
+                self.ferramenta("mv", corpo)
+                codigo, _, erro = self.rodar("--sem-abrir")
+                self.aplicativos.chmod(0o755)
+                [velho] = self.aplicativos.glob(".apk-runtime.*/*")
+                self.assertTrue((velho / "Contents/antigo").is_file())
+                self.assertEqual(
+                    (codigo, erro),
+                    (
+                        1,
+                        f"O Mac não deixou pôr o app novo em {self.aplicativos} nem devolver o de "
+                        f"antes, que está em {velho}. Rode de novo para ele voltar, ou mova-o "
+                        "você.\n",
+                    ),
+                )
+                # Da vez seguinte ele volta, também se o resto não der certo.
+                self.sem_ferramenta("mv")
+                self.servidor.respostas.clear()
+                codigo, saida, erro = self.rodar()
+                self.assertIn(f"que estava em {self.aplicativos} voltou para lá.", saida)
+                self.assertIn("O download não terminou", erro)
+                self.assertTrue((self.app / "Contents/antigo").is_file())
+                self.nada_sobrou()
+                shutil.rmtree(self.app)
+                self.servir(self.dmg)
+
+    def test_a_pasta_temporaria_que_nao_existe(self) -> None:
+        self.ambiente["TMPDIR"] = str(self.pasta / "nao/ha")
+        self.recusado(f"O Mac não criou uma pasta temporária em {self.pasta / 'nao/ha'}.")
+
+    def test_sem_saber_qual_e_a_pasta_pessoal(self) -> None:
+        """Vazia, ela seria a pasta Aplicativos do Mac. A do teste aceita o app, para que um script
+        que siga em frente não chegue à outra."""
+        for casa in ("", None, "relativa"):
+            with self.subTest(casa):
+                self.ambiente["HOME"] = casa
+                self.recusado("A variável HOME não diz qual é a sua pasta pessoal.")
+        self.assertEqual(self.servidor.caminhos(), [], "nada foi baixado")
+
     def test_o_uso_errado(self) -> None:
         for opcoes in (("--outra",), ("--sem-abrir", "mais"), ("",)):
             with self.subTest(opcoes):
@@ -386,17 +520,105 @@ class Interrompido(ComInstalar):
         self.ferramenta(
             "hdiutil", f'[[ $1 != attach ]] || {{ {montar}; exit; }}; exec /usr/bin/hdiutil "$@"'
         )
-        self.interromper((self.pasta / "comecou").exists, signal.SIGINT)
-        self.assertTrue((self.pasta / "montou").exists(), "a montagem foi cortada no meio")
+        for sinal in (signal.SIGINT, signal.SIGQUIT):
+            with self.subTest(sinal):
+                self.interromper((self.pasta / "comecou").exists, sinal)
+                self.assertTrue((self.pasta / "montou").exists(), "a montagem foi cortada no meio")
+                for marca in ("comecou", "montou"):
+                    (self.pasta / marca).unlink()
 
     def test_na_copia(self) -> None:
         self.por_um_app(self.app, "apkruntime.instalador")
-        for sinal in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        for sinal in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
             with self.subTest(sinal):
                 self.interromper(self.ao_lado, sinal)
         # E da vez seguinte ele instala.
         self.certo("--sem-abrir")
         self.assertFalse((self.app / "Contents/antigo").exists())
+
+    def test_na_troca_ela_acaba(self) -> None:
+        self.ferramenta("mv", '/bin/mv "$@"; touch "$PASTA/moveu"; sleep 1')
+        for sinal in (signal.SIGINT, signal.SIGQUIT):
+            with self.subTest(sinal):
+                shutil.rmtree(self.app, ignore_errors=True)
+                self.por_um_app(self.app, "apkruntime.instalador")
+                processo = self.comecar("--sem-abrir")
+                self.esperar((self.pasta / "moveu").exists, "a troca não começou")
+                os.killpg(processo.pid, sinal)
+                _, erro = processo.communicate(timeout=PRAZO_S)
+                self.assertEqual((processo.returncode, erro), (0, ""))
+                self.assertFalse((self.app / "Contents/antigo").exists())
+                self.nada_sobrou()
+                (self.pasta / "moveu").unlink()
+
+
+class UmDeCadaVez(ComInstalar):
+    def test_o_segundo_espera_o_primeiro_acabar(self) -> None:
+        self.por_um_app(self.app, "apkruntime.instalador")
+        self.ferramenta("cp", 'touch "$PASTA/ja"; until [[ -e $PASTA/pode ]]; do sleep 0.1; done')
+        primeiro = self.comecar("--sem-abrir")
+        self.esperar((self.pasta / "ja").exists, "a cópia não começou")
+        antes = self.instalado()
+        # A de outra pasta temporária também: a trava é do Mac.
+        for ambiente in ({}, {"TMPDIR": str(self.pasta / "casa")}):
+            with self.subTest(ambiente):
+                self.ambiente = ambiente
+                codigo, saida, erro = self.rodar("--sem-abrir")
+                self.assertEqual((codigo, saida), (1, ""))
+                self.assertEqual(
+                    erro,
+                    "Outra instalação do APK Runtime está em andamento neste Mac. Espere ela "
+                    "acabar e rode de novo.\n",
+                )
+                self.assertEqual(self.instalado(), antes)
+                self.assertEqual(len(self.montados()), 1, "o segundo desmontou o do primeiro")
+        # Morto, ele não prende a trava, e quem vem depois arruma.
+        os.killpg(primeiro.pid, signal.SIGKILL)
+        primeiro.wait()
+        self.sem_ferramenta("cp")
+        self.ambiente = {}
+        self.certo("--sem-abrir")
+
+    def test_o_que_a_execucao_morta_na_troca_deixou(self) -> None:
+        self.por_um_app(self.app, "apkruntime.instalador")
+        self.ferramenta("mv", '/bin/mv "$@"; touch "$PASTA/moveu"; sleep 60')
+        processo = self.comecar("--sem-abrir")
+        self.esperar((self.pasta / "moveu").exists, "a troca não começou")
+        os.killpg(processo.pid, signal.SIGKILL)
+        processo.wait()
+        self.assertFalse(self.app.exists())
+        self.assertEqual(len(self.montados()), 1)
+        self.sem_ferramenta("mv")
+        self.servidor.respostas.clear()
+        codigo, saida, erro = self.rodar("--sem-abrir")
+        self.assertEqual(codigo, 1)
+        self.assertIn(f"que estava em {self.aplicativos} voltou para lá.", saida)
+        self.assertIn("O download não terminou", erro)
+        self.assertTrue((self.app / "Contents/antigo").is_file(), "o app de antes não voltou")
+        self.nada_sobrou()
+
+    def test_so_arruma_o_que_e_dele(self) -> None:
+        """Nem um link com o nosso prefixo, nem um nome parecido, nem o app de outro no lugar."""
+        longe = self.pasta / "longe"
+        (longe / "volume").mkdir(parents=True)
+        self.por_um_app(self.aplicativos / ".apk-runtime.abcdef/velho.app", "apkruntime.instalador")
+        self.por_um_app(self.app, "com.exemplo.outro")
+        ficam = [
+            self.aplicativos / ".apk-runtime.abcdef/velho.app/Contents/antigo",
+            self.app / "Contents/antigo",
+            longe / "volume",
+        ]
+        for pasta, prefixo in (
+            (self.pasta / "tmp", "instalar-apk-runtime"),
+            (self.aplicativos, ".apk-runtime"),
+        ):
+            ficam += [pasta / f"{prefixo}.linkes", pasta / f"{prefixo}-de-outro"]
+            ficam[-2].symlink_to(longe)
+            ficam[-1].mkdir()
+        codigo, _, erro = self.rodar("--sem-abrir")
+        self.assertEqual(codigo, 1)
+        self.assertIn("já há um app chamado APK Runtime que não é este.", erro)
+        self.assertEqual([str(p) for p in ficam if not os.path.lexists(p)], [])
 
 
 class OTexto(ComInstalar):
@@ -415,13 +637,22 @@ class OTexto(ComInstalar):
         self.assertIn('--proto "=$protocolo" --proto-redir "=$protocolo"', texto)
 
     def test_cortado_ele_nao_faz_nada(self) -> None:
-        """Só a última linha começa o trabalho. O corte do teste vai até o começo dela: no meio, sem
-        os argumentos do teste, ele rodaria na pasta do Mac."""
+        """Só com o bloco inteiro o trabalho começa. O corte do teste vai até o fim dele: inteiro e
+        sem os argumentos do teste, ele rodaria na pasta do Mac."""
         texto = INSTALAR.read_text(encoding="utf-8")
-        fim = texto.rindex("\nprincipal ")
-        self.assertEqual(texto[fim:], '\nprincipal "$@"\n')
+        fim = texto.rindex("}")
+        self.assertTrue(texto.endswith('\n  principal "$@"\n}\n'))
         antes = self.instalado()
-        for corte in (*range(0, fim, fim // 60), fim):
+        # Um nome de função cortado pode ser o de um programa, como o id.
+        nomes = re.finditer(r"^ *([a-z_]+)(?:\(\) \{| \"\$@\")$", texto, re.M)
+        comecos = [
+            nome.start(1) + letras
+            for nome in nomes
+            for letras in range(1, len(nome[1]) + 1)
+            if shutil.which(nome[1][:letras], path="/usr/bin:/bin:/usr/sbin:/sbin")
+        ]
+        self.assertGreater(len(comecos), 1)
+        for corte in (*range(0, fim, fim // 60), *comecos, fim):
             _, saida, _ = self.rodar(texto=texto[:corte] or "\n")
             self.assertEqual(saida, "", f"cortado em {corte}")
         self.assertEqual(self.servidor.caminhos(), [])
