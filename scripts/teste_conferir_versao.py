@@ -439,18 +439,22 @@ class OGuia(ComVersao):
     def test_o_comando_que_compara_com_o_indice(self) -> None:
         arquivos = [item for item in self.versao.pasta.iterdir() if item.is_file()]
         resumos = {arquivo.name: resumo(arquivo.read_bytes()) for arquivo in arquivos}
-        baixada = self.pasta / "outra-pasta"
-        shutil.copytree(self.versao.pasta, baixada)
         indice = conferir_versao.indice(self.versao, resumos)
         (self.versao.pasta / "INDICE.txt").write_text(indice, "utf-8")
         for guia in self.guias:
-            [comando] = re.findall(r"^awk .*INDICE\.txt.*$", guia.read_text("utf-8"), re.M)
+            texto = guia.read_text("utf-8")
+            [comando] = re.findall(r"^awk .*INDICE\.txt.*$", texto, re.M)
+            # A mesma pasta em que o passo de antes baixa.
+            [pasta] = re.findall(r"release download .* --dir (\S+)$", texto, re.M)
+            raiz = self.pasta / guia.parent.name
+            baixada = raiz / pasta
+            shutil.copytree(self.versao.pasta, baixada)
 
-            def comparar(comando: str = comando) -> int:
+            def comparar(comando: str = comando, raiz: Path = raiz) -> int:
                 ambiente = {"PATH": "/usr/bin:/bin", "pasta": str(self.versao.pasta)}
                 shell = ["/bin/bash", "-c", comando]
                 return subprocess.run(
-                    shell, cwd=self.pasta, env=ambiente, capture_output=True, check=False
+                    shell, cwd=raiz, env=ambiente, capture_output=True, check=False
                 ).returncode
 
             with self.subTest(guia.parent.name):
@@ -473,12 +477,10 @@ class OGuia(ComVersao):
                 self.assertGreaterEqual(len(comandos), 5)
                 for comando in comandos:
                     self.assertRegex(comando, r"(?:^|&& )scripts/gh-do-projeto release ")
-                    if "--notes-file notas.md" in comando:
-                        self.assertTrue(
-                            comando.startswith(
-                                "python3 scripts/conferir_envio.py --texto notas.md && "
-                            )
-                        )
+                [com_notas] = [comando for comando in comandos if "--notes" in comando]
+                [notas] = re.findall(r" --notes-file (\S+)", com_notas)
+                conferidas = f"python3 scripts/conferir_envio.py --texto {notas} && "
+                self.assertTrue(com_notas.startswith(conferidas), com_notas)
 
     def test_publicar_e_um_bloco_so_dele(self) -> None:
         """Colados juntos, os outros passos chegariam nele também com um arquivo estragado."""
