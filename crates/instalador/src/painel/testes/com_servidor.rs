@@ -5,7 +5,7 @@
 //! A janela com o Instalador e os Runtimes de verdade, a rede do sistema e um servidor deste computador no
 //! lugar do GitHub.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Instant;
@@ -34,7 +34,11 @@ struct Servidor {
     /// O que o GitHub diz de cada versão, pelo repositório e pela tag.
     versoes: Arc<Mutex<HashMap<String, String>>>,
     pedidos: Arc<Mutex<Vec<String>>>,
+    /// O que fazer antes de responder ao primeiro pedido de um caminho que termina assim.
+    antes_de: Arc<Mutex<Option<(String, Fazer)>>>,
 }
+
+type Fazer = Box<dyn FnOnce() + Send>;
 
 impl Servidor {
     fn novo() -> Servidor {
@@ -44,6 +48,7 @@ impl Servidor {
             respostas: Arc::default(),
             versoes: Arc::default(),
             pedidos: Arc::default(),
+            antes_de: Arc::default(),
         };
         let atende = servidor.clone();
         thread::spawn(move || {
@@ -66,6 +71,12 @@ impl Servidor {
             return;
         };
         self.pedidos.lock().unwrap().push(caminho.to_owned());
+        let mut antes_de = self.antes_de.lock().unwrap();
+        let deste = antes_de.take_if(|(fim, _)| caminho.ends_with(fim.as_str()));
+        drop(antes_de);
+        if let Some((_, fazer)) = deste {
+            fazer();
+        }
         let resposta = self.respostas.lock().unwrap().get(caminho).cloned();
         let (estado, cabecalhos, corpo) =
             resposta.unwrap_or_else(|| (404, String::new(), b"{}".to_vec()));
@@ -120,6 +131,10 @@ impl Servidor {
         self.responder(&caminho, 200, "", corpo.as_bytes());
         let mut versoes = self.versoes.lock().unwrap();
         versoes.insert(format!("{repositorio} {tag}"), corpo);
+    }
+
+    fn antes_de(&self, fim: &str, fazer: impl FnOnce() + Send + 'static) {
+        *self.antes_de.lock().unwrap() = Some((fim.to_owned(), Box::new(fazer)));
     }
 
     /// Os caminhos pedidos desde a última pergunta.
@@ -359,4 +374,53 @@ fn a_folha_diz_de_onde_o_apk_veio_de_fato() {
         pedidos.last().unwrap(),
         "/baixar/dono/dois/v2.0/app-2.0.apk"
     );
+}
+
+impl Mesa {
+    /// O pacote de uma versão, numa pasta que o próximo pacote não apaga.
+    fn guardado(&self, numero: &str) -> PathBuf {
+        let destino = self.c.pasta.join(format!("pacote-{numero}"));
+        let _ = fs::remove_dir_all(&destino);
+        fs::rename(self.pacote(numero), &destino).unwrap();
+        destino
+    }
+
+    /// Os Runtimes, como outro comando os abre.
+    fn de_outro(&self) -> Runtimes {
+        Runtimes::novo(self.c.runtimes.caminho(""))
+    }
+}
+
+/// A janela roda o código da versão de que foi carregada até fechar, também depois de trocar a em vigor.
+#[test]
+fn ninguem_apaga_a_versao_de_que_a_janela_foi_carregada() {
+    let mesa = Mesa::nova();
+    mesa.publicar_o_runtime("0.2.0");
+    let painel = mesa.painel();
+    let dela = mesa.c.runtimes.em_vigor().unwrap().canonicalize().unwrap();
+    esperar(&painel, |t| t.novidade.is_some());
+    let instalar = |numeros: [&str; 2]| {
+        let (outro, pacotes) = (mesa.de_outro(), numeros.map(|n| mesa.guardado(n)));
+        move || {
+            for pacote in pacotes {
+                outro.instalar(&pacote).unwrap();
+            }
+        }
+    };
+    let existe = Arc::new(Mutex::new(None));
+    let (no_meio, instalar_no_meio) = (existe.clone(), instalar(["0.1.5", "0.1.6"]));
+    let pasta = dela.clone();
+    mesa.servidor.antes_de(".parte", move || {
+        instalar_no_meio();
+        *no_meio.lock().unwrap() = Some(pasta.exists());
+    });
+    clicar(&painel, "Atualizar");
+    let dito = fim(&painel).unwrap();
+    assert!(dito.contains("atualizado para a versão 0.2.0"), "{dito}");
+    assert_eq!(*existe.lock().unwrap(), Some(true), "durante o download");
+    instalar(["0.3.0", "0.4.0"])();
+    assert!(dela.exists(), "depois de atualizar");
+    drop(painel);
+    mesa.de_outro().instalar(&mesa.pacote("0.4.0")).unwrap();
+    assert!(!dela.exists(), "sai quando a janela fecha");
 }

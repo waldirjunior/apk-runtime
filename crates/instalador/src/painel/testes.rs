@@ -1322,7 +1322,6 @@ fn com_o_instalador_de_verdade() {
         runtimes: Runtimes::novo(pasta.join("Runtime")),
         github: GitHub::do_sistema(Some("http://127.0.0.1:1"), pasta.join("espera")).unwrap(),
         do_programa: None,
-        uso: Mutex::default(),
     };
     let painel = Painel::novo(motor, None, move || {
         // No fim do teste não há mais quem ouça.
