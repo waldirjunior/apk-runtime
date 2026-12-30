@@ -165,3 +165,11 @@ Em 2026-12-28.
 - Publicar uma versão vira um trabalho com passos: assinar, listar, juntar o fonte e os avisos. Está nas metas DI.9 e DI.10.
 - O glossário muda: o **Instalador** deixa de ser só "o comando", e entra a **Origem de versões**. A mudança vai junto com o aceite.
 - O `apk-runtime` continua, com as mesmas regras, para quem prefere o terminal e para os testes.
+
+## Nota de 2026-12-29, depois do aceite
+
+**A procura do próprio APK Runtime lê um arquivo pequeno antes do clique.** A seção 2 diz "Baixa só depois do clique". Desde o pull request 28, a procura do Runtime lê também a lista assinada de cada versão que confere, de uns 20 KB. Ela vai da mais nova para baixo, para na primeira que serve e confere no máximo 20 versões. Vale também para a que a janela faz sozinha, uma vez por dia ([`runtime.rs`](../../crates/instalador/src/origem/runtime.rs)).
+
+Sem ler a lista, a janela anunciaria uma versão que este computador recusaria depois do clique. É assim também que quem pulou uma troca de chave acha a versão que a trouxe ([guia](../guias/instalar-e-abrir.md#o-runtime-se-atualiza-e-só-aceita-o-que-o-projeto-assinou)).
+
+O resto não muda: os arquivos do Runtime e os APKs só são baixados depois do clique.
