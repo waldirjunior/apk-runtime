@@ -20,7 +20,7 @@ O código não muda. Ele aceita quantas chaves houver em [`chaves-das-versoes`](
 Duas regras do código sustentam a conta abaixo:
 
 - **A procura desce até a versão mais nova que o Runtime instalado aceita**, e só anuncia essa. Quem pulou a versão da troca de chave passa por ela e chega à última no segundo pedido.
-- **As chaves que valem são as do Runtime mais novo do computador**, o em vigor ou o guardado para voltar. Voltar de versão não traz de volta uma chave retirada.
+- **As chaves que valem são as que vieram com a versão mais nova que já entrou no computador**, mesmo que ela não esteja mais nele. Elas ficam escritas ao lado dos Runtimes. Voltar de versão, ou um Runtime que se estragou, não traz de volta uma chave retirada.
 
 ## O que muda em cada caso
 
@@ -62,6 +62,6 @@ Se um dia a chave tiver de ser trocada, `publicar chave-nova` recusa um chaveiro
 
 - **O que apaga o chaveiro de quem publica apaga a chave:** o Mac que quebra, é roubado ou é trocado sem levar o chaveiro.
 - **Dá para mudar de ideia enquanto a chave existir.** Uma versão assinada por ela pode trazer uma segunda, e quem atualizar passa a confiar nas duas. Depois de perdida, não.
-- **Uma procura confere no máximo 20 versões**, da mais nova para baixo. Quem publica conta com isso: depois de uma troca de chave, quem está parado antes dela é servido enquanto a versão da troca estiver entre as 20 mais novas. A partir da 21ª, essa pessoa baixa o APK Runtime de novo, e a janela diz isso a ela. Assinar com a chave que os Runtimes antigos conhecem, enquanto ela for boa, evita o corte.
+- **Uma procura confere no máximo 20 versões**, da mais nova para baixo. Só contam as publicadas que não são prévia. Quem publica conta com isso: depois de uma troca de chave, quem está parado antes dela é servido enquanto a versão da troca estiver entre as 20 mais novas. A partir da 21ª, essa pessoa baixa o APK Runtime de novo, e a janela diz isso a ela. Assinar com a chave que os Runtimes antigos conhecem, enquanto ela for boa, evita o corte.
 - **A versão que troca uma chave fica publicada.** Apagá-la do GitHub quebra o caminho de quem ainda não passou por ela.
 - Quem toma o repositório sem ter a chave não consegue mais que esconder versões: uma lista que nenhuma chave assinou é pulada.

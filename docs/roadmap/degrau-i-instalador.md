@@ -173,15 +173,15 @@ A medida achou um desperdício: os jars do boot classpath guardavam a hora do bu
 
 **A ordem das conferências:**
 
-1. A assinatura da lista, com as chaves do Runtime em vigor. Antes dela, nada da lista é lido.
-2. O sistema e o número. O número tem de passar do de todas as versões que já estão no computador, a guardada para `voltar` incluída.
+1. A assinatura da lista, com as chaves que vieram com a versão mais nova que já entrou no computador. Antes dela, nada da lista é lido.
+2. O sistema e o número. O número tem de passar do maior que já entrou no computador, ou ser ele, se nenhum Runtime o tem inteiro.
 3. O SHA-256 de cada parte baixada. Antes dele, nada dela é descomprimido.
 4. O tamanho e o SHA-256 de cada arquivo escrito, também do que foi copiado do disco.
 5. O mesmo caminho de `runtime instalar`: a pasta nova fica pronta ao lado, o macOS confere o código dela, e só então o link muda.
 
 Em qualquer falha, o Runtime em vigor não muda. O app aberto segue no dele até fechar. A versão marcada no GitHub como prévia não é oferecida.
 
-**O comando que assina** é o [`publicar`](../../crates/publicar/src/main.rs), que não vai no pacote e não envia nada. Ele lê a chave privada do chaveiro e só mostra a pública. Recusa um número que não passa do da última lista assinada, a árvore com mudança sem commit, o pacote de outro commit ou sem um arquivo essencial e a chave que não está no próprio pacote: quem instalasse essa versão não aceitaria a seguinte. Também recusa o pacote que não é, arquivo por arquivo, o que `scripts/empacotar` gerou, pelo registro que ele deixa em `saida/pacote.sha256`. Isso não segura um programa que rode com a conta de quem publica e mexa também no registro.
+**O comando que assina** é o [`publicar`](../../crates/publicar/src/main.rs), que não vai no pacote e não envia nada. Ele lê a chave privada do chaveiro e só mostra a pública. Recusa um número que não passa do da última lista assinada, a árvore com mudança sem commit, o pacote de outro commit ou sem um arquivo essencial e a chave que não está no próprio pacote: quem instalasse essa versão não aceitaria a seguinte. Também recusa o pacote que não é, arquivo por arquivo e com as mesmas marcas de executável, o que `scripts/empacotar` gerou, pelo registro que ele deixa em `saida/pacote.sha256`. Isso não segura um programa que rode com a conta de quem publica e mexa também no registro.
 
 O teste ([`teste_versoes.py`](../../scripts/teste_versoes.py)) vai da chave gerada na hora, num chaveiro temporário, ao `hello-kotlin` aberto com a versão nova.
 
