@@ -4,12 +4,13 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
 # Faz de saida/pacote o arquivo para baixar no macOS (ADR 0049): saida/dmg/APK-Runtime-<versão>.dmg, com
-# o APK Runtime.app, que leva o Runtime dentro, e o atalho para a pasta Aplicativos. Requer
-# scripts/empacotar. Tudo é assinado de forma ad hoc: a conta da Apple entra depois, no lugar do "-".
+# o APK Runtime.app, que leva o Runtime dentro, e o atalho para a pasta Aplicativos. Ao lado dele, o
+# instalar.sh, que baixa e instala esse DMG e nenhum outro (compilacao/dmg/instalar.sh). Requer
+# scripts/empacotar. Tudo é assinado de forma ad hoc.
 #
-#   scripts/gerar-dmg            gera o DMG e imprime o tamanho do download e o do app instalado
+#   scripts/gerar-dmg            gera os dois e imprime o tamanho do download e o do app instalado
 #
-# O DMG não vai para o git nem para o GitHub: publicar uma versão é outra decisão.
+# Nada disso vai para o git nem para o GitHub: publicar uma versão é outra decisão.
 #
 # O volume é montado sem aparecer no Finder, numa pasta temporária de nome neutro, porque o arquivo da
 # janela dele guarda referências à pasta em que está. Ele é desmontado também se algo falhar.
@@ -111,5 +112,16 @@ codesign --sign - "$dmg" 2>/dev/null
 imagem verify "$dmg" 2>/dev/null
 baixado="$(stat -f %z "$dmg")"
 instalado="$(find "$app" -type f -print0 | xargs -0 stat -f %z | awk '{ soma += $1 } END { print soma }')"
+
+etapa "instalar.sh"
+instalar="$(cat "$MOLDE/instalar.sh")"
+instalar="${instalar//@VERSAO@/$versao}"
+instalar="${instalar//@SHA256@/$(shasum -a 256 "$dmg" | cut -c 1-64)}"
+instalar="${instalar//@TAMANHO_DO_DMG@/$baixado}"
+instalar="${instalar//@TAMANHO_DO_APP@/$instalado}"
+instalar="${instalar//@MACOS_MINIMO@/$(plutil -extract LSMinimumSystemVersion raw "$MOLDE/Info.plist")}"
+printf '%s\n' "$instalar" >"$PASTA/instalar.sh"
+bash -n "$PASTA/instalar.sh"
+
 printf 'download: %s MB, em %s\n' "$((baixado / MB))" "${dmg/#$RAIZ/<raiz>}"
 printf 'instalado: %s MB\n' "$((instalado / MB))"
