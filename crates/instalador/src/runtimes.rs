@@ -410,14 +410,14 @@ impl Runtimes {
             && (novo > em_vigor || novo == em_vigor && falta_um_pedaco())
     }
 
-    /// O número da versão guardada, se ela é melhor que a em vigor: mais nova, ou a mesma e só ela inteira. Voltar
-    /// a ela não baixa nada.
-    pub fn guardada_melhor(&self) -> Option<String> {
+    /// O nome e o número da versão guardada, se ela é melhor que a em vigor: mais nova, ou a mesma e só ela
+    /// inteira. Voltar a ela não baixa nada.
+    pub fn guardada_melhor(&self) -> Option<(String, String)> {
         let (atual, anterior) = (self.atual()?, self.anterior()?);
         let numero = numero_do(&self.pasta.join(&anterior))?;
         let (da_atual, da_anterior) = (ordem(&self.numero_em_vigor()), Numero::ler(&numero));
         let melhor = da_anterior > da_atual || da_anterior == da_atual && !self.confere(&atual);
-        (melhor && self.confere(&anterior)).then_some(numero)
+        (melhor && self.confere(&anterior)).then_some((anterior, numero))
     }
 
     /// Se todos os arquivos do Runtime em vigor são os que foram instalados. Lê o Runtime inteiro.
@@ -448,17 +448,36 @@ impl Runtimes {
             .expect("os números não acabam")
     }
 
-    /// Põe em vigor a versão anterior, e a que estava em vigor passa a ser a anterior.
-    pub fn voltar(&self) -> Resultado<(String, String)> {
+    /// O nome da versão guardada, a que `voltar` pode pôr em vigor.
+    pub fn guardada(&self) -> Option<String> {
+        // Uma troca que parou no meio ainda não disse qual é.
+        self.estado();
+        self.anterior()
+    }
+
+    /// Põe em vigor a versão guardada, se ela ainda é esta e está inteira, e a que estava em vigor passa a ser a
+    /// guardada. Devolve a que saiu; nada se outro comando já tinha posto esta em vigor.
+    pub fn voltar(&self, versao: &str) -> Resultado<Option<Feito<String>>> {
         let _trava = self.travar()?;
-        let anterior = self
-            .anterior()
-            .ok_or("não há Runtime anterior guardado para voltar a ele")?;
-        conferir(&self.pasta.join(&anterior))?;
-        let saiu = self.trocar(&anterior, true)?.unwrap_or_default();
+        if self.atual().as_deref() == Some(versao) {
+            return Ok(None);
+        }
+        if self.anterior().as_deref() != Some(versao) {
+            return Err(format!(
+                "outro comando trocou o Runtime, e o {versao} não é mais o guardado: tente de novo"
+            ));
+        }
+        if !self.confere(versao) {
+            return Err(format!(
+                "arquivos do Runtime guardado, {versao}, mudaram depois de instalados, e ele não pode voltar"
+            ));
+        }
+        let saiu = self.trocar(versao, true)?.unwrap_or_default();
         self.esquecer_a_procura();
-        let _ = self.limpar();
-        Ok((saiu, anterior))
+        Ok(Some(Feito {
+            feito: saiu,
+            ressalva: self.limpar(),
+        }))
     }
 
     /// As versões instaladas: a em vigor, a anterior e as que ainda esperam um app fechar.

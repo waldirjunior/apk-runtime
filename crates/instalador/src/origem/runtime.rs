@@ -105,15 +105,18 @@ pub struct Publicada {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Melhor {
     Publicada(Publicada),
-    /// A versão deste número, que já está no computador: basta voltar a ela.
-    Guardada(String),
+    /// Já está no computador, com este nome: basta voltar a ela.
+    Guardada {
+        nome: String,
+        numero: String,
+    },
 }
 
 impl Melhor {
     pub fn numero(&self) -> &str {
         match self {
             Melhor::Publicada(publicada) => &publicada.lista.numero,
-            Melhor::Guardada(numero) => numero,
+            Melhor::Guardada { numero, .. } => numero,
         }
     }
 }
@@ -362,9 +365,9 @@ impl Runtimes {
         let mut achada = publicada.seguir(|p| Ok::<_, Falha>(Melhor::Publicada(p)))?;
         if a_pedido
             && !matches!(achada, Procurada::Nova(_))
-            && let Some(guardada) = self.guardada_melhor()
+            && let Some((nome, numero)) = self.guardada_melhor()
         {
-            achada = Procurada::Nova(Melhor::Guardada(guardada));
+            achada = Procurada::Nova(Melhor::Guardada { nome, numero });
         }
         procura.achada = match &achada {
             Procurada::Nova(nova) => Some(nova.numero().to_owned()),
@@ -432,7 +435,7 @@ impl Runtimes {
     /// Procura, como `procurar`, e põe em vigor o que achou: a guardada, sem baixar nada, ou a publicada, depois
     /// de baixada e conferida. Só vêm da rede as partes que não estão no disco. É para um pedido da pessoa. Em
     /// qualquer falha, o que está em vigor não muda. `ao_andar` recebe o andamento na thread de quem chamou.
-    /// Devolve o número da que entrou, com a ressalva de `instalar`.
+    /// Devolve o número da que entrou, com a ressalva de `instalar`; nenhuma se outro comando já a tinha posto.
     ///
     /// A que entrou pode reconhecer uma ainda mais nova, que esta não reconhecia: a procura do dia recomeça.
     pub fn atualizar<R: Rede>(
@@ -443,14 +446,16 @@ impl Runtimes {
     ) -> Result<Procurada<Feito<String>>, Falha> {
         ao_andar(Passo::Procurando);
         let achada = self.procurar(github, cancelamento)?;
-        achada.seguir(|melhor| {
+        let entrou = achada.seguir(|melhor| {
             cancelamento.conferir()?;
             let publicada = match melhor {
                 Melhor::Publicada(publicada) => publicada,
-                Melhor::Guardada(feito) => {
-                    self.voltar()?;
-                    let ressalva = None;
-                    return Ok(Feito { feito, ressalva });
+                Melhor::Guardada { nome, numero } => {
+                    let voltou = self.voltar(&nome)?;
+                    return Ok::<_, Falha>(voltou.map(|saiu| Feito {
+                        feito: numero,
+                        ressalva: saiu.ressalva,
+                    }));
                 }
             };
             // Refazer a que está em vigor pede os apps fechados, e isso é dito antes do download.
@@ -467,11 +472,12 @@ impl Runtimes {
                 cancelamento.conferir()?;
             }
             let ressalva = instalada?.ressalva;
-            Ok(Feito {
+            Ok(Some(Feito {
                 feito: publicada.lista.numero,
                 ressalva,
-            })
-        })
+            }))
+        })?;
+        Ok(entrou.se_houve())
     }
 }
 

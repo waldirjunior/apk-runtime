@@ -148,8 +148,16 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
             avisar(instalado.ressalva);
         }
         "voltar" => {
-            let (saiu, versao) = runtimes.voltar()?;
-            println!("Runtime {versao} de volta, no lugar do {saiu}");
+            let versao = runtimes
+                .guardada()
+                .ok_or_else(|| "não há Runtime anterior guardado para voltar a ele".to_owned())?;
+            match runtimes.voltar(&versao)? {
+                None => println!("Runtime {versao} já em vigor: outro comando voltou a ele"),
+                Some(Feito { feito, ressalva }) => {
+                    println!("Runtime {versao} de volta, no lugar do {feito}");
+                    avisar(ressalva);
+                }
+            }
         }
         "listar" => {
             for versao in runtimes.listar()? {
@@ -166,7 +174,7 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
         "procurar" => {
             let github = lugares.github()?;
             let achada = runtimes.procurar(&github, &Cancelamento::default())?;
-            if let Some(nova) = do_runtime(achada)? {
+            if let Some(nova) = do_runtime(runtimes, achada)? {
                 let em_vigor = runtimes.numero_em_vigor();
                 let numero = nova.numero();
                 if em_vigor.as_deref() == Some(numero) {
@@ -189,7 +197,7 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
                 &Cancelamento::default(),
                 &mut mostrar_passo_do_runtime,
             )?;
-            if let Some(Feito { feito, ressalva }) = do_runtime(entrou)? {
+            if let Some(Feito { feito, ressalva }) = do_runtime(runtimes, entrou)? {
                 println!(
                     "APK Runtime atualizado para a versão {feito}; os apps abertos seguem com o deles até \
                      fechar"
@@ -213,10 +221,13 @@ fn mexer_nos_runtimes(lugares: Lugares, argumentos: &[String]) -> Result<(), Fal
 }
 
 /// A versão nova do Runtime ou, se não há uma para baixar, nada, com o motivo já dito. A recusada é um erro.
-fn do_runtime<N>(achada: Procurada<N>) -> Resultado<Option<N>> {
+fn do_runtime<N>(runtimes: &Runtimes, achada: Procurada<N>) -> Resultado<Option<N>> {
     match achada {
         Procurada::Nova(nova) => return Ok(Some(nova)),
-        Procurada::Nenhuma => println!("nenhuma versão mais nova do APK Runtime"),
+        Procurada::Nenhuma => println!(
+            "nenhuma versão mais nova do APK Runtime que a em uso, {}",
+            runtimes.numero_em_vigor().unwrap_or_default()
+        ),
         Procurada::SemArquivo { versao } => println!("{}", sem_arquivo(&versao, "do APK Runtime")),
         Procurada::Recusada { versao, motivo } => {
             return Err(runtime::recusada(&versao, &motivo));

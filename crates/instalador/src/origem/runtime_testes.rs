@@ -243,7 +243,7 @@ fn nunca_entra_uma_versao_que_nao_e_mais_nova() {
     // Quem voltou continua a salvo de tudo o que é mais velho que a versão de que voltou.
     m.publicar("0.5.0");
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.5.0".into())));
-    m.c.runtimes.voltar().unwrap();
+    m.c.voltar().unwrap();
     assert_eq!(m.numero(), "0.1.0");
     for numero in ["0.3.0", "0.5.0"] {
         m.publicar(numero);
@@ -550,10 +550,10 @@ fn a_chave_retirada_nao_volta_com_a_versao_anterior() {
     m.com_chaves("0.9.0", &[&PRIVADA], &PRIVADA);
     m.tags(&["v0.9.0"]);
     assert!(matches!(m.atualizar(), Ok(Procurada::Recusada { .. })));
-    m.c.runtimes.voltar().unwrap();
+    m.c.voltar().unwrap();
     assert_eq!(m.numero(), "0.1.0");
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
-    m.c.runtimes.voltar().unwrap();
+    m.c.voltar().unwrap();
     m.com_chaves("0.10.0", &[&OUTRA], &OUTRA);
     m.tags(&["v0.9.0", "v0.10.0"]);
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.10.0".into())));
@@ -682,7 +682,7 @@ fn quem_voltou_acha_a_versao_guardada_so_quando_pede_e_nao_a_baixa() {
     let m = Mundo::novo();
     m.publicar("0.3.0");
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
-    m.c.runtimes.voltar().unwrap();
+    m.c.voltar().unwrap();
     assert_eq!(m.numero(), "0.1.0");
     assert_eq!(m.procurar_a_do_dia(), Ok(Some(Procurada::Nenhuma)));
     assert_eq!(m.c.runtimes.versao_achada(), None);
@@ -702,7 +702,7 @@ fn quem_voltou_acha_a_versao_guardada_so_quando_pede_e_nao_a_baixa() {
     );
 
     // A guardada que mudou não serve: a mesma é baixada, e uma mais velha que ela continua a não entrar.
-    m.c.runtimes.voltar().unwrap();
+    m.c.voltar().unwrap();
     let guardada = m.c.runtimes.caminho(&m.c.papeis()[1].0);
     fs::write(guardada.join(FRAMEWORK), "").unwrap();
     // Sozinha, a janela não lê os Runtimes, e para ela a pessoa só voltou.
@@ -770,7 +770,7 @@ fn sem_o_estado_vale_o_que_os_runtimes_inteiros_dizem() {
     m.com_chaves("0.2.0", &[&OUTRA], &PRIVADA);
     m.tags(&["v0.2.0"]);
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
-    m.c.runtimes.voltar().unwrap();
+    m.c.voltar().unwrap();
     let arquivo = m.c.runtimes.caminho("estado");
     let certo = fs::read_to_string(&arquivo).unwrap();
     let mexido = certo.replace("0.2.0", "0.0.2");
@@ -810,7 +810,7 @@ fn a_troca_de_quem_nao_conhece_o_estado_e_percebida() {
     assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.2.0".into())));
     let arquivo = m.c.runtimes.caminho("estado");
     let de_antes = fs::read(&arquivo).unwrap();
-    m.c.runtimes.voltar().unwrap();
+    m.c.voltar().unwrap();
     fs::write(&arquivo, de_antes).unwrap();
     assert_eq!(m.c.runtimes.numero_em_vigor(), Some("0.1.0".into()));
     assert_eq!(m.c.runtimes.falta(&m.pacote("0.2.0")), None);
@@ -828,7 +828,7 @@ fn o_estado_sobrevive_a_uma_morte_no_meio_da_troca() {
     let r = &m.c.runtimes;
     let nomes: Vec<String> = m.c.papeis().into_iter().map(|p| p.0).collect();
     let depois = fs::read(r.caminho("estado")).unwrap();
-    r.voltar().unwrap();
+    m.c.voltar().unwrap();
     let voltou = fs::read(r.caminho("estado")).unwrap();
     let anotar = |sai: &str, entra: &str, estado: &[u8]| {
         fs::write(r.caminho("estado-da-troca"), estado).unwrap();
@@ -860,5 +860,35 @@ fn a_guardada_estragada_nao_segura_o_runtime_que_um_dmg_traz() {
         m.publicar("0.2.0");
         let sozinha = Ok(Some(Procurada::Nova("0.2.0".into())));
         assert_eq!(m.procurar_a_do_dia(), sozinha, "{arquivo}");
+    }
+}
+
+/// O terminal e a janela pedem a versão nova ao mesmo tempo, e ela é a guardada: um não desfaz o que o outro fez.
+#[test]
+fn dois_pedidos_da_guardada_a_deixam_em_vigor() {
+    let m = Mundo::novo();
+    m.publicar("0.3.0");
+    assert_eq!(m.atualizar(), Ok(Procurada::Nova("0.3.0".into())));
+    for _ in 0..5 {
+        m.c.voltar().unwrap();
+        let juntos = std::sync::Barrier::new(2);
+        let pedir = || {
+            let github = m.github();
+            juntos.wait();
+            let desistir = Cancelamento::default();
+            m.c.runtimes.atualizar(&github, &desistir, &mut |_| ())
+        };
+        let ditos = std::thread::scope(|s| {
+            let outro = s.spawn(pedir);
+            [pedir(), outro.join().unwrap()]
+        });
+        assert_eq!(m.numero(), "0.3.0", "{ditos:?}");
+        for dito in ditos {
+            assert!(
+                matches!(&dito, Ok(Procurada::Nenhuma))
+                    || matches!(&dito, Ok(Procurada::Nova(f)) if f.feito == "0.3.0"),
+                "{dito:?}"
+            );
+        }
     }
 }
