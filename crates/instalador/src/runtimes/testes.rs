@@ -154,6 +154,37 @@ fn instalar_de_novo_a_que_esta_em_vigor_nao_muda_nada() {
     assert_eq!(c.papeis(), [(b, Papel::EmVigor), (a, Papel::Anterior)]);
 }
 
+/// A estragada sai do disco assim que nenhum app a usa, e a boa continua a ser a que `voltar` põe em vigor.
+#[test]
+fn uma_versao_estragada_nunca_fica_guardada() {
+    let c = Cenario::novo();
+    let a = c.instalar(COMMIT_A, "1");
+    let b = c.instalar(COMMIT_B, "2");
+    let estragar = |nome: &str| {
+        let arquivo = c.runtimes.pasta.join(nome).join("system/bin/lancador");
+        fs::write(arquivo, "").unwrap();
+    };
+    estragar(&b);
+    let app = instalacao::runtime::usar(&c.runtimes.pasta.join(&b)).unwrap();
+    let d = c.instalar(COMMIT_B, "3");
+    let mut esperado = vec![
+        (d.clone(), Papel::EmVigor),
+        (a.clone(), Papel::Anterior),
+        (b, Papel::DeSaida),
+    ];
+    assert_eq!(c.papeis(), esperado);
+    drop(app);
+    c.instalar(COMMIT_B, "3");
+    esperado.pop();
+    assert_eq!(c.papeis(), esperado);
+
+    // Quem volta de uma estragada também não a guarda.
+    estragar(&d);
+    c.runtimes.voltar().unwrap();
+    assert_eq!(c.papeis(), [(a, Papel::EmVigor)]);
+    assert!(c.runtimes.voltar().is_err());
+}
+
 #[test]
 fn voltar_sem_runtime_instalado_falha() {
     assert!(Cenario::novo().runtimes.voltar().is_err());

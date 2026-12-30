@@ -457,6 +457,7 @@ impl Runtimes {
         conferir(&self.pasta.join(&anterior))?;
         let saiu = self.trocar(&anterior, true)?.unwrap_or_default();
         self.esquecer_a_procura();
+        let _ = self.limpar();
         Ok((saiu, anterior))
     }
 
@@ -507,11 +508,12 @@ impl Runtimes {
 
     /// A troca vale quando o link novo toma o lugar do velho. O que falta depois, dizer qual é a anterior e o
     /// estado, está anotado antes, para quem vier concluir se parar no meio. `de_volta` é a pessoa pedindo a
-    /// anterior.
+    /// anterior. Uma versão estragada não fica guardada: a anterior continua a ser a de antes.
     fn trocar(&self, entra: &str, de_volta: bool) -> Resultado<Option<String>> {
         let sai = self.atual();
         let antes = self.estado_escrito().unwrap_or_else(|| self.deduzir());
-        let estado = self.com_ela(entra, &antes, de_volta);
+        let inteira = sai.clone().filter(|nome| self.confere(nome));
+        let estado = self.com_ela(entra, &antes, de_volta || inteira.is_some());
         if sai.as_deref() == Some(entra) {
             if estado != antes || self.estado_escrito().is_none() {
                 self.gravar_inteiro(ESTADO, &estado.escrever())?;
@@ -519,7 +521,7 @@ impl Runtimes {
             return Ok(None);
         }
         self.gravar_inteiro(ESTADO_DA_TROCA, &estado.escrever())?;
-        let anotacao = format!("{}\n{entra}\n", sai.as_deref().unwrap_or_default());
+        let anotacao = format!("{}\n{entra}\n", inteira.unwrap_or_default());
         self.gravar_inteiro(TROCA, &anotacao)?;
         let novo = self.temporaria();
         rodar(Command::new("/bin/ln").args(["-s", entra]).arg(&novo))?;
@@ -530,9 +532,9 @@ impl Runtimes {
         Ok(sai)
     }
 
-    /// O estado com esta versão, inteira, em vigor. A pessoa voltou se pediu uma mais velha que a que sai. Pôr uma
-    /// velha no lugar de uma estragada é conserto, e não volta.
-    fn com_ela(&self, entra: &str, antes: &Estado, de_volta: bool) -> Estado {
+    /// O estado com esta versão, inteira, em vigor. Se `de_proposito`, e ela é mais velha que a que sai, a pessoa
+    /// voltou. Pôr uma velha no lugar de uma estragada é conserto, e não volta.
+    fn com_ela(&self, entra: &str, antes: &Estado, de_proposito: bool) -> Estado {
         let pasta = self.pasta.join(entra);
         let mut estado = antes.clone();
         estado.contar(&pasta);
@@ -541,8 +543,7 @@ impl Runtimes {
         }
         estado.em_vigor = Some(entra.to_owned());
         estado.numero = numero_do(&pasta);
-        let voltou = ordem(&antes.numero) > ordem(&estado.numero)
-            && (de_volta || antes.em_vigor.as_ref().is_some_and(|n| self.confere(n)));
+        let voltou = de_proposito && ordem(&antes.numero) > ordem(&estado.numero);
         estado.voltou_de = antes.numero.clone().filter(|_| voltou);
         estado
     }
@@ -606,7 +607,9 @@ impl Runtimes {
 
     fn anterior(&self) -> Option<String> {
         let nome = fs::read_to_string(self.pasta.join(ANTERIOR)).ok()?;
-        (eh_versao(&nome) && self.pasta.join(&nome).is_dir()).then_some(nome)
+        let serve = eh_versao(&nome) && self.pasta.join(&nome).is_dir();
+        // Depois de voltar de uma estragada, ela é a em vigor, e não há outra.
+        (serve && self.atual().as_ref() != Some(&nome)).then_some(nome)
     }
 
     fn nomes(&self) -> Resultado<Vec<String>> {
