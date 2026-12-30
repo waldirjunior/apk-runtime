@@ -167,8 +167,8 @@ enum Quem {
     /// A janela, que não lê os Runtimes nem anuncia a versão de que a pessoa voltou.
     Janela,
     Pessoa,
-    /// Para refazer a em vigor: a mesma versão, ou a que a pessoa tinha escolhido, vem antes das outras, mesmo se uma
-    /// maior já entrou.
+    /// Para refazer a em vigor: a mesma versão vem antes das outras, mesmo se uma maior já entrou. Se ela saiu do ar,
+    /// a que a pessoa tinha escolhido.
     Conserto,
     /// Para pôr de volta a que a pessoa tinha escolhido, e só ela.
     Reposicao,
@@ -573,20 +573,28 @@ impl Runtimes {
                 return escolhida.seguir(|p| Ok(Melhor::Publicada(p)));
             }
         }
-        let a_mesma = |numero: &str| quem == Quem::Conserto && leitura.e_a_da_pessoa(numero);
-        let mut erro_da_mesma = None;
-        let mut publicada = match que_serve(&|numero| Ok(a_mesma(numero))) {
-            // Quem voltou não recebe a de que saiu por um erro que passa.
-            Err(erro @ Falha::Outra(_)) if !leitura.voltou() => {
-                erro_da_mesma = Some(erro);
-                Procurada::Nenhuma
-            }
-            achada => achada?,
-        };
+        let mut publicada = Procurada::Nenhuma;
+        let mut erro_da_pessoa = None;
+        if quem == Quem::Conserto {
+            // A escolhida só entra se a em vigor saiu do ar: um erro na lista desta pode passar.
+            let mesma = que_serve(&|numero| Ok(leitura.e_a_em_vigor(numero)));
+            let da_pessoa = match mesma {
+                Ok(Procurada::Nova(_)) | Err(_) => mesma,
+                Ok(_) => que_serve(&|numero| Ok(leitura.e_a_escolhida(numero))),
+            };
+            publicada = match da_pessoa {
+                // Quem voltou não recebe a de que saiu por um erro que passa.
+                Err(erro @ Falha::Outra(_)) if !leitura.voltou() => {
+                    erro_da_pessoa = Some(erro);
+                    Procurada::Nenhuma
+                }
+                achada => achada?,
+            };
+        }
         if !matches!(publicada, Procurada::Nova(_)) {
             publicada = que_serve(&|numero| match quem {
                 Quem::Janela => Ok(leitura.e_novidade(numero)),
-                _ if a_mesma(numero) => Ok(false),
+                Quem::Conserto if leitura.e_a_da_pessoa(numero) => Ok(false),
                 _ => Ok(cancelamento
                     .ou_parou(leitura.por_que_nao(numero))?
                     .is_none()),
@@ -599,7 +607,7 @@ impl Runtimes {
         {
             achada = Procurada::Nova(Melhor::Guardada { nome, numero });
         }
-        if let (Some(erro), false) = (erro_da_mesma, matches!(achada, Procurada::Nova(_))) {
+        if let (Some(erro), false) = (erro_da_pessoa, matches!(achada, Procurada::Nova(_))) {
             return Err(erro);
         }
         self.guardar(PROCURA, || {
@@ -723,7 +731,7 @@ impl Runtimes {
             let entrou = Some(entrou.to_owned());
             match ler(&entrou).cmp(&ler(&antes)) {
                 _ if entrou == voltou_de => Como::ComADeQueVoltou,
-                Ordering::Greater if entrou == escolhida => Como::ComAEscolhida,
+                _ if entrou == escolhida => Como::ComAEscolhida,
                 Ordering::Less => Como::ComUmaVelha { porque },
                 Ordering::Equal => Como::NaMesma,
                 Ordering::Greater => Como::ComUmaNova,
