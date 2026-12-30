@@ -20,7 +20,6 @@ import ctypes
 import hashlib
 import os
 import plistlib
-import re
 import shutil
 import signal
 import subprocess
@@ -382,7 +381,8 @@ class PrimeiraAbertura(ComJanela):
         janela = JanelaDeTeste(self, programa)
         tela = self.pronta(janela, "O APK Runtime não ficou pronto")
         motivo = next(t for t in tela.textos() if "disco" in t)
-        self.assertRegex(motivo, re.compile(r"^Falta espaço no disco: .* ocupa \d+ MB\.$"))
+        dito = r"^Falta espaço no disco: .* ocupa \d+ MB; libere espaço e tente de novo\.$"
+        self.assertRegex(motivo, dito)
         self.assertFalse(tela.ligado("Escolher APK…"))
         self.assertFalse(self.atual.exists())
         self.assertEqual(self.pela_metade(), [])
