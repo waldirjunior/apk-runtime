@@ -89,6 +89,7 @@ DURACAO = {
     "teste_runtime": 25,
     "teste_dmg": 60,
     "teste_instalar_sh": 30,
+    "teste_conferir_versao": 40,
     "teste_montar_versao": 300,
     "teste_versoes": 90,
     "teste_rede": 15,
