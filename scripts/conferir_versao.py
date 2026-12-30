@@ -17,8 +17,9 @@ tem dado pessoal de quem a montou. O dado pessoal é procurado:
   - nos .jar, .apk e .zip que há nas partes e nos fontes, também num dentro de outro;
   - na lista, no instalar.sh e nos avisos.
 
-O que não deu para procurar é dito no fim. Os .pak do Chromium não são abertos: vêm prontos do CEF.
-O fonte do Chromium é o que ele publica, com o SHA-256 dele, e não passou pelo nosso build."""
+O que não deu para procurar é dito no fim, como o que há num .gz, .xz ou .bz2. Os .pak do Chromium
+não são abertos: vêm prontos do CEF. O fonte do Chromium é o que ele publica, com o SHA-256 dele, e
+não passou pelo nosso build."""
 
 from __future__ import annotations
 
@@ -61,8 +62,13 @@ RUNTIME = f"{APP}/Contents/Resources/Runtime"
 PROGRAMA = f"{APP}/Contents/MacOS/janela"
 ATALHO = "Aplicativos"
 PUBLICAR = RAIZ / "saida/cargo/target/release/publicar"
-# Um .zip por dentro, seja qual for o nome.
 COMECO_DE_ZIP = b"PK\x03\x04"
+# Os comprimidos que não são abertos, pelo começo de cada um.
+NAO_ABERTOS = {
+    ".gz": re.compile(rb"\x1f\x8b\x08"),
+    ".xz": re.compile(rb"\xfd7zXZ\x00"),
+    ".bz2": re.compile(rb"BZh[1-9]1AY&SY"),
+}
 PEDACO = 8 << 20
 # Quanto de um pedaço é visto de novo com o seguinte, para um dado cortado ao meio aparecer.
 SOBRA = 1 << 10
@@ -103,6 +109,11 @@ class Versao:
     @property
     def fonte_do_chromium(self) -> Path:
         return self.pasta / juntar_fontes.CHROMIUM.arquivo
+
+    @property
+    def gerado(self) -> Path:
+        """Onde scripts/gerar-dmg deixa o que pôs no DMG."""
+        return self.pacote.with_name("dmg")
 
     def do_pacote(self) -> dict[str, str]:
         """O que scripts/empacotar anotou de cada arquivo do Runtime: o SHA-256 e a marca."""
@@ -196,6 +207,9 @@ def conferir_o_volume(versao: Versao, volume: Path) -> None:
     certo["CFBundleShortVersionString"] = certo["CFBundleVersion"] = versao.numero
     if plistlib.loads((app / "Contents/Info.plist").read_bytes()) != certo:
         raise ErroDeVersao("o Info.plist do app no DMG não é o desta versão")
+    for nome in fora_do_runtime() - {ATALHO}:
+        if (volume / nome).read_bytes() != (versao.gerado / nome).read_bytes():
+            raise ErroDeVersao(f"no DMG, {nome} não é o que scripts/gerar-dmg fez")
     conferir_o_instalar(versao, app)
 
 
@@ -213,10 +227,15 @@ def eh_executavel(arquivo: Path) -> bool:
     return bool(arquivo.stat().st_mode & 0o111)
 
 
+def fora_do_runtime() -> set[str]:
+    """O que o DMG acrescenta ao pacote."""
+    registro = json.loads((RAIZ / "compilacao/licencas/pecas.json").read_text(encoding="utf-8"))
+    return {regra["caminho"] for regra in registro["dmg"]}
+
+
 def conferir_o_que_ha_no_volume(versao: Versao, volume: Path) -> None:
     """Nada a mais e nada a menos, também entre as pastas, e tudo com o tipo e a marca certos."""
-    registro = json.loads((RAIZ / "compilacao/licencas/pecas.json").read_text(encoding="utf-8"))
-    esperados = {regra["caminho"]: "arquivo" for regra in registro["dmg"]}
+    esperados = dict.fromkeys(fora_do_runtime(), "arquivo")
     esperados |= {ATALHO: "atalho para /Applications", PROGRAMA: "programa"}
     for nome, dito in versao.do_pacote().items():
         esperados[f"{RUNTIME}/{nome}"] = "programa" if dito.endswith("+x") else "arquivo"
@@ -345,7 +364,11 @@ def pedacos_de(arquivo: Path) -> Iterator[bytes]:
 def dentro_do_zip(nome: str, dados: bytes, faltou: list[str]) -> Iterator[tuple[str, bytes]]:
     """O nome e o conteúdo de cada arquivo de um .jar, .apk ou .zip, e dos que há dentro dele. O que
     não é um deles não tem nenhum. Os nomes estão em claro no próprio .zip."""
-    if not dados.startswith(COMECO_DE_ZIP):
+    for tipo, comeco in NAO_ABERTOS.items():
+        if comeco.match(dados):
+            faltou.append(f"o que há em {nome}, que é um {tipo}")
+    # Um .zip pode ter outra coisa antes, como um programa que se abre sozinho.
+    if not (dados.startswith(COMECO_DE_ZIP) or zipfile.is_zipfile(io.BytesIO(dados))):
         return
     try:
         with zipfile.ZipFile(io.BytesIO(dados)) as aberto:
@@ -371,11 +394,12 @@ def arquivos_da_parte(versao: Versao, nome: str) -> Iterator[tuple[str, bytes]]:
         raise ErroDeVersao(f"{nome} tem mais do que a lista diz")
 
 
-def zips_do_fonte(fonte: Path) -> Iterator[tuple[str, bytes]]:
+def arquivos_do_fonte(fonte: Path) -> Iterator[tuple[str, bytes]]:
     with tarfile.open(fonte, "r|xz") as tar:
         for membro in tar:
-            if (aberto := tar.extractfile(membro)) and aberto.read(4) == COMECO_DE_ZIP:
-                yield f"{fonte.name}/{membro.name}", COMECO_DE_ZIP + aberto.read()
+            # O alvo de um link é outro arquivo do mesmo fonte, e o nome dele já foi visto.
+            if membro.isreg() and (aberto := tar.extractfile(membro)):
+                yield f"{fonte.name}/{membro.name}", aberto.read()
 
 
 def conferir_o_dado_pessoal(versao: Versao, pessoal: Pessoal) -> None:
@@ -392,7 +416,7 @@ def conferir_o_dado_pessoal(versao: Versao, pessoal: Pessoal) -> None:
         for arquivo, conteudo in arquivos_da_parte(versao, nome):
             procurar_dentro(arquivo, conteudo, pessoal)
     for fonte in versao.fontes:
-        for arquivo, conteudo in zips_do_fonte(fonte):
+        for arquivo, conteudo in arquivos_do_fonte(fonte):
             procurar_dentro(arquivo, conteudo, pessoal)
     with dono_do_dmg.disco(versao.dmg, "-readonly", "-noverify") as volume:
         if texto := achar(pedacos_de(volume), pessoal.da_conta):

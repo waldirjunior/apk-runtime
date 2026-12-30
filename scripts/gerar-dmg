@@ -93,10 +93,13 @@ for escala in 1 2; do
   "$PASTA/desenhar" fundo "$PASTA/fundo-$escala.png" "$escala" "$largura" "$altura" \
     "$x1" "$y1" "$x2" "$y2" "$PACOTE/system/fonts/Roboto-Regular.ttf"
 done
-mkdir "$volume/.background"
+mkdir "$PASTA/.background"
 tiffutil -cathidpicheck "$PASTA/fundo-1.png" "$PASTA/fundo-2.png" \
-  -out "$volume/.background/fundo.tiff" >/dev/null 2>&1
+  -out "$PASTA/.background/fundo.tiff" >/dev/null 2>&1
+cp -R "$PASTA/.background" "$volume/"
 /usr/bin/python3 "$RAIZ/scripts/pasta_do_dmg.py" gravar "$volume"
+# Com ele, tudo o que o DMG tem fica também aqui, para scripts/conferir_versao.py comparar.
+cp "$volume/.DS_Store" "$PASTA/"
 rm -rf "$volume/.fseventsd"
 /usr/bin/python3 "$RAIZ/scripts/licencas_do_pacote.py" --dmg "$volume"
 codesign --verify --strict --deep "$volume/$NOME.app"

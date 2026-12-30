@@ -40,11 +40,13 @@ macOS may ask for the password of the keychain that holds the signing key. Every
 - A component whose licence is still undecided.
 - A file that is missing, is extra or belongs to another version. The Runtime in the DMG, the one in the parts and the one in the package are compared file by file, along with the executable mark.
 - An `instalar.sh` that isn't, letter by letter, the template filled in for that DMG.
-- A DMG with something extra or missing, even a link or an empty folder, or with an app whose signature doesn't match.
+- A DMG with something extra or missing, even a link or an empty folder, with an app whose signature doesn't match, or with a program, an icon or a background that aren't the ones `gerar-dmg` made.
 - A list that wasn't signed by one of the package's keys.
 - Personal data of whoever built it: the account's name, folder and number, the computer's name, with and without the network's domain, and git's name and e-mail, the clone's and the account's. In the DMG it is searched for on the raw disk, including what was deleted. In the parts and in the sources, in what is compressed, and inside each `.jar`, `.apk` and `.zip`.
 
-**What it doesn't see.** If one of those pieces of data is missing, or if a `.zip` doesn't open, the command says at the end what it didn't search for. Chromium's `.pak` files aren't opened: a sixth of the resources in the largest one are in Brotli, which macOS's Python can't read. They come ready-made from CEF, and our build only copies them.
+**If it refuses a good version because of the account's name.** A name that is a common word, such as `maria`, `daniel` or `admin`, is in the package itself, and the command can't tell the difference. Build in another account on the Mac, with a name that isn't found anywhere. The signing key is kept in the account's keychain: choose the account before creating the key. The same goes for the computer's name, which you change in System Settings.
+
+**What it doesn't see.** If one of those pieces of data is missing, if a `.zip` doesn't open, or if there is a `.gz`, `.xz` or `.bz2`, the command says at the end what it didn't search for. Chromium's `.pak` files aren't opened: a sixth of the resources in the largest one are in Brotli, which macOS's Python can't read. They come ready-made from CEF, and our build only copies them.
 
 ## Publishing
 
@@ -67,6 +69,11 @@ scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
 scripts/gh-do-projeto release download v0.1.0 --dir outra-pasta
 awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd outra-pasta && shasum -a 256 --check)
+```
+
+**Only go on to 4 if every line says `OK`.** If one says `FAILED`, don't publish: upload that file again, with `--clobber`, and repeat step 3 in another folder. Step 4 is separate because, pasted along with the others, it would publish even with a damaged file.
+
+```sh
 # 4
 scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --latest
 ```
