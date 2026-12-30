@@ -335,7 +335,10 @@ impl Lista {
                 let caminho = destino.join(&item.nome);
                 let em = |e: io::Error| match e.kind() {
                     io::ErrorKind::StorageFull => {
-                        format!("falta espaço no disco: a versão nova ocupa mais {megas} MB")
+                        format!(
+                            "falta espaço no disco: a versão nova ocupa mais {megas} MB; libere espaço e tente \
+                             de novo"
+                        )
                     }
                     _ => em(&caminho)(e),
                 };

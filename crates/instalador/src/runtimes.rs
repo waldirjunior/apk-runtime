@@ -27,7 +27,7 @@ use self::leitura::Leitura;
 use self::lista::{Fonte, Lista, Parte};
 use crate::origem::runtime::PROCURA;
 use crate::origem::{DESISTIU, Numero};
-use crate::{Feito, Resultado, TEMPORARIA, em, gravar, quarentena, rodar};
+use crate::{Feito, Resultado, TEMPORARIA, em, escrever, quarentena, rodar};
 
 /// O link para a versão em vigor.
 const ATUAL: &str = "atual";
@@ -708,12 +708,15 @@ impl Runtimes {
             .collect())
     }
 
-    /// Põe o arquivo no lugar já com o conteúdo todo.
+    /// Põe o arquivo no lugar já com o conteúdo todo. Se não dá, não sobra nada dele.
     fn gravar_inteiro(&self, nome: &str, conteudo: &str) -> Resultado<()> {
-        let novo = self.temporaria();
-        gravar(&novo, conteudo.as_bytes())?;
-        let arquivo = self.pasta.join(nome);
-        fs::rename(&novo, &arquivo).map_err(em(&arquivo))?;
+        let (novo, arquivo) = (self.temporaria(), self.pasta.join(nome));
+        let gravado = escrever(&novo, conteudo.as_bytes());
+        let posto = gravado.and_then(|()| fs::rename(&novo, &arquivo));
+        posto.map_err(|e| {
+            let _ = fs::remove_file(&novo);
+            nao_gravado(&arquivo, e)
+        })?;
         self.sincronizar()
     }
 
@@ -721,6 +724,14 @@ impl Runtimes {
         File::open(&self.pasta)
             .and_then(|p| p.sync_all())
             .map_err(em(&self.pasta))
+    }
+}
+
+/// O que dizer de um arquivo que não foi gravado.
+fn nao_gravado(arquivo: &Path, erro: io::Error) -> String {
+    match erro.kind() {
+        io::ErrorKind::StorageFull => "falta espaço no disco: libere espaço e tente de novo".into(),
+        _ => em(arquivo)(erro),
     }
 }
 
@@ -924,7 +935,9 @@ fn copiar(pacote: &Path, destino: &Path, andamento: &Andamento) -> Resultado<()>
     let falta_espaco = |e: &io::Error| {
         (e.kind() == io::ErrorKind::StorageFull).then(|| {
             let megas = andamento.total.div_ceil(1_000_000);
-            format!("falta espaço no disco: o APK Runtime ocupa {megas} MB")
+            format!(
+                "falta espaço no disco: o APK Runtime ocupa {megas} MB; libere espaço e tente de novo"
+            )
         })
     };
     let em = |caminho: &Path| {
