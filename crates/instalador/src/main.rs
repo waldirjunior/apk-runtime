@@ -46,7 +46,8 @@ uso: apk-runtime [--raiz PASTA] [--lancadores PASTA] [--runtimes PASTA] COMANDO
 
   runtime instalar    instala o Runtime da pasta deste comando e o põe em vigor: os apps passam a
                       abrir com ele, e os que estão abertos seguem com o deles até fechar
-  runtime voltar      põe em vigor o Runtime que estava antes da última troca
+  runtime voltar      põe em vigor o Runtime guardado, depois de conferir cada arquivo dele: o que estava
+                      em uso antes da última troca ou, se ele estava estragado, o que já estava guardado
   runtime listar      mostra os Runtimes instalados
   runtime procurar    diz se saiu uma versão mais nova do APK Runtime, sem baixar nada
   runtime atualizar   baixa a versão mais nova, confere a assinatura e a põe em vigor
