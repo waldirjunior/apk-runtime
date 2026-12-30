@@ -39,7 +39,7 @@ from teste_runtime import sem_preparo
 DO_BUILD = RAIZ / "saida" / "pacote"
 PUBLICAR = RAIZ / "saida" / "cargo" / "target" / "release" / "publicar"
 REPOSITORIO = "https://github.com/waldirjunior/apk-runtime".replace("https://github.com", "/repos")
-TAGS = f"{REPOSITORIO}/git/matching-refs/tags/v"
+VERSOES = f"{REPOSITORIO}/releases?per_page=100&page=1"
 PRAZO_S = 120
 
 
@@ -147,12 +147,13 @@ class ComVersoes(unittest.TestCase):
                     "browser_download_url": endereco + caminho,
                 }
             )
-        responder(TAGS, [{"ref": "refs/tags/v0.2.0"}, {"ref": "refs/tags/v0.1.0"}])
-        responder(f"{REPOSITORIO}/releases/tags/v0.2.0", {"prerelease": False, "assets": anexos})
+        no_ar = {"v0.1.0": [], "v0.2.0": anexos}
+        versoes = [{"tag_name": t, "prerelease": False, "assets": a} for t, a in no_ar.items()]
+        responder(VERSOES, versoes)
 
     def pedidos_da_procura(self) -> list[str]:
         da_lista = (f"/{onde}/{self.lista.name}" for onde in ("baixar", "guardado"))
-        return [TAGS, f"{REPOSITORIO}/releases/tags/v0.2.0", *da_lista]
+        return [VERSOES, *da_lista]
 
     def baixadas(self) -> list[str]:
         pedidos = self.servidor.caminhos()
@@ -400,7 +401,7 @@ class Atualizar(ComVersoes):
     def test_nada_no_pedido_diz_quem_e_a_pessoa_nem_a_versao_dela(self) -> None:
         self.preparar()
         self.certo("runtime", "atualizar")
-        self.assertEqual(len(self.servidor.pedidos), 6)
+        self.assertEqual(len(self.servidor.pedidos), 5)
         nomes = {
             *("Host", "User-Agent", "Accept", "Accept-Language", "Accept-Encoding", "Connection"),
             "X-GitHub-Api-Version",
@@ -432,7 +433,7 @@ class Atualizar(ComVersoes):
         self.preparar()
         guardado = self.servidor.respostas[f"/guardado/{self.nossa.name}"]
         guardado.cai_em = len(guardado.corpo) // 2
-        self.assertIn("o GitHub não foi alcançado: ", self.recusa())
+        self.assertIn("a conexão com o GitHub caiu no meio", self.recusa())
         guardado.cai_em = None
         with self.abrir("runtime", "atualizar") as processo:
             self.addCleanup(processo.kill)

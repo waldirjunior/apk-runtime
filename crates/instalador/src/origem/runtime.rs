@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     Cancelamento, Falha, GitHub, Numero, Procurada, Rede, UM_DIA, agora, arquivo_temporario,
-    codificar, malformada,
+    malformada, respondeu_com,
 };
 use crate::runtimes::leitura::Leitura;
 use crate::runtimes::lista::{
@@ -37,6 +37,8 @@ const COMECO: &str = "v";
 /// Quantas versões, da mais nova para baixo, uma procura confere. Quem publica conta com isto: a versão que
 /// troca uma chave tem de estar entre estas para quem ainda não passou por ela (ADR 0045).
 const VERSOES_DO_RUNTIME: usize = 20;
+/// Quantas partes, de cem versões cada uma, se leem da lista delas.
+const PARTES_DA_LISTA: usize = 3;
 
 /// O arquivo do Runtime com as chaves públicas que assinam as versões seguintes.
 pub const CHAVES: &str = "chaves-das-versoes";
@@ -167,78 +169,79 @@ impl Procura {
 }
 
 impl<R: Rede> GitHub<R> {
-    /// A versão mais nova do Runtime que passa das deste computador e cuja lista uma das chaves assinou. A
-    /// recusada no caminho só é dita se nenhuma mais velha serve.
+    /// A versão mais nova do Runtime que passa das deste computador e cuja lista uma das chaves assinou. Por que
+    /// uma delas não serve só é dito se nenhuma serve: um erro na lista de uma não esconde as de baixo.
     fn do_runtime(
         &self,
         serve: &dyn Fn(&str) -> Result<bool, Falha>,
         chaves: &[ChavePublica],
         cancelamento: &Cancelamento,
     ) -> Result<Procurada<Publicada>, Falha> {
-        let caminho = format!("git/matching-refs/tags/{COMECO}");
-        let Some(lidas) = self.api(do_projeto(), &caminho, cancelamento)? else {
-            return Err(Falha::Outra(
-                "o repositório do APK Runtime não está mais no GitHub".into(),
-            ));
-        };
-        let lidas = lidas
-            .como_lista()
-            .ok_or_else(|| malformada("não é uma lista"))?;
-        let mut novas: Vec<(Numero, String)> = lidas
-            .iter()
-            .filter_map(|tag| tag.campo("ref")?.como_texto())
-            .filter_map(|tag| tag.strip_prefix("refs/tags/")?.strip_prefix(COMECO))
-            .filter(|numero| eh_numero(numero))
-            .filter_map(|numero| Some((Numero::ler(numero)?, numero.to_owned())))
-            .collect();
-        novas.sort_by(|a, b| b.cmp(a));
-        let (mut conferidas, mut sem_ela) = (0, Procurada::Nenhuma);
-        for (_, versao) in novas {
+        let (publicadas, mut ha_outras) = self.publicadas(cancelamento)?;
+        let mut sem_ela = Vec::new();
+        for (versao, anexos) in publicadas {
             if !serve(&versao)? {
                 continue;
             }
-            conferidas += 1;
-            if conferidas > VERSOES_DO_RUNTIME {
+            if sem_ela.len() == VERSOES_DO_RUNTIME {
+                ha_outras = true;
                 break;
             }
-            let Some(anexos) = self.anexos(&versao, cancelamento)? else {
+            // A lista é a última a ser enviada.
+            let Some(da_lista) = endereco(&anexos, &arquivo_da_lista(&versao)) else {
+                sem_ela.push(Ok(Procurada::SemArquivo { versao }));
                 continue;
             };
-            // A lista é a última a ser enviada.
-            let achada = match endereco(&anexos, &arquivo_da_lista(&versao)) {
-                None => Procurada::SemArquivo { versao },
-                Some(da_lista) => match self.lista(da_lista, &versao, chaves, cancelamento)? {
-                    Ok(lista) => return Ok(Procurada::Nova(Publicada { lista, anexos })),
-                    Err(motivo) => Procurada::Recusada { versao, motivo },
-                },
-            };
-            if sem_ela == Procurada::Nenhuma {
-                sem_ela = achada;
-            }
+            sem_ela.push(match self.lista(da_lista, &versao, chaves, cancelamento) {
+                Ok(Ok(lista)) => return Ok(Procurada::Nova(Publicada { lista, anexos })),
+                Ok(Err(motivo)) => Ok(Procurada::Recusada { versao, motivo }),
+                Err(Falha::Outra(motivo)) => Err(Falha::Outra(format!(
+                    "a lista de arquivos da versão {versao}: {motivo}"
+                ))),
+                Err(outra) => return Err(outra),
+            });
         }
-        Ok(sem_ela)
+        let recusada = |achada: &Result<_, _>| matches!(achada, Ok(Procurada::Recusada { .. }));
+        // Se ficaram outras por ver, a que este Runtime aceita está abaixo, e só baixar de novo resolve.
+        let qual = match sem_ela.iter().position(recusada) {
+            Some(qual) if ha_outras => qual,
+            _ => 0,
+        };
+        match sem_ela.into_iter().nth(qual) {
+            None => Ok(Procurada::Nenhuma),
+            Some(Ok(Procurada::SemArquivo { versao })) if ha_outras => Ok(Procurada::Recusada {
+                versao,
+                motivo: "as versões mais novas não têm o arquivo que diz o que há nelas".into(),
+            }),
+            Some(achada) => achada,
+        }
     }
 
-    /// Os endereços dos arquivos da versão; nada se ela é prévia ou não foi publicada.
-    fn anexos(&self, numero: &str, cancelamento: &Cancelamento) -> Result<Option<Anexos>, Falha> {
-        let caminho = format!("releases/tags/{}", codificar(&format!("{COMECO}{numero}")));
-        let Some(lida) = self.api(do_projeto(), &caminho, cancelamento)? else {
-            return Ok(None);
-        };
-        if lida.campo("prerelease") != Some(&Valor::Logico(false)) {
-            return Ok(None);
+    /// As versões publicadas do Runtime, sem as prévias, da mais nova para a mais velha, com os arquivos de cada
+    /// uma, e se há outras que não foram lidas. São poucos os pedidos que o GitHub aceita por hora, e um traz cem
+    /// versões.
+    fn publicadas(
+        &self,
+        cancelamento: &Cancelamento,
+    ) -> Result<(Vec<(String, Anexos)>, bool), Falha> {
+        let mut publicadas = Vec::new();
+        let mut segue = true;
+        for parte in 1..=PARTES_DA_LISTA {
+            let caminho = format!("releases?per_page=100&page={parte}");
+            let lidas = self.parte_da_api(do_projeto(), &caminho, cancelamento)?;
+            let (lidas, outra) = lidas.ok_or_else(|| {
+                Falha::SemGitHub("o repositório do APK Runtime não está mais no GitHub".into())
+            })?;
+            let lidas = lidas.como_lista();
+            let lidas = lidas.ok_or_else(|| malformada("não é uma lista"))?;
+            publicadas.extend(lidas.iter().filter_map(publicada));
+            segue = outra;
+            if !segue {
+                break;
+            }
         }
-        let anexos = lida.campo("assets").and_then(Valor::como_lista);
-        let anexos = anexos.ok_or_else(|| malformada("sem assets"))?;
-        let texto = |de: &Valor, nome: &str| de.campo(nome)?.como_texto().map(str::to_owned);
-        let anexos = anexos
-            .iter()
-            .filter(|anexo| texto(anexo, "state").as_deref() == Some("uploaded"))
-            .filter_map(|anexo| {
-                Some((texto(anexo, "name")?, texto(anexo, "browser_download_url")?))
-            })
-            .collect();
-        Ok(Some(anexos))
+        publicadas.sort_by(|(a, _), (b, _)| Numero::ler(b).cmp(&Numero::ler(a)));
+        Ok((publicadas, segue))
     }
 
     /// A lista de arquivos da versão, ou por que ela não serve.
@@ -284,7 +287,9 @@ impl<R: Rede> GitHub<R> {
             arquivo.write_all(pedaco).map_err(|e| {
                 if e.kind() == ErrorKind::StorageFull {
                     let megas = parte.tamanho.div_ceil(1_000_000);
-                    format!("falta espaço no disco para baixar {megas} MB")
+                    format!(
+                        "falta espaço no disco para baixar {megas} MB: libere espaço e tente de novo"
+                    )
                 } else {
                     format!("o arquivo temporário: {e}")
                 }
@@ -307,6 +312,24 @@ impl<R: Rede> GitHub<R> {
     }
 }
 
+/// O número da versão e os endereços dos arquivos dela, se é uma do Runtime e não é prévia nem rascunho.
+fn publicada(lida: &Valor) -> Option<(String, Anexos)> {
+    let texto = |de: &Valor, nome: &str| de.campo(nome)?.como_texto().map(str::to_owned);
+    let numero = texto(lida, "tag_name")?.strip_prefix(COMECO)?.to_owned();
+    let sim = |nome: &str| lida.campo(nome) == Some(&Valor::Logico(true));
+    if !eh_numero(&numero) || sim("draft") || sim("prerelease") {
+        return None;
+    }
+    let anexos = lida.campo("assets").and_then(Valor::como_lista);
+    let anexos = anexos
+        .unwrap_or_default()
+        .iter()
+        .filter(|anexo| texto(anexo, "state").as_deref() == Some("uploaded"))
+        .filter_map(|anexo| Some((texto(anexo, "name")?, texto(anexo, "browser_download_url")?)))
+        .collect();
+    Some((numero, anexos))
+}
+
 fn endereco(anexos: &[(String, String)], nome: &str) -> Option<String> {
     let anexo = anexos.iter().find(|(n, _)| n == nome);
     anexo.map(|(_, endereco)| endereco.clone())
@@ -315,7 +338,7 @@ fn endereco(anexos: &[(String, String)], nome: &str) -> Option<String> {
 fn conferir_estado(estado: u16) -> Resultado<()> {
     match estado {
         200 => Ok(()),
-        outro => Err(format!("o GitHub respondeu com o erro {outro}")),
+        outro => Err(respondeu_com(outro)),
     }
 }
 

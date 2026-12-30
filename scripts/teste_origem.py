@@ -309,7 +309,7 @@ class Origem(unittest.TestCase):
         self.oferecer(dados)
         guardado = self.servidor.respostas["/guardado/app-v0.0.100/app-0.0.100.apk"]
         guardado.cai_em = len(dados) // 2
-        self.assertIn("o GitHub não foi alcançado: ", self.recusa())
+        self.assertIn("a conexão com o GitHub caiu no meio", self.recusa())
         guardado.cai_em = None
         self.certo("origem", "atualizar", PACOTE)
 
