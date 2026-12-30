@@ -57,6 +57,7 @@ POR_TESTE = (
     "teste_idioma",
     "teste_runtime",
     "teste_dmg",
+    "teste_instalar_sh",
 )
 NUCLEOS = {
     "teste_jit": 4,
@@ -87,6 +88,7 @@ DURACAO = {
     "teste_cofre": 15,
     "teste_runtime": 25,
     "teste_dmg": 60,
+    "teste_instalar_sh": 30,
     "teste_versoes": 90,
     "teste_rede": 15,
     "teste_integrar": 15,
