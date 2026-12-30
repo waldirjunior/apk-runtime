@@ -57,13 +57,31 @@ pub fn recusar_links(pasta: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Quanto dura, com muita folga, a consulta de `aberto`.
-const CONSULTA: Duration = Duration::from_millis(50);
-
 /// Quanto se espera por um app que está fechando. Ele sai antes, em 3,3 s
 /// (`host::hospedeiro::fechamento::PRAZO_DO_FIM`), a não ser que o Mac o tenha parado.
 const ESPERA_DO_FIM: Duration = Duration::from_secs(6);
 const ENTRE_TENTATIVAS: Duration = Duration::from_millis(10);
+
+/// Quantas vezes se tenta de novo uma trava presa, 50 ms ao todo. É muita folga para quem só a prende por um
+/// instante: a consulta de `aberto`, e o processo que nasce, ou falha ao nascer, com os arquivos abertos de quem
+/// o criou, que a segura depois de solta por até 0,3 ms.
+const OUTRAS_TENTATIVAS: usize = 5;
+
+/// Tenta tomar uma trava, e de novo se ela está presa: na primeira recusa ainda não se sabe se há um app aberto.
+pub(crate) fn insistir<T>(
+    mut tentar: impl FnMut() -> Result<T, TryLockError>,
+    mut esperar: impl FnMut(Duration),
+) -> Result<T, TryLockError> {
+    let mut tentativa = tentar();
+    for _ in 0..OUTRAS_TENTATIVAS {
+        if !matches!(tentativa, Err(TryLockError::WouldBlock)) {
+            break;
+        }
+        esperar(ENTRE_TENTATIVAS);
+        tentativa = tentar();
+    }
+    tentativa
+}
 
 /// A trava da Instalação, que o processo do app mantém enquanto roda e que vale até o arquivo ser
 /// fechado; erro se o app está aberto. Espera o que está fechando.
@@ -89,10 +107,7 @@ fn travar_esperando(
         tentativa = trava.try_lock();
     }
     if matches!(tentativa, Err(TryLockError::WouldBlock)) {
-        // Pode ser só alguém perguntando se o app está aberto: sem outra tentativa, a pergunta feita na
-        // hora em que ele abre o impediria de abrir.
-        esperar(CONSULTA);
-        tentativa = trava.try_lock();
+        tentativa = insistir(|| trava.try_lock(), esperar);
     }
     match tentativa {
         Ok(()) => Ok(trava),
@@ -175,7 +190,7 @@ mod testes {
             drop(pergunta.take());
         })
         .unwrap();
-        assert_eq!(esperas, [CONSULTA]);
+        assert_eq!(esperas, [ENTRE_TENTATIVAS]);
         assert!(aberto(&pasta));
         assert_eq!(
             travar(&pasta, "a.b").map(|_| ()),
@@ -201,7 +216,7 @@ mod testes {
         assert!(!aberto(&pasta), "para o usuário, ele fechou");
         thread::scope(|escopo| {
             let vivo = escopo.spawn(|| {
-                thread::sleep(CONSULTA * 4);
+                thread::sleep(ENTRE_TENTATIVAS * 20);
                 // O fim do processo solta as duas, em qualquer ordem.
                 drop(fechamento);
                 drop(app);

@@ -862,17 +862,26 @@ fn tomar_versao(pasta: &Path, outros: Outros) -> Resultado<File> {
 /// na primeira abertura. Aqui ele espera antes, com a versão nova ainda fora de vigor. Sem o preparo, o
 /// Runtime funciona do mesmo jeito.
 fn preparar(runtime: &Path, andamento: &Andamento) {
-    eprintln!("apk-runtime: o macOS está conferindo o Runtime novo; leva alguns segundos");
+    if let Err(falha) = tentar_o_preparo(runtime, andamento) {
+        eprintln!(
+            "apk-runtime: a primeira abertura vai demorar mais, porque o preparo falhou: {falha}"
+        );
+    }
+}
+
+fn tentar_o_preparo(runtime: &Path, andamento: &Andamento) -> Resultado<()> {
     andamento.conferencia(0.0);
     let programa = runtime.join(PREPARADOR);
-    let falha = match rodar_o_preparador(&programa, runtime, andamento) {
-        Ok(estado) if estado.success() => return,
-        Ok(estado) => estado.to_string(),
-        Err(erro) => format!("{}: {erro}", programa.display()),
-    };
-    eprintln!(
-        "apk-runtime: a primeira abertura vai demorar mais, porque o preparo falhou: {falha}"
-    );
+    if !programa.is_file() {
+        return Err(format!("falta {PREPARADOR}"));
+    }
+    eprintln!("apk-runtime: o macOS está conferindo o Runtime novo; leva alguns segundos");
+    let estado = rodar_o_preparador(&programa, runtime, andamento).map_err(em(&programa))?;
+    if estado.success() {
+        Ok(())
+    } else {
+        Err(estado.to_string())
+    }
 }
 
 /// O preparador escreve uma linha por arquivo com código, com quanto já foi, em bytes, e o total. Se quem o
