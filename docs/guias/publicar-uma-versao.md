@@ -67,9 +67,9 @@ O macOS pode pedir a senha do chaveiro, onde fica a chave que assina. Tudo apare
 
 **Só com a autorização do dono do projeto para aquela versão.** Os passos rodam na raiz do projeto e usam o [`scripts/gh-do-projeto`](../../scripts/gh-do-projeto). Ele chama o `gh`, a ferramenta do GitHub, sempre com a conta e o repositório do projeto. O `gh` puro usa a conta que estiver ativa no Mac, e a versão sairia no nome dela. O número do exemplo é o da primeira.
 
-1. **Confira as notas e crie um rascunho.** As notas são públicas, e o primeiro comando recusa um dado pessoal nelas. Só quem mantém o repositório o vê, e a tag só nasce quando ele é publicado. O commit é o que o `INDICE.txt` diz na primeira linha.
+1. **Confira as notas e crie um rascunho.** Escreva as notas em `saida/notas.md`. Elas são públicas, e o primeiro comando recusa um dado pessoal nelas. Só quem mantém o repositório o vê, e a tag só nasce quando ele é publicado. O commit é o que o `INDICE.txt` diz na primeira linha.
 2. **Envie os arquivos, e a lista por último, num comando só dela.** Dentro de um comando, o `gh` envia vários ao mesmo tempo, sem ordem certa. Se um envio parar no meio, repita o comando com `--clobber` no fim: ele troca o que já tinha chegado.
-3. **Confira o que chegou.** Baixe tudo do rascunho para outra pasta, que ainda não existe, e compare com o `INDICE.txt` da que foi montada. Todas as linhas têm de dizer `OK`.
+3. **Confira o que chegou.** Baixe tudo do rascunho para outra pasta, que ainda não existe, e compare com o `INDICE.txt` da que foi montada. Todas as linhas têm de dizer `OK`. A pasta também fica em `saida/`: um arquivo novo fora dela é uma mudança na árvore, e o `montar-versao` passaria a recusar.
 4. **Publique,** como a mais recente e nunca como prévia.
 5. **Rode a linha num Mac que nunca teve o projeto,** antes de anunciar.
 6. **Na primeira versão,** ponha no README [o texto que já está pronto](#o-texto-do-readme-para-o-dia).
@@ -77,13 +77,13 @@ O macOS pode pedir a senha do chaveiro, onde fica a chave que assina. Tudo apare
 ```sh
 pasta=saida/versoes/0.1.0
 # 1
-python3 scripts/conferir_envio.py --texto notas.md && scripts/gh-do-projeto release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file notas.md
+python3 scripts/conferir_envio.py --texto saida/notas.md && scripts/gh-do-projeto release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file saida/notas.md
 # 2
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/INDICE.txt "$pasta"/AVISOS.txt "$pasta"/instalar.sh "$pasta"/*.dmg "$pasta"/*.parte "$pasta"/*.tar.xz
 scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
-scripts/gh-do-projeto release download v0.1.0 --dir outra-pasta
-awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd outra-pasta && shasum -a 256 --check)
+scripts/gh-do-projeto release download v0.1.0 --dir saida/conferencia
+awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd saida/conferencia && shasum -a 256 --check)
 ```
 
 **Só passe ao 4 se todas as linhas disserem `OK`.** Se uma disser `FAILED`, não publique: envie aquele arquivo de novo, com `--clobber`, e repita o 3 noutra pasta. O passo 4 está separado porque, colado junto, ele publicaria também com um arquivo estragado.

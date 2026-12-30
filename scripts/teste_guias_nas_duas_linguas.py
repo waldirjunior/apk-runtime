@@ -8,6 +8,7 @@
 import json
 import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -122,6 +123,19 @@ class Comandos(unittest.TestCase):
         self.assertGreater(len(comandos), 5)
         nao_rodam = [(g, p) for g, p in sorted(comandos) if not os.access(RAIZ / p, os.X_OK)]
         self.assertEqual(nao_rodam, [])
+
+    def test_o_que_os_comandos_escrevem_nao_muda_a_arvore(self) -> None:
+        """Com um arquivo novo fora do que o git ignora, montar-versao recusa a árvore."""
+        for pasta in (g.PORTUGUES, g.INGLES):
+            guia = f"{pasta}publicar-uma-versao.md"
+            blocos = "".join(BLOCO.findall(self.guias[guia]))
+            escritos = set(re.findall(r"--(?:notes-file|dir) (\S+)", blocos))
+            self.assertEqual(len(escritos), 2, guia)
+            comando = ["git", "check-ignore", *escritos]
+            ignorados = subprocess.run(
+                comando, cwd=RAIZ, capture_output=True, text=True, check=False
+            ).stdout.split()
+            self.assertEqual(escritos - set(ignorados), set(), guia)
 
 
 if __name__ == "__main__":
