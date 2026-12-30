@@ -368,5 +368,55 @@ class QuemMontou(unittest.TestCase):
         self.assertNotIn("mac", textos.splitlines())
 
 
+class OGuia(ComVersao):
+    """Os comandos do guia de publicar, nas duas línguas."""
+
+    guias = tuple(RAIZ / f"docs/{pasta}/publicar-uma-versao.md" for pasta in ("guias", "en/guides"))
+
+    def test_o_comando_que_compara_com_o_indice(self) -> None:
+        arquivos = [item for item in self.versao.pasta.iterdir() if item.is_file()]
+        resumos = {arquivo.name: resumo(arquivo.read_bytes()) for arquivo in arquivos}
+        baixada = self.pasta / "outra-pasta"
+        shutil.copytree(self.versao.pasta, baixada)
+        indice = conferir_versao.indice(self.versao, resumos)
+        (self.versao.pasta / "INDICE.txt").write_text(indice, "utf-8")
+        for guia in self.guias:
+            [comando] = re.findall(r"^awk .*INDICE\.txt.*$", guia.read_text("utf-8"), re.M)
+
+            def comparar(comando: str = comando) -> int:
+                ambiente = {"PATH": "/usr/bin:/bin", "pasta": str(self.versao.pasta)}
+                shell = ["/bin/bash", "-c", comando]
+                return subprocess.run(
+                    shell, cwd=self.pasta, env=ambiente, capture_output=True, check=False
+                ).returncode
+
+            with self.subTest(guia.parent.name):
+                self.assertEqual(comparar(), 0)
+                parte = baixada / self.parte
+                certa = parte.read_bytes()
+                parte.write_bytes(certa + b"x")
+                self.assertNotEqual(comparar(), 0)
+                parte.unlink()
+                self.assertNotEqual(comparar(), 0)
+                parte.write_bytes(certa)
+
+    def test_nada_sai_por_outra_conta_nem_sem_conferir_as_notas(self) -> None:
+        for guia in self.guias:
+            with self.subTest(guia.parent.name):
+                texto = guia.read_text("utf-8")
+                comandos = re.findall(
+                    r"^.*\brelease (?:create|upload|download|edit) .*$", texto, re.M
+                )
+                self.assertGreaterEqual(len(comandos), 5)
+                for comando in comandos:
+                    self.assertRegex(comando, r"(?:^|&& )scripts/gh-do-projeto release ")
+                    if "--notes-file notas.md" in comando:
+                        self.assertTrue(
+                            comando.startswith(
+                                "python3 scripts/conferir_envio.py --texto notas.md && "
+                            )
+                        )
+
+
 if __name__ == "__main__":
     unittest.main()

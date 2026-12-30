@@ -206,7 +206,7 @@ O teste usa a janela sem ela aparecer ([`teste_painel.py`](../../scripts/teste_p
 Quem nunca teve o projeto precisa de um caminho até a janela aberta que não passe por compilar. Num Mac com Apple Silicon e macOS 14.4 ou mais novo, é colar isto no Terminal:
 
 ```sh
-curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
+curl --proto '=https' -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
 ```
 
 **Por que não um DMG baixado pelo navegador.** O que um navegador baixa ganha do macOS a marca de quarentena. Com ela, um app que a Apple não notarizou não abre com um clique. O APK Runtime não é notarizado, porque o projeto não paga a conta de desenvolvedor da Apple. O que o `curl` baixa não ganha a marca ([medido](../pesquisa/instalador-para-baixar.md#sem-conta-da-apple)).
@@ -218,20 +218,34 @@ curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/
 3. Confere a assinatura do app, copia-o e só então o põe no lugar do de antes, se havia um.
 4. Apaga o que baixou e abre a janela. Com `| bash -s -- --sem-abrir`, não abre.
 
-O app vai para `/Applications` ou, se a pessoa não pode escrever lá, para a pasta Aplicativos dela. Os apps já instalados e os dados deles não são tocados. Se algo falha, ou com Ctrl+C no meio, nada muda e nada sobra no disco.
+O app vai para `/Applications` ou, se a pessoa não pode escrever lá, para a pasta Aplicativos dela. Se lá já há um APK Runtime que ela não pode trocar, ele diz que os dois ficam. Os apps já instalados e os dados deles não são tocados.
+
+**Se algo falha, ou com Ctrl+C no meio, nada muda e nada sobra no disco.** Há duas exceções, e nas duas é só rodar a linha de novo:
+
+- O Mac desligou, ou o script foi morto à força. O que ele baixou fica no disco, e o APK Runtime de antes pode ter saído do lugar. A execução seguinte apaga um e devolve o outro.
+- O Mac não deixou pôr o app novo nem devolver o de antes. O script diz o caminho exato em que o de antes ficou, e não o apaga.
+
+Roda uma instalação de cada vez neste Mac: a segunda diz que há outra e para.
 
 **O que ele nunca faz:** pedir senha, usar `sudo`, mudar uma configuração do Mac ou tirar a marca de quarentena. Se algo no Mac puser a marca no que ele baixou, ou se uma regra de empresa proibir o app, ele diz e para.
 
 ### Em quem você confia
 
-**Na primeira instalação, no HTTPS e na conta do projeto no GitHub.** Quem tomasse essa conta poderia trocar o script e o DMG juntos. O SHA-256 dentro do script não protege disso: ele pega um download estragado ou um DMG de outra versão. A assinatura do app também não diz quem o fez, porque não há um certificado por trás dela.
+**Na primeira instalação, em tudo o que pode mudar o que a linha traz:**
 
-**Depois de instalado, na chave do projeto.** As atualizações pela janela só entram [com a assinatura dela](#o-runtime-se-atualiza-e-só-aceita-o-que-o-projeto-assinou), que não fica no GitHub. Rodar a linha de novo é outra primeira instalação, e volta a depender só do HTTPS e da conta.
+- Qualquer conta, token ou automação que possa escrever no repositório do projeto. Quem tomasse um deles poderia trocar o script e o DMG juntos, ou publicar outra versão.
+- O GitHub, que guarda e entrega os arquivos.
+- O Mac em que a versão é montada.
+- O HTTPS, que vale o que valem os certificados do seu Mac. Numa empresa que inspeciona a rede, ela está no meio. O `--proto '=https'` da linha recusa um desvio para um endereço sem HTTPS.
+
+O SHA-256 dentro do script não protege disso: ele pega um download estragado ou um DMG de outra versão. A assinatura do app também não diz quem o fez, porque não há um certificado por trás dela.
+
+**Depois de instalado, na chave do projeto.** As atualizações pela janela só entram [com a assinatura dela](#o-runtime-se-atualiza-e-só-aceita-o-que-o-projeto-assinou), que não fica no GitHub. Rodar a linha de novo é outra primeira instalação, e volta a depender de tudo o que está na lista acima.
 
 **Para ler o script antes de rodar:**
 
 ```sh
-curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh -o instalar.sh
+curl --proto '=https' -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh -o instalar.sh
 less instalar.sh
 bash instalar.sh
 ```

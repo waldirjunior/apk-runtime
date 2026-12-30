@@ -38,30 +38,37 @@ macOS may ask for the password of the keychain that holds the signing key. Every
 - A tree with uncommitted changes, or a package from another commit or changed after it was made.
 - A number that isn't higher than the last version's, or a key the package itself wouldn't accept.
 - A component whose licence is still undecided.
-- A file that is missing, is extra or belongs to another version. The Runtime in the DMG, the one in the parts and the one in the package are compared file by file.
-- Personal data of whoever built it: the account's name and folder, the computer's name, the e-mail and the account number. In the DMG it is searched for on the raw disk, including what was deleted. In the sources, inside the compressed file.
+- A file that is missing, is extra or belongs to another version. The Runtime in the DMG, the one in the parts and the one in the package are compared file by file, along with the executable mark.
+- An `instalar.sh` that isn't, letter by letter, the template filled in for that DMG.
+- A DMG with something extra or missing, even a link or an empty folder, or with an app whose signature doesn't match.
+- A list that wasn't signed by one of the package's keys.
+- Personal data of whoever built it: the account's name, folder and number, the computer's name, with and without the network's domain, and git's name and e-mail, the clone's and the account's. In the DMG it is searched for on the raw disk, including what was deleted. In the parts and in the sources, in what is compressed, and inside each `.jar`, `.apk` and `.zip`.
+
+**What it doesn't see.** If one of those pieces of data is missing, or if a `.zip` doesn't open, the command says at the end what it didn't search for. Chromium's `.pak` files aren't opened: a sixth of the resources in the largest one are in Brotli, which macOS's Python can't read. They come ready-made from CEF, and our build only copies them.
 
 ## Publishing
 
-**Only with the project owner's authorisation for that version.** The steps use `gh`, GitHub's tool, in the folder of the version that was built. The number in the example is the first one's.
+**Only with the project owner's authorisation for that version.** The steps run at the project's root and use [`scripts/gh-do-projeto`](../../../scripts/gh-do-projeto) (the project's gh). It calls `gh`, GitHub's tool, always with the project's account and repository. Plain `gh` uses whichever account is active on the Mac, and the version would come out in that account's name. The number in the example is the first one's.
 
-1. **Create a draft.** Only the repository's maintainers see it, and the tag is only born when it is published. The commit is the one on the first line of `INDICE.txt`.
-2. **Upload the files, and the list last,** in the order of `INDICE.txt`.
-3. **Check what arrived.** Download everything from the draft to another folder and compare it with `INDICE.txt`.
+1. **Check the notes and create a draft.** The notes are public, and the first command refuses personal data in them. Only the repository's maintainers see it, and the tag is only born when it is published. The commit is the one on the first line of `INDICE.txt`.
+2. **Upload the files, and the list last, in a command of its own.** Within one command, `gh` uploads several at once, in no fixed order. If an upload stops halfway, repeat the command with `--clobber` at the end: it replaces what had already arrived.
+3. **Check what arrived.** Download everything from the draft to another folder, one that doesn't exist yet, and compare it with the `INDICE.txt` of the one that was built. Every line has to say `OK`.
 4. **Publish it,** as the latest and never as a pre-release.
 5. **Run the line on a Mac that never had the project,** before announcing it.
 6. **For the first version,** put in the README [the text that is already written](#the-readme-text-for-the-day).
 
 ```sh
+pasta=saida/versoes/0.1.0
 # 1
-gh release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file notas.md
+python3 scripts/conferir_envio.py --texto notas.md && scripts/gh-do-projeto release create v0.1.0 --draft --target COMMIT --title "APK Runtime 0.1.0" --notes-file notas.md
 # 2
-gh release upload v0.1.0 INDICE.txt AVISOS.txt instalar.sh *.dmg *.parte *.tar.xz
-gh release upload v0.1.0 *.lista
+scripts/gh-do-projeto release upload v0.1.0 "$pasta"/INDICE.txt "$pasta"/AVISOS.txt "$pasta"/instalar.sh "$pasta"/*.dmg "$pasta"/*.parte "$pasta"/*.tar.xz
+scripts/gh-do-projeto release upload v0.1.0 "$pasta"/*.lista
 # 3
-gh release download v0.1.0 --dir outra-pasta
+scripts/gh-do-projeto release download v0.1.0 --dir outra-pasta
+awk 'NR > 2 { print $3 "  " $1 }' "$pasta/INDICE.txt" | (cd outra-pasta && shasum -a 256 --check)
 # 4
-gh release edit v0.1.0 --draft=false --prerelease=false --latest
+scripts/gh-do-projeto release edit v0.1.0 --draft=false --prerelease=false --latest
 ```
 
 **Why a draft.** Once published, the version becomes the one that `releases/latest/download/instalar.sh` delivers. If the files were uploaded afterwards, the line would fail until the DMG arrived. With a draft, everything appears at once.
@@ -70,9 +77,23 @@ gh release edit v0.1.0 --draft=false --prerelease=false --latest
 
 **Why never as a pre-release.** To GitHub, the latest is the last one that is neither a pre-release nor a draft, by the date of the commit ([documentation](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)). Marked as a pre-release, the line would keep installing the previous version. The Runtime's own search ignores pre-releases too ([`runtime.rs`](../../../crates/instalador/src/origem/runtime.rs)).
 
-**Immutable releases are worth turning on** in the repository's settings. Once a version is published, not even someone who took over the account could swap a file or the tag. In exchange, a forgotten file takes a new version ([documentation](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)). It is the project owner's decision.
+**Immutable releases** are a setting of the repository, and the project owner decides whether to turn it on ([documentation](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)).
 
-**If a version comes out with a defect,** publish another, with a higher number. An installed Runtime doesn't accept a lower one, and deleting the bad version doesn't take it away from those who have it.
+- **What they give:** once a version is published, nobody swaps one of its files or its tag.
+- **What they don't give:** someone who took over the account could still publish another version, or change which one is the latest. The line follows the latest, so they don't protect it.
+- **What they cost:** a forgotten file takes a new version.
+
+**If a version comes out with a defect,** the line keeps installing it for as long as it is the latest. There are two steps:
+
+1. **Stop the delivery.** Mark the bad one as a pre-release, and the previous one as the latest. The line goes back to installing the previous one, and the Runtime's search stops offering the bad one.
+2. **Publish another, with a higher number.** That is the only way out for those who installed the bad one: the Runtime doesn't accept a lower number, not even by running the line again.
+
+```sh
+scripts/gh-do-projeto release edit v0.2.0 --prerelease
+scripts/gh-do-projeto release edit v0.1.0 --latest
+```
+
+The first version has no previous one. Marked as a pre-release, the line fails with an error from `curl` and installs nothing, until the next one comes out.
 
 ## The README text for the day
 
@@ -83,7 +104,7 @@ Today the README says there is no version to download. On the day of the first o
 
 On a Mac with Apple Silicon and macOS 14.4 or later, paste this in the Terminal:
 
-    curl -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
+    curl --proto '=https' -fsSL https://github.com/waldirjunior/apk-runtime/releases/latest/download/instalar.sh | bash
 
 The script downloads the APK Runtime from this page, checks it, puts it in the Applications folder
 and opens its window. It asks for no password and doesn't use sudo. It is a 174 MB download and takes
