@@ -305,7 +305,7 @@ impl<R: Rede> GitHub<R> {
                 }
                 recebidos += pedaco.len() as u64;
                 let recebido = match recebidos > maior {
-                    true => Err(format!("a resposta passou de {maior} bytes")),
+                    true => Err(format!("a resposta passou de {maior} bytes: tente de novo")),
                     false => receber(pedaco),
                 };
                 recebido.inspect_err(|motivo| recusado = Some(motivo.clone()))
