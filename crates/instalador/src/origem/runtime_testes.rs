@@ -1459,7 +1459,7 @@ fn a_versao_mais_nova_recusada_nao_esconde_o_erro_que_passa() {
         let de_outra_chave = m.procurar().unwrap_err().to_string();
         for motivo in [sem_arquivo, de_outra_chave] {
             assert!(
-                motivo.contains("caiu no meio") || motivo.contains("versão 0.3.0: "),
+                motivo.contains("caiu no meio") || motivo.contains("versão 0.3.0 não veio: "),
                 "{motivo}"
             );
         }
@@ -1517,4 +1517,35 @@ fn so_com_previas_nas_partes_lidas_o_caminho_e_baixar_de_novo() {
         .clone();
     m.rede.responder(&api(VERSOES), 200, &segue, &publicada);
     assert_eq!(m.procurar(), Ok(Procurada::Nenhuma));
+}
+
+/// O erro na lista da 0.3.0 pode não passar nunca. Com ele, a pessoa fica sabendo da 0.4.0 e do que fazer.
+#[test]
+fn o_erro_que_nao_passa_nao_esconde_que_o_caminho_e_baixar_de_novo() {
+    let m = Mundo::novo();
+    m.com_chaves("0.3.0", &[&PRIVADA], &PRIVADA);
+    m.rede.responder(&Mundo::da_lista("0.3.0"), 404, &[], b"");
+    m.tags(&["v0.3.0"]);
+    let baixar = "Se tentar de novo não resolver, baixe o APK Runtime de novo em github.com/";
+    let so_o_erro = m.recusa();
+    assert!(
+        so_o_erro.starts_with("a lista de arquivos da versão 0.3.0 não veio: ")
+            && so_o_erro.contains(baixar)
+            && !so_o_erro.contains("0.4.0"),
+        "{so_o_erro}"
+    );
+    m.com_chaves("0.4.0", &[&OUTRA], &OUTRA);
+    m.tags(&["v0.3.0", "v0.4.0"]);
+    let os_dois = m.recusa();
+    assert!(
+        os_dois.contains("erro 404")
+            && os_dois.contains(baixar)
+            && os_dois
+                .contains("a versão 0.4.0 já saiu, e este não a aceita, porque não foi assinada"),
+        "{os_dois}"
+    );
+    // O conserto continua a não pôr uma velha por isso.
+    m.estragar();
+    assert_eq!(m.consertar(Some("0.0.9")).unwrap_err().to_string(), os_dois);
+    assert_eq!(m.numero(), "0.1.0");
 }
