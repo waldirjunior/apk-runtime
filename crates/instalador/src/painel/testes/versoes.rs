@@ -409,7 +409,7 @@ fn a_versao_nova_do_apk_runtime_aparece_acima_da_lista_e_entra_a_pedido() {
     let instalando = andamento(0.5);
     assert_eq!(
         (instalando.texto.as_str(), instalando.quanto),
-        ("Instalando a versão nova do APK Runtime…", None)
+        ("Instalando o APK Runtime…", None)
     );
     j.falso.mudar(|m| m.presas.clear());
     let texto = "APK Runtime atualizado para a versão 0.2.0. Os apps abertos e esta janela seguem com a \
@@ -580,15 +580,24 @@ fn a_versao_que_a_pessoa_usava_volta_a_pedido() {
         },
         None,
     );
+    let na_faixa = || {
+        let novidade = j.painel.tela().novidade.unwrap();
+        (novidade.texto, novidade.botao.texto)
+    };
+    let no_menu = || j.painel.tela().repor.map(|b| (b.texto, b.ligado));
+    let voltar = "Voltar à 0.0.9".to_owned();
+    let saiu = "Saiu a versão 0.2.0 do APK Runtime.".to_owned();
+    assert_eq!(na_faixa(), (saiu, "Atualizar".into()), "a nova vem antes");
+    assert_eq!(no_menu(), Some((voltar.clone(), true)));
     let pode_voltar = "A versão 0.0.9 do APK Runtime, a que você usava, pode voltar.";
-    let novidade = j.painel.tela().novidade.unwrap();
-    assert_eq!(novidade.texto, pode_voltar, "vem antes da nova");
-    assert_eq!(novidade.botao.texto, "Voltar à 0.0.9");
     assert!(j.painel.fazer(Acao::ProcurarRuntime));
     assert_eq!(fim(&j), (pode_voltar.into(), TipoDeAviso::Recado));
+    assert_eq!(na_faixa(), (pode_voltar.into(), voltar.clone()));
+    assert_eq!(no_menu(), Some((voltar, true)));
 
     j.falso.mudar(|m| m.presas = vec!["repor o Runtime"]);
     j.clicar("Voltar à 0.0.9");
+    assert!(!no_menu().unwrap().1, "um trabalho por vez");
     j.clicar("Cancelar");
     assert_eq!(j.pronta().aviso, None);
     j.falso.mudar(|m| {
@@ -603,6 +612,7 @@ fn a_versao_que_a_pessoa_usava_volta_a_pedido() {
     let texto = "APK Runtime de volta à versão 0.0.9, a que você usava. Os apps abertos e esta janela \
                  seguem com a de antes até fechar.";
     assert_eq!(fim(&j), (texto.into(), TipoDeAviso::Feito));
+    assert_eq!(no_menu(), None);
 }
 
 /// O conserto que põe outra versão no lugar da que a pessoa usava diz como voltar a ela.

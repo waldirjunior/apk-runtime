@@ -526,6 +526,7 @@ fn botoes(tela: &Tela) -> Vec<Botao> {
     todos.extend(tela.aviso.iter().map(|a| a.fechar.clone()));
     todos.extend(tela.trabalho.iter().flat_map(|t| t.cancelar.clone()));
     todos.extend(tela.novidade.iter().map(|n| n.botao.clone()));
+    todos.extend(tela.repor.clone());
     todos
 }
 

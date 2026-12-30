@@ -250,7 +250,7 @@ impl<M: Motor> Painel<M> {
                 self.andar_o_trabalho(desistir, texto, Some(quanto), Some(fracao));
             }
             runtime::Passo::Instalando(_, fracao) => {
-                let texto = format!("Instalando a versão nova {DO_RUNTIME}…");
+                let texto = "Instalando o APK Runtime…".to_owned();
                 self.andar_o_trabalho(desistir, texto, None, Some(fracao));
             }
         }
@@ -392,22 +392,15 @@ fn com_a_ressalva(texto: String, ressalva: Option<String>) -> Dito {
 }
 
 impl Estado {
-    /// A versão nova do APK Runtime, acima da lista. Antes dela, a que a pessoa usava e um conserto trocou: de volta a
-    /// ela, uma mais nova que a de que a pessoa tinha saído é anunciada em seguida.
+    /// A versão nova do APK Runtime, acima da lista. Sem uma, a que a pessoa usava e um conserto trocou: um conserto
+    /// de segurança não espera a pessoa voltar de versão antes. O menu oferece a que ela usava nos dois casos.
     pub(super) fn novidade(&self, livre: bool) -> Option<Novidade> {
-        if let Some(escolhida) = &self.do_runtime.escolhida {
+        let Some(nova) = &self.do_runtime.versao_nova else {
             return Some(Novidade {
-                texto: pode_voltar(escolhida),
-                botao: Botao {
-                    ligado: livre,
-                    ..botao(
-                        &format!("Voltar à {escolhida}"),
-                        Comando::Fazer(Acao::ReporRuntime),
-                    )
-                },
+                texto: pode_voltar(self.do_runtime.escolhida.as_ref()?),
+                botao: self.voltar_a_escolhida(livre)?,
             });
-        }
-        let nova = self.do_runtime.versao_nova.as_ref()?;
+        };
         Some(Novidade {
             texto: self.do_runtime.anuncio(nova),
             botao: Botao {
@@ -418,6 +411,17 @@ impl Estado {
                     botao("Atualizar", Comando::Fazer(Acao::AtualizarRuntime))
                 }
             },
+        })
+    }
+
+    pub(super) fn voltar_a_escolhida(&self, livre: bool) -> Option<Botao> {
+        let escolhida = self.do_runtime.escolhida.as_ref()?;
+        Some(Botao {
+            ligado: livre,
+            ..botao(
+                &format!("Voltar à {escolhida}"),
+                Comando::Fazer(Acao::ReporRuntime),
+            )
         })
     }
 

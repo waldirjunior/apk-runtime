@@ -16,6 +16,7 @@ use crate::painel::{Acao, Botao, Comando, LinhaDeApp, Tela};
 
 pub struct Menus {
     procurar: Retained<NSMenuItem>,
+    repor: Retained<NSMenuItem>,
     consertar: Retained<NSMenuItem>,
     escolher: Retained<NSMenuItem>,
     app: Retained<NSMenu>,
@@ -53,6 +54,8 @@ impl Menus {
         do_programa.setAutoenablesItems(false);
         let procurar = NSMenuItem::new(mtm);
         do_programa.addItem(&procurar);
+        let repor = NSMenuItem::new(mtm);
+        do_programa.addItem(&repor);
         let consertar = NSMenuItem::new(mtm);
         do_programa.addItem(&consertar);
         do_programa.addItem(&NSMenuItem::separatorItem(mtm));
@@ -105,6 +108,7 @@ impl Menus {
         NSApplication::sharedApplication(mtm).setMainMenu(Some(&barra));
         Menus {
             procurar,
+            repor,
             consertar,
             escolher,
             app,
@@ -113,6 +117,12 @@ impl Menus {
 
     pub fn mostrar_do_programa(&self, controle: &Controle, tela: &Tela) {
         por(controle, &self.procurar, &tela.procurar);
+        self.repor.setHidden(tela.repor.is_none());
+        match &tela.repor {
+            Some(repor) => por(controle, &self.repor, repor),
+            // Fora do menu, ele não atende nem pelo nome de antes.
+            None => self.repor.setTitle(ns_string!("")),
+        }
         por(controle, &self.consertar, &tela.consertar);
     }
 

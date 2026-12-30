@@ -956,13 +956,16 @@ fn oferece(tela: &Tela, comando: &Comando) -> bool {
     let do_centro = tela.centro.iter().flat_map(|c| &c.botao);
     let do_trabalho = tela.trabalho.iter().flat_map(|t| &t.cancelar);
     let da_novidade = tela.novidade.iter().map(|n| &n.botao);
+    let do_menu = [&tela.procurar, &tela.consertar]
+        .into_iter()
+        .chain(&tela.repor);
     da_folha
         .chain(da_lista)
         .chain(do_aviso)
         .chain(do_centro)
         .chain(do_trabalho)
         .chain(da_novidade)
-        .chain([&tela.procurar, &tela.consertar])
+        .chain(do_menu)
         .any(|b| b.ligado && b.comando == *comando)
 }
 
@@ -1053,6 +1056,7 @@ impl Estado {
             apps: apps.map(|app| linha(app, livre)).collect(),
             novidade: self.novidade(livre),
             procurar: self.procurar_no_menu(livre),
+            repor: self.voltar_a_escolhida(livre),
             consertar: Botao {
                 ligado: livre,
                 ..botao(
