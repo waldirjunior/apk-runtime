@@ -38,6 +38,7 @@ LIGAR = f"menu {NOME};Ligar a um endereço do GitHub…"
 BAIXAR = f"Baixar a versão 2.0 de {NOME}"
 PROCURAR_RUNTIME = "programa Procurar versão nova do APK Runtime"
 CONSERTAR_RUNTIME = "programa Conferir e consertar o APK Runtime"
+VOLTAR_RUNTIME = "programa Voltar à 0.1.0"
 
 
 def ocupada(tela: Tela) -> bool:
@@ -250,6 +251,41 @@ class DoRuntime(ComVersoes):
         janela.fazer(CONSERTAR_RUNTIME)
         dito = "O APK Runtime está inteiro, como foi instalado."
         janela.esperar(lambda t: t.diz(dito), "a conferência")
+        self.voltar_pelo_menu(janela)
+
+    def voltar_pelo_menu(self, janela: JanelaDeTeste) -> None:
+        """A versão que a pessoa escolheu ao voltar, e que um conserto trocou, volta pelo menu com o
+        app dela. A 0.1.0 não está no GitHub."""
+        fora_do_menu = {"erro": f"{VOLTAR_RUNTIME.removeprefix('programa ')} não está no menu"}
+        janela.terminar()
+        self.rodar(self.velha, "runtime", "voltar")
+        (self.runtimes / "atual/AVISOS.txt").write_text("mudou", encoding="utf-8")
+        janela = JanelaDeTeste(self, self.programa, "--github", self.servidor.endereco)
+        janela.esperar(lambda t: t.ligado(f"Abrir {NOME}"), "o app na lista")
+        self.assertEqual(janela.pedir(VOLTAR_RUNTIME), fora_do_menu)
+        janela.fazer(CONSERTAR_RUNTIME)
+        dito = "APK Runtime consertado com a versão 0.2.0, a de que você tinha voltado"
+        janela.esperar(lambda t: t.diz(dito), "o conserto com a outra versão")
+        self.assertEqual(janela.pedir(VOLTAR_RUNTIME), fora_do_menu)
+
+        janela.terminar()
+        do_programa = self.programa.parent / "Runtime"
+        subprocess.run(["cp", "-cR", str(self.velha), str(do_programa)], check=True)
+        janela = JanelaDeTeste(self, self.programa, "--github", self.servidor.endereco)
+        janela.esperar(lambda t: t.ligado("Voltar à 0.1.0"), "a que pode voltar")
+        self.assertEqual(self.em_vigor(), "0.2.0", "sem o clique, nada muda")
+        self.servidor.caminhos()
+        janela.fazer(PROCURAR_RUNTIME)
+        janela.esperar(
+            lambda t: self.servidor.pedidos and t.ligado("Voltar à 0.1.0"),
+            "o fim da procura, com a outra ainda à mão",
+        )
+        janela.fazer(VOLTAR_RUNTIME)
+        dito = "APK Runtime de volta à versão 0.1.0, a que você usava."
+        janela.esperar(lambda t: t.diz(dito), "a volta")
+        self.assertEqual(self.em_vigor(), "0.1.0")
+        self.assertEqual(self.baixadas(), [], "ela veio do app")
+        self.assertEqual(janela.pedir(VOLTAR_RUNTIME), fora_do_menu)
 
     def test_sem_a_chave_o_menu_diz_que_nao_sabe(self) -> None:
         shutil.rmtree(self.runtimes)
