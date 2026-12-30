@@ -1071,17 +1071,13 @@ fn o_arquivo_temporario_nao_tem_nome() {
     let nosso = format!("apk-runtime-{}-", std::process::id());
     let mut arquivo = arquivo_temporario().unwrap();
     arquivo.write_all(b"abc").unwrap();
+    // O de outro teste também está na pasta por um instante, mas perde o nome antes de ter conteúdo.
     let com_nome = fs::read_dir(std::env::temp_dir())
         .unwrap()
-        .filter(|i| {
-            i.as_ref()
-                .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .starts_with(&nosso)
-        })
-        .count();
-    assert_eq!(com_nome, 0);
+        .flatten()
+        .filter(|i| i.file_name().to_string_lossy().starts_with(&nosso))
+        .any(|i| fs::read(i.path()).is_ok_and(|lido| lido == b"abc"));
+    assert!(!com_nome);
     arquivo.rewind().unwrap();
     let mut lido = String::new();
     arquivo.read_to_string(&mut lido).unwrap();
