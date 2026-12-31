@@ -1,0 +1,144 @@
+Meta L0.2 no Linux x86_64 (WSL 2), medida em 2026-12-31 sobre o commit f14fb2a.
+A verificação do macOS (./verificar) não rodou.
+
+== Ambiente (WSL 2)
+Sistema:      Linux x86_64 sob WSL 2 (não é Linux instalado direto no hardware)
+Kernel:       6.18.58.1-microsoft-standard-WSL2 (saída de uname -r)
+Distribuição: Ubuntu 24.04.5 LTS (Noble Numbat)
+Ferramentas:  Rust 1.92.0 (ded5c06cf 2025-12-08), cargo 1.92.0 (344c4567c 2025-10-21),
+              Python 3.12.3, git 2.43.0, ruff 0.17.7, clang-format 23.1.8
+
+== Escopo implementado (11 arquivos linux.rs, zero toque em macOS ou arquivos compartilhados)
+Todos os contratos do ADR 0050 para `constantes`, `imagem` e `sistema` no Linux foram implementados
+exclusivamente nos arquivos `linux.rs` correspondentes (nenhum `falta!` restante nessas três áreas):
+
+1.  crates/host/src/constantes/linux.rs
+    - As 13 categorias de `TABELAS` e os 6 `NIVEIS` de opções de socket do Android 16 (arm64) para
+      Linux x86_64 glibc: traduz corretamente `O_DIRECTORY`/`O_NOFOLLOW`/`O_DIRECT`, `EAI_*`
+      negativos da glibc (`EAI_ADDRFAMILY = -9`, `EAI_PROTOCOL` sem equivalente), `AI_*`, `_SC_*`,
+      `SOCK_NONBLOCK`/`SOCK_CLOEXEC`, `SO_DOMAIN`, `IP_MULTICAST_ALL`, `TCP_USER_TIMEOUT` e `UDP_*`.
+    - `OPCOES_FIXAS = &[]` (o kernel Linux tem `IP_MULTICAST_ALL` nativamente).
+    - `OPCAO_SEM_EQUIVALENTE = libc::ENOPROTOOPT`.
+2.  crates/host/src/imagem/linux.rs
+    - `reservar`: mapeamento anônimo contínuo nascendo `PROT_READ | PROT_EXEC` (W^X), alinhado a
+      16 KB (`PAGINA`) mesmo com página do SO de 4 KB (descartando sobras nas pontas com `munmap`).
+    - `gravar_codigo`: alterna `PROT_READ | PROT_WRITE` apenas durante a cópia e devolve
+      `PROT_READ | PROT_EXEC` ao final (nunca W+X simultâneo).
+    - `proteger`: consulta `sistema::memoria::regiao` e recusa trechos com `PROT_EXEC` (`EACCES`),
+      como o macOS recusa `MAP_JIT`; aplica `mprotect(..., PROT_READ)` em trechos de dados.
+3.  crates/host/src/sistema/linux.rs
+    - `errno` e `definir_errno` sobre `*libc::__errno_location()`.
+4.  crates/host/src/sistema/espera/linux.rs
+    - `esperar`, `acordar` e `acordar_todas` sobre `syscall(SYS_futex)` com `FUTEX_WAIT_PRIVATE`
+      (prazo relativo em `CLOCK_MONOTONIC`) e `FUTEX_WAKE_PRIVATE`.
+5.  crates/host/src/sistema/memoria/linux.rs
+    - `aconselhar` via `libc::madvise` (inclui `MADV_FREE`).
+    - `regiao` lendo `/proc/self/maps` (distingue privada anônima de compartilhada e mapeamento de arquivo).
+    - `ler` via `libc::process_vm_readv` no próprio processo (devolve `EFAULT` sem `SIGSEGV`).
+6.  crates/host/src/sistema/processo/linux.rs
+    - `consumo` e `consumo_da_thread` via `getrusage` (`RUSAGE_SELF`, `RUSAGE_CHILDREN`,
+      `RUSAGE_THREAD`), convertendo `ru_maxrss` de KiB para bytes (`saturating_mul(1024)`).
+    - `aleatorios` via `libc::getrandom` em laço (tratando `EINTR` e leituras parciais).
+    - `cpu_tem` devolve `false` (sem afirmar recursos Arm `FEAT_*` não confirmados em x86_64).
+7.  crates/host/src/sistema/sinais/linux.rs
+    - `tratar` e `mudar_mascara` usando `sigset_t` via `sigemptyset`/`sigaddset`/`sigismember`,
+      impedindo bloqueio de `SIGBUS` e `SIGSEGV`, preservando `errno` no tratador e preenchendo
+      `sp`/`pc`/`pstate` a partir de `ucontext_t` (`REG_RSP`/`REG_RIP`/`REG_EFL` em x86_64).
+8.  crates/host/src/sistema/tempo/linux.rs
+    - `relogio` mapeando os 8 relógios `CLOCK_*` (0..=7) do Android para os do kernel Linux;
+      `monotonico_ns` em `CLOCK_MONOTONIC`.
+9.  crates/host/src/sistema/threads/linux.rs
+    - `id` via `SYS_gettid`, `pilha` via `pthread_getattr_np` + `pthread_attr_getstack` (também na
+      thread principal), `nome`/`definir_nome` via `pthread_getname_np`/`pthread_setname_np` e `cpu`
+      via `sched_getcpu`.
+10. crates/host/src/sistema/arquivos/linux.rs
+    - `caminho_do_descritor` via validação `fcntl(F_GETFD)` + `read_link("/proc/self/fd/{fd}")`,
+      `estado_do_android` direto de `libc::stat` e `volume` via `host_libc_statvfs`.
+11. crates/host/src/sistema/fluxos/linux.rs
+    - `padrao` devolvendo `stdin`, `stdout` e `stderr` da glibc.
+
+As demais áreas fora de L0.2 (fila, quadros, rede, cofre, sandbox, painel, etc.) permanecem
+inalteradas e continuam falhando pelo nome no Linux.
+
+== Validação com teste de integração Linux (crates/host/tests/l02_linux.rs)
+Adicionado alvo de integração guardado por `#![cfg(target_os = "linux")]` (sem efeito no macOS ou
+Windows) cobrindo `constantes`, `imagem`, `sistema` (`errno`, `espera`, `memoria`, `processo`,
+`sinais`, `tempo`, `threads`, `arquivos`, `fluxos`, `direto`) e a permanência da falha pelo nome
+em `fila` e `quadros`.
+
+Execução (3 rodadas consecutivas, todas 100% verdes em 0,01 s cada):
+  CARGO_TARGET_DIR=saida/cargo/target cargo test --locked -p host --test l02_linux
+  Resultado: 18 passed; 0 failed; 0 ignored
+
+Impacto direto no crate `loader`:
+  CARGO_TARGET_DIR=saida/cargo/target cargo test --locked -p loader --lib
+  Resultado: 14 passed; 0 failed (antes eram 13/14 em L0.1: `o_bloco_traz_o_canario_do_processo_na_posicao_do_bionic`
+  agora passa porque `sistema::processo::aleatorios` está implementado no Linux).
+
+== Arquivos compartilhados de teste deixados intactos (7 arquivos)
+Para cumprir estritamente a regra de zero alteração em arquivos compartilhados ou usados pelo macOS
+neste PR isolado, os 7 arquivos abaixo NÃO foram tocados. Por isso, `cargo check -p host --lib --tests`
+no Linux mantém os mesmos 17 erros de compilação registrados em L0.1.
+
+Resumo do ajuste mínimo de `#[cfg]` sugerido caso se queira liberar `cargo test -p host --lib` no
+Linux em um PR separado (com validação no Mac):
+
+1. crates/host/src/codigo.rs (1 erro: `super::do_sistema::assinatura` na linha 64)
+   - Guardar `mod testes` (ou o teste de assinatura Mach-O) com `#[cfg(target_os = "macos")]`.
+2. crates/host/src/idioma/testes.rs (1 erro: `super::do_sistema::{PROGRAMA, iniciar}` na linha 7)
+   - Guardar a importação e o teste `as_do_mac_vem_do_outro_processo_que_termina_com_este` com
+     `#[cfg(target_os = "macos")]` (os testes de `Preferencias::ler` e `sintetizar` são comuns).
+3. crates/host/src/rede/testes.rs (4 erros: `do_sistema::Caminho` nas linhas 215, 216, 219 e 247)
+   - Guardar `caminho`, `a_rede_de_cada_caminho_do_mac` e `os_enderecos_das_interfaces` (`lo0`) com
+     `#[cfg(target_os = "macos")]`.
+4. crates/host/src/exportacoes_da_rede.rs (4 erros: `sin_len`/`sin6_len` e `sin_family as u8` nas
+   linhas 399–410)
+   - Guardar `sin_len`/`sin6_len` com `#[cfg(target_os = "macos")]` e usar `libc::AF_INET as _` /
+     `libc::AF_INET6 as _` (ou guardar o bloco de testes BSD com `#[cfg(target_os = "macos")]`).
+5. crates/host/src/constantes/testes.rs (2 erros: `libc::EBADARCH` e `libc::ENOATTR` nas linhas
+   164–165, além de asserções próprias de macOS)
+   - Ajustar com `#[cfg(target_os = "macos")]` / `#[cfg(target_os = "linux")]`:
+     * `errno_do_hospedeiro_sem_equivalente_vira_eio`: no Linux usar `libc::EBFONT` (→ 5) e
+       `libc::ENODATA` (→ 61) em vez de `EBADARCH`/`ENOATTR`.
+     * `opcoes_de_socket_vao_ao_hospedeiro`: `(1, 39)` (`SO_DOMAIN`) existe no Linux; só no macOS
+       retorna `Err(ENOPROTOOPT)`.
+     * `opcao_fixa_e_uma_opcao_sem_equivalente`: `(0, 49)` (`IP_MULTICAST_ALL`) existe no Linux e
+       não é opção fixa lá (`None`).
+     * `textos_vem_do_hospedeiro_pelo_numero_do_android`: no Linux `ENONET` (64) e `SIGSTKFLT` (16)
+       existem, e `strsignal(SIGKILL)` devolve `"Killed"` (no macOS `"Killed: 9"`).
+     * Achado importante em `ida_e_volta_por_categoria`: no Linux `SOCK_NONBLOCK` e `SOCK_CLOEXEC`
+       têm equivalente (`Some(...)`), mas `Categoria::TipoDeSocket` exige um tipo base no campo
+       `0xf` (1, 2, 3 ou 5; 0 é inválido). Passar `SOCK_NONBLOCK` sozinho retorna `Err(EINVAL)` por
+       contrato; o teste precisa combinar sinalizadores de máscara com um valor válido do campo
+       quando o campo não contém 0.
+6. crates/host/src/sistema/testes.rs (5 erros: `libc::CLOCK_UPTIME_RAW` nas linhas 153–166)
+   - Em `relogios_pelos_numeros_do_android`, usar `CLOCK_MONOTONIC`/`CLOCK_MONOTONIC_RAW`/
+     `CLOCK_MONOTONIC_COARSE`/`CLOCK_BOOTTIME` no Linux (`#[cfg(target_os = "linux")]`).
+   - Achado importante em `thread_com_a_pilha_pedida`: na glibc (`nptl/allocatestack.c`),
+     `get_cached_stack` reaproveita pilhas em cache de threads já encerradas (como as de 2 MiB do
+     executor de testes do Rust) sempre que `cache <= 4 * pedido`. Ao pedir `700_000` bytes depois
+     de outros testes no mesmo processo, a glibc pode entregar uma pilha em cache de `2_097_152`
+     bytes (que falha `700_000..800_000`, embora passe isolado com `--exact`). Pedir `250_000`
+     bytes (onde `4 * 253_952 < 2 MiB`) força alocação nova na faixa pedida; ou no Linux conferir
+     `tamanho >= 700_000`.
+7. crates/host/src/imagem.rs (`mod testes`, linha 133: código de máquina arm64)
+   - `devolve(valor: u16)` emite instruções arm64 (`mov w0, #valor; ret`), que causam `SIGILL` em
+     x86_64. Adicionar variante `#[cfg(target_arch = "x86_64")]` emitindo `mov eax, valor; ret`
+     (`[0xb8, lo, hi, 0, 0, 0xc3]`).
+
+== Verificações executadas no WSL 2 (todas saída 0)
+- cargo fmt --all --check: passa
+- CARGO_ENCODED_RUSTFLAGS="-D warnings -A dead_code" cargo check --locked -p host -p shims -p loader -p nativo -p janela --target x86_64-unknown-linux-gnu: passa (0 erros, 0 avisos)
+- cargo test --locked -p host --test l02_linux: passa (18 de 18, 3x seguidas)
+- cargo clippy --locked -p host --test l02_linux -- -D warnings -A dead_code -A clippy::useless_conversion: passa (0 avisos)
+- cargo test --locked -p loader --lib: passa (14 de 14)
+- cargo clippy --locked -p exemplo -p instalacao --all-targets -- -D warnings: passa
+- cargo test --locked -p exemplo -p instalacao: passa (2 de 2 e 17 de 17)
+- cargo test --locked -p instalador --lib -- painel:: origem::: passa (135 de 135)
+- python3 scripts/guardrails.py guardrails --raiz "$PWD" --sem-gradle: passa
+- python3 scripts/avisos_de_licenca.py: passa
+- python3 scripts/guias_nas_duas_linguas.py: passa
+- ruff format --check --no-cache e ruff check --no-cache: passam (169 arquivos)
+- clang-format --dry-run --Werror (cpp e java): passa
+- 13 módulos Python da CI (scripts/teste_*.py): 224 testes passam (1,70 s)
+- Processos residuais ao final dos testes: nenhum.
